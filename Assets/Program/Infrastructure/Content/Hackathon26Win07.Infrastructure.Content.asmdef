@@ -1,0 +1,20 @@
+{
+    "name": "Hackathon26Win07.Infrastructure.Content",
+    "rootNamespace": "Hackathon26Win07.Infrastructure.Content",
+    "references": [
+        "Hackathon26Win07.Contracts.Common",
+        "Hackathon26Win07.Contracts.Game",
+        "Hackathon26Win07.Game.Core",
+        "VContainer",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
