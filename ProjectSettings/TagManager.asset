@@ -41,3 +41,15 @@ TagManager:
   - name: Default
     uniqueID: 0
     locked: 0
+  - name: Field
+    uniqueID: 3118927881
+    locked: 0
+  - name: Entity
+    uniqueID: 2231350608
+    locked: 0
+  - name: Effect
+    uniqueID: 4026581251
+    locked: 0
+  - name: UI
+    uniqueID: 107310399
+    locked: 0

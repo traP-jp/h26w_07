@@ -1,0 +1,14 @@
+{
+    "name": "Hackathon26Win07.Game.Core",
+    "rootNamespace": "Hackathon26Win07.Game.Core",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}
