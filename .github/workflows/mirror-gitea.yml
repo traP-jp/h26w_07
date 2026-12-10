@@ -1,0 +1,40 @@
+# GitHub への push を traP の Gitea に転送する（team-development.md 3.1）
+# Secrets: GITEA_USERNAME, GITEA_TOKEN
+name: Mirror to Gitea
+
+on:
+  push:
+    branches: ["**"]
+
+# 転送を1本ずつ実行する（続けて push したときに競合しないように）
+concurrency:
+  group: mirror-gitea
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    # ブランチの削除は転送しない
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Push to Gitea
+        env:
+          GITEA_USERNAME: ${{ secrets.GITEA_USERNAME }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          remote="https://${GITEA_USERNAME}:${GITEA_TOKEN}@git.trap.jp/h26w_07/h26w_07.git"
+          if [ "$BRANCH" = "main" ]; then
+            # main は強制上書きしない。食い違いがあれば失敗して止まる
+            git push "$remote" "HEAD:refs/heads/main"
+          else
+            # 作業ブランチは rebase・force push に追従させる
+            git push --force "$remote" "HEAD:refs/heads/${BRANCH}"
+          fi
