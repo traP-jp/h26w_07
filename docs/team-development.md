@@ -170,6 +170,7 @@ h26w_07/
     ├── Audio/       音
     ├── Prefabs/
     ├── Scenes/      Start / Game / Result
+    ├── Resources/   DOTweenSettings.asset だけ（制作データは Content/Resources/）
     ├── Plugins/     DOTween など外部のもの（Demigiant/DOTween/ は公式配布物を改変せずに置く）
     ├── firmware/    デバイス用（仮置き。デバイスと対応づけるときに決める）
     └── _Sandbox/    各自の試し置き場（git に入れない）
@@ -193,7 +194,9 @@ h26w_07/
   - Asset Store 版は利用規約で再配布が制限されるため、使いません。更新するときも公式サイトの zip を使います。
   - モジュールは配布物の既定（標準モジュールはすべて有効）のまま使います。`DOTween.Modules.asmdef` は DOTween の「Create ASMDEF」と同じ内容です。
   - Modules の拡張メソッド（UI・SpriteRenderer 等）を使う asmdef は、参照に `DOTween.Modules` を名前で追加します。DOTween 本体（`DOTween.dll`）は自動で参照されます。
-  - Utility Panel で設定を変えると `DOTweenSettings.asset` 等が作られます。チームで共有する設定なので、変えるときは統合担当に相談し、生成されたファイルをコミットします。
+  - `DOTweenUpgradeManager` は、初回起動時に DOTween 自身が削除します。削除した状態でコミットしています。
+  - DOTween の設定は `Assets/Resources/DOTweenSettings.asset`（コミット済み）です。チームで共有する設定なので、Utility Panel で変えるときは統合担当に相談します。
+    - `createASMDEF` は `1` のままにします。`0` にすると、DOTween が `DOTween.Modules.asmdef` を削除します。
 
 ### 5.4 タグ・レイヤー・Sorting Layer
 
