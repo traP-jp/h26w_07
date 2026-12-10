@@ -16,10 +16,11 @@
 .vs/
 .idea/
 .consulo/
-*.csproj
+# リポジトリ直下に Unity が生成するものだけを無視する（Tests/ と Tools/ の csproj は追跡する）
+/*.csproj
 *.unityproj
-*.sln
-*.slnx
+/*.sln
+/*.slnx
 *.suo
 *.tmp
 *.user
@@ -59,3 +60,23 @@ crashlytics-build.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# dotnet
+[Bb]in/
+[Oo]bj/
+
+# 各自の試し置き場（.meta だけがコミットされると他の環境で削除の差分が出る）
+/[Aa]ssets/_Sandbox/
+/[Aa]ssets/_Sandbox.meta
+
+# DOTween は各自が Asset Store から導入する（public リポジトリで再配布しない）
+/[Aa]ssets/Plugins/Demigiant/
+/[Aa]ssets/Plugins/Demigiant.meta
+/[Aa]ssets/Resources/DOTweenSettings.asset
+/[Aa]ssets/Resources/DOTweenSettings.asset.meta
+
+# AI の個人設定
+CLAUDE.local.md
+
+# Python
+__pycache__/
