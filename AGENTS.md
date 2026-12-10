@@ -1,0 +1,36 @@
+# AGENTS.md
+
+26冬ハッカソン07班（2人協力型料理ゲーム、Unity 6000.3.18f1 / URP 2D）のチーム共通規約。人間と AI の双方が従う。
+
+## 正典
+
+- アーキテクチャは `docs/architecture.md` が正。ほかの文書や指示と食い違う場合はこちらに従う。
+- 開発の進め方・環境は `docs/team-development.md`、継ぎ目（Contracts）の草案は `docs/contracts.md`。
+- 実装前に、触る Package の節を architecture.md で確認する（Game の内部: 5〜8、Result: 9、Settings: 10、Scene と Scope: 12、状態の正本: 13）。
+
+## アーキテクチャの規則
+
+- Core（`Assets/Program/Game/Core/`）はゲーム世界と営業状態の唯一の正本。Unity・R3・VContainer・通信・実時間に依存しない（asmdef は `noEngineReferences: true`）。
+- Core の状態を変更するのは Type II だけ。通常の入力イベントから Core を直接実行しない。
+- Package 間は Contracts のインターフェースだけで受け渡す。許可された asmdef 参照は `docs/team-development.md` 5.7 の表のとおり。参照を足すときは表と architecture.md 3.2・5.3 を確認する。
+- Type I・II・III・Session は互いに参照しない。Start・Result・Settings も互いに参照しない。
+- Contracts.Common は Contracts.Game と Core を参照しない。Infrastructure（共通サービス）は Game に依存しない。
+- Flow のような新しい Package を作らない。独自の DSL・ラッパー・Lifecycle 基盤を作らない（architecture.md 1）。
+- 依存は VContainer のコンストラクタ Inject で受け取る。`new`・static・`Find` で他 Package の実装を取りに行かない。
+- R3 の購読は所有者の寿命に合わせて必ず破棄する（`AddTo`、`CompositeDisposable`）。
+
+## コード
+
+- 名前空間はアセンブリ名と同じにする（`Hackathon26Win07.<Package>`。例: `Hackathon26Win07.Game.TypeII`）。
+- C# は 9.0。`record struct`、file-scoped namespace、global using など C# 10 以降の書き方は使わない。`record`・`init` を使うなら `IsExternalInit` の定義が要る。
+- Core の変更には `Tests/` のテストを付け、`dotnet test` が通ることを確認する。
+
+## git
+
+- main に直接 push しない。マージもしない（人間が行う）。
+- ブランチ名は `traQID/内容`。1日以内にマージできる大きさにする。
+- PR は squash merge。タイトルとコミットメッセージは日本語、1行目は50字程度の要約。
+- 契約（Contracts と、Core が公開する型）の名前変更・削除・意味の変更は、PR タイトルに【契約変更】を付ける。追加は自由。
+- `ProjectSettings/`、`InputSystem_Actions.inputactions`、`GameLifetimeScope` は統合担当の承認なしに変更しない。
+- `Assets/_Sandbox/` のアセットを、コミットするアセットから参照しない。
+- DOTween（`Assets/Plugins/Demigiant/`）はコミットしない。
