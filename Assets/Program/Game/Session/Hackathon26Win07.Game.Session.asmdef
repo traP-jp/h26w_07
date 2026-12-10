@@ -1,0 +1,18 @@
+{
+    "name": "Hackathon26Win07.Game.Session",
+    "rootNamespace": "Hackathon26Win07.Game.Session",
+    "references": [
+        "Hackathon26Win07.Contracts.Game",
+        "Hackathon26Win07.Game.Core",
+        "VContainer"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
