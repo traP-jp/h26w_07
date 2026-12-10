@@ -28,10 +28,6 @@ ALLOWED = {
     "CompositionRoot": None,  # すべて可
 }
 
-# Core が参照してよい外部アセンブリ（なし）
-CORE_ALLOWED_EXTERNAL = set()
-
-
 def load_guid_map(root):
     """asmdef の GUID から名前を引く表（GUID 参照に対応するため）。"""
     result = {}
@@ -53,32 +49,39 @@ def resolve(ref, guid_map):
     return ref
 
 
-def main():
-    root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
-    program = root / "Assets" / "Program"
-    errors, warnings = [], []
-
-    guid_map = load_guid_map(root)
+def load_asmdefs(root, errors):
+    """Assets/Program/ の asmdef を読み、アセンブリ名（接頭辞なし）から (パス, 内容) を引く表を返す。"""
     found = {}
-    for path in sorted(program.glob("**/*.asmdef")) if program.exists() else []:
+    for path in sorted((root / "Assets" / "Program").glob("**/*.asmdef")):
+        rel = path.relative_to(root)
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
         except ValueError as e:
-            errors.append(f"{path.relative_to(root)}: JSON として読めない ({e})")
+            errors.append(f"{rel}: JSON として読めない ({e})")
             continue
         name = data.get("name", "")
         if not name.startswith(PREFIX):
-            errors.append(f"{path.relative_to(root)}: アセンブリ名が {PREFIX} で始まらない ({name})")
+            errors.append(f"{rel}: アセンブリ名が {PREFIX} で始まらない ({name})")
             continue
         short = name[len(PREFIX):]
         if short in found:
-            errors.append(f"{path.relative_to(root)}: アセンブリ名 {name} が重複している")
+            errors.append(f"{rel}: アセンブリ名 {name} が重複している")
         found[short] = (path, data)
+    return found
 
-    for short in ALLOWED:
-        if short not in found:
-            warnings.append(f"{PREFIX}{short} の asmdef が見つからない")
 
+def check_core(rel, data, external, errors):
+    """Core は Unity にも外部アセンブリにも依存しない（architecture.md 1, 3.2）。"""
+    if not data.get("noEngineReferences", False):
+        errors.append(f"{rel}: Core は noEngineReferences: true にする")
+    if not data.get("overrideReferences", False) or data.get("precompiledReferences"):
+        errors.append(f"{rel}: Core は overrideReferences: true とし、precompiledReferences を空にする")
+    for r in external:
+        errors.append(f"{rel}: Core から外部アセンブリ {r} への参照は許可されていない")
+
+
+def check_references(root, found, guid_map, errors):
+    """5.7 の表に照らして参照を検査し、自作アセンブリ間の参照グラフを返す。"""
     graph = {}
     for short, (path, data) in found.items():
         rel = path.relative_to(root)
@@ -94,32 +97,39 @@ def main():
         if allowed is not None:
             for r in sorted(own - allowed):
                 errors.append(f"{rel}: {PREFIX}{short} から {PREFIX}{r} への参照は許可されていない")
-
         if short == "Game.Core":
-            if not data.get("noEngineReferences", False):
-                errors.append(f"{rel}: Core は noEngineReferences: true にする")
-            if not data.get("overrideReferences", False) or data.get("precompiledReferences"):
-                errors.append(f"{rel}: Core は overrideReferences: true とし、precompiledReferences を空にする")
-            for r in external:
-                if r not in CORE_ALLOWED_EXTERNAL:
-                    errors.append(f"{rel}: Core から外部アセンブリ {r} への参照は許可されていない")
+            check_core(rel, data, external, errors)
+    return graph
 
-    # 循環の検出
-    state = {}
+
+def check_cycles(graph, errors):
+    """深さ優先探索で循環依存を検出する。"""
+    visiting, done = set(), set()
 
     def visit(node, stack):
-        state[node] = 1
+        visiting.add(node)
         for nxt in graph.get(node, ()):
-            if state.get(nxt) == 1:
+            if nxt in visiting:
                 cycle = stack[stack.index(nxt):] + [nxt]
                 errors.append("循環依存: " + " -> ".join(PREFIX + c for c in cycle))
-            elif state.get(nxt) is None:
+            elif nxt not in done:
                 visit(nxt, stack + [nxt])
-        state[node] = 2
+        visiting.discard(node)
+        done.add(node)
 
     for node in graph:
-        if state.get(node) is None:
+        if node not in done:
             visit(node, [node])
+
+
+def main():
+    root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
+    errors = []
+
+    found = load_asmdefs(root, errors)
+    warnings = [f"{PREFIX}{short} の asmdef が見つからない" for short in ALLOWED if short not in found]
+    graph = check_references(root, found, load_guid_map(root), errors)
+    check_cycles(graph, errors)
 
     for w in warnings:
         print(f"warning: {w}")

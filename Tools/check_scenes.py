@@ -24,9 +24,9 @@ def main():
     errors = []
     settings = root / "ProjectSettings" / "EditorBuildSettings.asset"
     entries = ENTRY_RE.findall(settings.read_text(encoding="utf-8"))
-    registered = {path: (enabled == "1", guid) for enabled, path, guid in entries}
+    enabled_by_path = {path: enabled == "1" for enabled, path, _ in entries}
 
-    for enabled, path, guid in entries:
+    for _, path, guid in entries:
         scene = root / path
         if not scene.exists():
             errors.append(f"Build Settings の {path} が存在しない")
@@ -38,9 +38,9 @@ def main():
     for path in REQUIRED:
         if not (root / path).exists():
             errors.append(f"{path} が存在しない")
-        elif path not in registered:
+        elif path not in enabled_by_path:
             errors.append(f"{path} が Build Settings に登録されていない")
-        elif not registered[path][0]:
+        elif not enabled_by_path[path]:
             errors.append(f"{path} が Build Settings で無効になっている")
 
     if entries and entries[0][1] != REQUIRED[0]:
