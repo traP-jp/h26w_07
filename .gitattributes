@@ -45,3 +45,6 @@
 *.bundle binary
 *.zip binary
 *.unitypackage binary
+
+# DOTween は公式配布物のまま置く（ライセンス上、改変しない）。改行コードも変換しない
+/Assets/Plugins/Demigiant/DOTween/** -text
