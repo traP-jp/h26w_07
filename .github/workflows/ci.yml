@@ -1,0 +1,36 @@
+# Unity を必要としない検査（team-development.md 10.7・10.9 の P0）
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet-test:
+    name: dotnet test（Core）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet test Tests/Core.Tests/Core.Tests.csproj
+
+  static-checks:
+    name: 静的検査（asmdef・GUID/meta・シーン）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: asmdef の依存関係
+        run: python3 -I Tools/check_asmdef.py .
+      - name: GUID・.meta・参照の整合性
+        run: python3 -I Tools/check_assets.py .
+      - name: シーンの存在と Build Settings への登録
+        run: python3 -I Tools/check_scenes.py .
