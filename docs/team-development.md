@@ -66,11 +66,6 @@
 - GitHub の `traP-jp/h26w_07` にアクセスできることを確認する
 - Unity Hub から **6000.3.18f1** を入れる
 - **.NET 9 以上の SDK** を入れる（`dotnet test` に使う。テストのプロジェクトは net9.0 向けだが、.NET 10 の SDK・ランタイムでも実行できる）
-- **DOTween** を入れる（「5.3 パッケージ」）
-  1. Asset Store から DOTween（無料版）を入手し、`Assets/Plugins/` に import する
-  2. DOTween の Utility Panel（Tools > Demigiant > DOTween Utility Panel）で「Setup DOTween...」を実行する
-  3. 同じ Utility Panel で「Create ASMDEF」を実行する（asmdef を持つパッケージから DOTween の Modules を参照するため）
-  - DOTween はリポジトリにコミットしない（gitignore 済み）。入れないとコンパイルできないので、全員が入れる
 - UnityYAMLMerge を git に登録する（「6.3 UnityYAMLMerge の設定」）
 
 ## 2. 統合担当が開発前にやること
@@ -175,7 +170,7 @@ h26w_07/
     ├── Audio/       音
     ├── Prefabs/
     ├── Scenes/      Start / Game / Result
-    ├── Plugins/     DOTween など外部のもの（DOTween はコミットしない）
+    ├── Plugins/     DOTween など外部のもの（Demigiant/DOTween/ は公式配布物を改変せずに置く）
     ├── firmware/    デバイス用（仮置き。デバイスと対応づけるときに決める）
     └── _Sandbox/    各自の試し置き場（git に入れない）
 ```
@@ -191,9 +186,14 @@ h26w_07/
 | VContainer | `manifest.json` に git URL（タグ固定） | 依存性の注入、LifetimeScope |
 | R3 | NuGetForUnity で R3 本体、R3.Unity は git URL | Handler から Presenter への伝達、出力の配信 |
 | UniTask | `manifest.json` に git URL（タグ固定） | 非同期処理（シーン遷移、フェードなど） |
-| DOTween | 各自が Asset Store から `Assets/Plugins/` に入れる（「1」） | 表示上のアニメーション |
+| DOTween 1.3.045（無料版） | 公式サイトの zip（https://dotween.demigiant.com/download.php）の中身を `Assets/Plugins/Demigiant/DOTween/` にコミット済み | 表示上のアニメーション |
 
-- DOTween はリポジトリにコミットしません（public リポジトリでの再配布を避けるため）。DOTween を参照する asmdef は、GUID ではなく名前（`DOTween.Modules`）で参照します。
+- DOTween はリポジトリに含まれているので、各自の導入は不要です。
+  - ライセンス（http://dotween.demigiant.com/license.php ）は、改変していない版を `readme.txt` と著作権表示をつけて再配布することを認めています。**DOTween のファイルは改変しません。**
+  - Asset Store 版は利用規約で再配布が制限されるため、使いません。更新するときも公式サイトの zip を使います。
+  - モジュールは配布物の既定（標準モジュールはすべて有効）のまま使います。`DOTween.Modules.asmdef` は DOTween の「Create ASMDEF」と同じ内容です。
+  - Modules の拡張メソッド（UI・SpriteRenderer 等）を使う asmdef は、参照に `DOTween.Modules` を名前で追加します。DOTween 本体（`DOTween.dll`）は自動で参照されます。
+  - Utility Panel で設定を変えると `DOTweenSettings.asset` 等が作られます。チームで共有する設定なので、変えるときは統合担当に相談し、生成されたファイルをコミットします。
 
 ### 5.4 タグ・レイヤー・Sorting Layer
 
@@ -214,7 +214,6 @@ Unity 用の標準の `.gitignore` をもとに、次を変えます。
 - `*.csproj` `*.sln` `*.slnx` は、リポジトリ直下だけを無視します（`/*.csproj` のように書く）。`Tests/` と `Tools/` の csproj は無視しません。CI の `dotnet test` が使うためです。
 - `bin/` と `obj/` を無視します。
 - `Assets/_Sandbox/` と `Assets/_Sandbox.meta` の両方を無視します。`.meta` だけがコミットされると、ほかの人の環境で Unity がそれを消し、毎回削除の差分が出るためです。
-- DOTween（`Assets/Plugins/Demigiant/` とその `.meta`、DOTween が生成する設定アセット）を無視します。
 - `CLAUDE.local.md` を無視します。
 
 ### 5.7 asmdef
@@ -563,7 +562,7 @@ Unity Editorを起動せずに実行できる検査スクリプトを用意す�
 | Invalid | 参照が破損していると確認できた | 失敗 |
 | Unverifiable | 静的検査では参照先を確定できない | 警告 |
 
-Unityの組み込みアセット、外部Package、インポート時に生成されるSubAsset、各自が導入するDOTween等については、静的に解決できない参照が存在する。
+Unityの組み込みアセット、外部Package、インポート時に生成されるSubAsset等については、静的に解決できない参照が存在する。
 
 これらを一律に参照切れとして扱ってはならない。
 

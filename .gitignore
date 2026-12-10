@@ -69,14 +69,12 @@ Thumbs.db
 /[Aa]ssets/_Sandbox/
 /[Aa]ssets/_Sandbox.meta
 
-# DOTween は各自が Asset Store から導入する（public リポジトリで再配布しない）
-/[Aa]ssets/Plugins/Demigiant/
-/[Aa]ssets/Plugins/Demigiant.meta
-/[Aa]ssets/Resources/DOTweenSettings.asset
-/[Aa]ssets/Resources/DOTweenSettings.asset.meta
-
 # AI の個人設定
 CLAUDE.local.md
 
 # Python
 __pycache__/
+
+# DOTween は公式配布物をそのまま置く（*.mdb も含める）
+!/[Aa]ssets/Plugins/Demigiant/DOTween/**/*.mdb
+!/[Aa]ssets/Plugins/Demigiant/DOTween/**/*.mdb.meta

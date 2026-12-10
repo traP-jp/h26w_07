@@ -33,4 +33,4 @@
 - 契約（Contracts と、Core が公開する型）の名前変更・削除・意味の変更は、PR タイトルに【契約変更】を付ける。追加は自由。
 - `ProjectSettings/`、`InputSystem_Actions.inputactions`、`GameLifetimeScope` は統合担当の承認なしに変更しない。
 - `Assets/_Sandbox/` のアセットを、コミットするアセットから参照しない。
-- DOTween（`Assets/Plugins/Demigiant/`）はコミットしない。
+- DOTween（`Assets/Plugins/Demigiant/`）は公式配布物のまま置いている。ライセンス上、改変しない。
