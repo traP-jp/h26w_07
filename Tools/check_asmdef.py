@@ -9,6 +9,9 @@ import pathlib
 import re
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from ci_report import emit  # noqa: E402
+
 PREFIX = "Hackathon26Win07."
 
 # 自作アセンブリが参照してよい自作アセンブリ（team-development.md 5.7 の表）
@@ -132,9 +135,9 @@ def main():
     check_cycles(graph, errors)
 
     for w in warnings:
-        print(f"warning: {w}")
+        emit("warning", w, root)
     for e in errors:
-        print(f"error: {e}")
+        emit("error", e, root)
     print(f"asmdef: {len(found)} 個を検査、エラー {len(errors)} 件、警告 {len(warnings)} 件")
     return 1 if errors else 0
 

@@ -1,4 +1,5 @@
 # Unity を必要としない検査（team-development.md 10.7・10.9 の P0）
+# 結果は PR の差分に注釈として出る（dotnet の警告は setup-dotnet の problem matcher、検査スクリプトは Tools/ci_report.py）
 name: CI
 
 on:
@@ -14,8 +15,8 @@ jobs:
     name: dotnet test（Core）
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 9.0.x
       - run: dotnet test Tests/Core.Tests/Core.Tests.csproj
@@ -24,10 +25,15 @@ jobs:
     name: 静的検査（asmdef・GUID/meta・シーン）
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+        with:
+          # 削除されたアセットへの参照を、git の履歴から見つけるため
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: 検査スクリプトのテスト
+        run: python3 -I -m unittest discover -s Tools/tests -v
       - name: asmdef の依存関係
         run: python3 -I Tools/check_asmdef.py .
       - name: GUID・.meta・参照の整合性
