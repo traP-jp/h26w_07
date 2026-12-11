@@ -1,3 +1,4 @@
+using Hackathon26Win07.Infrastructure;
 using VContainer;
 using VContainer.Unity;
 
@@ -10,6 +11,7 @@ namespace Hackathon26Win07.CompositionRoot
     {
         protected override void Configure(IContainerBuilder builder)
         {
+            builder.RegisterInfrastructure();
         }
     }
 }

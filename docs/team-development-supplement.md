@@ -131,6 +131,18 @@ Action Map の構成（architecture.md 6.1・6.2・7.2・8.2）
 
 ---
 
+## 6. シーンとプレハブ
+
+### 6.4 画面の比率と Canvas
+
+- ウィンドウは起動時 1600×900、大きさは自由に変えられる（spec.md 2）。比率が 16:9 からずれたときは、Infrastructure の `Letterbox`（Root に登録）が各シーンの Main Camera の表示範囲を狭めて、上下か左右に黒帯を入れる。
+- 各シーンのカメラには `MainCamera` タグを付ける。`Letterbox` は `Camera.main` だけを調整する。
+- **UI の Canvas は Screen Space - Camera にし、Render Camera にシーンの Main Camera を指定する。** Screen Space - Overlay は黒帯を無視して画面全体に描かれる。
+- Canvas Scaler は Scale With Screen Size、Reference Resolution 3840×2160（graphics-order.md 1.1 のキャンバス）、Match 0.5 にする。
+- 一度起動したことのある PC では、前回のウィンドウの大きさを Unity が PlayerPrefs に覚えている。初期の大きさを確かめるときは、起動引数 `-screen-width 1600 -screen-height 900` を付けるか、PlayerPrefs を消す。
+
+---
+
 ## 8. コードの分担と継ぎ目の設計
 
 ### 8.3 Scope の構成の具体形
