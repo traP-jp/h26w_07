@@ -56,3 +56,34 @@ jobs:
       - name: 制作データの検証
         if: ${{ !cancelled() }}  # テストが失敗しても、検証の結果を出す
         run: dotnet run --project Tools/ContentTool -- validate
+
+  analyzers:
+    name: 独自 Analyzer（Analyzers.Tests）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # ソースと DLL の変更を、比べる基準のコミットと比べる
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.0.x
+      - name: ソースを変えたら DLL も作り直しているか
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "比べる基準のコミットがないので確かめない"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE" HEAD)
+          if echo "$changed" | grep -q '^Tools/Analyzers/' \
+              && ! echo "$changed" | grep -qx 'Assets/Analyzers/Hackathon26Win07.Analyzers.dll'; then
+            echo "::error file=Tools/Analyzers/Hackathon26Win07.Analyzers.csproj::Tools/Analyzers/ を変えたのに Assets/Analyzers/ の DLL が変わっていない。dotnet build Tools/Analyzers -c Release で作り直してコミットする"
+            exit 1
+          fi
+      - name: ソースのビルド
+        if: ${{ !cancelled() }}
+        run: dotnet build Tools/Analyzers -c Debug
+      - name: コミットした DLL のテスト
+        if: ${{ !cancelled() }}
+        run: dotnet test Tests/Analyzers.Tests/Analyzers.Tests.csproj
