@@ -69,6 +69,10 @@ jobs:
           testMode: all
           artifactsPath: test-results
           checkName: Unity テストの結果
+      - name: 落ちたテストを一覧にする
+        # テストが落ちると unity-test-runner は結果のチェックを作らないので、ジョブの概要と注釈に出す
+        if: ${{ !cancelled() }}
+        run: python3 Tools/unity_test_summary.py test-results
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
