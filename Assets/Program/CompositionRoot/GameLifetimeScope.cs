@@ -12,19 +12,13 @@ namespace Hackathon26Win07.CompositionRoot
         }
     }
 
-    public interface IBreakTestMissing
-    {
-    }
-
-    // 壊し方 A: 登録されていない依存を受け取る。Build で VContainerException になる
+    // 壊し方 B: 依存は解決できるが、営業の開始時（IStartable.Start）に例外を投げる。
+    // Build は通るので EditMode は通り、シーンを実際に動かす PlayMode だけが落ちるはず
     public sealed class BreakTestEntryPoint : IStartable
     {
-        public BreakTestEntryPoint(IBreakTestMissing missing)
-        {
-        }
-
         public void Start()
         {
+            throw new System.InvalidOperationException("壊れ検出の確認 B: 開始時の例外");
         }
     }
 }
