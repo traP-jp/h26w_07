@@ -12,8 +12,10 @@
 | [architecture.md](architecture.md) | `26冬ハッカソン07班 アーキテクチャ設計書 2.0.md` | 機能分割・依存関係・状態管理・Lifecycle |
 | [team-development.md](team-development.md) | `26冬ハッカソン07班 チーム開発の決定事項と事前準備.md` | 開発手順・運用 |
 | [graphics-order.md](graphics-order.md) | `26win_07 グラフィック発注書.md` | 画像の納品仕様 |
+| [controller.md](controller.md) | `コントローラ定義書.md` | 自作コントローラの機器側の仕様と、Unity との境界 |
 
-- コピー元: `01c37bc`（2026-12-10「開発要件をアーキテクチャ2.0に統合」）
+- コピー元: `818b5eb`（2026-12-11「docs: approve D01 hybrid push/pull development workflow」）
+- 写しの中のリンクは正本のファイル名のまま。たとえば spec.md の `コントローラ定義書.md` へのリンクは、ここでは controller.md を開く。
 - 文書どうしが食い違うときは、AI も人も独断で決めず、影響を受ける担当者に確認する（team-development.md 冒頭・9）。
 
 ## このリポジトリだけにある文書
@@ -21,7 +23,7 @@
 | ファイル | 内容 |
 |---|---|
 | [team-development-supplement.md](team-development-supplement.md) | team-development.md を、このリポジトリの実際の構成に合わせて具体化したもの（リポジトリの事実、DOTween、asmdef の参照表、Action Map、DI の登録メソッド）。正本に取り込まれた項目は消す |
-| [contracts.md](contracts.md) | 継ぎ目（Contracts）の草案。Design の Issue（D02〜D05）で合意した内容に合わせて直す |
+| [contracts.md](contracts.md) | 継ぎ目（Contracts）の草案。Design の Issue（D02〜D05）で合意した内容に合わせて直す。D02・D08 の決定（つまみは相対入力で、`HasKnob`・入力方式の切り替えは要求しない）はまだ反映していない |
 
 ## 同期のしかた
 
