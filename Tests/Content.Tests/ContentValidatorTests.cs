@@ -17,6 +17,57 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(Check("{\n  \"a\": [1, 2],\n  \"b\": { \"c\": \"x\" }\n}\n"), Is.Empty);
         }
 
+        [TestCase("{}")]
+        [TestCase("[]")]
+        [TestCase("\uFEFF{ }")]
+        [TestCase("[-0.5e+10, 0, 12, 3.25E-2, true, false, null]")]
+        [TestCase("{ \"s\": \"\\u00e9\\n\\t\\\\\\/\\\"\", \"k\": { \"x\": [[], {}] } }")]
+        public void ValidJsonVariantsHaveNoIssues(string text)
+        {
+            Assert.That(Check(text), Is.Empty);
+        }
+
+        // コメントと末尾のカンマ以外の構文エラーは、最初の1件だけを報告する
+        [TestCase("", 1)]
+        [TestCase("  \n  ", 2)]
+        [TestCase("{\"cost\":", 1)]
+        [TestCase("{broken}", 1)]
+        [TestCase("{ 'a': 1 }", 1)]
+        [TestCase("{ \"a\" 1 }", 1)]
+        [TestCase("{\n  \"a\": 1\n  \"b\": 2\n}", 3)]
+        [TestCase("[1,,2]", 1)]
+        [TestCase("[1 2]", 1)]
+        [TestCase("{ \"a\": 01 }", 1)]
+        [TestCase("{ \"a\": 1. }", 1)]
+        [TestCase("{ \"a\": .5 }", 1)]
+        [TestCase("{ \"a\": - }", 1)]
+        [TestCase("{ \"a\": 1e }", 1)]
+        [TestCase("{ \"a\": tru }", 1)]
+        [TestCase("{ \"a\": True }", 1)]
+        [TestCase("{ \"a\": \"\\x\" }", 1)]
+        [TestCase("{ \"a\": \"\\u12\" }", 1)]
+        [TestCase("{ \"a\": \"abc }", 1)]
+        [TestCase("{ \"a\": \"ab\ncd\" }", 1)]
+        [TestCase("{}\n{}", 2)]
+        [TestCase("[\n  [1,\n  2\n", 4)]
+        public void MalformedJsonIsSyntaxError(string text, int line)
+        {
+            var issues = Check(text);
+
+            Assert.That(issues, Has.Count.EqualTo(1), string.Join("\n", issues.Select(i => i.Message)));
+            Assert.That(issues[0].Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issues[0].Code, Is.EqualTo("syntax"));
+            Assert.That(issues[0].Line, Is.EqualTo(line));
+        }
+
+        [Test]
+        public void SyntaxErrorReportsColumn()
+        {
+            var issues = Check("{\n  \"a\": tru\n}");
+
+            Assert.That(issues[0].Message, Does.EndWith("（8 文字目）"));
+        }
+
         [Test]
         public void CommentLikeTextInsideStringIsAllowed()
         {
@@ -83,6 +134,24 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(issues, Has.Count.EqualTo(1));
             Assert.That(issues[0].File, Is.EqualTo(ContentFiles.Visuals));
             Assert.That(issues[0].Severity, Is.EqualTo(ContentSeverity.Error));
+        }
+
+        // JSON として読めないファイルを、ファイルごとにエラーにする（レビューで見つかった例）
+        [Test]
+        public void UnparsableFilesAreErrors()
+        {
+            var files = new Dictionary<string, string>
+            {
+                [ContentFiles.Balance] = "{\"cost\":",
+                [ContentFiles.Visuals] = "",
+                [ContentFiles.Text] = "{broken}",
+            };
+
+            var issues = ContentValidator.Validate(f => files[f]);
+
+            Assert.That(issues.Select(i => i.File), Is.EquivalentTo(ContentFiles.All));
+            Assert.That(issues.Select(i => i.Severity), Is.All.EqualTo(ContentSeverity.Error));
+            Assert.That(issues.Select(i => i.Code), Is.All.EqualTo("syntax"));
         }
 
         // リポジトリにある実際の制作データに、検証エラーがないこと（15.2）
