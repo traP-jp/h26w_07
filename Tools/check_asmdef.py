@@ -26,7 +26,11 @@ ALLOWED = {
     "Infrastructure": {"Contracts.Common"},
     "Infrastructure.Content": {"Contracts.Common", "Contracts.Game", "Game.Core"},
     "CompositionRoot": None,  # すべて可
+    "EditorTools": None,  # すべて可。Editor 専用（content-editor.md 議題1）
 }
+
+# Editor プラットフォームだけに入れるアセンブリ。実行時のアセンブリからは参照できない
+EDITOR_ONLY = {"EditorTools"}
 
 def load_guid_map(root):
     """asmdef の GUID から名前を引く表（GUID 参照に対応するため）。"""
@@ -99,6 +103,11 @@ def check_references(root, found, guid_map, errors):
                 errors.append(f"{rel}: {PREFIX}{short} から {PREFIX}{r} への参照は許可されていない")
         if short == "Game.Core":
             check_core(rel, data, external, errors)
+        if short in EDITOR_ONLY and data.get("includePlatforms") != ["Editor"]:
+            errors.append(f"{rel}: {PREFIX}{short} は includePlatforms を [\"Editor\"] だけにする")
+        for r in sorted(own & EDITOR_ONLY):
+            if short not in EDITOR_ONLY:
+                errors.append(f"{rel}: 実行時のアセンブリから Editor 専用の {PREFIX}{r} は参照できない")
     return graph
 
 

@@ -76,6 +76,7 @@ Assets/
 | `Infrastructure`（Persistence、Configuration、SceneNavigation、Audio） | `Contracts.Common` | 3.2「共通サービスは Game に依存しない」 |
 | `Infrastructure.Content`（制作データの読込） | `Contracts.Common`、`Contracts.Game`、`Game.Core` | 3.2「Game 固有の制作データ等を扱う実装だけは許可」 |
 | `CompositionRoot` | すべて | 3.2。構築・接続のためだけに参照する |
+| `EditorTools`（`Program/EditorTools/`） | すべて | Editor 専用（`includePlatforms: ["Editor"]`）。ビルドに入らず、実行時のアセンブリからは参照しないので、実行時の依存の向きは変わらない（content-editor.md 議題1） |
 
 - アセンブリ名は `Hackathon26Win07.` + 上表の名前です（例: `Hackathon26Win07.Game.TypeII`）。
 - Type I・II・III・Session は互いに参照しません。Start・Result・Settings も互いに参照しません。
@@ -212,7 +213,7 @@ public class GameLifetimeScope : LifetimeScope
 - 契約の実装クラスは、`.As<I〜>()` でインターフェースとして登録します。
 - `InputFrame` と公開状態は、引数と戻り値（または配信）で受け渡すデータの型です。Inject はしません。
 - Core の状態を変更するのは Type II だけです（architecture.md 5.2, 13）。
-- `GameLifetimeScope` を編集するのは統合担当だけです。
+- `GameLifetimeScope` のコードを編集するのは統合担当だけです。シーンに置いた `GameLifetimeScope` の部品は Game のシーン所有者のものですが、`[SerializeField]` を持たせないので、シーン側で設定する値はありません。
 - シーンに置いた View は、1つのシーンに1つしか置かない型に限り、`builder.RegisterComponentInHierarchy<T>()` で登録します。LifetimeScope の `[SerializeField]` で受け渡さないので、View を増やすたびにシーンを編集せずに済みます。
   - 探すのは、LifetimeScope と同じシーンの中だけです。Root や別のシーンにあるものは見つかりません。
   - 同じ型が複数あると、最初に見つかった1つが警告なしに使われます。そのため、同じ型を複数置く View には使いません。

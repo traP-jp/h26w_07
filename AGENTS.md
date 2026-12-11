@@ -9,7 +9,10 @@
   - 機能分割・依存関係・状態管理・Lifecycle: `docs/architecture.md`（アーキテクチャ設計書 2.0）
   - 開発手順・運用: `docs/team-development.md`。このリポジトリでの具体形は `docs/team-development-supplement.md`
   - 画像の納品仕様: `docs/graphics-order.md`（グラフィック発注書）
+  - 制作データの形・Editor のツール・当たり判定と配置: `docs/content-editor.md`（制作データ管理設計書）
+  - 自作コントローラの機器側の仕様: `docs/controller.md`（コントローラ定義書）
 - 文書どうし、または文書と指示が食い違うときは、独断で仕様を変えずに人間に確認する。
+- 用語は `GLOSSARY.md` に合わせる。
 - 継ぎ目（Contracts）の草案は `docs/contracts.md`。未決の設計は GitHub の Design の Issue（D01〜）で合意してから実装する。
 - チュートリアル・練習モードは今回実装しない（spec.md 15）。
 - 実装前に、触る Package の節を architecture.md で確認する（Game の内部: 5〜8、Result: 9、Settings: 10、Scene と Scope: 12、状態の正本: 13）。
@@ -22,7 +25,7 @@
 - Type I・II・III・Session は互いに参照しない。Start・Result・Settings も互いに参照しない。
 - Contracts.Common は Contracts.Game と Core を参照しない。Infrastructure（共通サービス）は Game に依存しない。
 - Flow のような新しい Package を作らない。独自の DSL・ラッパー・Lifecycle 基盤を作らない（architecture.md 1）。
-- 依存は VContainer のコンストラクタ Inject で受け取る。`new`・static・`Find` で他 Package の実装を取りに行かない。
+- 依存は VContainer のコンストラクタ Inject で受け取る。`new`・static・`Find` で他 Package の実装を取りに行かない。Edit モードの Editor のツールだけは、開いているシーンの部品を `FindObjectsByType` で集めてよい（content-editor.md 13.1）。
 - R3 の購読は所有者の寿命に合わせて必ず破棄する（`AddTo`、`CompositeDisposable`）。
 
 ## コード
@@ -37,6 +40,7 @@
 - ブランチ名は `traQID/内容`。1日以内にマージできる大きさにする。
 - PR は squash merge。タイトルとコミットメッセージは日本語、1行目は50字程度の要約。
 - 契約（Contracts と、Core が公開する型）の名前変更・削除・意味の変更は、PR タイトルに【契約変更】を付ける。追加は自由。
-- `ProjectSettings/`、`InputSystem_Actions.inputactions`、`GameLifetimeScope` は統合担当の承認なしに変更しない。
+- `ProjectSettings/`、`InputSystem_Actions.inputactions`、`GameLifetimeScope` のコードは統合担当の承認なしに変更しない。
+- シーン・プレハブを編集する前に、team-development.md 6.1（シーン所有者、シーンに直接置くもの、インスタンスで上書きしてよい値）を読む。AI には、頼んだ人に当てはまる決まりを当てはめる。
 - `Assets/_Sandbox/` のアセットを、コミットするアセットから参照しない。
 - DOTween（`Assets/Plugins/Demigiant/`）は公式配布物のまま置いている。ライセンス上、改変しない。
