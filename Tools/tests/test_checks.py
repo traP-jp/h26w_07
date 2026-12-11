@@ -154,7 +154,25 @@ class CheckAssetsTest(unittest.TestCase):
         self.repo.commit("delete")
         code, out = self.repo.run(check_assets)
         self.assertEqual(code, 1)
-        self.assertIn(f"error: Assets/Prefabs/A.prefab:5: 削除されたアセットを参照している (Assets/Materials/B.mat、GUID {guid(2)})", out)
+        self.assertIn(f"error: Assets/Prefabs/A.prefab:5: 削除されたか GUID が変わったアセットを参照している (Assets/Materials/B.mat、GUID {guid(2)})", out)
+
+    def test_reference_to_regenerated_meta(self):
+        # 同じパスで .meta が作り直され、GUID だけが変わった
+        self.repo.asset("Assets/Prefabs/A.prefab", guid(1), prefab_referencing(guid(2)))
+        self.repo.commit("add")
+        self.repo.write("Assets/Materials/B.mat.meta", f"fileFormatVersion: 2\nguid: {guid(8)}\n")
+        self.repo.commit("regenerate meta")
+        code, out = self.repo.run(check_assets)
+        self.assertEqual(code, 1)
+        self.assertIn(f"error: Assets/Prefabs/A.prefab:5: 削除されたか GUID が変わったアセットを参照している (Assets/Materials/B.mat、GUID {guid(2)})", out)
+
+    def test_edited_meta_keeping_guid_is_valid(self):
+        self.repo.asset("Assets/Prefabs/A.prefab", guid(1), prefab_referencing(guid(2)))
+        self.repo.commit("add")
+        self.repo.write("Assets/Materials/B.mat.meta", f"fileFormatVersion: 2\nguid: {guid(2)}\nlabels: [x]\n")
+        self.repo.commit("edit meta")
+        code, out = self.repo.run(check_assets)
+        self.assertEqual(code, 0, out)
 
     def test_moved_asset_is_valid(self):
         self.repo.asset("Assets/Prefabs/A.prefab", guid(1), prefab_referencing(guid(2)))

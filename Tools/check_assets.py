@@ -5,7 +5,7 @@ git で追跡しているファイルだけを対象にする。
 
 - Invalid（エラー）: .meta の欠落・孤立、GUID の重複、マージコンフリクトの残存、
   Assets/_Sandbox/ や git 管理外のアセットへの参照、
-  削除されたアセットへの参照（git の履歴で、削除された .meta が持っていた GUID）
+  削除されたアセットへの参照（git の履歴で、削除された .meta や書き換わる前の .meta が持っていた GUID）
 - Unverifiable（警告）: リポジトリにも履歴にもない GUID（Unity 組み込み、UPM パッケージ等）
 
 削除されたアセットの検出には git の全履歴が要る。浅い clone では警告を出し、検出が不完全になる。
@@ -122,9 +122,13 @@ def untracked_guids(root, tracked_set):
     return guid_to_path
 
 
-def deleted_guids(root):
-    """履歴で削除された .meta の GUID から、削除前のアセットのパスを引く表。"""
-    log = git(root, "log", "--diff-filter=D", "--no-renames", "--format=commit %H",
+def vanished_guids(root):
+    """履歴で削除された .meta と書き換えられた .meta の、変更前の GUID からアセットのパスを引く表。
+
+    同じパスで .meta が作り直されると GUID だけが変わり、旧 GUID への参照が切れる。
+    書き換え前の GUID が今も使われていれば、check_reference で先に Valid になる。
+    """
+    log = git(root, "log", "--diff-filter=DM", "--no-renames", "--format=commit %H",
               "--name-only", "-z", "--", "Assets").decode("utf-8")
     # -z では、コミットの行とファイル名が NUL で区切られる
     specs, commit = [], None
@@ -156,7 +160,7 @@ def check_reference(location, guid, known, errors, unverifiable):
     """1件の GUID 参照を Valid・Invalid・Unverifiable に分類する。location は「パス:行」。"""
     if guid.startswith("0000000000000000"):
         return  # Unity 組み込み
-    tracked_guid, local_guid, deleted_guid = known
+    tracked_guid, local_guid, vanished_guid = known
     target = tracked_guid.get(guid) or local_guid.get(guid)
     if target is not None and target.startswith(SANDBOX_PREFIX):
         errors.append(f"{location}: Assets/_Sandbox/ のアセットを参照している ({target})")
@@ -164,8 +168,8 @@ def check_reference(location, guid, known, errors, unverifiable):
         pass  # Valid
     elif target is not None:
         errors.append(f"{location}: git で管理されていないアセットを参照している ({target})")
-    elif guid in deleted_guid:
-        errors.append(f"{location}: 削除されたアセットを参照している ({deleted_guid[guid]}、GUID {guid})")
+    elif guid in vanished_guid:
+        errors.append(f"{location}: 削除されたか GUID が変わったアセットを参照している ({vanished_guid[guid]}、GUID {guid})")
     else:
         unverifiable[guid].add(location.rsplit(":", 1)[0])
 
@@ -206,7 +210,7 @@ def main():
     assets = [p for p in tracked if p.startswith("Assets/")]
 
     asset_count, metas = check_meta_files(assets, errors)
-    known = (tracked_guids(root, metas, errors), untracked_guids(root, set(tracked)), deleted_guids(root))
+    known = (tracked_guids(root, metas, errors), untracked_guids(root, set(tracked)), vanished_guids(root))
     unverifiable = check_contents(root, tracked, known, errors)
 
     warnings = []

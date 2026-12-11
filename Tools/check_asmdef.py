@@ -56,7 +56,7 @@ def load_asmdefs(root, errors):
     """Assets/Program/ の asmdef を読み、アセンブリ名（接頭辞なし）から (パス, 内容) を引く表を返す。"""
     found = {}
     for path in sorted((root / "Assets" / "Program").glob("**/*.asmdef")):
-        rel = path.relative_to(root)
+        rel = path.relative_to(root).as_posix()  # Windows でも / で表記する
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
         except ValueError as e:
@@ -87,7 +87,7 @@ def check_references(root, found, guid_map, errors):
     """5.7 の表に照らして参照を検査し、自作アセンブリ間の参照グラフを返す。"""
     graph = {}
     for short, (path, data) in found.items():
-        rel = path.relative_to(root)
+        rel = path.relative_to(root).as_posix()  # Windows でも / で表記する
         if short not in ALLOWED:
             errors.append(f"{rel}: 5.7 の表にないアセンブリ {PREFIX}{short}。表に追加してから作る")
             continue
