@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    制作データの検証（Infrastructure.Content の Data/）を Unity なしでテストする（制作データ管理設計書 15.2）。
+    Data/ のソースを直接取り込み、Unity と同じ C# 9.0 でコンパイルする。
+    net9.0 向けだが、RollForward=Major により .NET 10 のランタイムでも実行できる。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RollForward>Major</RollForward>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Hackathon26Win07.Infrastructure.Content.Tests</RootNamespace>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!--
+      C# の静的解析（team-development.md 10.2・10.7）。警告は CI で PR の注釈になるが、ビルドは止めない。
+      Unity に依存する Package は dotnet でコンパイルできないので、ここでは Data/ を解析する。
+    -->
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Recommended</AnalysisMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Program/Infrastructure/Content/Data/**/*.cs" LinkBase="Data" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="NUnit" Version="4.3.2" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+    <!-- IDisposable の破棄漏れ（team-development.md 10.4）。Unity 側の導入は B07 -->
+    <PackageReference Include="IDisposableAnalyzers" Version="4.0.8" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>
