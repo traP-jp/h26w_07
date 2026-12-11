@@ -37,7 +37,11 @@ env:
 jobs:
   test:
     name: Unity のコンパイルとテスト（EditMode・PlayMode）
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'unity-ci')
+    # PR では unity-ci ラベルがあるときだけ。ほかのラベルを付け外ししただけでは走らせない
+    if: >-
+      github.event_name != 'pull_request'
+      || (contains(github.event.pull_request.labels.*.name, 'unity-ci')
+          && (github.event.action != 'labeled' || github.event.label.name == 'unity-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -95,8 +99,12 @@ jobs:
         with:
           targetPlatform: StandaloneWindows64
           buildsPath: build
+          buildName: 26winter_07  # 実行ファイルの名前（ProjectSettings の productName と同じ）
       - uses: actions/upload-artifact@v7
         with:
           name: windows-build-${{ github.sha }}
-          path: build/StandaloneWindows64
+          # Burst のデバッグ情報（*_DoNotShip）は配らない
+          path: |
+            build/StandaloneWindows64
+            !build/StandaloneWindows64/*_DoNotShip
           retention-days: 7
