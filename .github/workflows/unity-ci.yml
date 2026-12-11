@@ -1,0 +1,102 @@
+# Unity を必要とする検査（team-development.md 10.7）。game-ci の Docker イメージで実行する。
+# 実行するとき: main への push、手動実行、PR に unity-ci ラベルが付いているとき（全 PR では実行しない。必須のチェックにもしない）
+# 手動実行で「Windows 版もビルドする」を選ぶと、テストのあとで Windows（Mono）版を成果物として残す。Mac 版はビルド担当が手元で作る（5.9）。
+#
+# Secrets（CI 用の Unity アカウントの持ち主だけが登録する。パスワードはチームに教えない）:
+#   UNITY_LICENSE  Unity Hub で Personal を有効にしてできた Unity_lic.ulf の中身
+#   UNITY_EMAIL    そのアカウントのメールアドレス
+#   UNITY_PASSWORD そのアカウントのパスワード
+name: Unity CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+    inputs:
+      build-windows:
+        description: Windows 版もビルドする
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  checks: write # テストの結果を Check として PR に出す
+
+# 同じブランチで続けて実行したら、古い方を止める
+concurrency:
+  group: unity-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+  UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+  UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+
+jobs:
+  test:
+    name: Unity のコンパイルとテスト（EditMode・PlayMode）
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'unity-ci')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Secrets が登録されているか
+        run: |
+          if [ -z "$UNITY_LICENSE" ] || [ -z "$UNITY_EMAIL" ] || [ -z "$UNITY_PASSWORD" ]; then
+            echo "::error::UNITY_LICENSE・UNITY_EMAIL・UNITY_PASSWORD の Secrets が登録されていない（.github/workflows/unity-ci.yml の先頭を参照）"
+            exit 1
+          fi
+      - name: ランナーのディスクを空ける
+        # Unity のイメージは大きく、そのままではディスクが足りなくなることがある
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-test-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-${{ github.sha }}
+          restore-keys: |
+            Library-test-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-
+            Library-test-
+      - uses: game-ci/unity-test-runner@v4
+        with:
+          testMode: all
+          artifactsPath: test-results
+          checkName: Unity テストの結果
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: unity-test-results
+          path: test-results
+          retention-days: 7
+
+  build-windows:
+    name: Windows 版のビルド
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && inputs.build-windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: ランナーのディスクを空ける
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-StandaloneWindows64-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-${{ github.sha }}
+          restore-keys: |
+            Library-StandaloneWindows64-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-
+            Library-StandaloneWindows64-
+      - uses: game-ci/unity-builder@v6
+        with:
+          targetPlatform: StandaloneWindows64
+          buildsPath: build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-build-${{ github.sha }}
+          path: build/StandaloneWindows64
+          retention-days: 7
