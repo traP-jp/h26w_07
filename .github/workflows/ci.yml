@@ -35,8 +35,11 @@ jobs:
       - name: 検査スクリプトのテスト
         run: python3 -I -m unittest discover -s Tools/tests -v
       - name: asmdef の依存関係
+        if: ${{ !cancelled() }}  # 前の検査が失敗しても、すべての検査の結果を出す
         run: python3 -I Tools/check_asmdef.py .
       - name: GUID・.meta・参照の整合性
+        if: ${{ !cancelled() }}  # 前の検査が失敗しても、すべての検査の結果を出す
         run: python3 -I Tools/check_assets.py .
       - name: シーンの存在と Build Settings への登録
+        if: ${{ !cancelled() }}  # 前の検査が失敗しても、すべての検査の結果を出す
         run: python3 -I Tools/check_scenes.py .
