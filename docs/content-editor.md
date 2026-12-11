@@ -84,7 +84,7 @@ flowchart LR
 | 6 | 動ける範囲の外に出ようとしたときの扱い | 該当 Issue の作業者 | 範囲の境界で止める |
 | 7 | 仕様書とこの文書との食い違い | — | 解決済み。仕様書16章を JSON に直し、18章の見下ろしの描き方の保留は D01 で解消した |
 | 8 | 料理を鍋と一緒に描くか | イラスト担当 | 発注書の未決事項。鍋と別に描けば、料理の状態ごとのスロット（`dish.料理ID.状態`）をそのまま使える |
-| 9 | 受け渡し口の数 | — | 解決済み。仕様書のとおり3か所（奥・中央・手前）。論理座標と判定は D06・D09 で決める |
+| 9 | 受け渡し口の数 | — | 解決済み。左右各3か所（奥・中央・手前）。D06 に従い鍋と指定口の境界接触を含む重なりで判定する。座標・形状・寸法は D09 で決める |
 | 10 | Core が判定の形と配置を受け取る形 | 統合担当・該当 Issue の作業者 | `GameSimulation` が `GameRules` とは別に `HitShapeSet` と `LayoutRule` を受け取る形を契約に足す（D09）。Game のシーンの `StageLayout` が、鍋・火の `HitShapeAuthoring` と虫・落下物のプレハブへの参照を持つ。`RegisterTypeII()` の中で `RegisterComponentInHierarchy<StageLayout>()` として登録し、`GameLifetimeScope` は変えない（`[SerializeField]` で LifetimeScope に渡さない） |
 | 11 | AI がシーンとプレハブを操作する手段 | 統合担当 | MCP for Unity を使う。操作は14章の規則に従う |
 | 12 | シーン所有者 | チーム | Start・Game・Result ごとに1人を Push 型で割り振る（チーム開発の決定事項 0.4・6.1）。名前は未定 |
@@ -170,6 +170,8 @@ flowchart LR
 | `bug.spawnIntervalSec` / `lifetimeSec` / `speed` | 秒 / 秒 / ユニット/秒 | (0, 600] / (0, 600] / 0〜100 | `BugRule` |
 
 `presentation` の項目は `reactionTiers.greatPct`・`reactionTiers.goodPct`（客の反応の段階の境目。0〜100、great > good）と `nearBurnSmokePct`（焦げポイントがこの割合を超えたら煙を出す。0〜100）。
+
+[D06](design/D06_受け渡し口と同一Tickの判定順.md) の調整値も `balance.json` で管理する。氷による火力の倍率（%）・鍋の冷却量（℃）・各効果の持続時間（秒）、虫の追尾の強さ、妨害頻度や難易度などの判定用の値は `core` に置く。具体値はプレイテストで調整する。
 
 項目の一覧は仕様書に合わせて足す。`GameRules` の項目名は契約（D05）で決める名前（`DurationTicks` など）に合わせる。
 

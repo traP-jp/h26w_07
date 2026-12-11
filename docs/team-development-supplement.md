@@ -1,9 +1,9 @@
 # チーム開発の決定事項と事前準備 補足
 
-[team-development.md](team-development.md)（正本の写し）を、このリポジトリの実際の構成に合わせて具体化したもの。節番号は team-development.md に揃える。
+[チーム開発の決定事項](<26冬ハッカソン07班 チーム開発の決定事項と事前準備.md>)を、実リポジトリ（traP-jp/h26w_07）の実際の構成に合わせて具体化したもの。節番号はチーム開発の決定事項に揃える。
 
-- team-development.md・[architecture.md](architecture.md)・[spec.md](spec.md) と食い違う場合はそちらが正。食い違いに気づいたら、独断で直さず統合担当に知らせる。
-- 正本（fken57/h26w_07_docs_with_ai）に取り込まれた項目は、この文書から消す（[README.md](README.md)）。
+- チーム開発の決定事項・[アーキテクチャ設計書 2.0](<26冬ハッカソン07班 アーキテクチャ設計書 2.0.md>)・[仕様書](<26冬ハッカソン07班 仕様書（要件定義）.md>)と食い違う場合はそちらが正。食い違いに気づいたら、独断で直さず統合担当に知らせる。
+- 文中のファイル名は実リポジトリの `docs/` での名前（`team-development.md` はチーム開発の決定事項、`architecture.md` はアーキテクチャ設計書 2.0、`spec.md` は仕様書、`graphics-order.md` はグラフィック発注書）。
 
 ---
 
@@ -116,7 +116,7 @@ flowchart TD
 
 ### 5.8 Action Map
 
-> 入力の形（役割ごとに分けるか、受け取りと納品を1つにまとめるか、ホイールの変換をどこで行うか）は [#9 D02](https://github.com/traP-jp/h26w_07/issues/9) で合意する。下の表は現在の `InputSystem_Actions.inputactions` の内容で、D02 の合意後に直す。
+> [D02 #9](https://github.com/traP-jp/h26w_07/issues/9) の入力契約を [D08 #15](https://github.com/traP-jp/h26w_07/issues/15) に合わせて改訂した。Type Iは有効なつまみ位置を優先し、位置を取得できないときだけホイールの差分を使う。下表はAction Mapの役割を示す。実機のバインドはD08で確認する。
 
 Action Map の構成（architecture.md 6.1・6.2・7.2・8.2）
 
