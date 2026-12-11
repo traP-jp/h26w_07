@@ -227,19 +227,81 @@ Type I・II・III・Sessionは互いの具象実装を直接参照しない。Co
 
 ## 6. Sessionと入力同期
 
-物理コントローラはUSB HIDキーボード・マウスとして扱う（仕様書4章、D02・D08）。役割別の入力型（鍋のMove／Interact、火のMove／WheelDelta）、Type Iで感度を適用→Sessionで累積→Coreで加算・0〜1に制限する流れを契約設計の提案とする。絶対つまみState・HasKnob・入力方式切替は現行の機器仕様では要求しない。具体的な型・Tick競合・正規化はD02で承認する。
+**D02（[Issue #9](https://github.com/traP-jp/h26w_07/issues/9)）Approved、2026-12-11。** 物理コントローラはUSB HIDキーボード・マウスとして扱う（仕様書4章）。入力契約は操作対象を基準に定義し、入力主体や物理デバイスをCoreに持ち込まない。絶対つまみState・HasKnob・入力方式切替は不要。実機のスクロール値の正規化・端点等の確認はD08に残す。
 
 ### 6.1 入力の分類
 
 | 種類 | 例 | 保持規則 |
 |---|---|---|
 | State | 移動方向 | 最新値を保持 |
-| Delta | ホイールの変化量（USB HID自作つまみを含む） | 次回消費まで累積 |
-| Edge | 受取・納品ボタンの押下 | 次回消費まで記録 |
+| Delta | 火力の変化要求（PowerDelta） | 次回消費まで加算・累積 |
+| Edge | 受取・納品操作（Interact） | 次回消費までboolで記録。複数押下は1回にまとめる |
 
 Sessionの入力書込契約と入力取得契約を分離する。Type Iには書込権限を、Type IIには取得・消費権限を与える。Offlineでは両契約が同一のSession実体に接続されることを保証する。
 
 2人分の入力を不可分なInputFrameとして扱い、Tickごとの取得および消費を原子的に実行する。無操作も有効な入力である。入力が取得できなければCoreを更新しない。
+
+#### 6.1.1 入力の意味論と公開型（D02-1・D02-6）
+
+Coreの公開型として、不変な値であるInputFrameをPotInputとFireInputの直積として定義する。人間、NPC、ネットワークなどの入力主体は型に含めない。役割は意味論的に分離するが、時間的には同一Tickの不可分な値として扱う。
+
+| 型 | フィールド | 型・分類 |
+|---|---|---|
+| PotInput | Move | Vector2F / State |
+| PotInput | Interact | bool / Edge |
+| FireInput | Move | Vector2F / State |
+| FireInput | PowerDelta | float / Delta |
+| InputFrame | Pot, Fire | PotInput, FireInput |
+
+Vector2FはUnity非依存の2次元ベクトル型。フィールド名と型は契約の具体形を示し、構築・等価性等の実装詳細は実装時に定める。
+
+Interactは前回の消費以降に新しい押下が1回以上あったことを示す。長押しは新たなEdgeではない。同一Tickまでに複数回押下してもtrueの1回分として扱う。受取と納品の区別はCoreが現在の鍋の位置・料理保持状態から決める。料理を保持しているかどうか（例：HasOrder）はCoreの世界状態であり、入力のInteractとは別の意味を持つ。
+
+#### 6.1.2 火力変更の責務（D02-2）
+
+Type Iが物理入力の正規化とユーザー設定の感度を適用し、デバイス非依存のPowerDeltaをSessionに書く。Sessionは次回消費まで加算・累積する。Type IIは確定InputFrameを取得してCoreに渡す。現在の火力・上下限・氷による弱体化はCoreのみが管理する。
+
+通常Tickでの火力更新は `h_next = clamp(h + PowerDelta, 0, 1)` とする。同一Tick内では正負を含む変化量を累積してから一度だけclampし、入力イベントごとのclampは行わない。上下限を超えた量は次Tickへ持ち越さない。
+
+| 現在の火力 | Tick内の入力（感度適用後） | 更新後 |
+|---|---|---|
+| 0.95 | +0.20, -0.10（同一Tick） | 1.00 |
+| 0.95 | +0.20 | 1.00 |
+| 1.00 | -0.10（次Tick） | 0.90 |
+| 0.00 | -0.30 | 0.00 |
+| 0.00 | +0.10（次Tick） | 0.10 |
+
+#### 6.1.3 Session契約（D02-3）
+
+以下のインターフェースはGame Contractsに置く。InputFrame・PotInput・FireInput・Vector2FはCoreの公開型とする。Type Iは書込契約のみ、Type IIは取得・消費および停止・再開の契約を利用する。Offlineでは同一Session実体に両契約を接続する。
+
+```csharp
+public interface IInputSessionWriter
+{
+    void SetPotMove(Vector2F move);
+    void PressInteract();
+    void SetFireMove(Vector2F move);
+    void AddPowerDelta(float delta);
+}
+
+public interface IInputSessionReader
+{
+    bool TryTake(out InputFrame frame);
+    void Suspend();
+    void Resume();
+}
+```
+
+TryTake成功時は両方のStateを保持したままDelta・Edgeのみ消費する。失敗時は消費しない。Suspend・ResumeはType IIが扱う消費Lifecycleの一部であり、別インターフェースへ分割しない。
+
+| 状況 | TryTake | Pot.Move / Interact | Fire.Move / PowerDelta |
+|---|---|---|---|
+| 無操作 | true | (0,0) / false | (0,0) / 0 |
+| 鍋を右、火を奥へ動かし、受取・納品を押す | true | (1,0) / true | (0,1) / 0 |
+| 同じ移動を維持し、火力を+0.02、-0.01変更 | true | (1,0) / false | (0,1) / +0.01 |
+| 取得失敗 | false | 使用不可 | 使用不可 |
+
+座標成分の例は右・奥を正とする表記例であり、正式な座標系の詳細はD09に従う。取得失敗はゼロ入力とは異なり、Coreを進めない。
 
 ### 6.2 停止・再開時の入力（A-10）
 
@@ -277,7 +339,11 @@ sequenceDiagram
     T->>C: 通常Tickを実行
 ```
 
-停止・再開境界で入力の受付、破棄、取得が競合しないようにする。Stateの観測は停止させないことを原則とし、Unity Input Systemの標準API等を利用する。入力デバイスの切断等によってStateが無効になった場合の再取得・初期化は詳細設計で定める。
+停止・再開境界で入力の受付、破棄、取得が競合しないようにする。Stateの観測は停止させないことを原則とし、Unity Input Systemの標準API等を利用する。
+
+#### デバイス切断・再接続（D02-5）
+
+デバイス固有の処理はType I内部で完結する。移動キーを押したまま切断された場合は該当入力元のStateを無効化し、残る有効な入力を反映する。再接続時は現在のStateを再取得し、古い押下を新しいEdgeとして扱わない。つまみの切断・再接続は現在の火力を変更せず、物理的なつまみ位置を絶対値として反映しない。市販のキーボード・マウスでそのまま代用可能とし、切断による営業の自動停止は行わない。Session・Type II・Coreにデバイス切断通知を持ち込まない。独自のデバイス管理基盤は作らず、実機検証はD08で行う。
 
 移動方向の押下継続はStateとして扱う。自作つまみはマウスホイールと同じ相対入力であり、Deltaとして扱う。Edgeは一時停止中に押されたボタンを押し続けていても、その古い押下を再開時の新しい操作として扱わない。
 
@@ -327,6 +393,7 @@ stateDiagram-v2
 - 営業終了条件（通常営業では180秒経過）はCoreが判定する。
 - 一時停止・再開等は通常のInputFrameとは別の制御経路で受け付ける。一時停止中も再開要求を処理できなければならない。
 - 通常更新と制御要求はType IIが直列化する。別スレッドからCoreを同時に実行しない。
+- D02-4：営業制御要求を通常Tickより優先する。既に実行中のTickは中断せず完了させる。次のTickの開始前に制御要求を処理し、CoreがRunningの場合のみInputFrameを取得して通常Tickを実行し、出力を配信する。Paused中は通常Tickを実行しない。制御による状態変更は通常Tickがなくても配信する。
 - 一時停止中の実時間をDriverの未実行Tickとして積算しない。再開後に停止時間分をまとめて処理しない。
 - FixedTickDriverの発火とゲーム内時間の進行を区別する。Coreの通常更新が実行された場合にのみゲーム内時間が進行する。
 
@@ -690,7 +757,9 @@ Program/
 - [ ] Coreは通信、R3、VContainer、Unityおよび外部実時間に依存しない。
 - [ ] 2人分の入力は不可分なInputFrameとして取得・消費される。
 - [ ] 入力イベントの発火頻度・描画周期が通常Tickの更新回数を決定しない。
-- [ ] InputFrameが取得できない場合はCoreが進行しない。
+- [ ] InputFrameが取得できない場合はCoreが進行しない。取得失敗時は入力を消費せず、無操作の有効なInputFrameと区別する。
+- [ ] Interactは消費までboolで保持され、同一Tickの複数押下は1回として扱われる。
+- [ ] PowerDeltaは感度適用後に累積され、CoreがTick単位で加算・clampし、超過分を次Tickへ持ち越さない。
 - [ ] 同一の初期状態・Seed・入力列・制御要求列で同一の結果が得られる。
 - [ ] Coreの状態をType II以外から直接変更できないようにする。
 - [ ] 表示側のViewを破棄しても最新公開状態から再構築できる。
@@ -700,6 +769,8 @@ Program/
 
 - [ ] Pause・Resumeと通常更新が同時に実行されない。
 - [ ] Paused中にTickおよびゲーム内時間が進まない。
+- [ ] Tick開始前の営業制御要求が通常更新より優先され、実行中のTickは中断されない。
+- [ ] デバイス切断・再接続時に古い移動Stateが残らず、火力は位置の再取得によって変化しない。
 - [ ] Paused中も制御要求を処理できる。
 - [ ] 停止中に変更された最新のStateが再開後のInputFrameに反映される。
 - [ ] 停止前の未消費分および停止中のDelta・Edgeが再開時に適用されない。
@@ -739,12 +810,18 @@ Program/
 | A-11 | Unity等の標準機能による演出停止 | Approved（基本方針） |
 | A-12 | Start・Game・Resultの3シーン構成 | 採用案 |
 | A-13 | Result Applicationのシーン非依存な実行・結果引継ぎ | A-12に伴う採用案 |
+| D02-1 | 操作対象別InputFrame（PotInput × FireInput） | Approved |
+| D02-2 | PowerDeltaの責務分離・Tick単位clamp | Approved |
+| D02-3 | Session書込／取得契約・Suspend／Resume | Approved |
+| D02-4 | 営業制御要求の優先 | Approved |
+| D02-5 | Type Iでのデバイス切断・再接続処理 | Approved |
+| D02-6 | InteractのboolによるEdge保持 | Approved |
 
 ### 17.1 後続設計に残す事項
 
 - 具体的なクラス、インターフェース、共有データ型、asmdef構成、状態変更権限の実装方法。
 - 通常Tick・制御要求・出力配信の直列化、購読開始・停止等の具体的なLifecycle。
-- 入力デバイス切断・再接続等に伴うStateの再取得・無効化、停止・再開境界での競合処理。
+- D02で承認した入力契約・切断再接続・停止再開規則の具体的な実装と実機検証（D08を含む）。
 - 演出、音声、非同期処理等の具体的な停止対象と標準APIの利用方法。
 - Scene間の営業結果伝達契約、結果一時保持の有効期限、重複処理、遷移・保存失敗時の扱い。
 - Settingsの具体的な項目・UI・保存および反映タイミング。

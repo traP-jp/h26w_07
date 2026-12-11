@@ -26,7 +26,7 @@
 | 時計回り | wheel > 0 | `<Mouse>/scroll/y` |
 | 反時計回り | wheel < 0 | `<Mouse>/scroll/y` |
 
-MoveはValue／Vector2（2D Vector Composite）、DialはPass Through／Axisを候補とする。元資料のAction Map名Playerは機器側資料の例であり、実際のAction MapはD02で役割別に確定する。
+MoveはValue／Vector2（2D Vector Composite）、DialはPass Through／Axisを候補とする。元資料のAction Map名Playerは機器側資料の例である。D02で承認した役割別入力契約に合わせ、実際のAction Mapの具体名・設定は入力実装時に整合させる。
 
 ## 信号処理
 
@@ -34,6 +34,6 @@ MoveはValue／Vector2（2D Vector Composite）、DialはPass Through／Axisを�
 - 全可動域100ステップを基準とし、THRESHOLD=655を調整初期値とする（初期案の1500より後段の100ステップ仕様を優先）。
 - 1回のHID送信は−127〜127の範囲。端数保持・ノイズ対策は機器側で確認する。
 - 正規化した1ステップにつき火力0.01を基準とする。OS／Input Systemが返すスクロール値は実測で確認する。
-- 相対入力のため、物理端点とゲーム内火力の初期値・再接続時の一致は別途検証が必要。停止中のDelta破棄も含め、D02・D08で扱いを決める。
+- D02で入力契約を承認済み。Type Iで正規化・感度適用したPowerDeltaをSessionで累積し、CoreがTick単位で火力を更新する。切断・再接続だけでは火力を変更しない。停止時・停止中のDeltaは破棄する。物理端点とゲーム内火力の初期値・実機の整合確認はD08で行う。
 
 元資料：2026-12-11共有の「コントローラ定義書.md」。入力仕様の重複を整理した版。
