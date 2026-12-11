@@ -25,7 +25,6 @@
 | ファイル | 内容 |
 |---|---|
 | [team-development-supplement.md](team-development-supplement.md) | team-development.md を、このリポジトリの実際の構成に合わせて具体化したもの（リポジトリの事実、DOTween、asmdef の参照表、Action Map、DI の登録メソッド）。正本に取り込まれた項目は消す |
-| [contracts.md](contracts.md) | 継ぎ目（Contracts）の草案。Design の Issue（D02〜D05）で合意した内容に合わせて直す。D02・D08 の決定（つまみは相対入力で、`HasKnob`・入力方式の切り替えは要求しない）はまだ反映していない |
 
 ## 同期のしかた
 

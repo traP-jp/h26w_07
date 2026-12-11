@@ -19,7 +19,7 @@
 | 仕様書（要件定義） | 料理・工程・適温・妨害などのルール。値をコードの外のデータで編集できるようにすること | データのファイルの形、編集のしかた、検証 |
 | グラフィック発注書 | 3840×2160 のキャンバス、台形の調理台、発注する絵の一覧 | 絵を画面に置くときの投影、画像ごとの配置の数値、ダミー |
 | アーキテクチャ設計書 2.0 | Core・Type I〜III・Contracts の分け方、決定性 | 判定を Core のどこでどう計算するか |
-| 実リポジトリの `docs/contracts.md` | `GameRules` と `IGameRulesProvider`（3.5）。表示用データの契約は未定 | `GameRules` に入れる値の元になるファイルと変換 |
+| 契約（Design の Issue D05・D09） | `GameRules` と `IGameRulesProvider`。表示用データの契約は未定 | `GameRules` に入れる値の元になるファイルと変換 |
 | チーム開発の決定事項 | 制作データの置き場所と `Resources.Load` で読むこと（5.2）、asmdef（5.7）、シーンとプレハブの決まり（6）、CI | Editor のツールの置き場所、検証のコマンド、テスト |
 | 実リポジトリの `AGENTS.md` | AI の作業の決まり（`new`・static・`Find` で実装を手に入れない、など） | Editor のツールでの例外、AI が制作データを編集する手順 |
 
@@ -79,13 +79,13 @@ flowchart LR
 | 1 | Editor のツールを置くアセンブリ | 統合担当 | 決定。Editor 専用の asmdef を1つ、`Hackathon26Win07.EditorTools`（`Assets/Program/EditorTools/`、Editor プラットフォームのみ）として置く。CompositionRoot と同じく、すべての自作アセンブリを参照してよい。実行時のアセンブリからは参照せず、ビルドにも入らないので、実行時の依存の向き（アーキテクチャ設計書 2.0 3.2）は変わらない。Infrastructure の下に置かないので、「Infrastructure は Game に依存しない」とも食い違わない |
 | 2 | Newtonsoft Json の導入 | 統合担当 | `com.unity.nuget.newtonsoft-json` を `Packages/manifest.json` に書く。いまはほかのパッケージの依存で入っているだけ |
 | 3 | CI への追加 | 統合担当 | `ci.yml` に、`Tests/Content.Tests` の `dotnet test` と、制作データの検証のコマンドを足す |
-| 4 | 表示用データ（visuals.json）の契約の置き場所 | 統合担当・該当 Issue の作業者 | contracts.md 3.5 で未定。Unity に依存しない表示用データの型を `Contracts.Game` に置き、Sprite への変換は Type III で行う |
+| 4 | 表示用データ（visuals.json）の契約の置き場所 | 統合担当・該当 Issue の作業者 | 契約は未定（D05）。Unity に依存しない表示用データの型を `Contracts.Game` に置き、Sprite への変換は Type III で行う |
 | 5 | モードごとの違いの持ち方 | 該当 Issue の作業者 | 保留。チュートリアル・練習モードは実装しない（仕様書 15）ので、いまのモードは通常営業だけ。モードが増えたら、`IGameRulesProvider.GetRules(GameMode)` の中でコードで違いを決め、値を調整したくなったら `balance.json` に区分を足す |
 | 6 | 動ける範囲の外に出ようとしたときの扱い | 該当 Issue の作業者 | 範囲の境界で止める |
 | 7 | 仕様書とこの文書との食い違い | — | 解決済み。仕様書16章を JSON に直し、18章の見下ろしの描き方の保留は D01 で解消した |
 | 8 | 料理を鍋と一緒に描くか | イラスト担当 | 発注書の未決事項。鍋と別に描けば、料理の状態ごとのスロット（`dish.料理ID.状態`）をそのまま使える |
 | 9 | 受け渡し口の数 | — | 解決済み。仕様書のとおり3か所（奥・中央・手前）。論理座標と判定は D06・D09 で決める |
-| 10 | Core が判定の形と配置を受け取る形 | 統合担当・該当 Issue の作業者 | `GameSimulation` が `GameRules` とは別に `HitShapeSet` と `LayoutRule` を受け取る形を contracts.md に足す。Game のシーンの `StageLayout` が、鍋・火の `HitShapeAuthoring` と虫・落下物のプレハブへの参照を持つ。`RegisterTypeII()` の中で `RegisterComponentInHierarchy<StageLayout>()` として登録し、`GameLifetimeScope` は変えない（`[SerializeField]` で LifetimeScope に渡さない） |
+| 10 | Core が判定の形と配置を受け取る形 | 統合担当・該当 Issue の作業者 | `GameSimulation` が `GameRules` とは別に `HitShapeSet` と `LayoutRule` を受け取る形を契約に足す（D09）。Game のシーンの `StageLayout` が、鍋・火の `HitShapeAuthoring` と虫・落下物のプレハブへの参照を持つ。`RegisterTypeII()` の中で `RegisterComponentInHierarchy<StageLayout>()` として登録し、`GameLifetimeScope` は変えない（`[SerializeField]` で LifetimeScope に渡さない） |
 | 11 | AI がシーンとプレハブを操作する手段 | 統合担当 | MCP for Unity を使う。操作は14章の規則に従う |
 | 12 | シーン所有者 | チーム | Start・Game・Result ごとに1人を Push 型で割り振る（チーム開発の決定事項 0.4・6.1）。名前は未定 |
 
@@ -171,7 +171,7 @@ flowchart LR
 
 `presentation` の項目は `reactionTiers.greatPct`・`reactionTiers.goodPct`（客の反応の段階の境目。0〜100、great > good）と `nearBurnSmokePct`（焦げポイントがこの割合を超えたら煙を出す。0〜100）。
 
-項目の一覧は仕様書に合わせて足す。`GameRules` の項目名は contracts.md 3.5（`DurationTicks` など）に合わせる。
+項目の一覧は仕様書に合わせて足す。`GameRules` の項目名は契約（D05）で決める名前（`DurationTicks` など）に合わせる。
 
 ### 8.3 型と整形
 
@@ -678,7 +678,7 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 |---|---|---|
 | 値の説明と検査 | 独自の属性（`Doc`、`ValueRange`、`UsedBy` など） | `Description`・enum・検証のコード（8.3） |
 | テスト | xUnit、1つのプロジェクト | NUnit、`Tests/Core.Tests` と `Tests/Content.Tests` |
-| `GameRules` の項目名 | `SessionTicks` など | contracts.md 3.5（`DurationTicks` など） |
+| `GameRules` の項目名 | `SessionTicks` など | 契約（D05）で決める名前（`DurationTicks` など） |
 | 制作データの読み込み | Editor の `ContentHub` がファイルを読む | 実行時は `Infrastructure.Content`、Edit モードは Editor のコード |
 
 ## 17. AI が作業するとき
