@@ -11,7 +11,7 @@
 | Tick の周期 | **60Hz**（`GameRules.TicksPerSecond = 60`） | 通常営業の 180 秒 = 10,800 Tick |
 | ゲーム内時間 | 整数の Tick 数（`long`）で持つ。秒への換算は表示側で行う | 実時間から独立させる（architecture.md 1, 7.2） |
 | Core の数値型 | `float` | Offline の完成を優先。異なる実行環境での決定性は保証しない。**Online に進むときに固定小数点等への変更を検討する**（architecture.md 7.4, 14.2） |
-| 2人の入力 | 同じ構成の `PlayerInput` を2つ並べる | 役割の違いは Core が解釈する。役割を変えても継ぎ目は変わらない |
+| 2人の入力 | 同じ構成の `PlayerInput` を2つ並べる（**#9 D02 で再検討中**。spec.md 4 は役割を固定している） | 役割の違いは Core が解釈する。役割を変えても継ぎ目は変わらない |
 | C# | 9.0。`record struct` は使わない | team-development.md 5.1 |
 
 以下のコードは形を示すための擬似コードで、コンストラクタ等は省略する。
@@ -21,7 +21,7 @@
 | 置き場所 | 置くもの |
 |---|---|
 | `Game.Core` | Core が受け取る・返す不変なデータ型（`InputFrame`、`WorldState`、`GameEvent`、`GameResult`、`GameRules` 等）と、Type II が使う Core の入口 |
-| `Contracts.Common` | アプリケーション共通の契約と、Core に依存しない受け渡し型（モード、開始条件、記録、設定、音、遷移） |
+| `Contracts.Common` | アプリケーション共通の契約と、Core に依存しない受け渡し型（記録、設定、音、遷移） |
 | `Contracts.Game` | Game 固有の契約（入力の書込・取得、営業制御、出力、結果の伝達、制作データ） |
 | `Result` | Result 内部の取得契約（Application と Presentation の間） |
 
@@ -43,19 +43,11 @@ flowchart LR
 
 ## 2. Contracts.Common
 
-### 2.1 モードと開始条件
+### 2.1 開始条件
 
-```csharp
-public enum GameMode { Normal, Tutorial }
+チュートリアル・練習モードは実装しない（spec.md 15、#8 D01）。営業は常に通常営業なので、開始条件の型は置かない。
 
-public sealed class GameStartRequest
-{
-    public GameMode Mode { get; }
-}
-```
-
-- architecture.md 3.1「営業開始時のモード等は Game 内部の Domain 型に依存しない形で定義する」に従う。
-- `GameMode` から Core の `GameRules` への変換は、`IGameRulesProvider`（3.5）が行う。
+- 営業開始に渡す値が必要になったら、architecture.md 3.1「営業開始時のモード等は Game 内部の Domain 型に依存しない形で定義する」に従ってここに足す。
 
 ### 2.2 シーン遷移
 
@@ -63,32 +55,26 @@ public sealed class GameStartRequest
 public interface ISceneNavigator
 {
     UniTask GoToStartAsync(CancellationToken ct);
-    UniTask GoToGameAsync(GameStartRequest request, CancellationToken ct);
+    UniTask GoToGameAsync(CancellationToken ct);
     UniTask GoToResultAsync(CancellationToken ct);
-}
-
-// Game Scope が開始条件を受け取るための読み取り専用の契約
-public interface IGameStartRequestSource
-{
-    GameStartRequest Current { get; }
 }
 ```
 
 - 実装は `Infrastructure`（SceneNavigation）、Root。
-- Result の再プレイは、直前の `GameStartRequest` で `GoToGameAsync` を呼ぶ。
+- 必須の遷移は Start → Game → Result → Start と、途中退出の Game → Start。Result からの直接再プレイは必須にしない（team-development.md 11.2）。
 
 ### 2.3 ハイスコア
 
 ```csharp
 public interface IHighScoreReader
 {
-    int Get(GameMode mode);
+    int Get();
 }
 
 public interface IHighScoreWriter
 {
     // H_new = max(H_old, score)。更新がなければ書き込まない
-    HighScoreUpdate Submit(GameMode mode, int score);
+    HighScoreUpdate Submit(int score);
 }
 
 public sealed class HighScoreUpdate
@@ -102,7 +88,7 @@ public sealed class HighScoreUpdate
 
 - 実装は `Infrastructure`（Persistence、PlayerPrefs）、Root。
 - `IHighScoreReader` は Start、`IHighScoreWriter` は Result Application だけが受け取る。
-- 記録対象のモード（チュートリアルを記録するか）は未決（team-development.md 0.2）。
+- 途中退出した営業を記録するかは #10 D03 で決める。
 
 ### 2.4 設定
 
@@ -136,7 +122,7 @@ public interface ISettingsScreen
 - 値の保持と永続化は `Infrastructure`（Configuration）、Root。設定値はシーンをまたいで保持される（architecture.md 10）。
 - `ISettingsWriter` は Settings だけが受け取る。`ISettingsScreen` は Start・Game（一時停止メニュー）が受け取る。
 - いずれもクライアント設定であり、Core の状態を直接変更しない（architecture.md 10）。
-- 変更通知を R3 で行うかどうかは未決（team-development.md 0.2）。本草案は R3 案。
+- 変更通知を R3 で行うかどうかは未決（team-development.md 0.3、#11 D04）。本草案は R3 案。
 
 ### 2.5 音
 
@@ -247,7 +233,7 @@ public sealed class StepResult
 }
 ```
 
-- `GameSimulation` は `RegisterTypeII()` でだけ登録し、ほかのパッケージには Inject しない（team-development.md 8.4）。
+- `GameSimulation` は `RegisterTypeII()` でだけ登録し、ほかのパッケージには Inject しない（team-development-supplement.md 8.4）。
 - Paused の間は `Step` を呼ばない。Finished の後は `Step` も `Resume` も受け付けない。
 
 ### 3.4 公開状態と出力（architecture.md 7.3, 8）
@@ -330,16 +316,15 @@ public interface IGameOutput
 public sealed class GameRules
 {
     public const int TicksPerSecond = 60;
-    public long DurationTicks { get; }          // 通常営業 10,800。チュートリアルは -1（制限なし）
-    public bool FailuresEnabled { get; }
-    public string RandomEventPolicyId { get; }  // 妨害の出し方。チュートリアル用に差し替える
+    public long DurationTicks { get; }          // 180 秒 = 10,800
+    public string RandomEventPolicyId { get; }  // 妨害の出し方
     // 以降、balance.json の項目を足す
 }
 
 // Contracts.Game。Infrastructure.Content が実装し、Type II が受け取る
 public interface IGameRulesProvider
 {
-    GameRules GetRules(GameMode mode);
+    GameRules GetRules();
 }
 ```
 
@@ -363,7 +348,6 @@ public sealed class GameResult
 public sealed class GameOutcome
 {
     public Guid SessionId { get; }     // 1回の営業ごとに Type II が採番。重複受信の判定に使う
-    public GameMode Mode { get; }      // Contracts.Common の型
     public GameResult Result { get; }
 }
 
