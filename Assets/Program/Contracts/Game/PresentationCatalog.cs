@@ -14,20 +14,33 @@ namespace Hackathon26Win07.Contracts.Game
         public int Order { get; }
         public float Elevation { get; }
         public bool Shadow { get; }
+        // 画像が未設定または見つからないときに使う、3840×2160 の原画上の寸法（Scale 適用前）。
+        public int DummyWidthPx { get; }
+        public int DummyHeightPx { get; }
 
-        public SlotVisual(string image, float scale, Vector2F pivot, int order, float elevation, bool shadow)
+        public SlotVisual(string image, float scale, Vector2F pivot, int order, float elevation, bool shadow,
+            int dummyWidthPx, int dummyHeightPx)
         {
+            if (dummyWidthPx <= 0) throw new ArgumentOutOfRangeException(nameof(dummyWidthPx));
+            if (dummyHeightPx <= 0) throw new ArgumentOutOfRangeException(nameof(dummyHeightPx));
             Image = image;
             Scale = scale;
             Pivot = pivot;
             Order = order;
             Elevation = elevation;
             Shadow = shadow;
+            DummyWidthPx = dummyWidthPx;
+            DummyHeightPx = dummyHeightPx;
         }
     }
 
     public sealed class StageVisualRule
     {
+        readonly GameRules rules;
+
+        // 投影元の論理寸法（ユニット）は判定と共有し、投影先の四隅とは独立に扱う。
+        public float BoardWidth => rules.BoardWidth;
+        public float BoardDepth => rules.BoardDepth;
         public Vector2F FrontLeft { get; }
         public Vector2F FrontRight { get; }
         public Vector2F BackRight { get; }
@@ -36,9 +49,10 @@ namespace Hackathon26Win07.Contracts.Game
         public float ShadowOpacity { get; }
         public float ShadowFadeElevation { get; }
 
-        public StageVisualRule(Vector2F frontLeft, Vector2F frontRight, Vector2F backRight, Vector2F backLeft,
-            Vec2 artAnchor, float shadowOpacity, float shadowFadeElevation)
+        public StageVisualRule(GameRules rules, Vector2F frontLeft, Vector2F frontRight, Vector2F backRight,
+            Vector2F backLeft, Vec2 artAnchor, float shadowOpacity, float shadowFadeElevation)
         {
+            this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
             FrontLeft = frontLeft;
             FrontRight = frontRight;
             BackRight = backRight;
