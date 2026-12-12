@@ -220,3 +220,26 @@ public class GameLifetimeScope : LifetimeScope
   - 見つからないときは、Play を押してコンテナを組み立てた時点でエラーになります。
   - 非表示の GameObject も見つかります。
   - ゲーム中に生成・破棄する View は、Play を押した時点でシーンに無いので見つかりません。これらは Type III がプレハブから生成します（architecture.md 8.1）。
+
+## 10. CI
+
+[通常のCI](https://github.com/traP-jp/h26w_07/actions/workflows/ci.yml) はすべてのPRとmainへのpushで、Coreのテストと静的検査を実行します。[Unity CI](https://github.com/traP-jp/h26w_07/actions/workflows/unity-ci.yml) は次の場合にUnityでコンパイルし、EditModeとPlayModeのテストを実行します。
+
+- mainにpushしたとき（PRのマージを含む）
+- PRに `unity-ci` ラベルを付けたとき、またはそのラベルのあるPRを作成・再開・更新したとき
+- GitHubの「Actions → Unity CI → Run workflow」から手動実行したとき
+
+### テストの場所
+
+- `Assets/Tests/EditMode/` ではRootとStart・Game・Resultの各LifetimeScopeを組み立てます。
+- `Assets/Tests/PlayMode/` ではStart → Game → Result → Start → Gameを往復します。[B10](https://github.com/traP-jp/h26w_07/issues/82) で配線が整ったら、[B09](https://github.com/traP-jp/h26w_07/issues/31) で `SceneManager` の直接呼び出しを本番の遷移処理に置き換えます。
+
+失敗したら実行ページの概要と注釈を確認します。テスト結果のXMLとログは、実行ページの「Artifacts」にある `unity-test-results` から取得できます。
+
+### Windows版の起動確認
+
+手動実行で対象ブランチを選び、「Windows 版もビルドする」にチェックを入れます。テスト成功後に生成される `windows-build-<コミットSHA>` をWindowsで展開し、同梱ファイルを移動せずに実行ファイルを起動します。成果物の保存期間はテスト結果・Windows版ともに7日間です。
+
+### ライセンスとSecrets
+
+CI用Unityアカウントの管理者がUnity HubでPersonalライセンスを有効にし、開発リポジトリの「Settings → Secrets and variables → Actions」に `UNITY_LICENSE`、`UNITY_EMAIL`、`UNITY_PASSWORD` を登録します。値は管理者だけが扱い、ログ・Issue・チャットに貼り付けません。ハッカソン終了後に管理者がパスワードを変更し、3つのSecretsを削除します。
