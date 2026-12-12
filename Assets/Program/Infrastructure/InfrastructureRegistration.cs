@@ -1,3 +1,4 @@
+using Hackathon26Win07.Contracts.Common;
 using VContainer;
 using VContainer.Unity;
 
@@ -8,6 +9,8 @@ namespace Hackathon26Win07.Infrastructure
     {
         public static void RegisterInfrastructure(this IContainerBuilder builder)
         {
+            builder.Register<UnityAudioOutput>(Lifetime.Singleton).As<IAudioOutput>();
+            builder.Register<AudioPlayer>(Lifetime.Singleton).As<IAudioPlayer>();
             builder.RegisterEntryPoint<Letterbox>();
         }
     }
