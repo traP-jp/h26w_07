@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    チーム独自の Roslyn Analyzer（チーム開発の決定事項 10.8「標準APIを対象とする独自Analyzer」）。
+    Unity 6.3 のコンパイラは Roslyn 4.3 なので、Microsoft.CodeAnalysis.CSharp 4.3.0 を参照する（4.4 以降だと Unity が読み込まない）。
+
+    ソースを変えたら、Release でビルドして Assets/Analyzers/ の DLL を作り直し、DLL も一緒にコミットする。
+      dotnet build Tools/Analyzers -c Release
+    CI は、このフォルダが変わったのに DLL が変わっていない PR を失敗にする。
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <RootNamespace>Hackathon26Win07.Analyzers</RootNamespace>
+    <AssemblyName>Hackathon26Win07.Analyzers</AssemblyName>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- RS1033 は日本語の句点「。」を文末と認めないので外す -->
+    <NoWarn>$(NoWarn);RS1033</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.3.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" PrivateAssets="all" />
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+  <Target Name="CopyToUnity" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildThisFileDirectory)../../Assets/Analyzers/" />
+  </Target>
+
+</Project>
