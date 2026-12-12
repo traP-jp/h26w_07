@@ -1,0 +1,5 @@
+{
+  "name": "Sandbox.B12Probe.Discard",
+  "references": ["R3.Unity"],
+  "autoReferenced": false
+}
