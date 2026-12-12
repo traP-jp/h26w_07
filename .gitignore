@@ -16,6 +16,8 @@
 .vs/
 .idea/
 .consulo/
+# Unity の IDE 連携が開くたびに書き換える（既定のソリューション名が clone したフォルダ名になる）
+/.vscode/settings.json
 # リポジトリ直下に Unity が生成するものだけを無視する（Tests/ と Tools/ の csproj は追跡する）
 /*.csproj
 *.unityproj
