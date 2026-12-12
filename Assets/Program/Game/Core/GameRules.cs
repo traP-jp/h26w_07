@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Hackathon26Win07.Game.Core
 {
@@ -10,8 +12,31 @@ namespace Hackathon26Win07.Game.Core
         public string RandomEventPolicyId { get; }
         public float BoardWidth { get; }
         public float BoardDepth { get; }
+        public float PotSpeedPerTick { get; }
+        public float FireSpeedPerTick { get; }
+        public float AmbientTemperature { get; }
+        public float MaximumTemperature { get; }
+        public float HeatingRange { get; }
+        public IReadOnlyDictionary<string, DishRule> Dishes { get; }
+        public IReadOnlyList<FlameStageRule> FlameStages { get; }
+        public long BurnLimitTicks { get; }
+        public float BurnRecoveryRate { get; }
+        public float OvercookLimit { get; }
+        public float BugPenalty { get; }
+        public long CustomerReactionTicks { get; }
+        public BugRule Bug { get; }
 
         public GameRules(long durationTicks, string randomEventPolicyId, float boardWidth, float boardDepth)
+            : this(durationTicks, randomEventPolicyId, boardWidth, boardDepth, 0, 0, 0, 0, 0,
+                Array.Empty<DishRule>(), Array.Empty<FlameStageRule>(), 0, 0, 0, 0, 0, default)
+        {
+        }
+
+        public GameRules(long durationTicks, string randomEventPolicyId, float boardWidth, float boardDepth,
+            float potSpeedPerTick, float fireSpeedPerTick, float ambientTemperature, float maximumTemperature,
+            float heatingRange, IEnumerable<DishRule> dishes, IEnumerable<FlameStageRule> flameStages,
+            long burnLimitTicks, float burnRecoveryRate, float overcookLimit, float bugPenalty,
+            long customerReactionTicks, BugRule bug)
         {
             DurationTicks = durationTicks > 0 ? durationTicks : throw new ArgumentOutOfRangeException(nameof(durationTicks));
             if (!(boardWidth > 0f) || float.IsInfinity(boardWidth)) throw new ArgumentOutOfRangeException(nameof(boardWidth));
@@ -19,6 +44,45 @@ namespace Hackathon26Win07.Game.Core
             RandomEventPolicyId = randomEventPolicyId ?? throw new ArgumentNullException(nameof(randomEventPolicyId));
             BoardWidth = boardWidth;
             BoardDepth = boardDepth;
+            PotSpeedPerTick = potSpeedPerTick;
+            FireSpeedPerTick = fireSpeedPerTick;
+            AmbientTemperature = ambientTemperature;
+            MaximumTemperature = maximumTemperature;
+            HeatingRange = heatingRange;
+            Dishes = new SnapshotDictionary<DishRule>(dishes.Select(d => new KeyValuePair<string, DishRule>(d.Id, d)));
+            FlameStages = new SnapshotList<FlameStageRule>(flameStages);
+            BurnLimitTicks = burnLimitTicks;
+            BurnRecoveryRate = burnRecoveryRate;
+            OvercookLimit = overcookLimit;
+            BugPenalty = bugPenalty;
+            CustomerReactionTicks = customerReactionTicks;
+            Bug = bug;
+        }
+    }
+
+    public readonly struct FlameStageRule
+    {
+        public float MinPower { get; }
+        public bool BurnsBugs { get; }
+
+        public FlameStageRule(float minPower, bool burnsBugs)
+        {
+            MinPower = minPower;
+            BurnsBugs = burnsBugs;
+        }
+    }
+
+    public readonly struct BugRule
+    {
+        public long SpawnIntervalTicks { get; }
+        public long LifetimeTicks { get; }
+        public float SpeedPerTick { get; }
+
+        public BugRule(long spawnIntervalTicks, long lifetimeTicks, float speedPerTick)
+        {
+            SpawnIntervalTicks = spawnIntervalTicks;
+            LifetimeTicks = lifetimeTicks;
+            SpeedPerTick = speedPerTick;
         }
     }
 }
