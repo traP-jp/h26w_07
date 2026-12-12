@@ -83,9 +83,9 @@ flowchart LR
 | 5 | モードごとの違いの持ち方 | 該当 Issue の作業者 | 保留。チュートリアル・練習モードは実装しない（仕様書 15）ので、いまのモードは通常営業だけ。モードが増えたら、`IGameRulesProvider.GetRules(GameMode)` の中でコードで違いを決め、値を調整したくなったら `balance.json` に区分を足す |
 | 6 | 動ける範囲の外に出ようとしたときの扱い | 該当 Issue の作業者 | 範囲の境界で止める |
 | 7 | 仕様書とこの文書との食い違い | — | 解決済み。仕様書16章を JSON に直し、18章の見下ろしの描き方の保留は D01 で解消した |
-| 8 | 料理を鍋と一緒に描くか | イラスト担当 | 発注書の未決事項。鍋と別に描けば、料理の状態ごとのスロット（`dish.料理ID.状態`）をそのまま使える |
-| 9 | 受け渡し口の数 | — | 解決済み。左右各3か所（奥・中央・手前）。D06 に従い鍋と指定口の境界接触を含む重なりで判定する。座標・形状・寸法は D09 で決める |
-| 10 | Core が判定の形と配置を受け取る形 | 統合担当・該当 Issue の作業者 | `GameSimulation` が `GameRules` とは別に `HitShapeSet` と `LayoutRule` を受け取る形を契約に足す（D09）。Game のシーンの `StageLayout` が、鍋・火の `HitShapeAuthoring` と虫・落下物のプレハブへの参照を持つ。`RegisterTypeII()` の中で `RegisterComponentInHierarchy<StageLayout>()` として登録し、`GameLifetimeScope` は変えない（`[SerializeField]` で LifetimeScope に渡さない） |
+| 8 | 料理を鍋と一緒に描くか | — | 解決済み（[D07](design/D07_盤面の投影とイラストの合成.md)）。鍋と料理は1枚の絵としてレイヤーを分けて描き、料理は鍋と同じ範囲で別の画像に書き出す。料理の状態ごとのスロット（`dish.料理ID.状態`）はそのまま使い、表示は12.4のとおり鍋に重ねる |
+| 9 | 受け渡し口の数 | — | 解決済み。左右各3か所（奥・中央・手前）。D06 に従い鍋と指定口の境界接触を含む重なりで判定する。配置の検証例は [D09](design/D09_調理台の配置と当たり判定.md)、本番の調整は [W36](https://github.com/traP-jp/h26w_07/issues/76) を参照する |
+| 10 | Core が判定の形と配置を受け取る形 | 統合担当・該当 Issue の作業者 | [D03](design/D03_公開状態・事象・営業結果.md)・[D09](design/D09_調理台の配置と当たり判定.md) に従い、Type II が `StageLayout.ToRule()` と `ToShapeSet()` で配置と形状を取得し、`GameSimulation` に渡す。Game のシーンの `StageLayout` が、鍋・火の `HitShapeAuthoring` と虫・落下物のプレハブへの参照を持つ。`RegisterTypeII()` の中で `RegisterComponentInHierarchy<StageLayout>()` として登録し、`GameLifetimeScope` は変えない（`[SerializeField]` で LifetimeScope に渡さない） |
 | 11 | AI がシーンとプレハブを操作する手段 | 統合担当 | MCP for Unity を使う。操作は14章の規則に従う |
 | 12 | シーン所有者 | チーム | Start・Game・Result ごとに1人を Push 型で割り振る（チーム開発の決定事項 0.4・6.1）。名前は未定 |
 
@@ -171,6 +171,16 @@ flowchart LR
 
 `presentation` の項目は `reactionTiers.greatPct`・`reactionTiers.goodPct`（客の反応の段階の境目。0〜100、great > good）と `nearBurnSmokePct`（焦げポイントがこの割合を超えたら煙を出す。0〜100）。
 
+[D07](design/D07_盤面の投影とイラストの合成.md) の表示の値も `presentation` に置く。
+
+| キー | 型・単位 | 範囲 | 意味 |
+|---|---|---|---|
+| `chill.flameScalePct` | % | (0, 100] | 氷で火が弱っている間の炎の大きさ |
+| `chill.flameTint` | `#RRGGBB` | | 氷で火が弱っている間に炎に掛ける色 |
+| `falling.warningOpacityPct` | % | (0, 100] | 落下の予告（`hazard.warning`）の不透明度 |
+| `falling.dropSec` | 秒 | (0, 10] | 落ちる直前に、落下物が落ちてくるように見せる時間 |
+| `falling.dropElevation` | ユニット | (0, 100] | 落ちてくるように見せ始める高さ |
+
 [D06](design/D06_受け渡し口と同一Tickの判定順.md) の調整値も `balance.json` で管理する。氷による火力の倍率（%）・鍋の冷却量（℃）・各効果の持続時間（秒）、虫の追尾の強さ、妨害頻度や難易度などの判定用の値は `core` に置く。具体値はプレイテストで調整する。
 
 項目の一覧は仕様書に合わせて足す。`GameRules` の項目名は契約（D05）で決める名前（`DurationTicks` など）に合わせる。
@@ -242,18 +252,21 @@ flowchart LR
 
 | カテゴリ | 例 | 一覧を決めるもの | Sorting Layer |
 |---|---|---|---|
-| `field` | `field.board`（調理台そのものの絵）、`field.port`（受け渡し口の絵。どの受け渡し口も同じ絵） | コード | Field |
+| `field` | `field.board`（調理台そのものの絵）、`field.port`（受け渡し口の絵。どの受け渡し口も同じ絵）、`field.port_highlight`、`field.belt.left`・`right`、`field.backdrop` | コード | Field |
 | `dish` | `dish.fried_rice.cooking` | 料理の一覧 × 状態（`ingredients`・`cooking`・`done`・`burnt`） | Entity |
 | `kitchen` | `kitchen.pot`、`kitchen.fire.0`〜 | `pot` はコード、`fire.<n>` は炎の段階の数 | Entity |
 | `hazard` | `hazard.bug`・`ice`・`oil`・`warning` | コード | Entity |
-| `effect` | `effect.smoke`・`flare` | コード | Effect |
-| `character` | `character.pot.calm` | コード | UI |
-| `customer` | `customer.reaction.great` | コード | UI |
-| `ui` | `ui.thermometer` | コード | UI |
+| `effect` | `effect.smoke`・`flare`・`chill` | コード | Effect |
+| `character` | `character.pot.calm`、`character.pot.standing` | コード | UI |
+| `customer` | `customer.reaction.great`、`customer.body` | コード | UI |
+| `ui` | `ui.thermometer`、`ui.menu_card`、`ui.balloon` | コード | UI |
+| `title` | `title.logo`・`button`（タイトル画面） | コード | UI |
 
 - コードで決める一覧は `SlotCatalog` に置く。表示のコードを足すときに、スロットもここに足す。
 - `visuals.json` には、必要なスロットがすべて書かれている状態を保つ。足りないスロットと、もう使われないスロットは検証でエラーにする。
 - ダミーはスロット ID から決めた色の四角に、スロット ID の文字を重ねたものとする。`image` が null のときと、画像のファイルが無いときに表示する。
+- ダミーの大きさは、発注書の「サイズの目安」（3840×2160 のキャンバス上のピクセル）にそろえ、スロットごとに `SlotCatalog` に持たせる。絵が届く前から配置を決められるようにするためである（[D07](design/D07_盤面の投影とイラストの合成.md)）。
+- Canvas の UI とタイトル画面の画像も、同じダミーを表示する。
 
 ## 10. 画像の取り込み
 
@@ -485,6 +498,9 @@ public sealed class EntityView : MonoBehaviour
 - GameObject の位置は足元（真上から見た位置を投影した点）とする。
 - 画像のずれ v は `(取り込みの接地点 − pivot) × 画像の大きさ × scale + 上向き × elevation` とする。`__art` の位置は `回転θ × v`、回転は θ、拡大は `scale` にする。`__visual` の回転は φ、拡大は `(sx, sy)` にする。こうすると v と画像の両方に M がかかる。
 - Edit モードで作る子オブジェクトには `HideFlags.DontSave | HideFlags.NotEditable` を付ける。
+- 鍋の中の料理（`dish.<料理ID>.cooking`・`done`・`burnt`）は、鍋の `EntityView` の `__art` の下に SpriteRenderer をもう1つ置いて描き、鍋の画像と同じ位置・接地点・倍率・高さにする。料理の画像は鍋と同じ範囲で書き出す（[D07](design/D07_盤面の投影とイラストの合成.md)）ので、料理のスロットの `pivot`・`scale`・`elevation` は表示に使わない。重なり順は鍋の1つ手前にする。
+- 氷で火が弱っている間（Core が公開する状態で判断する）は、炎の `EntityView` に `effect.chill` を重ね、炎の大きさに `chill.flameScalePct` を掛け、色に `chill.flameTint` を掛ける。氷が鍋にだけ当たったときは、炎を変えない（D06）。
+- 落下物は、落ちる前の `falling.dropSec` 秒の間に、`elevation` を `falling.dropElevation` から 0 まで下げて描く。表示だけの動きで、Core の判定には使わない。予告（`hazard.warning`）は `falling.warningOpacityPct` の不透明度で描く。
 
 ### 12.5 重なり順と影
 
@@ -493,6 +509,7 @@ public sealed class EntityView : MonoBehaviour
 - そのほかの Layer では `sortingOrder = round(−(奥行き z − elevation × 1) × 100) + order` とする。奥行きが同じなら高い方が手前に来る。
 - 影は絵を使わず、同じ GameObject の `HitShapeAuthoring` の判定の形（円と楕円は楕円の画像、四角は四角の画像）を Field の Layer の `sortingOrder = 100` に半透明の黒で描く。
 - 影の濃さは `shadowOpacity × clamp01(1 − elevation / shadowFadeElevation)` とする。大きさと位置は、12.3 で投影した輪郭を囲む四角から決める。
+- 影を落とすかはスロットの `shadow` で決める。鍋と虫は `true`、炎と落下物は `false` にする（[D07](design/D07_盤面の投影とイラストの合成.md)）。
 - ダミーと影のために作る Texture2D と Sprite は、`AssemblyReloadEvents.beforeAssemblyReload` で破棄する。
 
 ## 13. Unity Editor のツール
@@ -518,7 +535,7 @@ Edit モードのプレビューは `[InitializeOnLoad]` の静的クラス（�
 - 子オブジェクトは実行時の部品の `OnEnable` や `OnValidate` では作らない。
 - プレビューは編集中の内容（未保存の変更を含む）を使う。読めないときは、最後にエラーなく読めた内容を使う。
 - 受け渡し口の絵は、`StageLayout` の受け渡し口の数だけ、`field.port` を表示する `EntityView` を `StageLayout` の子に作って描く（名前は `__port0` から、`HideFlags.DontSave | HideFlags.NotEditable`）。位置は Scene ビューを描くたびに受け渡し口の位置に合わせ、数が変わったら次の Editor の更新で作り直す。絵をクリックしても選ばれないように、`SceneVisibilityManager.instance.DisablePicking` で選択の対象から外す。実行時は、Presenter が Core から受け取った受け渡し口の位置に同じ絵を描く。
-- 判定の輪郭（`HitShapeAuthoring` と受け渡し口）は Editor 側から描く。重なっているものは赤、それ以外は緑にする。重なりはシーンに置いた `HitShapeAuthoring` の位置と受け渡し口の位置を真上から見た座標に戻し、Core の `HitShape.Overlaps` で調べる。
+- 判定の輪郭（`HitShapeAuthoring` と受け渡し口）は Editor 側から描く。重なっているものは赤、それ以外は緑にする。重なりはシーンに置いた `HitShapeAuthoring` の位置を逆投影した座標と `StageLayout` に保存した受け渡し口の論理位置を使い、Core の `HitShape.Overlaps` で調べる。
 - プレハブとシーンに子オブジェクトが保存されていないことは、メニュー「デモ/プレビューが保存されていないか確認」で確かめる（プレハブとシーンのファイルに `__visual`・`__shadow`・`__port` の文字が無いかを調べる）。
 
 ### 13.3 選択
@@ -672,7 +689,7 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 | `Tests/Hackathon26Win07.Tests`（xUnit） | `Tests/Content.Tests`（NUnit） | `Tests/Core.Tests` と同じ書き方にする |
 
 - `Data/` フォルダは Unity の API を使わない。`Tests/Content.Tests` と `Tools/ContentTool` は、このフォルダと `Game.Core` のソースをそのままコンパイルする。どちらも C# 9.0 に制限する。
-- 実行時の流れ: `Infrastructure.Content` が起動時に一度だけ3つのファイルを読んで検証し、エラーがあれば内容をログに出す。Type II は `IGameRulesProvider.GetRules(mode)` で `GameRules` を受け取り、シーンとプレハブから作った `HitShapeSet` と `LayoutRule` と一緒に `GameSimulation` に渡す。Type III は表示用データ（議題4）を受け取り、Presenter が Core の状態から位置を求めて、`EntityView` に表示するもの・重なり順・歪みを渡す。
+- `Infrastructure.Content` が起動時に一度だけ3つのファイルを読んで検証し、エラーがあれば内容をログに出す。Type II は `IGameRulesProvider.GetRules()` で `GameRules` を受け取り、`StageLayout` から作った `HitShapeSet`、`LayoutRule`、Seed と一緒に `GameSimulation` に渡す。Type III は表示用データ（議題4）を受け取り、Presenter が Core の状態から位置を求めて、`EntityView` に表示するもの・重なり順・歪みを渡す。
 
 モックと本制作では、次の点が違う。
 

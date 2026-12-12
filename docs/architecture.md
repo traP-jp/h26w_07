@@ -774,6 +774,8 @@ Program/
 
 ### 16.1 Game・Core
 
+この節と16.2節のうち、Core単独で検証する項目は[D11　Coreのテスト設計](design/D11_Coreのテスト設計.md)に対応付ける。入力の取得・消費と通常Tickの実行判断は、Session・Type I・Type II側で検証する。
+
 - [ ] Unityを起動せずにCoreを単独で実行できる。
 - [ ] Coreは通信、R3、VContainer、Unityおよび外部実時間に依存しない。
 - [ ] 2人分の入力は不可分なInputFrameとして取得・消費される。
