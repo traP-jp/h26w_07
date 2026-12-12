@@ -133,7 +133,7 @@ Boardが火と鍋への命中を別々に返す。Heatingは設定火力を維�
 | [C06](https://github.com/orgs/traP-jp/projects/13/views/1?pane=issue&itemId=336455998) | 5品のルール、Difficultyの更新、Randomの状態遷移 | 注文抽選と妨害生成で乱数系列を順に消費し、列の制約を守る |
 | [C07](https://github.com/orgs/traP-jp/projects/13/views/1?pane=issue&itemId=336456000) | L0への入力列と期待結果を用意する | 例2、停止・再開、同一条件での再現性、過去の公開値の不変性 |
 
-[D11　Coreのテスト設計](D11_Coreのテスト設計.md)に、各ケースの初期条件・入力・期待結果・検証する層と担当Draftを示す。[B03](https://github.com/traP-jp/h26w_07/issues/18)での配置・統合は正式開発開始後とする。
+[D11　Coreのテスト設計](D11_Coreのテスト設計.md)に、各ケースの初期条件・入力・期待結果・検証する層と担当Draftを示す。正式開発開始後、[B03](https://github.com/traP-jp/h26w_07/issues/18)でContractsとCoreの公開型を用意し、[B10](https://github.com/traP-jp/h26w_07/issues/82)でスタブとComposition Rootを接続する。
 
 ### 確定した境界の検証
 

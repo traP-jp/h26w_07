@@ -10,7 +10,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 {
     // シーン遷移の PlayMode テスト（team-development.md 10.6）。
     // 仮: Root のシーン遷移の仕組みがまだないので、SceneManager で直接読み込む。
-    //     B03（#18）で遷移の仕組みができたら、B09（#31）でそれを通す形に置き換え、10.6 の確認項目まで広げる。
+    //     B10（#82）でRootの遷移処理を配線したら、B09（#31）でそれを通す形に置き換え、10.6 の確認項目まで広げる。
     public sealed class SceneTransitionTests
     {
         [UnityTest]
