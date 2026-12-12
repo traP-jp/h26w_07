@@ -192,6 +192,54 @@ class CheckAssetsTest(unittest.TestCase):
         self.assertIn("Unverifiable 1 件", out)
         self.assertIn(f"warning: GUID {guid(7)}", out)
 
+    def assembly_referencing(self, rel, key, *guids):
+        """GUID で参照する .asmdef（key="references"）か .asmref（key="reference"）を書く。GUID の行は4行目から。"""
+        refs = [f"GUID:{g}" for g in guids]
+        if key == "references":
+            data = {"name": "Hackathon26Win07.Start", "references": refs}
+        else:
+            data = {"reference": refs[0]}
+        self.repo.asset(rel, guid(1), json.dumps(data, indent=4) + "\n")
+
+    def test_asmdef_reference_by_guid_passes(self):
+        self.repo.asset("Assets/Program/Common/Common.asmdef", guid(3), asmdef("Contracts.Common"))
+        self.assembly_referencing("Assets/Program/Start/Start.asmdef", "references", guid(3))
+        self.repo.commit()
+        code, out = self.repo.run(check_assets)
+        self.assertEqual(code, 0, out)
+
+    def test_asmdef_reference_to_regenerated_meta(self):
+        # 参照先の .asmdef.meta だけが別の GUID で作り直され、参照元は旧 GUID のまま
+        self.repo.asset("Assets/Program/Common/Common.asmdef", guid(3), asmdef("Contracts.Common"))
+        self.assembly_referencing("Assets/Program/Start/Start.asmdef", "references", guid(3))
+        self.repo.commit("add")
+        self.repo.write("Assets/Program/Common/Common.asmdef.meta", f"fileFormatVersion: 2\nguid: {guid(4)}\n")
+        self.repo.commit("regenerate meta")
+        code, out = self.repo.run(check_assets)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"error: Assets/Program/Start/Start.asmdef:4: 削除されたか GUID が変わったアセットを参照している (Assets/Program/Common/Common.asmdef、GUID {guid(3)})", out)
+
+    def test_asmref_reference_to_deleted_asmdef(self):
+        self.repo.asset("Assets/Program/Common/Common.asmdef", guid(3), asmdef("Contracts.Common"))
+        self.assembly_referencing("Assets/Program/Extra/Extra.asmref", "reference", guid(3))
+        self.repo.commit("add")
+        (self.repo.root / "Assets/Program/Common/Common.asmdef").unlink()
+        (self.repo.root / "Assets/Program/Common/Common.asmdef.meta").unlink()
+        (self.repo.root / "Assets/Program/Common.meta").unlink()
+        self.repo.commit("delete")
+        code, out = self.repo.run(check_assets)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"error: Assets/Program/Extra/Extra.asmref:2: 削除されたか GUID が変わったアセットを参照している (Assets/Program/Common/Common.asmdef、GUID {guid(3)})", out)
+
+    def test_asmdef_reference_to_package_is_unverifiable(self):
+        # 履歴にない GUID（UPM パッケージの asmdef など）はエラーにしない
+        self.assembly_referencing("Assets/Program/Start/Start.asmdef", "references", guid(7))
+        self.repo.commit()
+        code, out = self.repo.run(check_assets, "--verbose")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Unverifiable 1 件", out)
+        self.assertIn(f"warning: GUID {guid(7)}", out)
+
     def test_github_annotation(self):
         self.repo.asset("Assets/Prefabs/A.prefab", guid(1), "%YAML 1.1\n<<<<<<< HEAD\n")
         self.repo.commit()

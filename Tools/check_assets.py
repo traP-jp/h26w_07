@@ -6,6 +6,7 @@ git で追跡しているファイルだけを対象にする。
 - Invalid（エラー）: .meta の欠落・孤立、GUID の重複、マージコンフリクトの残存、
   Assets/_Sandbox/ や git 管理外のアセットへの参照、
   削除されたアセットへの参照（git の履歴で、削除された .meta や書き換わる前の .meta が持っていた GUID）
+- 参照を検査するのは、YAML のアセットの `guid:` と、.asmdef の references・.asmref の reference にある `GUID:`
 - Unverifiable（警告）: リポジトリにも履歴にもない GUID（Unity 組み込み、UPM パッケージ等）
 
 削除されたアセットの検出には git の全履歴が要る。浅い clone では警告を出し、検出が不完全になる。
@@ -32,6 +33,9 @@ YAML_EXT = {
 }
 TEXT_EXT = YAML_EXT | {".cs", ".json", ".asmdef", ".asmref", ".inputactions", ".meta", ".txt", ".xml", ".uss", ".uxml"}
 GUID_RE = re.compile(r"guid:\s*([0-9a-f]{32})")
+# .asmdef の references と .asmref の reference は "GUID:<32桁>" の形で GUID を参照できる
+ASSEMBLY_REF_EXT = {".asmdef", ".asmref"}
+ASSEMBLY_GUID_RE = re.compile(r'"GUID:([0-9a-f]{32})"')
 META_GUID_RE = re.compile(r"^guid:\s*([0-9a-f]{32})", re.M)
 CONFLICT_RE = re.compile(r"^(<{7} |>{7} )", re.M)
 
@@ -188,10 +192,14 @@ def check_contents(root, tracked, known, errors):
         conflict = CONFLICT_RE.search(text)
         if conflict:
             errors.append(f"{rel}:{line_of(text, conflict.start())}: マージコンフリクトの印が残っている")
-        if path.suffix not in YAML_EXT:
+        if path.suffix in YAML_EXT:
+            pattern = GUID_RE
+        elif path.suffix in ASSEMBLY_REF_EXT:
+            pattern = ASSEMBLY_GUID_RE
+        else:
             continue
         seen = set()
-        for m in GUID_RE.finditer(text):
+        for m in pattern.finditer(text):
             guid = m.group(1)
             if guid in seen:
                 continue  # 同じ GUID は最初の参照だけを報告する
