@@ -22,4 +22,4 @@
 
 Coreの55ケースは `dotnet test Tests/Core.Tests/Core.Tests.csproj` で確認します。L0は営業全体、L1は機能群の接続、L2は個別規則です。Unity側は各行にEditMode・PlayMode・手動などの検証方法を記載しています。
 
-[開発基盤の確認項目](foundation.md)には、B01〜B10の完了条件を収録しています。上表のケース数はC01〜C07・W08〜W40に付番されたものです。
+[開発基盤の確認項目](foundation.md)には、B01〜B11の完了条件を収録しています。上表のケース数はC01〜C07・W08〜W40に付番されたものです。

@@ -10,7 +10,7 @@
 
 - 新規チェックアウトからコンパイルでき、登録した3シーンを開ける。
 - Common ContractsとGame Contractsが別Assemblyになり、CoreがUnityに依存しない。
-- 入力アクション、Sorting Layer、両OSのビルドに要るモジュールをチームで確認できる。
+- 入力アクションとSorting Layerをチームで確認できる。
 
 ## B02　Coreテストと静的検査を全PRで実行する
 
@@ -72,7 +72,7 @@
 - 手動実行で Windows 版を成果物として取得でき、起動できる。
 - 仮のテストには、差し替えるときの条件をコメントで書く。実行のきっかけ・テストの置き場所・ライセンスと Secrets の扱いを、正本のチーム開発の補足に「CI」の節として足す。
 
-Windows版は手動ビルド成功まで記録されています。Windows上での起動は確認待ちです。[B08の実行記録](https://github.com/traP-jp/h26w_07/issues/30#issuecomment-7630331032)
+[手動ビルドの成果物](https://github.com/traP-jp/h26w_07/actions/runs/48841462772)（`03a8440`）は2026年12月12日にWindowsで起動し、Unity 6000.3.18f1の初期化とプロセスの応答を確認しました。実行手順はチーム開発の補足「10. CI」を参照してください。
 
 ## B09　シーン遷移のPlayModeテストを本物の遷移で整備する
 
@@ -96,3 +96,13 @@ Windows版は手動ビルド成功まで記録されています。Windows上で
 - ダミー入力から状態配信と結果通知までが通り、Start → Game → Result → Startを往復できる。
 - Gameを破棄してもRootのResult Applicationから不変の結果を取得でき、Rootに旧Gameの参照が残らない。
 - 途中退出・再入場でもRootは一つで、旧購読やDriverが重複しない。
+
+## B11　Windows・Mac向けビルドモジュールの導入を確認する
+
+担当Issue　[#87](https://github.com/traP-jp/h26w_07/issues/87)　分割元　[B01 #16](https://github.com/traP-jp/h26w_07/issues/16)
+
+ビルド担当のMacでUnity 6000.3.18f1の環境を確認する。B03の着手条件には含めない。
+
+- Windows Build Support (Mono) が導入済みである。
+- Mac Build Support (Mono) が導入済みである。
+- 確認日、Unityのバージョン、両モジュールの確認結果をIssueに記録する。

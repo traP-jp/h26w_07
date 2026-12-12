@@ -351,7 +351,7 @@ flowchart TD
 ### 5.9 ビルド
 
 - ビルド担当が Mac と Windows の両方のビルドを作ります。ビルド担当は Mac を使う人から決めます。
-- ビルド担当は **Windows Build Support (Mono)** と **Mac Build Support (Mono)** のモジュールを入れます。
+- ビルド担当は **Windows Build Support (Mono)** と **Mac Build Support (Mono)** のモジュールを入れます。導入結果は [B11 #87](https://github.com/traP-jp/h26w_07/issues/87) に記録します。
 - Mac 版は Mac でビルドします。Windows でビルドすると、実行権限の付与などの追加作業が要るためです。
 
 ---
@@ -710,7 +710,7 @@ R3標準のAddTo(this)等を利用してもよい。
 
 #### 静的解析
 
-既存のRoslyn AnalyzerであるIDisposableAnalyzersを導入候補とする。
+UnityではIDisposableAnalyzers 4.0.4を使う。
 
 https://github.com/DotNetAnalyzers/IDisposableAnalyzers
 
@@ -719,14 +719,12 @@ https://github.com/DotNetAnalyzers/IDisposableAnalyzers
 | IDISP001 | 生成したIDisposableの破棄漏れ |
 | IDISP002 | メンバが所有するIDisposableの破棄漏れ |
 | IDISP003 | 再代入前の破棄漏れ |
-| IDISP004 | 生成したIDisposableの戻り値の無視 |
+| IDISP004 | 生成したIDisposableの戻り値の無視（Unityでは無効） |
+| H26W001 | R3の購読の戻り値を受け取らない呼び出し |
 | IDISP006 | IDisposableの実装不足 |
 
-R3およびVContainerを利用した実装に対して、
-適切に検査できるかを導入時に確認する。
-
-既存のAnalyzerでは検出できない問題がある場合に限り、
-R3の標準APIを対象とする独自Analyzerの追加を検討する。
+IDISP004はR3の `AddTo` でも誤検知するため、Unityでは `Assets/csc.rsp` で抑制する。
+独自AnalyzerのH26W001は、R3名前空間以下で名前が `Subscribe` から始まり、`IDisposable` を返す呼び出しの戻り値を単独の文で捨てるとエラーにする。
 
 独自Analyzerの導入によって、プロダクト側に独自の記法を要求しない。
 
@@ -840,7 +838,8 @@ Unityを必要とする統合検査に分ける。
 
 原則としてすべてのPRで実行する。Core は変更パスにかかわらず、各 PR で登録済みのテストを全件実行する。D11 で設計したケースは、各機能の実装 PR でテストコードを追加した時点から実行対象になる。レビューとマージの条件は 4.2 節に従う。
 
-- dotnet test
+- Core・制作データ・独自Analyzerのテスト（dotnet test）
+- 制作データの検証（ContentTool の validate）
 - C#の静的解析
 - GUID・meta・YAMLの参照整合性検査
 - asmdefの依存関係検査
