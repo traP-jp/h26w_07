@@ -43,3 +43,16 @@ jobs:
       - name: シーンの存在と Build Settings への登録
         if: ${{ !cancelled() }}  # 前の検査が失敗しても、すべての検査の結果を出す
         run: python3 -I Tools/check_scenes.py .
+
+  content:
+    name: 制作データ（Content.Tests・validate）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet test Tests/Content.Tests/Content.Tests.csproj
+      - name: 制作データの検証
+        if: ${{ !cancelled() }}  # テストが失敗しても、検証の結果を出す
+        run: dotnet run --project Tools/ContentTool -- validate

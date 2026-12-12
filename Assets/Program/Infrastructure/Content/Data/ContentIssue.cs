@@ -1,0 +1,40 @@
+namespace Hackathon26Win07.Infrastructure.Content
+{
+    // 制作データの検証の結果の重さ（制作データ管理設計書 15.1）
+    public enum ContentSeverity
+    {
+        Error,
+        Warning,
+        Info,
+    }
+
+    // 検証で見つかった1件。種類を表すコードと、該当する箇所へ移るためのキーを持つ（15.1）
+    public sealed class ContentIssue
+    {
+        public ContentIssue(ContentSeverity severity, string code, string file, int line, string key, string message)
+        {
+            Severity = severity;
+            Code = code;
+            File = file;
+            Line = line;
+            Key = key;
+            Message = message;
+        }
+
+        public ContentSeverity Severity { get; }
+
+        // missing-file・syntax など
+        public string Code { get; }
+
+        // balance.json などのファイル名
+        public string File { get; }
+
+        // 1 から数える行。分からないときは 0
+        public int Line { get; }
+
+        // 該当する項目のキー（dishes[0].id など）。ファイル全体のときは null
+        public string Key { get; }
+
+        public string Message { get; }
+    }
+}
