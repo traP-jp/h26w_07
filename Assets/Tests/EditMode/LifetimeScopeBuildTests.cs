@@ -56,6 +56,29 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void StageAndSimulationUseTheSameBoardDimensions()
+        {
+            var root = BuildRoot().Container;
+            var rules = root.Resolve<IGameRulesProvider>().GetRules();
+            var stage = root.Resolve<PresentationCatalog>().Stage;
+
+            Assert.That(stage.BoardWidth, Is.EqualTo(rules.BoardWidth));
+            Assert.That(stage.BoardDepth, Is.EqualTo(rules.BoardDepth));
+        }
+
+        [Test]
+        public void RootProvidesDummySizesFromTheGraphicsOrder()
+        {
+            var slots = BuildRoot().Container.Resolve<PresentationCatalog>().Slots;
+            Assert.That(slots.Count, Is.EqualTo(57));
+            Assert.That(slots["kitchen.pot"].DummyWidthPx, Is.EqualTo(650));
+            Assert.That(slots["kitchen.pot"].DummyHeightPx, Is.EqualTo(260));
+            Assert.That(slots["dish.fried_rice.cooking"].DummyWidthPx, Is.EqualTo(slots["kitchen.pot"].DummyWidthPx));
+            Assert.That(slots["dish.fried_rice.ingredients"].DummyWidthPx, Is.EqualTo(140));
+            Assert.That(slots["ui.thermometer"].DummyHeightPx, Is.EqualTo(790));
+        }
+
+        [Test]
         public void RootRejectsLateAndDuplicateResultsAndKeepsAcceptedResultWhenLoadFails()
         {
             var root = BuildRoot().Container;
