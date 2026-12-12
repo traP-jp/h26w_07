@@ -9,6 +9,9 @@ import pathlib
 import re
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from ci_report import emit  # noqa: E402
+
 PREFIX = "Hackathon26Win07."
 
 # 自作アセンブリが参照してよい自作アセンブリ（team-development-supplement.md 5.7 の表）
@@ -57,7 +60,7 @@ def load_asmdefs(root, errors):
     """Assets/Program/ の asmdef を読み、アセンブリ名（接頭辞なし）から (パス, 内容) を引く表を返す。"""
     found = {}
     for path in sorted((root / "Assets" / "Program").glob("**/*.asmdef")):
-        rel = path.relative_to(root)
+        rel = path.relative_to(root).as_posix()  # Windows でも / で表記する
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
         except ValueError as e:
@@ -88,7 +91,7 @@ def check_references(root, found, guid_map, errors):
     """5.7 の表に照らして参照を検査し、自作アセンブリ間の参照グラフを返す。"""
     graph = {}
     for short, (path, data) in found.items():
-        rel = path.relative_to(root)
+        rel = path.relative_to(root).as_posix()  # Windows でも / で表記する
         if short not in ALLOWED:
             errors.append(f"{rel}: 5.7 の表にないアセンブリ {PREFIX}{short}。表に追加してから作る")
             continue
@@ -141,9 +144,9 @@ def main():
     check_cycles(graph, errors)
 
     for w in warnings:
-        print(f"warning: {w}")
+        emit("warning", w, root)
     for e in errors:
-        print(f"error: {e}")
+        emit("error", e, root)
     print(f"asmdef: {len(found)} 個を検査、エラー {len(errors)} 件、警告 {len(warnings)} 件")
     return 1 if errors else 0
 
