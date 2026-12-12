@@ -1,0 +1,5 @@
+{
+  "name": "Sandbox.B12Probe",
+  "references": ["R3.Unity", "VContainer"],
+  "autoReferenced": false
+}
