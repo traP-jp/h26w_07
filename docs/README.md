@@ -12,20 +12,17 @@
 | [architecture.md](architecture.md) | `26冬ハッカソン07班 アーキテクチャ設計書 2.0.md` | 機能分割・依存関係・状態管理・Lifecycle |
 | [team-development.md](team-development.md) | `26冬ハッカソン07班 チーム開発の決定事項と事前準備.md` | 開発手順・運用 |
 | [graphics-order.md](graphics-order.md) | `26win_07 グラフィック発注書.md` | 画像の納品仕様 |
+| [controller.md](controller.md) | `コントローラ定義書.md` | 自作コントローラの機器側の仕様と、Unity との境界 |
+| [content-editor.md](content-editor.md) | `26冬ハッカソン07班 制作データ管理設計書.md` | 制作データの形・Editor のツール・当たり判定と配置 |
+| [team-development-supplement.md](team-development-supplement.md) | `26冬ハッカソン07班 チーム開発の補足（実リポジトリ）.md` | team-development.md の、このリポジトリでの具体形（リポジトリの事実、DOTween、asmdef の参照表、Action Map、DI の登録メソッド、画面の比率と Canvas） |
+| [design/](design/) | `design/` | 各 Design の契約・判断理由・確認項目。承認状況は各文書と対応する Issue で確認する |
 
-- コピー元: `01c37bc`（2026-12-10「開発要件をアーキテクチャ2.0に統合」）
+- コピー元は [正本の `b2b6dac`](https://github.com/fken57/h26w_07_docs_with_ai/tree/b2b6dac5bf0c92274390cb4c84a509fbb1c7f9aa)（2026-12-12「Merge pull request #14」）。
+- 写しの本文には正本のファイル名が残る。日本語名のリンクを開くときは、上の対応表かコピー元を使う。`design/` 内のファイル名は正本と同じ。
 - 文書どうしが食い違うときは、AI も人も独断で決めず、影響を受ける担当者に確認する（team-development.md 冒頭・9）。
-
-## このリポジトリだけにある文書
-
-| ファイル | 内容 |
-|---|---|
-| [team-development-supplement.md](team-development-supplement.md) | team-development.md を、このリポジトリの実際の構成に合わせて具体化したもの（リポジトリの事実、DOTween、asmdef の参照表、Action Map、DI の登録メソッド）。正本に取り込まれた項目は消す |
-| [contracts.md](contracts.md) | 継ぎ目（Contracts）の草案。Design の Issue（D02〜D05）で合意した内容に合わせて直す |
 
 ## 同期のしかた
 
 1. 正本のリポジトリの最新を取得する。
-2. 上の表のとおりにファイル名を変えて、`docs/` に上書きコピーする。
-3. このファイルのコピー元のコミットを更新する。
-4. 補足（team-development-supplement.md）のうち、正本に取り込まれた項目を消す。
+2. 上の表に従ってルートの7文書を改名し、`design/` は同じディレクトリ構成で、同一コミットから `docs/` にコピーする。
+3. コピー元のコミットへのリンクと日付を更新し、各文書の内容がそのコミットと一致することを確認する。

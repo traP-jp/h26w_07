@@ -1,9 +1,9 @@
 # チーム開発の決定事項と事前準備 補足
 
-[team-development.md](team-development.md)（正本の写し）を、このリポジトリの実際の構成に合わせて具体化したもの。節番号は team-development.md に揃える。
+[チーム開発の決定事項](<26冬ハッカソン07班 チーム開発の決定事項と事前準備.md>)を、実リポジトリ（traP-jp/h26w_07）の実際の構成に合わせて具体化したもの。節番号はチーム開発の決定事項に揃える。
 
-- team-development.md・[architecture.md](architecture.md)・[spec.md](spec.md) と食い違う場合はそちらが正。食い違いに気づいたら、独断で直さず統合担当に知らせる。
-- 正本（fken57/h26w_07_docs_with_ai）に取り込まれた項目は、この文書から消す（[README.md](README.md)）。
+- チーム開発の決定事項・[アーキテクチャ設計書 2.0](<26冬ハッカソン07班 アーキテクチャ設計書 2.0.md>)・[仕様書](<26冬ハッカソン07班 仕様書（要件定義）.md>)と食い違う場合はそちらが正。食い違いに気づいたら、独断で直さず統合担当に知らせる。
+- 文中のファイル名は実リポジトリの `docs/` での名前（`team-development.md` はチーム開発の決定事項、`architecture.md` はアーキテクチャ設計書 2.0、`spec.md` は仕様書、`graphics-order.md` はグラフィック発注書）。
 
 ---
 
@@ -76,6 +76,7 @@ Assets/
 | `Infrastructure`（Persistence、Configuration、SceneNavigation、Audio） | `Contracts.Common` | 3.2「共通サービスは Game に依存しない」 |
 | `Infrastructure.Content`（制作データの読込） | `Contracts.Common`、`Contracts.Game`、`Game.Core` | 3.2「Game 固有の制作データ等を扱う実装だけは許可」 |
 | `CompositionRoot` | すべて | 3.2。構築・接続のためだけに参照する |
+| `EditorTools`（`Program/EditorTools/`） | すべて | Editor 専用（`includePlatforms: ["Editor"]`）。ビルドに入らず、実行時のアセンブリからは参照しないので、実行時の依存の向きは変わらない（content-editor.md 議題1） |
 
 - アセンブリ名は `Hackathon26Win07.` + 上表の名前です（例: `Hackathon26Win07.Game.TypeII`）。
 - Type I・II・III・Session は互いに参照しません。Start・Result・Settings も互いに参照しません。
@@ -115,7 +116,7 @@ flowchart TD
 
 ### 5.8 Action Map
 
-> 入力の形（役割ごとに分けるか、受け取りと納品を1つにまとめるか、ホイールの変換をどこで行うか）は [#9 D02](https://github.com/traP-jp/h26w_07/issues/9) で合意する。下の表は現在の `InputSystem_Actions.inputactions` の内容で、D02 の合意後に直す。
+> [D02 #9](https://github.com/traP-jp/h26w_07/issues/9) の入力契約を [D08 #15](https://github.com/traP-jp/h26w_07/issues/15) に合わせて改訂した。Type Iは有効なつまみ位置を優先し、位置を取得できないときだけホイールの差分を使う。下表はAction Mapの役割を示す。実機のバインドはD08で確認する。
 
 Action Map の構成（architecture.md 6.1・6.2・7.2・8.2）
 
@@ -173,7 +174,7 @@ Root の部品と、主に Inject される側
 |---|---|---|
 | シーン遷移 | Contracts.Common | Start、Game（途中退出）、Result |
 | ハイスコアの参照・更新 | Contracts.Common | Start（参照）、Result（更新要求） |
-| 設定の取得・変更・通知 | Contracts.Common | Type I（火力の入力方式、ホイール感度）、音、Settings |
+| 設定の取得・変更・通知 | Contracts.Common | Type I（ホイール感度）、音、Settings |
 | 音 | Contracts.Common | Type III（効果音）、Start |
 | 制作データ | Contracts.Game | Type II（ゲームルール）、Type III（表示用データ） |
 | 結果の受け渡し・取得 | Contracts.Game | Type II（受け渡し）、Result Presentation（取得） |
@@ -199,10 +200,10 @@ public class GameLifetimeScope : LifetimeScope
 | メソッド | 編集する人 | 登録するもの | 役割 |
 |---|---|---|---|
 | `RegisterSession()` | 統合担当 | OfflineInputSession（入力の書込契約と取得契約の両方として） | 2人分の入力を保持し、Type II に1 Tick 分ずつ取り出させる |
-| `RegisterTypeI()` | Type I 担当 | View、Presenter、Handler、UseCase | キーボードとつまみの入力、一時停止・再開の操作を受け付ける |
-| `RegisterTypeII()` | Type II 担当 | FixedTickDriver、UseCase、Core | 一定の周期で入力を取り出して Core を進め、制御要求を直列化し、結果を出力契約に渡す |
-| `RegisterTypeIII()` | Type III 担当 | UseCase、Handler、Presenter、View | 公開状態を受け取り、表示・演出・一時停止画面を扱う |
-| `RegisterSettingsUI()` | Settings 担当 | 設定画面のプレハブ | Start Scene と共通 |
+| `RegisterTypeI()` | 該当する実装タスクの作業者 | View、Presenter、Handler、UseCase | キーボードとつまみの入力、一時停止・再開の操作を受け付ける |
+| `RegisterTypeII()` | 該当する実装タスクの作業者 | FixedTickDriver、UseCase、Core | 一定の周期で入力を取り出して Core を進め、制御要求を直列化し、結果を出力契約に渡す |
+| `RegisterTypeIII()` | 該当する実装タスクの作業者・View の担当 | UseCase、Handler、Presenter、View | 公開状態を受け取り、表示・演出・一時停止画面を扱う |
+| `RegisterSettingsUI()` | Settings の View の担当（決まるまでは統合担当が調整） | 設定画面のプレハブ | Start Scene と共通 |
 
 #### ルール
 
@@ -212,7 +213,7 @@ public class GameLifetimeScope : LifetimeScope
 - 契約の実装クラスは、`.As<I〜>()` でインターフェースとして登録します。
 - `InputFrame` と公開状態は、引数と戻り値（または配信）で受け渡すデータの型です。Inject はしません。
 - Core の状態を変更するのは Type II だけです（architecture.md 5.2, 13）。
-- `GameLifetimeScope` を編集するのは統合担当だけです。
+- `GameLifetimeScope` のコードを編集するのは統合担当だけです。シーンに置いた `GameLifetimeScope` の部品は Game のシーン所有者のものですが、`[SerializeField]` を持たせないので、シーン側で設定する値はありません。
 - シーンに置いた View は、1つのシーンに1つしか置かない型に限り、`builder.RegisterComponentInHierarchy<T>()` で登録します。LifetimeScope の `[SerializeField]` で受け渡さないので、View を増やすたびにシーンを編集せずに済みます。
   - 探すのは、LifetimeScope と同じシーンの中だけです。Root や別のシーンにあるものは見つかりません。
   - 同じ型が複数あると、最初に見つかった1つが警告なしに使われます。そのため、同じ型を複数置く View には使いません。
