@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    制作データのコマンド（制作データ管理設計書 15.2）。
+    Infrastructure.Content の Unity に依存しないフォルダ（Data/）を直接取り込み、Unity と同じ C# 9.0 でコンパイルする。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RollForward>Major</RollForward>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Hackathon26Win07.Infrastructure.Content.Tool</RootNamespace>
+    <AssemblyName>Hackathon26Win07.ContentTool</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Program/Infrastructure/Content/Data/**/*.cs" LinkBase="Data" />
+  </ItemGroup>
+
+</Project>
