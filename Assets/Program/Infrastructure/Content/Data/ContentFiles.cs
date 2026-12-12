@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace Hackathon26Win07.Infrastructure.Content
 {
@@ -13,5 +15,16 @@ namespace Hackathon26Win07.Infrastructure.Content
         public const string Text = "text.json";
 
         public static readonly IReadOnlyList<string> All = new[] { Balance, Visuals, Text };
+
+        // directory の中の制作データを、バイト列のまま読む関数を返す。ファイルがなければ null。
+        // ContentValidator.Validate に渡す。コマンドとテストで同じ読み方にするため、ここにまとめる
+        public static Func<string, byte[]> ReadFrom(string directory)
+        {
+            return file =>
+            {
+                var path = Path.Combine(directory, file);
+                return File.Exists(path) ? File.ReadAllBytes(path) : null;
+            };
+        }
     }
 }

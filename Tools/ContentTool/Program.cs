@@ -35,11 +35,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
         static int Validate(string root)
         {
             var directory = Path.Combine(root, ContentFiles.ResourcesDirectory);
-            var issues = ContentValidator.Validate(file =>
-            {
-                var path = Path.Combine(directory, file);
-                return File.Exists(path) ? File.ReadAllText(path) : null;
-            });
+            var issues = ContentValidator.Validate(ContentFiles.ReadFrom(directory));
 
             var inActions = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
             foreach (var issue in issues)

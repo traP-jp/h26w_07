@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tests
@@ -129,7 +131,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 [ContentFiles.Text] = "{}",
             };
 
-            var issues = ContentValidator.Validate(f => files[f]);
+            var issues = ContentValidator.Validate(FromStrings(files));
 
             Assert.That(issues, Has.Count.EqualTo(1));
             Assert.That(issues[0].File, Is.EqualTo(ContentFiles.Visuals));
@@ -147,7 +149,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 [ContentFiles.Text] = "{broken}",
             };
 
-            var issues = ContentValidator.Validate(f => files[f]);
+            var issues = ContentValidator.Validate(FromStrings(files));
 
             Assert.That(issues.Select(i => i.File), Is.EquivalentTo(ContentFiles.All));
             Assert.That(issues.Select(i => i.Severity), Is.All.EqualTo(ContentSeverity.Error));
@@ -159,15 +161,16 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         public void RepositoryContentHasNoErrors()
         {
             var directory = Path.Combine(FindRepositoryRoot(), ContentFiles.ResourcesDirectory);
-            var issues = ContentValidator.Validate(file =>
-            {
-                var path = Path.Combine(directory, file);
-                return File.Exists(path) ? File.ReadAllText(path) : null;
-            });
+            var issues = ContentValidator.Validate(ContentFiles.ReadFrom(directory));
 
             var errors = issues.Where(i => i.Severity == ContentSeverity.Error)
                 .Select(i => $"{i.File}:{i.Line}: [{i.Code}] {i.Message}");
             Assert.That(errors, Is.Empty);
+        }
+
+        static Func<string, byte[]> FromStrings(IReadOnlyDictionary<string, string> files)
+        {
+            return f => Encoding.UTF8.GetBytes(files[f]);
         }
 
         static string FindRepositoryRoot()
@@ -179,6 +182,66 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             }
             Assert.That(directory, Is.Not.Null, "Assets フォルダのあるリポジトリのルートが見つからない");
             return directory.FullName;
+        }
+    }
+
+    // ファイルから読むときの文字コードの検査。文字列を直接渡すテストでは、置換文字に変わった後しか試せないので、実際にファイルに書いて読む
+    public sealed class ContentFileEncodingTests
+    {
+        string _directory;
+
+        [SetUp]
+        public void CreateDirectory()
+        {
+            _directory = Path.Combine(Path.GetTempPath(), "content-tests-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_directory);
+            File.WriteAllText(Path.Combine(_directory, ContentFiles.Balance), "{}");
+            File.WriteAllText(Path.Combine(_directory, ContentFiles.Visuals), "{}");
+        }
+
+        [TearDown]
+        public void DeleteDirectory()
+        {
+            Directory.Delete(_directory, true);
+        }
+
+        IReadOnlyList<ContentIssue> ValidateWithText(params byte[] bytes)
+        {
+            File.WriteAllBytes(Path.Combine(_directory, ContentFiles.Text), bytes);
+            return ContentValidator.Validate(ContentFiles.ReadFrom(_directory));
+        }
+
+        // レビューで見つかった例: {"a":"<FF>"}
+        [Test]
+        public void InvalidUtf8IsErrorWithFileName()
+        {
+            var issues = ValidateWithText(0x7B, 0x22, 0x61, 0x22, 0x3A, 0x22, 0xFF, 0x22, 0x7D);
+
+            Assert.That(issues, Has.Count.EqualTo(1));
+            Assert.That(issues[0].Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issues[0].Code, Is.EqualTo("encoding"));
+            Assert.That(issues[0].File, Is.EqualTo(ContentFiles.Text));
+            Assert.That(issues[0].Line, Is.EqualTo(1));
+            Assert.That(issues[0].Message, Does.Contain("0xFF").And.Contain("7 バイト目"));
+        }
+
+        // Shift_JIS で保存した「あ」（82 A0）が2行目にある
+        [Test]
+        public void InvalidUtf8ReportsTheLine()
+        {
+            var issues = ValidateWithText(0x7B, 0x0A, 0x22, 0x82, 0xA0, 0x22, 0x3A, 0x31, 0x0A, 0x7D);
+
+            Assert.That(issues, Has.Count.EqualTo(1));
+            Assert.That(issues[0].Code, Is.EqualTo("encoding"));
+            Assert.That(issues[0].Line, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ValidUtf8WithBomAndMultibyteHasNoIssues()
+        {
+            var bytes = new byte[] { 0xEF, 0xBB, 0xBF }.Concat(Encoding.UTF8.GetBytes("{ \"a\": \"あ🍳\" }")).ToArray();
+
+            Assert.That(ValidateWithText(bytes), Is.Empty);
         }
     }
 }
