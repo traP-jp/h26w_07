@@ -1,17 +1,49 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Hackathon26Win07.Game.Core.Board;
+using Hackathon26Win07.Game.Core.Cooking;
+using Hackathon26Win07.Game.Core.Order;
+using Hackathon26Win07.Game.Core.Random;
 
 namespace Hackathon26Win07.Game.Core
 {
-    // B10 (#82) 用の仮進行。C07 で実際のルール・形状・乱数を使う処理に差し替える。
-    public sealed class GameSimulation
+    public sealed partial class GameSimulation
     {
+        readonly GameRules rules;
+        readonly HitShapeSet shapes;
+        readonly LayoutRule layout;
+        RandomState random;
+        OrderHistory history;
+        ScoreTotals totals;
+        OrderProgress order;
+        DishRule recipe;
+        long requiredTicks;
+        int pickup, delivery, step, customerNumber;
+        string customer;
+
         public WorldState Current { get; private set; }
 
         public GameSimulation(GameRules rules, HitShapeSet hitShapes, LayoutRule layout, int seed)
         {
             long duration = rules?.DurationTicks ?? throw new ArgumentNullException(nameof(rules));
             var spawns = layout?.Spawns ?? throw new ArgumentNullException(nameof(layout));
-            _ = hitShapes ?? throw new ArgumentNullException(nameof(hitShapes));
+            shapes = hitShapes ?? throw new ArgumentNullException(nameof(hitShapes));
+            this.rules = rules;
+            this.layout = layout;
+            random = new RandomState(unchecked((uint)seed));
+
+            if (rules.Dishes.Count != 0)
+            {
+                if (layout.Ports.Count != 2 && layout.Ports.Count != 6)
+                    throw new ArgumentException("左右各1口または各3口の配置が必要です。", nameof(layout));
+                CheckScoreRange(rules);
+                BeginOrder(0, null);
+                Current = Publish(GameStatus.Running, new GameStatistics(0, 0, 0, null, 0),
+                    new PotState(spawns[SpawnIds.Pot], false, rules.AmbientTemperature),
+                    new FireState(spawns[SpawnIds.Fire], 0, 0));
+                return;
+            }
 
             Current = new WorldState(GameStatus.Running, new GameStatistics(0, 0, 0, null, 0), duration,
                 new PotState(spawns[SpawnIds.Pot], false, 0),
@@ -24,7 +56,133 @@ namespace Hackathon26Win07.Game.Core
             if (Current.Status != GameStatus.Running)
                 return new TransitionResult(Current, Array.Empty<GameEvent>());
 
-            // B10 は最初の押下で仮の納品を1件だけ成立させ、固定入力から事象・得点の経路を通す。
+            // 料理定義のない旧4引数のルールは、B10の既存配線・回帰試験専用。
+            return recipe == null ? StepWithoutRecipes(input) : AdvanceBusiness(input);
+        }
+
+        TransitionResult AdvanceBusiness(InputFrame input)
+        {
+            long tick = Current.Statistics.PlayedTicks + 1;
+            bool held = order.Dish.HasValue;
+            var move = new BoardInput(Current.Pot.Position, Current.Fire.Position, input.Pot.Move,
+                input.Fire.Move, held ? delivery : pickup);
+            var board = BoardDispatcher.Step(move, layout, shapes, rules.PotSpeedPerTick, rules.FireSpeedPerTick);
+            float setting = CookingDispatcher.ChangePower(Current.Fire.Power, input.Fire);
+            var ice = rules.Difficulty?.Ice ?? default;
+            bool hitFire = false, hitPot = false, oil = false;
+            var events = new List<GameEvent>();
+
+            // 受取Tickにはまだ皿がない。妨害・効果・調理は次の通常Tickから始める。
+            if (held && rules.Difficulty != null && rules.RandomEventPolicyId != "none")
+            {
+                DrawHazards(tick);
+                (hitFire, hitPot, oil) = DropWarnings(board, tick);
+            }
+            HeatResult Heat(IceEffects previous, bool fire, bool pot) => CookingDispatcher.Heat(
+                new HeatInput(board.PotPosition, board.FirePosition, setting, previous, fire, pot),
+                ice, rules.AmbientTemperature, rules.MaximumTemperature, rules.HeatingRange);
+
+            var heat = Heat(effects, hitFire, hitPot);
+            effects = heat.Effects;
+            DishUpdate update = default;
+            if (order.Dish is DishState plate)
+            {
+                int mixed = MoveBugs(tick, board, heat.EffectivePower, events);
+                var cooked = CookingDispatcher.Advance(recipe, plate.HeatedTicks, plate.BurnPoints,
+                    heat.Temperature, rules);
+                step = cooked.StepIndex;
+                var reason = oil ? DishFailure.Oil : cooked.Failure switch
+                {
+                    CookingFailure.Burn => DishFailure.Burn,
+                    CookingFailure.Overcook => DishFailure.Overcook,
+                    _ => DishFailure.None
+                };
+                update = new DishUpdate(cooked.HeatedTicks, cooked.BurnPoints, plate.Bugs + mixed, reason);
+            }
+
+            var inputOrder = new OrderInput(order, totals, board.TouchesSpecifiedPort, input.Pot.Interact, update);
+            var result = OrderDispatcher.Step(inputOrder, recipe.TimeLimitTicks, requiredTicks,
+                recipe.BaseScore, rules.BugPenalty, rules.CustomerReactionTicks);
+            order = result.Order;
+            totals = result.Totals;
+            if (!held && order.Dish.HasValue)
+                nextBug = nextFall = tick + 1;
+            if (result.Completed is DishResult completed)
+            {
+                history = history.Record(completed.Quality, completed.Score > 0);
+                if (completed.Score > 0)
+                    events.Add(new DeliverySucceeded(tick, completed.Score, (float)completed.Quality));
+                ClearHazards();
+                heat = Heat(default, false, false);
+            }
+
+            bool finished = tick == rules.DurationTicks;
+            if (result.NeedsNextOrder)
+            {
+                if (finished) recipe = null;
+                else BeginOrder(tick, delivery - layout.Ports.Count / 2);
+            }
+
+            var stats = new GameStatistics(totals.Score, totals.SuccessCount, totals.FailureCount,
+                totals.AverageQuality, tick);
+            Current = Publish(finished ? GameStatus.Finished : GameStatus.Running, stats,
+                new PotState(board.PotPosition, order.Dish.HasValue, heat.Temperature),
+                new FireState(board.FirePosition, setting, heat.EffectivePower));
+            return new TransitionResult(Current, events, finished ? new GameResult(stats) : null);
+        }
+
+        // 公開得点は int。極端な長時間・高得点設定で営業の途中に加算があふれるのを防ぐ。
+        static void CheckScoreRange(GameRules rules)
+        {
+            decimal arrival = rules.Difficulty?.ArrivalTicks ?? 1;
+            decimal reaction = Math.Min(rules.DurationTicks, rules.CustomerReactionTicks);
+            foreach (var dish in rules.Dishes.Values)
+            {
+                decimal heating = dish.Steps[0].RequiredTicks;
+                if (dish.Steps.Count == 2) heating += dish.Steps[1].RequiredTicks;
+                // 完成時の得点/所要Tickが最大。丸めで増える量は1皿あたり高々0.5点。
+                decimal perTick = dish.BaseScore / (arrival + heating + reaction) +
+                    0.5m / (arrival + 1 + reaction);
+                if (perTick * (rules.DurationTicks + reaction) > int.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(rules), "営業時間と基礎点の組合せが得点の範囲を超えます。");
+            }
+        }
+
+        void BeginOrder(long tick, int? previousDelivery)
+        {
+            int rows = layout.Ports.Count / 2;
+            var selection = OrderDispatcher.Next(rules, tick, history, rows, previousDelivery, random);
+            random = selection.Next;
+            recipe = rules.Dishes[selection.DishId];
+            pickup = selection.PickupRow;
+            delivery = rows + selection.DeliveryRow;
+            order = OrderProgress.Waiting(rules.Difficulty?.ArrivalTicks ?? 1);
+            customer = (++customerNumber).ToString(CultureInfo.InvariantCulture);
+            step = 0;
+            requiredTicks = recipe.Steps[0].RequiredTicks;
+            if (recipe.Steps.Count == 2) requiredTicks += recipe.Steps[1].RequiredTicks;
+        }
+
+        WorldState Publish(GameStatus status, GameStatistics stats, PotState pot, FireState fire)
+        {
+            if (recipe == null)
+                return new WorldState(status, stats, 0, pot, fire, default, default, Array.Empty<HazardState>());
+            var phase = recipe.Steps[step];
+            var dish = order.Dish;
+            var result = order.Result;
+            var item = new OrderState(recipe.Id, phase.Id, (float)(dish?.HeatedTicks ?? 0) / requiredTicks,
+                phase.MinTemperature, phase.MaxTemperature, dish?.RemainingTicks ?? 0, pickup, delivery,
+                order.UntilArrival == 0 && !result.HasValue, dish?.BurnPoints ?? 0, dish?.Bugs ?? result?.Bugs ?? 0);
+            string reaction = result.HasValue
+                ? (result.Value.Score == 0 || result.Value.Bugs > 0 ? "angry" : "success")
+                : null;
+            var guest = new CustomerState(customer, reaction, order.ReactionRemainingTicks, (float?)result?.Quality);
+            return new WorldState(status, stats, rules.DurationTicks - stats.PlayedTicks, pot, fire,
+                item, guest, PublishHazards(stats.PlayedTicks));
+        }
+
+        TransitionResult StepWithoutRecipes(InputFrame input)
+        {
             var previous = Current.Statistics;
             long tick = previous.PlayedTicks + 1;
             bool delivered = input.Pot.Interact && previous.SuccessCount == 0;

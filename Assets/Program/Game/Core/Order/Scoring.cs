@@ -9,16 +9,19 @@ namespace Hackathon26Win07.Game.Core.Order
         public int Score { get; }
         public decimal Quality { get; }
         public DishFailure Failure { get; }
+        public int Bugs { get; }
 
-        public DishResult(DishFailure failure)
+        public DishResult(DishFailure failure, int bugs = 0)
         {
+            Bugs = bugs;
             Score = 0;
             Quality = 0m;
             Failure = failure;
         }
 
-        public DishResult(int score, decimal quality)
+        public DishResult(int score, decimal quality, int bugs)
         {
+            Bugs = bugs;
             Score = score;
             Quality = score > 0 ? quality : 0m;
             Failure = score > 0 ? DishFailure.None : DishFailure.ZeroScore;
@@ -52,7 +55,7 @@ namespace Hackathon26Win07.Game.Core.Order
             decimal loss = Math.Abs(heatedTicks - requiredTicks) + requiredTicks * bugPenalty * bugs;
             decimal earned = Math.Max(0m, requiredTicks - loss);
             int score = (int)Math.Round(baseScore * earned / requiredTicks, MidpointRounding.AwayFromZero);
-            return new DishResult(score, earned / requiredTicks);
+            return new DishResult(score, earned / requiredTicks, bugs);
         }
 
         public static ScoreTotals Add(ScoreTotals totals, DishResult result) =>
