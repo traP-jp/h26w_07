@@ -5,6 +5,9 @@
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
     "Hackathon26Win07.CompositionRoot",
+    "Hackathon26Win07.Contracts.Common",
+    "Hackathon26Win07.Contracts.Game",
+    "Hackathon26Win07.Game.Core",
     "VContainer"
   ],
   "includePlatforms": [],
@@ -12,7 +15,8 @@
   "allowUnsafeCode": false,
   "overrideReferences": true,
   "precompiledReferences": [
-    "nunit.framework.dll"
+    "nunit.framework.dll",
+    "R3.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [

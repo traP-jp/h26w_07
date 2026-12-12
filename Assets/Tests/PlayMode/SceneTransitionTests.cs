@@ -1,9 +1,12 @@
 using System.Collections;
+using System.Text.RegularExpressions;
 using Hackathon26Win07.CompositionRoot;
+using Hackathon26Win07.Contracts.Game;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using VContainer;
 using VContainer.Unity;
 
 namespace Hackathon26Win07.Tests.PlayMode
@@ -18,6 +21,13 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             foreach (var scene in new[] { "Start", "Game", "Result", "Start", "Game" })
             {
+                // B10 の仮画面が出す初期配信と最初の事象だけを許可する。
+                if (scene == "Game")
+                {
+                    LogAssert.Expect(LogType.Log, new Regex(@"^\[B10\] World @ 0 "));
+                    LogAssert.Expect(LogType.Log, "[B10] Status Running");
+                    LogAssert.Expect(LogType.Log, "[B10] DeliverySucceeded @ 1");
+                }
                 yield return SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
                 yield return null; // 読み込んだシーンの Start などを1フレーム進める
 
@@ -29,6 +39,16 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(sceneScope, Is.Not.Null, $"{scene} に LifetimeScope がある");
                 Assert.That(sceneScope.Container, Is.Not.Null, $"{scene} の LifetimeScope が組み立てられている");
                 Assert.That(sceneScope.Parent, Is.SameAs(roots[0]), $"{scene} の LifetimeScope の親が Root である");
+                if (scene == "Game")
+                {
+                    var output = sceneScope.Container.Resolve<IGameOutput>();
+                    float deadline = Time.realtimeSinceStartup + 5;
+                    while (output.World.CurrentValue.Statistics.PlayedTicks == 0)
+                    {
+                        Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline));
+                        yield return null;
+                    }
+                }
             }
 
             // 例外やエラーのログが出ていれば、ここまでに Test Framework がテストを失敗にしている

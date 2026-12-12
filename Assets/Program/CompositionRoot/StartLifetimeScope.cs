@@ -9,6 +9,7 @@ namespace Hackathon26Win07.CompositionRoot
     {
         protected override void Configure(IContainerBuilder builder)
         {
+            builder.RegisterStubStartView();
         }
     }
 }
