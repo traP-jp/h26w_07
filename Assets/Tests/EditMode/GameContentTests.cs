@@ -34,7 +34,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(rules.FireSpeedPerTick, Is.EqualTo(0.05f));
             Assert.That(rules.FlameStages[3].MinPower, Is.EqualTo(0.75f));
             Assert.That(rules.FlameStages[3].BurnsBugs, Is.True);
-            Assert.That(rules.BugPenalty, Is.EqualTo(0.75f));
+            Assert.That(rules.BugPenalty, Is.EqualTo(0.75m));
             Assert.That(rules.OvercookLimit, Is.EqualTo(1.25f));
             Assert.That(rules.CustomerReactionTicks, Is.EqualTo(2), "0.025 秒 = 1.5 Tick は切り上げ");
             Assert.That(rules.Bug.SpeedPerTick, Is.EqualTo(0.05f));

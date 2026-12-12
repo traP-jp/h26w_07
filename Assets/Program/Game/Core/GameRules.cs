@@ -22,7 +22,7 @@ namespace Hackathon26Win07.Game.Core
         public long BurnLimitTicks { get; }
         public float BurnRecoveryRate { get; }
         public float OvercookLimit { get; }
-        public float BugPenalty { get; }
+        public decimal BugPenalty { get; }
         public long CustomerReactionTicks { get; }
         public BugRule Bug { get; }
 
@@ -35,7 +35,7 @@ namespace Hackathon26Win07.Game.Core
         public GameRules(long durationTicks, string randomEventPolicyId, float boardWidth, float boardDepth,
             float potSpeedPerTick, float fireSpeedPerTick, float ambientTemperature, float maximumTemperature,
             float heatingRange, IEnumerable<DishRule> dishes, IEnumerable<FlameStageRule> flameStages,
-            long burnLimitTicks, float burnRecoveryRate, float overcookLimit, float bugPenalty,
+            long burnLimitTicks, float burnRecoveryRate, float overcookLimit, decimal bugPenalty,
             long customerReactionTicks, BugRule bug)
         {
             DurationTicks = durationTicks > 0 ? durationTicks : throw new ArgumentOutOfRangeException(nameof(durationTicks));

@@ -71,6 +71,7 @@ namespace Hackathon26Win07.Infrastructure.Content
 
             Require(core.Session.DurationSec >= 1, "session.durationSec");
             Require(core.Overcook.LimitPct > 100 && core.Overcook.LimitPct <= 1000, "overcook.limitPct");
+            Require(core.Quality.BugPenaltyPct >= 0 && core.Quality.BugPenaltyPct <= 100, "quality.bugPenaltyPct");
             return new GameRules(
                 Ticks(core.Session.DurationSec, 3600, "session.durationSec"), randomEventPolicyId,
                 InRange(core.Board.Width, 1, 100, "board.width"), InRange(core.Board.Depth, 1, 100, "board.depth"),
@@ -83,7 +84,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                 InRange(core.Burn.RecoveryRate, 0, 10, "burn.recoveryRate"),
                 // Tick 比と同じ丸めになるよう、百分率の変換後に一度だけ float にする。
                 (float)(core.Overcook.LimitPct / 100m),
-                Fraction(core.Quality.BugPenaltyPct, "quality.bugPenaltyPct"),
+                core.Quality.BugPenaltyPct / 100m,
                 Ticks(core.Customer.ReactionSec, 60, "customer.reactionSec", allowZero: true),
                 new BugRule(Ticks(core.Bug.SpawnIntervalSec, 600, "bug.spawnIntervalSec"),
                     Ticks(core.Bug.LifetimeSec, 600, "bug.lifetimeSec"),

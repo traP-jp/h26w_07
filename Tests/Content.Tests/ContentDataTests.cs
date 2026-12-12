@@ -18,11 +18,23 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var rules = RulesBuilder.Build(data.Balance.Core, "normal");
             Assert.That(rules.DurationTicks, Is.EqualTo(120));
             Assert.That(rules.PotSpeedPerTick, Is.EqualTo(0.1f));
-            Assert.That(rules.BugPenalty, Is.EqualTo(0.75f));
+            Assert.That(rules.BugPenalty, Is.EqualTo(0.75m));
             Assert.That(rules.Dishes["fried_rice"].Steps[0].MinTemperature, Is.EqualTo(120));
             Assert.That(data.Balance.Core.Session.DurationSec, Is.EqualTo(2m));
             Assert.That(data.Visuals.Dish["fried_rice"]["done"].Image, Is.Null);
             Assert.That(data.Text.Names["fried_rice"], Is.EqualTo("チャーハン"));
+        }
+
+        [Test]
+        public void FractionalBugPenaltyPreservesTheExactHalfPointForScoring()
+        {
+            var read = ReadFixture();
+            var json = Encoding.UTF8.GetString(read(ContentFiles.Balance));
+            var balance = Encoding.UTF8.GetBytes(json.Replace("\"bugPenaltyPct\": 75", "\"bugPenaltyPct\": 9.1", StringComparison.Ordinal));
+            var data = ContentData.Read(file => file == ContentFiles.Balance ? balance : read(file));
+            var rules = RulesBuilder.Build(data.Balance.Core, "normal");
+            Assert.That(rules.BugPenalty, Is.EqualTo(0.091m));
+            Assert.That(500m * (1m - rules.BugPenalty), Is.EqualTo(454.5m));
         }
 
         [Test]

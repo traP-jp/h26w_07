@@ -19,7 +19,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var dishes = new List<DishRule> { new DishRule("fried_rice", 100, 480, steps) };
             var flames = new[] { new FlameStageRule(0f, false), new FlameStageRule(0.75f, true) };
             var rules = new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
-                flames, 90, 0.5f, 1.25f, 0.75f, 2, new BugRule(120, 90, 0.05f));
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f));
 
             steps[0] = default;
             dishes.Clear();
@@ -31,6 +31,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(dish.Steps[0].RequiredTicks, Is.EqualTo(120));
             Assert.That(rules.FlameStages[1].MinPower, Is.EqualTo(0.75f));
             Assert.That(rules.FlameStages[1].BurnsBugs, Is.True);
+            Assert.That(rules.BugPenalty, Is.EqualTo(0.75m));
             Assert.That(rules.Dishes, Is.Not.InstanceOf<IDictionary<string, DishRule>>());
             Assert.That(dish.Steps, Is.Not.InstanceOf<IList<StepRule>>());
             Assert.That(rules.FlameStages, Is.Not.InstanceOf<IList<FlameStageRule>>());

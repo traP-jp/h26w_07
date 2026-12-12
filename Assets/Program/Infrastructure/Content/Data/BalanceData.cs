@@ -138,7 +138,7 @@ namespace Hackathon26Win07.Infrastructure.Content
     public sealed class QualityData
     {
         [Description("虫1匹あたりの品質低下（%）")]
-        public float BugPenaltyPct { get; set; }
+        public decimal BugPenaltyPct { get; set; }
     }
 
     [JsonObject(ItemRequired = Required.Always)]
