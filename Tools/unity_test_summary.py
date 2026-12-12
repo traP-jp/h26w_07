@@ -24,7 +24,8 @@ def escape_property(text):
     return escape(text).replace(":", "%3A").replace(",", "%2C")
 
 
-COMPILER_RE = re.compile(r"^(?P<file>Assets/[^(\n]+)\((?P<line>\d+),(?P<col>\d+)\): (?P<level>error|warning) (?P<id>[A-Z]+\d+): (?P<message>.*)$", re.M)
+# 診断 ID は CS0029・IDISP001 のほか、数字のあとに英字が来る H26W001（#38 の独自 Analyzer）にも一致させる
+COMPILER_RE = re.compile(r"^(?P<file>Assets/[^(\n]+)\((?P<line>\d+),(?P<col>\d+)\): (?P<level>error|warning) (?P<id>[A-Z][A-Z0-9]*\d+): (?P<message>.*)$", re.M)
 
 
 def compiler_diagnostics(results):
