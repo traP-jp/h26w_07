@@ -116,19 +116,20 @@ flowchart TD
 
 ### 5.8 Action Map
 
-> [D02 #9](https://github.com/traP-jp/h26w_07/issues/9) の入力契約を [D08 #15](https://github.com/traP-jp/h26w_07/issues/15) に合わせて改訂した。Type Iは有効なつまみ位置を優先し、位置を取得できないときだけホイールの差分を使う。下表はAction Mapの役割を示す。実機のバインドはD08で確認する。
+> [D02 #9](https://github.com/traP-jp/h26w_07/issues/9) の入力契約を [D08 #15](https://github.com/traP-jp/h26w_07/issues/15) に合わせて改訂した。Type Iは有効なつまみ位置を優先し、位置を取得できないときだけホイールの差分を使う。実機の軸パスは [H01 #81](https://github.com/traP-jp/h26w_07/issues/81) で確認する。
 
 Action Map の構成（architecture.md 6.1・6.2・7.2・8.2）
 
 | Action Map | 中身 | 一時停止中 |
 |---|---|---|
-| `Player1` / `Player2` | 移動（State）、火力のつまみ（State）、ホイール（Delta）、受け取り・納品（Edge） | 有効のまま。State は Session が最新値を保持し、Delta・Edge は Session が破棄する |
-| `Control` | Pause / Resume（Esc）。InputFrame には入れない | 有効。一時停止中も再開要求を受け付ける |
+| `Pot`（鍋） | `Move` はWASDで移動、`Interact` は左Shiftで受け取り・納品 | 移動の最新値を保持し、押下は破棄する |
+| `Fire`（火） | `Move` は方向キーで移動、`Knob` はつまみの絶対値（未割り当て）、`Wheel` はマウスホイールの差分 | 移動とつまみの最新値を保持し、ホイールの差分は破棄する |
+| `Control` | `TogglePause` はEscで一時停止・再開。InputFrameには入れない | 再開要求を受け付ける |
 | `UI` | Unity 標準の UI 操作（`InputSystemUIInputModule` が使う） | 有効。一時停止メニュー・設定画面を操作する |
 
 - 一時停止のために Action Map を無効にしません（architecture.md 6.2「State の観測は停止させないことを原則とする」）。
 - Input System の Update Mode は **Process Events In Dynamic Update** にします。Fixed Update にすると、`Time.timeScale = 0` の間は入力が処理されなくなるためです。
-- キーボードの割り当ては仮です。つまみのデバイスとの対応づけは、デバイスが決まってから行います（`Assets/firmware/`）。
+- [入力設定](https://github.com/traP-jp/h26w_07/blob/main/Assets/InputSystem_Actions.inputactions) は1台のキーボードを2人で共有します。
 
 ---
 
@@ -223,7 +224,13 @@ public class GameLifetimeScope : LifetimeScope
 
 ## 10. CI
 
-[通常のCI](https://github.com/traP-jp/h26w_07/actions/workflows/ci.yml) はすべてのPRとmainへのpushで、Coreのテストと静的検査を実行します。[Unity CI](https://github.com/traP-jp/h26w_07/actions/workflows/unity-ci.yml) は次の場合にUnityでコンパイルし、EditModeとPlayModeのテストを実行します。
+[通常のCI](https://github.com/traP-jp/h26w_07/actions/workflows/ci.yml) はすべてのPRとmainへのpushで、Coreのテスト、静的検査、制作データの検証、独自Analyzerのテストを実行します。
+
+- 制作データは `dotnet test Tests/Content.Tests` と `dotnet run --project Tools/ContentTool -- validate` で確認します。現在はUTF-8とJSON構文を検査し、未配置のファイルは警告にします（[B06 #23](https://github.com/traP-jp/h26w_07/issues/23)）。
+- UnityでR3の購読を捨てると `H26W001` でコンパイルが止まります。購読を `AddTo` などで所有者の寿命に合わせて破棄します。意図して捨てる場合だけ `_ =` で明示し、レビューで理由を確認します。
+- 独自Analyzerのソースを変更したら `dotnet build Tools/Analyzers -c Release` でDLLを更新し、`dotnet test Tests/Analyzers.Tests` で確認します。`Assets/Analyzers/` のDLLも同じPRに含めます（[B07 #29](https://github.com/traP-jp/h26w_07/issues/29)）。
+
+[Unity CI](https://github.com/traP-jp/h26w_07/actions/workflows/unity-ci.yml) は次の場合にUnityでコンパイルし、EditModeとPlayModeのテストを実行します。
 
 - mainにpushしたとき（PRのマージを含む）
 - PRに `unity-ci` ラベルを付けたとき、またはそのラベルのあるPRを作成・再開・更新したとき

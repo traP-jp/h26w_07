@@ -17,7 +17,7 @@
 | [team-development-supplement.md](team-development-supplement.md) | `26冬ハッカソン07班 チーム開発の補足（実リポジトリ）.md` | team-development.md の、このリポジトリでの具体形（リポジトリの事実、DOTween、asmdef の参照表、Action Map、DI の登録メソッド、画面の比率と Canvas、CI） |
 | [design/](design/) | `design/` | 各 Design の契約・判断理由・確認項目。承認状況は各文書と対応する Issue で確認する |
 
-- コピー元は [正本の `ed5b2c8`](https://github.com/fken57/h26w_07_docs_with_ai/tree/ed5b2c8876bd2c51564fb7f3f7da4a28ab509c84)（2026-12-12、正本PR #17 反映後）。
+- コピー元は [正本の `5b59567`](https://github.com/fken57/h26w_07_docs_with_ai/tree/5b5956721c2ac076ff0aeda310d3d6f5d4382a7f)（2026-12-12、正本PR #18 反映後）。
 - 写しの本文には正本のファイル名が残る。日本語名のリンクを開くときは、上の対応表かコピー元を使う。`design/` 内のファイル名は正本と同じ。
 - 文書どうしが食い違うときは、AI も人も独断で決めず、影響を受ける担当者に確認する（team-development.md 冒頭・9）。
 
