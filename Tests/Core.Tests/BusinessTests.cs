@@ -328,6 +328,15 @@ namespace Hackathon26Win07.Game.Core.Tests
         }
 
         [Test, Category("C07-06")]
+        public void AShortDeadlineCanLimitTheMaximumAttainableScore()
+        {
+            // 期限が1Tickなら9Tick必要な皿の得点は高々11,111点。全て即納でもintの範囲内。
+            var game = Create(duration: 216000, limit: 1, required: 9, reaction: 0, baseScore: 100000);
+            Tick(game, true, 0.5f);
+            Assert.That(Tick(game, true).State.Statistics.Score, Is.EqualTo(11111));
+        }
+
+        [Test, Category("C07-06")]
         public void FullLengthServiceFinishesExactlyOnce()
         {
             var game = Create(180 * GameRules.TicksPerSecond);

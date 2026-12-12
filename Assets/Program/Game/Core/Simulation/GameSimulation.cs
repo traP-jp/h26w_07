@@ -140,8 +140,10 @@ namespace Hackathon26Win07.Game.Core
             {
                 decimal heating = dish.Steps[0].RequiredTicks;
                 if (dish.Steps.Count == 2) heating += dish.Steps[1].RequiredTicks;
-                // 完成時の得点/所要Tickが最大。丸めで増える量は1皿あたり高々0.5点。
-                decimal perTick = dish.BaseScore / (arrival + heating + reaction) +
+                // 期限が先なら完成時の満点には届かない。丸めで増える量は1皿あたり高々0.5点。
+                decimal attainable = Math.Min(heating, dish.TimeLimitTicks);
+                decimal maxPoints = dish.BaseScore * attainable / heating;
+                decimal perTick = maxPoints / (arrival + attainable + reaction) +
                     0.5m / (arrival + 1 + reaction);
                 if (perTick * (rules.DurationTicks + reaction) > int.MaxValue)
                     throw new ArgumentOutOfRangeException(nameof(rules), "営業時間と基礎点の組合せが得点の範囲を超えます。");
