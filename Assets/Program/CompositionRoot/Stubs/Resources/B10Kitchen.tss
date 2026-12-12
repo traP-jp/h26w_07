@@ -1,0 +1,47 @@
+@import url("unity-theme://default");
+
+.kitchen {
+    flex-grow: 1;
+    align-items: center;
+    justify-content: center;
+    color: #fff1da;
+    font-size: 18px;
+}
+
+.kitchen > VisualElement {
+    width: 470px;
+    background-color: #17262f;
+    padding: 24px 32px;
+    border-radius: 14px;
+}
+
+.kitchen Label {
+    color: #fff1da;
+    -unity-text-align: middle-center;
+    margin: 8px 0;
+}
+
+.kitchen .heading {
+    font-size: 32px;
+    -unity-font-style: bold;
+    color: #ffc174;
+}
+
+.kitchen Button {
+    height: 44px;
+    margin: 6px 0;
+    border-radius: 6px;
+    border-width: 0;
+    color: #17262f;
+    background-color: #fff1da;
+    -unity-font-style: bold;
+}
+
+.kitchen Button:hover {
+    background-color: #ffc174;
+}
+
+.kitchen Slider {
+    height: 42px;
+    margin: 4px 0;
+}

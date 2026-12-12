@@ -12,6 +12,9 @@ namespace Hackathon26Win07.CompositionRoot
         protected override void Configure(IContainerBuilder builder)
         {
             builder.RegisterInfrastructure();
+            builder.RegisterStubInfrastructure();
+            builder.RegisterStubContent();
+            builder.RegisterStubResultApplication();
         }
     }
 }

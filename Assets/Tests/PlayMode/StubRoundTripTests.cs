@@ -1,0 +1,142 @@
+using System.Collections;
+using System.Collections.Generic;
+using Hackathon26Win07.CompositionRoot;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+using NUnit.Framework;
+using R3;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+using VContainer;
+
+namespace Hackathon26Win07.Tests.PlayMode
+{
+    // B10 の仮画面と固定入力を使う。実画面への切り替え時は対応する操作・得点に更新する。
+    public sealed class StubRoundTripTests
+    {
+        [UnityTest]
+        public IEnumerator ExitThenFinishAndStartAnotherSession()
+        {
+            yield return SceneManager.LoadSceneAsync("Start", LoadSceneMode.Single);
+            yield return WaitForButton("start-game");
+            var root = Object.FindFirstObjectByType<RootLifetimeScope>();
+            var query = root.Container.Resolve<IResultQuery>();
+            var score = root.Container.Resolve<IHighScoreReader>();
+            var options = Object.FindFirstObjectByType<StartLifetimeScope>().Container.Resolve<ISettingsScreen>();
+            var initialBest = score.Get();
+
+            Click("open-settings");
+            yield return WaitForButton("close-settings");
+            Assert.That(options.IsOpen.CurrentValue, Is.True);
+            Click("close-settings");
+            Assert.That(options.IsOpen.CurrentValue, Is.False);
+            Click("start-game");
+            yield return WaitForButton("pause");
+            var first = Object.FindFirstObjectByType<GameLifetimeScope>();
+            var oldOutput = first.Container.Resolve<IGameOutput>();
+            bool streamClosed = false;
+            using var subscription = oldOutput.World.Subscribe(_ => { }, _ => streamClosed = true);
+            Assert.That(first.Container.Resolve<IGameStatusReader>(), Is.SameAs(oldOutput));
+            Assert.That(first.Container.Resolve<IInputSessionReader>(),
+                Is.SameAs(first.Container.Resolve<IInputSessionWriter>()));
+            Click("pause");
+            yield return WaitForButton("resume");
+            var paused = oldOutput.World.CurrentValue;
+            Assert.That(paused.Status, Is.EqualTo(GameStatus.Paused));
+            Click("open-settings");
+            yield return WaitForButton("close-settings");
+            Click("close-settings");
+            Assert.That(oldOutput.World.CurrentValue, Is.SameAs(paused));
+            Click("exit");
+            yield return WaitForButton("start-game");
+            Assert.That(first == null, Is.True);
+            Assert.That(streamClosed, Is.True, "退出後に旧 Game の配信が完了していません。");
+            Assert.That(query.TryGetLatest(out _), Is.False);
+            Assert.That(score.Get(), Is.EqualTo(initialBest));
+
+            Click("start-game");
+            yield return WaitForButton("pause");
+            var second = Object.FindFirstObjectByType<GameLifetimeScope>();
+            var output = second.Container.Resolve<IGameOutput>();
+            Assert.That(output, Is.Not.SameAs(oldOutput));
+            // 停止時は未消費の押下を捨てる。描画フレーム数に依存せず初回 Tick の消費を待つ。
+            float deadline = Time.realtimeSinceStartup + 5;
+            while (output.World.CurrentValue.Statistics.PlayedTicks == 0)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline));
+                yield return null;
+            }
+            Assert.That(output.World.CurrentValue.Statistics.Score, Is.EqualTo(100));
+            Click("pause");
+            yield return WaitForButton("resume");
+            Click("resume");
+            LogAssert.Expect(LogType.Log, "[B10] Status Finished");
+            yield return WaitForButton("return-start");
+            Assert.That(second == null, Is.True);
+            Assert.That(query.TryGetLatest(out var result), Is.True);
+            Assert.That(result.Result.Statistics.PlayedTicks, Is.EqualTo(10 * GameRules.TicksPerSecond));
+            Assert.That(result.Result.Statistics.Score, Is.EqualTo(100));
+            Assert.That(result.HighScore.Previous, Is.EqualTo(initialBest));
+            Assert.That(score.Get(), Is.EqualTo(result.HighScore.Current));
+
+            Click("return-start");
+            yield return WaitForButton("start-game");
+            Click("start-game");
+            yield return WaitForButton("pause");
+            Assert.That(query.TryGetLatest(out _), Is.False);
+            Assert.That(Object.FindObjectsByType<RootLifetimeScope>(FindObjectsSortMode.None),
+                Is.EqualTo(new[] { root }));
+            var third = Object.FindFirstObjectByType<GameLifetimeScope>().Container;
+            var control = third.Resolve<IGameControl>();
+            var statuses = new List<GameStatus>();
+            using var statusSubscription = third.Resolve<IGameOutput>().Status.Subscribe(statuses.Add);
+            control.Request(ControlRequest.Pause);
+            control.Request(ControlRequest.Resume);
+            yield return null;
+            yield return null;
+            Assert.That(statuses, Is.EqualTo(new[] { GameStatus.Running, GameStatus.Paused, GameStatus.Running }));
+            yield return WaitForButton("exit");
+            Click("exit");
+            yield return WaitForButton("start-game");
+        }
+
+        static Button FindButton(string name)
+        {
+            var document = Object.FindFirstObjectByType<UIDocument>();
+            return document == null ? null : document.rootVisualElement?.Q<Button>(name);
+        }
+
+        static IEnumerator WaitForButton(string name)
+        {
+            float deadline = Time.realtimeSinceStartup + 30;
+            while (FindButton(name) is not { } button || !IsVisible(button))
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline),
+                    $"Scene {SceneManager.GetActiveScene().name} で {name} が見つかりません。");
+                yield return null;
+            }
+            yield return null;
+        }
+
+        static bool IsVisible(Button button)
+        {
+            var bounds = button.worldBound;
+            if (button.panel == null || !(bounds.width > 0 && bounds.height > 0)) return false;
+            var target = button.panel.Pick(bounds.center);
+            return target == button || (target != null && button.Contains(target));
+        }
+
+        static void Click(string name)
+        {
+            var button = FindButton(name);
+            Assert.That(button, Is.Not.Null, name);
+            Assert.That(button.enabledInHierarchy, Is.True, name);
+            using var submit = NavigationSubmitEvent.GetPooled();
+            submit.target = button;
+            button.SendEvent(submit);
+        }
+    }
+}
