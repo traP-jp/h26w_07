@@ -19,7 +19,7 @@
 | 仕様書（要件定義） | 料理・工程・適温・妨害などのルール。値をコードの外のデータで編集できるようにすること | データのファイルの形、編集のしかた、検証 |
 | グラフィック発注書 | 3840×2160 のキャンバス、台形の調理台、発注する絵の一覧 | 絵を画面に置くときの投影、画像ごとの配置の数値、ダミー |
 | アーキテクチャ設計書 2.0 | Core・Type I〜III・Contracts の分け方、決定性 | 判定を Core のどこでどう計算するか |
-| 契約（Design の Issue D05・D09） | `GameRules` と `IGameRulesProvider`。表示用データの契約は未定 | `GameRules` に入れる値の元になるファイルと変換 |
+| 契約（Design の Issue D05・D09） | `GameRules`、`IGameRulesProvider`、`PresentationCatalog` | ルールと表示定義の元になるファイルと変換 |
 | チーム開発の決定事項 | 制作データの置き場所と `Resources.Load` で読むこと（5.2）、asmdef（5.7）、シーンとプレハブの決まり（6）、CI | Editor のツールの置き場所、検証のコマンド、テスト |
 | 実リポジトリの `AGENTS.md` | AI の作業の決まり（`new`・static・`Find` で実装を手に入れない、など） | Editor のツールでの例外、AI が制作データを編集する手順 |
 
@@ -45,7 +45,7 @@ flowchart LR
   J["JSON（balance・visuals・text）と art/"] -->|"検証（dotnet・Editor）"| V["検証の結果"]
   J -->|"起動時に1回読む"| IC["Infrastructure.Content"]
   IC -->|"IGameRulesProvider"| T2["Type II → Core（判定と配置）"]
-  IC -->|"表示用データ（議題4）"| T3["Type III（EntityView に描く）"]
+  IC -->|"PresentationCatalog"| T3["Type III（EntityView に描く）"]
   S["Game のシーン（鍋・火の判定の形、StageLayout）と虫・落下物のプレハブ"] -->|"営業開始時に読む"| T2
 ```
 
@@ -79,7 +79,7 @@ flowchart LR
 | 1 | Editor のツールを置くアセンブリ | 統合担当 | 決定。Editor 専用の asmdef を1つ、`Hackathon26Win07.EditorTools`（`Assets/Program/EditorTools/`、Editor プラットフォームのみ）として置く。CompositionRoot と同じく、すべての自作アセンブリを参照してよい。実行時のアセンブリからは参照せず、ビルドにも入らないので、実行時の依存の向き（アーキテクチャ設計書 2.0 3.2）は変わらない。Infrastructure の下に置かないので、「Infrastructure は Game に依存しない」とも食い違わない |
 | 2 | Newtonsoft Json の導入 | 統合担当 | `com.unity.nuget.newtonsoft-json` を `Packages/manifest.json` に書く。いまはほかのパッケージの依存で入っているだけ |
 | 3 | CI への追加 | 統合担当 | `ci.yml` に、`Tests/Content.Tests` の `dotnet test` と、制作データの検証のコマンドを足す |
-| 4 | 表示用データ（visuals.json）の契約の置き場所 | 統合担当・該当 Issue の作業者 | 契約は未定（D05）。Unity に依存しない表示用データの型を `Contracts.Game` に置き、Sprite への変換は Type III で行う |
+| 4 | 表示用データの契約の置き場所 | 統合担当・該当 Issue の作業者 | 決定（[D05](design/D05_制作データ取得契約.md)）。Unity に依存しない `PresentationCatalog` を `Contracts.Game` に置き、Sprite への変換は Type III で行う |
 | 5 | モードごとの違いの持ち方 | 該当 Issue の作業者 | 保留。チュートリアル・練習モードは実装しない（仕様書 15）ので、いまのモードは通常営業だけ。モードが増えたら、`IGameRulesProvider.GetRules(GameMode)` の中でコードで違いを決め、値を調整したくなったら `balance.json` に区分を足す |
 | 6 | 動ける範囲の外に出ようとしたときの扱い | 該当 Issue の作業者 | 範囲の境界で止める |
 | 7 | 仕様書とこの文書との食い違い | — | 解決済み。仕様書16章を JSON に直し、18章の見下ろしの描き方の保留は D01 で解消した |
@@ -266,6 +266,7 @@ flowchart LR
 - `visuals.json` には、必要なスロットがすべて書かれている状態を保つ。足りないスロットと、もう使われないスロットは検証でエラーにする。
 - ダミーはスロット ID から決めた色の四角に、スロット ID の文字を重ねたものとする。`image` が null のときと、画像のファイルが無いときに表示する。
 - ダミーの大きさは、発注書の「サイズの目安」（3840×2160 のキャンバス上のピクセル）にそろえ、スロットごとに `SlotCatalog` に持たせる。絵が届く前から配置を決められるようにするためである（[D07](design/D07_盤面の投影とイラストの合成.md)）。
+- `Infrastructure.Content` は `SlotCatalog.GetDummySizes(料理IDの一覧)` から各スロットの幅と高さを取得し、画像の有無にかかわらず `SlotVisual` に渡す。Type III は `PresentationCatalog.Slots` から `DummyWidthPx`・`DummyHeightPx` を読み、表示時に倍率を掛ける。寸法を `visuals.json` に書き足す必要はない。
 - Canvas の UI とタイトル画面の画像も、同じダミーを表示する。
 
 ## 10. 画像の取り込み
@@ -419,6 +420,8 @@ public sealed class LayoutRule
 ### 12.1 投影
 
 真上から見た座標から画面の座標への変換（投影）は、四隅 `p0`（手前左）・`p1`（手前右）・`p2`（奥右）・`p3`（奥左）から作る射影変換とする。台形・平行四辺形・左右非対称な形のどれでも表せる。
+
+Type III は次の式に使う幅・奥行きと四隅を `PresentationCatalog.Stage` から取得する。幅と奥行きは `balance.json` の `core.board` に由来する `BoardWidth`・`BoardDepth`（ユニット）で、判定と同じ値を使う。四隅は `visuals.json` の `stage.corners` に由来する `FrontLeft`・`FrontRight`・`BackRight`・`BackLeft`（ワールド座標）の順に対応する。
 
 ```text
 u = x / 幅,  v = z / 奥行き
@@ -682,14 +685,17 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 | `Hackathon26Win07.Core` | `Game.Core` | `Vec2`、`HitShape`、`ConvexPolygon`、`GameRules`、`HitShapeSet`、`LayoutRule`、`SpawnIds` |
 | `Hackathon26Win07.Content` | `Infrastructure.Content` の中の、Unity に依存しないフォルダ（`Data/`） | DTO、整形（`ContentJson`）、変換（`RulesBuilder`）、検証（`ContentValidator`）、3ファイルにまたがる編集（`ContentEditing`）、Schema の生成、`SlotCatalog`、`TextCatalog` |
 | （モックでは Editor の `ContentHub` が兼ねる） | `Infrastructure.Content` | `Resources.Load` で読み、検証し、`IGameRulesProvider` を実装する。`RootLifetimeScope` の `RegisterContent()` で登録する |
-| `Hackathon26Win07.Workbench` | `Game.TypeIII` | `EntityView`、`StageProjection`、`Linear2`、`SortingLayers`、`SlotVisual`、`FieldAuthoring` |
+| `Hackathon26Win07.Workbench` の表示用データ | `Contracts.Game` | `PresentationCatalog`、`StageVisualRule`、`SlotVisual`、`PresentationRules` |
+| `Hackathon26Win07.Workbench` | `Game.TypeIII` | `EntityView`、`StageProjection`、`Linear2`、`SortingLayers`、`FieldAuthoring` |
 | `StageLayout`・`HitShapeAuthoring`・`HitShapeData`（モックでは `Hackathon26Win07.Workbench`） | `Game.TypeII` | 判定の形と配置の部品。`RegisterTypeII()` が `StageLayout` を登録し、Type II が `HitShapeSet` と `LayoutRule` にして Core に渡す |
 | `Hackathon26Win07.EditorTools` | `EditorTools`（`Assets/Program/EditorTools/`、Editor 専用。議題1） | `ContentStore`、`ContentUndoState`、`ContentWindow`、`EditorPreview`、`ContentSceneBar`、`HitShapeAuthoringEditor`、`StageLayoutEditor`、`SpriteResolver`、`ContentAssetPostprocessor`、各 CustomEditor、`WorkbenchMenu`（「デモ/セットアップ」は除く。14章） |
 | `Tools/Hackathon26Win07.ContentTool` | `Tools/ContentTool` | 検証・整形・Schema の生成のコマンド |
 | `Tests/Hackathon26Win07.Tests`（xUnit） | `Tests/Content.Tests`（NUnit） | `Tests/Core.Tests` と同じ書き方にする |
 
 - `Data/` フォルダは Unity の API を使わない。`Tests/Content.Tests` と `Tools/ContentTool` は、このフォルダと `Game.Core` のソースをそのままコンパイルする。どちらも C# 9.0 に制限する。
-- `Infrastructure.Content` が起動時に一度だけ3つのファイルを読んで検証し、エラーがあれば内容をログに出す。Type II は `IGameRulesProvider.GetRules()` で `GameRules` を受け取り、`StageLayout` から作った `HitShapeSet`、`LayoutRule`、Seed と一緒に `GameSimulation` に渡す。Type III は表示用データ（議題4）を受け取り、Presenter が Core の状態から位置を求めて、`EntityView` に表示するもの・重なり順・歪みを渡す。
+- `Infrastructure.Content` が起動時に一度だけ3つのファイルを読んで検証し、エラーがあれば内容をログに出す。検証後に `GameRules` を作り、そのインスタンスを `StageVisualRule` に渡して `PresentationCatalog` を組み立てる。
+- Type II は `IGameRulesProvider.GetRules()` で `GameRules` を受け取り、`StageLayout` から作った `HitShapeSet`、`LayoutRule`、Seed と一緒に `GameSimulation` に渡す。
+- Type III は Root Scope に登録した `PresentationCatalog` を直接受け取る。Presenter が Core の公開状態から位置を求めて、`EntityView` に表示するもの・重なり順・歪みを渡す。
 
 モックと本制作では、次の点が違う。
 
