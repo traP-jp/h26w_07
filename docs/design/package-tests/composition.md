@@ -2,7 +2,7 @@
 
 [テスト一覧](README.md)
 
-各Scopeの配線を確認してから、実入力・本番遷移を通して2回目の営業まで検証します。B03のスタブ検査とB09の回帰テストは[開発基盤](foundation.md)を参照してください。
+各Scopeの配線を確認してから、実入力・本番遷移を通して2回目の営業まで検証します。[B10](https://github.com/traP-jp/h26w_07/issues/82)のスタブ検査とB09の回帰テストは[開発基盤](foundation.md)を参照してください。
 
 ## W31　Composition Root・Root
 
@@ -26,7 +26,7 @@
 
 ## W33　Composition Root・Game
 
-**接続順**　12月14日はSIM-01の途中成果に仮表示と代役をつなぎ、受取→納品を先に通す。完了時は各組の実Handler・Presenter・Viewを使う。B03のスタブを残した箇所を記録し、W30で本番経路を再確認する。
+**接続順**　12月14日はSIM-01の途中成果に仮表示と代役をつなぎ、受取→納品を先に通す。完了時は各組の実Handler・Presenter・Viewを使う。B10のスタブを残した箇所を記録し、W30で本番経路を再確認する。
 
 担当Issue　[#73](https://github.com/traP-jp/h26w_07/issues/73)
 

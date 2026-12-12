@@ -2,7 +2,7 @@
 
 [テスト一覧](README.md)
 
-各基盤Issueの完了条件です。B03はスタブによる接続、B09は実際のScene遷移を担当します。
+各基盤Issueの完了条件です。B03で契約と公開型を用意し、B10でスタブを使って一周します。B09で実際のシーン遷移を回帰テストします。
 
 ## B01　Unityプロジェクトと3シーンの骨格を用意する
 
@@ -20,13 +20,13 @@
 - 正常な変更が通り、不整合を含むテスト例では該当箇所を特定できる。
 - 改行・除外設定、UnityYAMLMergeの手順、AGENTS.md・CLAUDE.mdと現行文書の参照先が揃う。
 
-## B03　Composition RootとContractsをスタブでつなぐ
+## B03　Contracts・Core公開型を実装する
 
 担当Issue　[#18](https://github.com/traP-jp/h26w_07/issues/18)
 
-- ダミー入力から状態配信と結果通知までが通り、Start → Game → Result → Startを往復できる。
-- Gameを破棄してもRootのResult Applicationから不変の結果を取得でき、Rootに旧Gameの参照が残らない。
-- 途中退出・再入場でもRootは一つで、旧購読やDriverが重複しない。
+- 各パッケージがD02〜D05で合意した契約・Core公開型を既存のasmdefから参照でき、スタブなしでコンパイルが通る。
+- Coreの公開状態・結果から内部の可変状態を変更できず、`GameResult` の生成はCore内部に限られる。
+- CoreはUnity・Contractsに依存せず、CommonはGame・Coreに依存しない。`Tools/check_asmdef.py` が通る。
 
 ## B04　Giteaへのバックアップと復旧手順を検証する
 
@@ -88,3 +88,11 @@ Windows版は手動ビルド成功まで記録されています。Windows上で
   - 途中で退出（Game → Start）したときに、古い Scope の購読と非同期処理が残らない
   - 一時停止中は Core が進まず、再開したときに最新の State だけが適用される
 - マージしない検証用のブランチで、わざと入れた不具合（Driver を止め忘れる、購読を解除し忘れる、など）が失敗として検出されることを確かめる。
+
+## B10　スタブとComposition Rootを配線し、3シーンを一周させる
+
+担当Issue　[#82](https://github.com/traP-jp/h26w_07/issues/82)　先行Issue　[B03 #18](https://github.com/traP-jp/h26w_07/issues/18)
+
+- ダミー入力から状態配信と結果通知までが通り、Start → Game → Result → Startを往復できる。
+- Gameを破棄してもRootのResult Applicationから不変の結果を取得でき、Rootに旧Gameの参照が残らない。
+- 途中退出・再入場でもRootは一つで、旧購読やDriverが重複しない。
