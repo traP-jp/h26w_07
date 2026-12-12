@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hackathon26Win07.Game.Core;
+
+namespace Hackathon26Win07.Contracts.Game
+{
+    // 画像はパスで渡す。Sprite の生成とキャッシュは表示側の責務。
+    public sealed class SlotVisual
+    {
+        public string Image { get; }
+        public float Scale { get; }
+        public Vector2F Pivot { get; }
+        public int Order { get; }
+        public float Elevation { get; }
+        public bool Shadow { get; }
+
+        public SlotVisual(string image, float scale, Vector2F pivot, int order, float elevation, bool shadow)
+        {
+            Image = image;
+            Scale = scale;
+            Pivot = pivot;
+            Order = order;
+            Elevation = elevation;
+            Shadow = shadow;
+        }
+    }
+
+    public sealed class StageVisualRule
+    {
+        public Vector2F FrontLeft { get; }
+        public Vector2F FrontRight { get; }
+        public Vector2F BackRight { get; }
+        public Vector2F BackLeft { get; }
+        public Vec2 ArtAnchor { get; }
+        public float ShadowOpacity { get; }
+        public float ShadowFadeElevation { get; }
+
+        public StageVisualRule(Vector2F frontLeft, Vector2F frontRight, Vector2F backRight, Vector2F backLeft,
+            Vec2 artAnchor, float shadowOpacity, float shadowFadeElevation)
+        {
+            FrontLeft = frontLeft;
+            FrontRight = frontRight;
+            BackRight = backRight;
+            BackLeft = backLeft;
+            ArtAnchor = artAnchor;
+            ShadowOpacity = shadowOpacity;
+            ShadowFadeElevation = shadowFadeElevation;
+        }
+    }
+
+    // 割合は読み込み時に 0〜1 に変換した値。演出の時間は秒。
+    public sealed class PresentationRules
+    {
+        public float GreatThreshold { get; }
+        public float GoodThreshold { get; }
+        public float NearBurnSmokeThreshold { get; }
+        public float ChillFlameScale { get; }
+        public string ChillFlameTint { get; }
+        public float WarningOpacity { get; }
+        public float DropSeconds { get; }
+        public float DropElevation { get; }
+
+        public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
+            float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation)
+        {
+            GreatThreshold = greatThreshold;
+            GoodThreshold = goodThreshold;
+            NearBurnSmokeThreshold = nearBurnSmokeThreshold;
+            ChillFlameScale = chillFlameScale;
+            ChillFlameTint = chillFlameTint;
+            WarningOpacity = warningOpacity;
+            DropSeconds = dropSeconds;
+            DropElevation = dropElevation;
+        }
+    }
+
+    public sealed class PresentationCatalog
+    {
+        public StageVisualRule Stage { get; }
+        public PresentationRules Rules { get; }
+        public IReadOnlyDictionary<string, SlotVisual> Slots { get; }
+        public IReadOnlyDictionary<string, string> Names { get; }
+        public IReadOnlyDictionary<string, string> UiTexts { get; }
+        public IReadOnlyDictionary<string, IReadOnlyList<string>> Lines { get; }
+
+        public PresentationCatalog(StageVisualRule stage, PresentationRules rules,
+            IReadOnlyDictionary<string, SlotVisual> slots, IReadOnlyDictionary<string, string> names,
+            IReadOnlyDictionary<string, string> uiTexts, IReadOnlyDictionary<string, IReadOnlyList<string>> lines)
+        {
+            Stage = stage ?? throw new ArgumentNullException(nameof(stage));
+            Rules = rules ?? throw new ArgumentNullException(nameof(rules));
+            Slots = new SnapshotDictionary<SlotVisual>(slots);
+            Names = new SnapshotDictionary<string>(names);
+            UiTexts = new SnapshotDictionary<string>(uiTexts);
+            // 台詞の配列もコピーする。外側だけを読み取り専用にしても元のリストを書き換えられる。
+            Lines = new SnapshotDictionary<IReadOnlyList<string>>(lines.Select(pair =>
+                new KeyValuePair<string, IReadOnlyList<string>>(pair.Key, new SnapshotList<string>(pair.Value))));
+        }
+    }
+}
