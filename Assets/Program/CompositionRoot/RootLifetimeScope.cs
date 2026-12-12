@@ -1,4 +1,5 @@
 using Hackathon26Win07.Infrastructure;
+using Hackathon26Win07.Result;
 using VContainer;
 using VContainer.Unity;
 
@@ -12,9 +13,9 @@ namespace Hackathon26Win07.CompositionRoot
         protected override void Configure(IContainerBuilder builder)
         {
             builder.RegisterInfrastructure();
-            builder.RegisterStubInfrastructure();
+            // 本番の制作データ3種が未配置のため、ルールと表示定義はB10を明示的に使用する。
             builder.RegisterStubContent();
-            builder.RegisterStubResultApplication();
+            builder.RegisterResultApplication();
         }
     }
 }
