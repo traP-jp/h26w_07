@@ -4,15 +4,21 @@
 
 ## 正典
 
-- アーキテクチャは `docs/architecture.md` が正。ほかの文書や指示と食い違う場合はこちらに従う。
-- 開発の進め方・環境は `docs/team-development.md`、継ぎ目（Contracts）の草案は `docs/contracts.md`。
+- 正本は fken57/h26w_07_docs_with_ai。`docs/` はその写しで、中身を書き換えない（`docs/README.md`）。分野ごとに次を正とする。
+  - ゲームの実装範囲・ルール: `docs/spec.md`（仕様書）
+  - 機能分割・依存関係・状態管理・Lifecycle: `docs/architecture.md`（アーキテクチャ設計書 2.0）
+  - 開発手順・運用: `docs/team-development.md`。このリポジトリでの具体形は `docs/team-development-supplement.md`
+  - 画像の納品仕様: `docs/graphics-order.md`（グラフィック発注書）
+- 文書どうし、または文書と指示が食い違うときは、独断で仕様を変えずに人間に確認する。
+- 継ぎ目（Contracts）の草案は `docs/contracts.md`。未決の設計は GitHub の Design の Issue（D01〜）で合意してから実装する。
+- チュートリアル・練習モードは今回実装しない（spec.md 15）。
 - 実装前に、触る Package の節を architecture.md で確認する（Game の内部: 5〜8、Result: 9、Settings: 10、Scene と Scope: 12、状態の正本: 13）。
 
 ## アーキテクチャの規則
 
 - Core（`Assets/Program/Game/Core/`）はゲーム世界と営業状態の唯一の正本。Unity・R3・VContainer・通信・実時間に依存しない（asmdef は `noEngineReferences: true`）。
 - Core の状態を変更するのは Type II だけ。通常の入力イベントから Core を直接実行しない。
-- Package 間は Contracts のインターフェースだけで受け渡す。許可された asmdef 参照は `docs/team-development.md` 5.7 の表のとおり。参照を足すときは表と architecture.md 3.2・5.3 を確認する。
+- Package 間は Contracts のインターフェースだけで受け渡す。許可された asmdef 参照は `docs/team-development-supplement.md` 5.7 の表のとおり。参照を足すときは表と architecture.md 3.2・5.3 を確認する。
 - Type I・II・III・Session は互いに参照しない。Start・Result・Settings も互いに参照しない。
 - Contracts.Common は Contracts.Game と Core を参照しない。Infrastructure（共通サービス）は Game に依存しない。
 - Flow のような新しい Package を作らない。独自の DSL・ラッパー・Lifecycle 基盤を作らない（architecture.md 1）。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""asmdef の依存関係を検査する（team-development.md 5.7・10.5、architecture.md 3.2・5.3）。
+"""asmdef の依存関係を検査する（team-development-supplement.md 5.7、team-development.md 10.5、architecture.md 3.2・5.3）。
 
 使い方: python3 Tools/check_asmdef.py [リポジトリのルート]
 違反があれば終了コード 1。
@@ -11,7 +11,7 @@ import sys
 
 PREFIX = "Hackathon26Win07."
 
-# 自作アセンブリが参照してよい自作アセンブリ（team-development.md 5.7 の表）
+# 自作アセンブリが参照してよい自作アセンブリ（team-development-supplement.md 5.7 の表）
 ALLOWED = {
     "Game.Core": set(),
     "Contracts.Common": set(),

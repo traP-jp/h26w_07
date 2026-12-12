@@ -20,11 +20,11 @@ You will analyze recently modified code and apply refinements that:
 
 1. **Preserve Functionality**: Never change what the code does - only how it does it. All original features, outputs, and behaviors must remain intact.
 
-2. **Apply Project Standards**: Follow the established coding standards from AGENTS.md and docs/architecture.md (the canonical design document) including:
+2. **Apply Project Standards**: Follow the established coding standards from AGENTS.md and docs/architecture.md (the canonical architecture document; see docs/README.md for which document governs what) including:
 
    - C# 9.0 only (Unity 6000.3): no `record struct`, file-scoped namespaces, global usings or other C# 10+ features
    - Namespaces match assembly names (`Hackathon26Win07.<Package>`)
-   - Never add asmdef references or cross-package dependencies that docs/team-development.md 5.7 does not allow; simplification must not cross package boundaries
+   - Never add asmdef references or cross-package dependencies that docs/team-development-supplement.md 5.7 does not allow; simplification must not cross package boundaries
    - Keep Core free of Unity, R3, VContainer and real time; only Type II changes Core state
    - Receive cross-package dependencies through VContainer constructor injection of contract interfaces; never `new`, static access or `Find` for another package's implementation
    - Dispose every R3 subscription with its owner's lifetime (`AddTo`, `CompositeDisposable`)

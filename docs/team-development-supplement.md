@@ -1,0 +1,209 @@
+# チーム開発の決定事項と事前準備 補足
+
+[team-development.md](team-development.md)（正本の写し）を、このリポジトリの実際の構成に合わせて具体化したもの。節番号は team-development.md に揃える。
+
+- team-development.md・[architecture.md](architecture.md)・[spec.md](spec.md) と食い違う場合はそちらが正。食い違いに気づいたら、独断で直さず統合担当に知らせる。
+- 正本（fken57/h26w_07_docs_with_ai）に取り込まれた項目は、この文書から消す（[README.md](README.md)）。
+
+---
+
+## 1〜3. リポジトリの事実
+
+team-development.md の 1〜3章は、リポジトリを `hackathon_26win_07`（統合担当の個人アカウント、private）として書いている。実際は次のとおり。
+
+| 項目 | 実際 |
+|---|---|
+| GitHub | `traP-jp/h26w_07`。**public** なので、秘密情報（トークン、個人の設定）をコミットしない |
+| Gitea（バックアップ） | `https://git.trap.jp/h26w_07/h26w_07`。転送には Secrets の `GITEA_USERNAME` と `GITEA_TOKEN` を使う |
+| 統合担当の権限 | Maintain。リポジトリの設定（マージ方式の制限、Automatically delete head branches）は変えられない。squash merge とブランチの削除は運用で守る |
+| .NET SDK | 9 以上。テストのプロジェクトは net9.0 向けだが、.NET 10 の SDK・ランタイムでも実行できる |
+
+---
+
+## 5. Unity プロジェクト
+
+### 5.2 フォルダ構成
+
+team-development.md 5.2 に加えて、次がある。
+
+```
+Assets/
+├── Resources/   DOTweenSettings.asset だけ（制作データは Content/Resources/）
+├── Plugins/     Demigiant/DOTween/ は公式配布物を改変せずに置く（「5.3」）
+└── firmware/    デバイス用（仮置き。つまみとの対応づけは D08 で決める）
+```
+
+- `Program/` の論理構成のうち、Result の Application と Presentation は asmdef を分けず、`Program/Result/` の中のフォルダで分ける。
+- 制作データの JSON と画像は、Infrastructure の制作データ読込（`Infrastructure.Content`）が `Resources.Load` で読む。
+- `Content/Schema/` は、制作データの構造（D05）が決まってから作る。
+
+### 5.3 パッケージ
+
+| 入れる | 入れ方 | 用途 |
+|---|---|---|
+| VContainer | `manifest.json` に git URL（タグ固定） | 依存性の注入、LifetimeScope |
+| R3 | NuGetForUnity で R3 本体、R3.Unity は git URL | Handler から Presenter への伝達、出力の配信 |
+| UniTask | `manifest.json` に git URL（タグ固定） | 非同期処理（シーン遷移、フェードなど） |
+| DOTween 1.3.045（無料版） | 公式サイトの zip（https://dotween.demigiant.com/download.php）の中身を `Assets/Plugins/Demigiant/DOTween/` にコミット済み | 表示上のアニメーション |
+
+- DOTween はリポジトリに含まれているので、各自の導入は不要です。
+  - ライセンス（http://dotween.demigiant.com/license.php ）は、改変していない版を `readme.txt` と著作権表示をつけて再配布することを認めています。**DOTween のファイルは改変しません。**
+  - Asset Store 版は利用規約で再配布が制限されるため、使いません。更新するときも公式サイトの zip を使います。
+  - モジュールは配布物の既定（標準モジュールはすべて有効）のまま使います。`DOTween.Modules.asmdef` は DOTween の「Create ASMDEF」と同じ内容です。
+  - Modules の拡張メソッド（UI・SpriteRenderer 等）を使う asmdef は、参照に `DOTween.Modules` を名前で追加します。DOTween 本体（`DOTween.dll`）は自動で参照されます。
+  - `DOTweenUpgradeManager` は、初回起動時に DOTween 自身が削除します。削除した状態でコミットしています。
+  - DOTween の設定は `Assets/Resources/DOTweenSettings.asset`（コミット済み）です。チームで共有する設定なので、Utility Panel で変えるときは統合担当に相談します。
+    - `createASMDEF` は `1` のままにします。`0` にすると、DOTween が `DOTween.Modules.asmdef` を削除します。
+
+### 5.7 asmdef
+
+`Tools/check_asmdef.py` はこの表を検査する。表を変えるときは、スクリプトの表も同じ PR で変える。
+
+- architecture.md 3.2・5.3 の静的依存を、asmdef の参照で強制します。パッケージ間の依存の向きと循環を、コンパイルの時点で検出するためです。
+- Application と Presentation（architecture.md 15）は asmdef を分けず、フォルダで分けます。
+- `Core` の asmdef は `noEngineReferences: true` にし、Unity に依存できないようにします。
+
+| asmdef（フォルダ） | 参照してよい自作アセンブリ | 根拠 |
+|---|---|---|
+| `Game.Core`（`Program/Game/Core/`） | なし | architecture.md 3.2「Core は他の機能および Contracts に依存しない」 |
+| `Contracts.Common`（`Program/Contracts/Common/`） | なし | 3.1「Common Contracts は Game Contracts および Core を参照しない」 |
+| `Contracts.Game`（`Program/Contracts/Game/`） | `Game.Core`、`Contracts.Common` | 3.1・3.2。Common の参照は循環しない範囲で必要な場合のみ |
+| `Game.TypeI` / `Game.TypeII` / `Game.TypeIII` | `Contracts.Game`、`Game.Core`、`Contracts.Common` | 5.3。Common は実際に必要なものに限定 |
+| `Game.Session` | `Contracts.Game`、`Game.Core` | 5.3 |
+| `Start` | `Contracts.Common` | 3.2・4 |
+| `Settings` | `Contracts.Common` | 3.2・10 |
+| `Result` | `Contracts.Common`、`Contracts.Game`、`Game.Core` | 3.2。Core は公開結果型の利用に限る |
+| `Infrastructure`（Persistence、Configuration、SceneNavigation、Audio） | `Contracts.Common` | 3.2「共通サービスは Game に依存しない」 |
+| `Infrastructure.Content`（制作データの読込） | `Contracts.Common`、`Contracts.Game`、`Game.Core` | 3.2「Game 固有の制作データ等を扱う実装だけは許可」 |
+| `CompositionRoot` | すべて | 3.2。構築・接続のためだけに参照する |
+
+- アセンブリ名は `Hackathon26Win07.` + 上表の名前です（例: `Hackathon26Win07.Game.TypeII`）。
+- Type I・II・III・Session は互いに参照しません。Start・Result・Settings も互いに参照しません。
+- 外部のライブラリ（VContainer、R3、UniTask、DOTween）は、`Game.Core` 以外で必要に応じて参照します。
+- asmdef の参照だけでは、同一アセンブリ内の型やメソッドへのアクセスは制限できません。Core の状態変更権限は、C# のアクセス修飾子とインターフェースで制限します（architecture.md 3.2, 5.3）。
+
+```mermaid
+flowchart TD
+    CR["CompositionRoot"]
+    S["Start"]
+    G["Game.TypeI / TypeII / TypeIII / Session"]
+    R["Result"]
+    ST["Settings"]
+    I["Infrastructure"]
+    IC["Infrastructure.Content"]
+    CC["Contracts.Common"]
+    GC["Contracts.Game"]
+    C["Game.Core"]
+
+    CR --> S & G & R & ST & I & IC
+    S --> CC
+    G --> CC
+    R --> CC
+    ST --> CC
+    I --> CC
+    IC --> CC
+    G --> GC
+    R --> GC
+    IC --> GC
+    GC --> C
+    G --> C
+    R -. 公開結果型のみ .-> C
+    IC --> C
+```
+
+矢印は asmdef の参照です（矢印の元が先を参照する）。矢印でつながっていないパッケージのクラスは、コードに型名を書けません。
+
+### 5.8 Action Map
+
+> 入力の形（役割ごとに分けるか、受け取りと納品を1つにまとめるか、ホイールの変換をどこで行うか）は [#9 D02](https://github.com/traP-jp/h26w_07/issues/9) で合意する。下の表は現在の `InputSystem_Actions.inputactions` の内容で、D02 の合意後に直す。
+
+Action Map の構成（architecture.md 6.1・6.2・7.2・8.2）
+
+| Action Map | 中身 | 一時停止中 |
+|---|---|---|
+| `Player1` / `Player2` | 移動（State）、火力のつまみ（State）、ホイール（Delta）、受け取り・納品（Edge） | 有効のまま。State は Session が最新値を保持し、Delta・Edge は Session が破棄する |
+| `Control` | Pause / Resume（Esc）。InputFrame には入れない | 有効。一時停止中も再開要求を受け付ける |
+| `UI` | Unity 標準の UI 操作（`InputSystemUIInputModule` が使う） | 有効。一時停止メニュー・設定画面を操作する |
+
+- 一時停止のために Action Map を無効にしません（architecture.md 6.2「State の観測は停止させないことを原則とする」）。
+- Input System の Update Mode は **Process Events In Dynamic Update** にします。Fixed Update にすると、`Time.timeScale = 0` の間は入力が処理されなくなるためです。
+- キーボードの割り当ては仮です。つまみのデバイスとの対応づけは、デバイスが決まってから行います（`Assets/firmware/`）。
+
+---
+
+## 8. コードの分担と継ぎ目の設計
+
+### 8.3 Scope の構成の具体形
+
+team-development.md 8.3 を、登録メソッドの名前と契約の置き場所まで具体化したもの。
+
+- `RootLifetimeScope` は VContainer の Project Root に指定し、起動時に1回だけ作ります。
+- LifetimeScope のクラスは `CompositionRoot` に置きます。LifetimeScope は各パッケージの登録メソッドを呼ぶだけにし、ゲームルール・画面ロジック・永続化処理を書きません（architecture.md 11）。
+- 各パッケージは、自分の登録メソッド（`IContainerBuilder` の拡張メソッド `Register〜()`）を自分のパッケージに持ちます。
+
+| LifetimeScope | 残る期間 | 呼ぶ登録メソッド（例） |
+|---|---|---|
+| `RootLifetimeScope` | 起動中ずっと | `RegisterInfrastructure()`、`RegisterContent()`、`RegisterResultApplication()` |
+| `StartLifetimeScope` | Start Scene にいる間 | `RegisterStart()`、`RegisterSettingsUI()` |
+| `GameLifetimeScope` | 1回の営業の間 | `RegisterSession()`、`RegisterTypeI()`〜`RegisterTypeIII()`、`RegisterSettingsUI()` |
+| `ResultLifetimeScope` | Result Scene にいる間 | `RegisterResultPresentation()` |
+
+#### ルール
+
+- シーンをまたいで残したいものは Root に置き、それ以外は各シーンに置きます。
+- 子のシーンは Root の部品を、Contracts のインターフェースとして Inject で受け取ります。Root の部品の実装クラスは直接参照しません。
+- Root は Scene Scope 固有のインスタンスに依存しません（architecture.md 12.2）。Game Scope から Root への結果の引継ぎは値で行い、Core・View・購読への参照を Root に残しません（architecture.md 12.3）。
+- Result の Application 側（結果処理・記録更新要求・一時保持）は Root に、Presentation 側（結果画面）は Result Scope に置きます。記録更新を表示処理の成功に依存させません（architecture.md 9.2）。
+
+Root の部品と、主に Inject される側
+
+| Root の部品 | 契約の場所 | 主に Inject される側 |
+|---|---|---|
+| シーン遷移 | Contracts.Common | Start、Game（途中退出）、Result |
+| ハイスコアの参照・更新 | Contracts.Common | Start（参照）、Result（更新要求） |
+| 設定の取得・変更・通知 | Contracts.Common | Type I（火力の入力方式、ホイール感度）、音、Settings |
+| 音 | Contracts.Common | Type III（効果音）、Start |
+| 制作データ | Contracts.Game | Type II（ゲームルール）、Type III（表示用データ） |
+| 結果の受け渡し・取得 | Contracts.Game | Type II（受け渡し）、Result Presentation（取得） |
+
+### 8.4 Game Scene の中の構成の具体形
+
+Type I〜III と Session は、1つの LifetimeScope（`GameLifetimeScope`）を共有します。ただし asmdef で互いを参照できないので（「5.7」）、ほかのパッケージのクラスはコードに型名を書けません。パッケージの間の受け渡しは、Contracts のインターフェースだけで行います。
+
+```csharp
+public class GameLifetimeScope : LifetimeScope
+{
+    protected override void Configure(IContainerBuilder builder)
+    {
+        builder.RegisterSession();
+        builder.RegisterTypeI();
+        builder.RegisterTypeII();
+        builder.RegisterTypeIII();
+        builder.RegisterSettingsUI();
+    }
+}
+```
+
+| メソッド | 編集する人 | 登録するもの | 役割 |
+|---|---|---|---|
+| `RegisterSession()` | 統合担当 | OfflineInputSession（入力の書込契約と取得契約の両方として） | 2人分の入力を保持し、Type II に1 Tick 分ずつ取り出させる |
+| `RegisterTypeI()` | Type I 担当 | View、Presenter、Handler、UseCase | キーボードとつまみの入力、一時停止・再開の操作を受け付ける |
+| `RegisterTypeII()` | Type II 担当 | FixedTickDriver、UseCase、Core | 一定の周期で入力を取り出して Core を進め、制御要求を直列化し、結果を出力契約に渡す |
+| `RegisterTypeIII()` | Type III 担当 | UseCase、Handler、Presenter、View | 公開状態を受け取り、表示・演出・一時停止画面を扱う |
+| `RegisterSettingsUI()` | Settings 担当 | 設定画面のプレハブ | Start Scene と共通 |
+
+#### ルール
+
+- 自分のパッケージのクラスは、自分のパッケージの `Register〜()` で登録します。Core は Type II の一部として `RegisterTypeII()` で登録します。
+- 同じパッケージの中のクラスは、具象型のまま Inject してかまいません。
+- パッケージをまたぐときは、契約のインターフェースをコンストラクタで Inject して受け取ります。実装クラスを `new`、static、`Find` で取りに行きません。Root の部品も同じです。
+- 契約の実装クラスは、`.As<I〜>()` でインターフェースとして登録します。
+- `InputFrame` と公開状態は、引数と戻り値（または配信）で受け渡すデータの型です。Inject はしません。
+- Core の状態を変更するのは Type II だけです（architecture.md 5.2, 13）。
+- `GameLifetimeScope` を編集するのは統合担当だけです。
+- シーンに置いた View は、1つのシーンに1つしか置かない型に限り、`builder.RegisterComponentInHierarchy<T>()` で登録します。LifetimeScope の `[SerializeField]` で受け渡さないので、View を増やすたびにシーンを編集せずに済みます。
+  - 探すのは、LifetimeScope と同じシーンの中だけです。Root や別のシーンにあるものは見つかりません。
+  - 同じ型が複数あると、最初に見つかった1つが警告なしに使われます。そのため、同じ型を複数置く View には使いません。
+  - 見つからないときは、Play を押してコンテナを組み立てた時点でエラーになります。
+  - 非表示の GameObject も見つかります。
+  - ゲーム中に生成・破棄する View は、Play を押した時点でシーンに無いので見つかりません。これらは Type III がプレハブから生成します（architecture.md 8.1）。

@@ -1,88 +1,71 @@
-# 26冬ハッカソン07班 チーム開発の決定事項と事前準備
+# 26冬ハッカソン07班 チーム開発の決定事項と事前準備 2.0
 
-開発期間を円滑に進めるために、開発が始まる前に決めたこと・準備しておくことを共有する。
+- Version: 2.0
+- 対象: 今回のハッカソンの Offline 版
+- 参照: 「仕様書（要件定義）」「アーキテクチャ設計書 2.0」「グラフィック発注書」
 
-> **重要**: アーキテクチャ（機能分割、Package の責務と依存、状態の正本、Scene・Scope 構成、Lifecycle）は [architecture.md](architecture.md)（アーキテクチャ設計書 2.0）を正とする。本書と食い違う場合は architecture.md に従い、本書を直す。本書が扱うのは、開発の進め方・環境・規約である。
+開発期間を円滑に進めるために、開発前に決めた事項・準備事項・開発規約をまとめる。本書は旧版の開発文書を置き換える。解決済みの議題や旧案を実装指示として残さない。
+
+ゲームの実装範囲・ルールは仕様書、機能分割・依存関係・状態管理・Lifecycle はアーキテクチャ設計書 2.0、開発手順・運用は本書、画像の納品仕様はグラフィック発注書を正とする。詳細設計・実装指南・制作データ管理設計書は、必要な範囲を別途確定する。文書に矛盾がある場合、担当者または AI が独断で仕様を変更せず、影響を受ける担当者と確認する。
 
 ---
 
-## 0. 議題（未決）
+## 0. 現在の決定事項・議題（未決）
 
-開発前、または該当する機能に着手する前に決める。
+### 0.1 決定事項
 
-### 0.1 決定済み（architecture.md へ移動）
+- Game の内部アーキテクチャは Type I・II・III、Session、Core とし、Core をゲーム世界・営業状態の唯一の正本とする。
+- Start・Game・Result・Settings は独立した機能とする。Type I〜III は Game 固有の分類であり、他機能に強制しない。
+- Composition Root と Infrastructure を分離する。Common Contracts と Game Contracts は別 Assembly とする。
+- 一時停止・再開は Type I の制御要求を Type II が処理し、Core の状態遷移を各機能に反映する。Esc は通常の InputFrame に含めない。Flow を独立 Package として追加しない。
+- 停止中も Session が State の最新値を保持し、再開時の入力状態の正本とする。Delta・Edge は停止前の未消費分と停止中の入力を破棄する。
+- 演出の停止には Unity・DOTween 等の標準機能を利用する。独自の時間管理基盤は設けない。
+- Result は営業結果の処理とハイスコア更新要求を担当し、Infrastructure が保存する。保存を結果画面の表示成功に依存させない。
+- 今回はチュートリアル・練習モードを実装しない。Start から通常営業を開始する（仕様書15章）。
+- Online は将来の拡張であり、今回の完成条件に含めない。
 
-以前ここで議論していた次の項目は、architecture.md で決定した。
+### 0.2 開発時の採用案
 
-| 旧議題 | 決定 | 参照 |
-|---|---|---|
-| 一時停止・営業終了・結果の担当 | Flow は作らない。受付は Type I、実行は Type II、営業状態と営業終了の判定は Core、一時停止画面と演出停止は Type III、結果処理・記録更新要求・結果画面は Result | architecture.md 2.1, 7.2, 9, 17 (A-09) |
-| 一時停止中の演出停止 | Unity・DOTween 等の標準機能（Time.timeScale 等）を使う。timeScale は Core の営業状態の正本にしない | architecture.md 8.2 (A-11) |
-| 一時停止中の入力 | Session が State の最新値を保持し、Delta・Edge は破棄する。再開時は Session の最新 State を最初の InputFrame に反映する | architecture.md 6.2 (A-10) |
-| 結果画面の構成 | Start・Game・Result の3シーン構成。Result の Application 側を Root Scope に置き、結果を値で引き継ぐ | architecture.md 12 (A-12, A-13) |
+アーキテクチャ2.0の A-12・A-13 に従い、Start・Game・Result の3シーン構成と、Root Scope における Result の Application 部分・不変な結果の引継ぎを作業上の前提とする。正式な審査状態はアーキテクチャ設計書17章に従う。
 
-### 0.2 未決
+### 0.3 開発前または詳細設計時に決めること
 
-- **設定の変更を各機能に届ける形**: 一時停止中に変えた火力の入力方式・ホイール感度・音量を、Type I と音にすぐ反映する。設定は Common Contracts の契約として受け取る（architecture.md 10）。変更通知の具体的な方法は未定。
-
-:::spoiler 案
-
-----
-
-#### 案：設定を、読み取り用と書き込み用の2つの契約に分ける。
-入力の書込契約と取得契約を分けたのと同じ考え方（architecture.md 6.1）。
-
-- 読み取り用：値ごとに R3 の `ReadOnlyReactiveProperty` で公開する。Type I（入力方式、感度）と音（音量）が購読するので、変更がすぐ反映される。
-- 書き込み用：Settings の UseCase だけが受け取る。
-- PlayerPrefs への保存：設定画面を閉じたときにまとめて行う。スライダーを動かすたびには書き込まない。
-
-草案は [contracts.md](contracts.md) を参照。
-
-----
-
-:::
-
-- **チュートリアルの詳細**: Start から Game Scene へ「チュートリアル」のモードを渡して開始する（architecture.md 12.1 の遷移図）。モードは Common Contracts の開始条件として渡し、Core のルール（制限時間・失敗・妨害）の切り替えに変換する。課題の達成判定と説明文の表示をどこに置くか、チュートリアルの結果を記録対象とするかは未定（architecture.md 17.1）。本編のループが動いてから作る。
-
-- **複数人で触るプレハブの扱い**: 設定画面など、複数人が編集するプレハブの担当とロックのしかた。
-
-:::spoiler 案
-
-----
-
-#### 案：プレハブごとに担当を決める。担当はパッケージの担当と同じにする。担当以外が触るときは、シーンと同じく traQ でロックを取る。
-
-- Type III の View のプレハブは Type III 担当。設定画面は Settings 担当、結果画面は Result 担当。
-- 大きなプレハブは入れ子のプレハブに分け、部分ごとに担当を分けると衝突しにくい。
-
-----
-
-:::
+| 議題 | 状況・方針 |
+|---|---|
+| 設定の変更通知・保存タイミング | Settings の独立は承認済み。Common Contracts を介して Type I や音声機能に変更を伝える。R3 の ReadOnlyReactiveProperty、読み取り・書き込み契約の分離、画面を閉じる際のまとめ保存は候補であり、具体的な契約は未決。 |
+| 停止・再開時の詳細 | A-10・A-11 の基本方針は承認済み。入力方式切替・デバイス切断、競合制御、演出・音声の停止対象は詳細設計で確定。 |
+| Result の引継ぎ | 3シーン構成案に従い、結果通知の具体契約、重複受信、保存・遷移失敗時の処理、古い結果の消去条件を決める。直接再プレイの UI は仕様書で確定するまで必須としない。 |
+| 共有プレハブ | 各機能の担当と、担当外の編集時のロック手順を決める。大きなプレハブは必要に応じて入れ子にする。 |
+| 開発・検証環境 | Contracts・スタブ、Unity の統合検査、担当者・ビルド環境を準備する（2・8・10章）。 |
 
 ---
 
 ## 1. 全員が開発前にやること
 
-- GitHub の `traP-jp/h26w_07` にアクセスできることを確認する
+- リポジトリ `hackathon_26win_07` への招待を受け入れる
 - Unity Hub から **6000.3.18f1** を入れる
-- **.NET 9 以上の SDK** を入れる（`dotnet test` に使う。テストのプロジェクトは net9.0 向けだが、.NET 10 の SDK・ランタイムでも実行できる）
+    - 他のバージョンを強く希望するなら教えてください
+私がダウンロード済みだからこれで統一しようと言っているだけです
+- .NET 9 SDK を入れる（`dotnet test` と制作データの検証に使う）
 - UnityYAMLMerge を git に登録する（「6.3 UnityYAMLMerge の設定」）
 
 ## 2. 統合担当が開発前にやること
 
-- [x] GitHub にリポジトリ `traP-jp/h26w_07` を作り、メンバーを招待する
-- [x] Gitea にリポジトリ `h26w_07/h26w_07` を作る
+- [x] GitHub にリポジトリ `hackathon_26win_07`（private）を作り、メンバーを招待する
 - [ ] GitHub の設定で、マージ後のブランチを自動で削除する（Automatically delete head branches）
-- [ ] GitHub Actions を用意する（「10.7 CI の構成」）
-  - Gitea への転送（「3.1」）。Secrets に `GITEA_USERNAME` と `GITEA_TOKEN` を登録する
+- [ ] GitHub Actions を用意する
+  - Gitea への転送（「3.1」）。Actions から git.trap.jp に push できることを確かめる
   - `dotnet test`。`paths` で絞らず、すべての PR で実行する。`setup-dotnet` で .NET 9 SDK を入れる
-  - Unity を必要としない P0 の検査（「10.9」）
-- [ ] パッケージ・フォルダ・asmdef・シーン・LifetimeScope・設定を入れて push する（「5. Unity プロジェクト」）
+  - 10章の優先順位に従って静的検査・Unity統合検査を追加する
+- [ ] 空の Unity プロジェクト（6000.3.18f1）を作り、フォルダ・パッケージ・設定を入れて push する（「5. Unity プロジェクト」）
+- [ ] アーキテクチャ2.0に従って asmdef を作る（「5.7」）。Common Contracts と Game Contracts を分離する
+- [ ] Start・Game・Result のシーンと Root／各 Scene の LifetimeScope の骨格を準備する（「6」「8.3」）。Result の引継ぎ経路を含む
+- [ ] asmdef を持つパッケージから DOTween の Modules を使えるように、DOTween の Utility Panel で「Create ASMDEF」を実行する
 - [ ] ProjectSettings と `InputSystem_Actions.inputactions` を設定する（「5.8」）
 - [ ] `.gitignore` `.gitattributes` `.editorconfig` を置く（「5.5」「5.6」）
 - [ ] `AGENTS.md` と `CLAUDE.md` を置く（「9. AI の使い方」）
-- [x] 設計書等を `docs/` に置く
-- [ ] 継ぎ目の設計を文章で書く（「8. 継ぎ目の設計」、[contracts.md](contracts.md)）
+- [ ] 現行の仕様書・アーキテクチャ2.0・開発文書2.0・発注書等を `docs/` に置き、旧版を実装指示として混在させない
+- [ ] Common Contracts・Game Contracts の継ぎ目と共有データ型を文章で確定する（「8」）。通常入力・営業制御・状態配信・結果引継ぎ・共通サービスを含む
 - [ ] ビルド担当を決める（「5.9 ビルド」）
 
 ---
@@ -91,16 +74,16 @@
 
 ### 3.1 GitHub を主、Gitea をバックアップにする
 
-- 普段は **GitHub（`traP-jp/h26w_07`）だけ** を使います。PR と Issue も GitHub に一本化します。
-- リポジトリは public です。秘密情報（トークン、個人の設定）をコミットしないでください。
+- 普段は **GitHub だけ** を使います。PR と Issue も GitHub に一本化します。
 - 人も Claude Code も Codex も GitHub にだけ push します。
-- GitHub に push が入るたびに、GitHub Actions が traP の Gitea（`https://git.trap.jp/h26w_07/h26w_07`）へ同じ内容を転送します。Gitea には普段は直接 push しません。
+- GitHub に push が入るたびに、GitHub Actions が traP の Gitea（git.trap.jp）へ同じ内容を転送します。Gitea には普段は直接 push しません。
 - 転送のしかた
   - main: 強制上書きしない。食い違いがあれば転送がエラーで止まるだけで、変更は消えません。
   - 作業ブランチ: 強制上書きで追従させる。rebase や force push のたびに転送が失敗してエラーメールが届くのを防ぐためです。
   - `actions/checkout` は `fetch-depth: 0` で全履歴を取得します。浅い clone のままでは push に失敗することがあるためです。
   - `concurrency` を設定し、転送を1本ずつ実行します。続けて push したときに転送どうしが競合しないようにするためです。
   - ブランチの削除は転送しません。GitHub で消したブランチは Gitea に残ります。
+- リポジトリは統合担当の GitHub アカウント（学生向けの Pro）に private で置きます。
 
 ### 3.2 GitHub が落ちたとき
 
@@ -133,8 +116,9 @@ Gitea が落ちたときは、そのまま GitHub で作業を続けます。復
 - ブランチは **1日以内** に main へマージします。長く持つほど衝突しやすくなります。
 - マージは squash merge にします。
 - マージしたブランチは自動で削除されます。続きの作業は main から新しいブランチを切って行います。
-- **PR は、人間または AI によるコードレビューを必須とします。** 他のプログラマー1人の承認を推奨します。素材だけの PR も同じ扱いです。
-- `dotnet test`（Core のテスト）と P0 の検査（「10.9」）が通らない PR はマージしません。
+- PR は他のプログラマー1人に承認してもらうことを推奨します。素材だけの PR も同じ扱いです。
+- 人間または AI の少なくとも一方によるコードレビューを必須とする案は、旧文書12章の変更提案として引き継ぎ、正式な運用は別途確定します。
+- `dotnet test`（Core のテスト）が通らない PR はマージしません。
 - PR はその日のうちに見たい。人に回す前に AI レビューを通し、指摘を直しておきます。
 
 ### 4.3 コミットメッセージと PR
@@ -150,6 +134,7 @@ Gitea が落ちたときは、そのまま GitHub で作業を続けます。復
 ### 5.1 バージョン
 
 - **6000.3.18f1** で固定し、期間中はパッチ版も上げません。
+  - 使いたいバージョンが別にあれば教えてください
 - C# は **LangVersion 9.0** に揃えます（Unity 6000.3 と同じ）。`dotnet test` などの csproj も 9.0 にします。
   - `readonly record struct` などの C# 10 以降の書き方は使えません。
   - `record` や `init` を使うときは、`System.Runtime.CompilerServices.IsExternalInit` の定義が要ります。
@@ -157,46 +142,57 @@ Gitea が落ちたときは、そのまま GitHub で作業を続けます。復
 ### 5.2 フォルダ構成
 
 ```
-h26w_07/
-├── docs/            設計書・規約（architecture.md が正）
+hackathon_26win_07/
+├── docs/            設計書・仕様書等
 ├── AGENTS.md        AI 向けのチーム共通規約（正）
-├── CLAUDE.md        AGENTS.md を参照するだけ。他の AI サービスでも同様とする
-├── Tests/           dotnet test 用のプロジェクト（Core のテスト）
-├── Tools/           検査スクリプト（「10」）
+├── CLAUDE.md        AGENTS.md を参照するだけ　他AIサービスにおいても同様とする
+├── Tests/           Core等のテスト
+├── Tools/           制作データ・静的検査のツール
 └── Assets/
-    ├── Program/     コード。architecture.md 15 の構成（「5.7」）
+    ├── Program/     コード。アーキテクチャ2.0の15章に従う
     ├── Content/
-    │   └── Resources/   balance.json / visuals.json / text.json、art/（画像）
-    ├── Audio/       音
+    │   ├── Resources/   balance.json / visuals.json / text.json、art/（画像。PNG）
+    │   └── Schema/      生成した JSON Schema（手で書き換えない）
+    ├── Audio/       音（WAV）
     ├── Prefabs/
-    ├── Scenes/      Start / Game / Result
-    ├── Resources/   DOTweenSettings.asset だけ（制作データは Content/Resources/）
-    ├── Plugins/     DOTween など外部のもの（Demigiant/DOTween/ は公式配布物を改変せずに置く）
-    ├── firmware/    デバイス用（仮置き。デバイスと対応づけるときに決める）
+    ├── Scenes/
+    ├── Plugins/     DOTween など外部のもの
     └── _Sandbox/    各自の試し置き場（git に入れない）
 ```
 
 - 設計書を `Assets/` の中に置くと、Unity が `.meta` を作ってしまうので、リポジトリ直下の `docs/` に置きます。
-- 制作データの JSON と画像は `Assets/Content/Resources/` に置き、Infrastructure の制作データ読込（`Infrastructure.Content`）が `Resources.Load` で読みます。
-- 名前空間は `Hackathon26Win07` から始め、アセンブリ名と一致させます（例: `Hackathon26Win07.Game.Core`）。
+- 制作データの JSON と画像は `Assets/Content/Resources/` に置き、`Resources.Load` で読みます（制作データ管理 設計書 9.4）。
+- 名前空間は `Hackathon26Win07` から始めます（例: `Hackathon26Win07.Game.Core`）。
+- `Program/` 内の論理構成は以下のとおりです。具体的なディレクトリ・Assembly 数はアーキテクチャ2.0の制約の範囲で決めます。
+
+```
+Program/
+├── CompositionRoot/
+├── Start/
+├── Game/
+│   ├── TypeI/
+│   ├── TypeII/
+│   ├── TypeIII/
+│   ├── Session/
+│   └── Core/
+├── Result/
+│   ├── Application/
+│   └── Presentation/
+├── Settings/
+├── Contracts/
+│   ├── Common/
+│   └── Game/
+└── Infrastructure/
+```
 
 ### 5.3 パッケージ
 
-| 入れる | 入れ方 | 用途 |
-|---|---|---|
-| VContainer | `manifest.json` に git URL（タグ固定） | 依存性の注入、LifetimeScope |
-| R3 | NuGetForUnity で R3 本体、R3.Unity は git URL | Handler から Presenter への伝達、出力の配信 |
-| UniTask | `manifest.json` に git URL（タグ固定） | 非同期処理（シーン遷移、フェードなど） |
-| DOTween 1.3.045（無料版） | 公式サイトの zip（https://dotween.demigiant.com/download.php）の中身を `Assets/Plugins/Demigiant/DOTween/` にコミット済み | 表示上のアニメーション |
-
-- DOTween はリポジトリに含まれているので、各自の導入は不要です。
-  - ライセンス（http://dotween.demigiant.com/license.php ）は、改変していない版を `readme.txt` と著作権表示をつけて再配布することを認めています。**DOTween のファイルは改変しません。**
-  - Asset Store 版は利用規約で再配布が制限されるため、使いません。更新するときも公式サイトの zip を使います。
-  - モジュールは配布物の既定（標準モジュールはすべて有効）のまま使います。`DOTween.Modules.asmdef` は DOTween の「Create ASMDEF」と同じ内容です。
-  - Modules の拡張メソッド（UI・SpriteRenderer 等）を使う asmdef は、参照に `DOTween.Modules` を名前で追加します。DOTween 本体（`DOTween.dll`）は自動で参照されます。
-  - `DOTweenUpgradeManager` は、初回起動時に DOTween 自身が削除します。削除した状態でコミットしています。
-  - DOTween の設定は `Assets/Resources/DOTweenSettings.asset`（コミット済み）です。チームで共有する設定なので、Utility Panel で変えるときは統合担当に相談します。
-    - `createASMDEF` は `1` のままにします。`0` にすると、DOTween が `DOTween.Modules.asmdef` を削除します。
+| 入れる | 用途 |
+|---|---|
+| VContainer | 依存性の注入 |
+| R3（NuGetForUnity と R3.Unity で入れる） | Handler から Presenter への伝達 |
+| UniTask | 非同期処理（シーン遷移、フェードなど） |
+| DOTween（Asset Store、`Assets/Plugins/` に置く） | 表示上のアニメーション |
 
 ### 5.4 タグ・レイヤー・Sorting Layer
 
@@ -221,76 +217,50 @@ Unity 用の標準の `.gitignore` をもとに、次を変えます。
 
 ### 5.7 asmdef
 
-- architecture.md 3.2・5.3 の静的依存を、asmdef の参照で強制します。パッケージ間の依存の向きと循環を、コンパイルの時点で検出するためです。
-- Application と Presentation（architecture.md 15）は asmdef を分けず、フォルダで分けます。
-- `Core` の asmdef は `noEngineReferences: true` にし、Unity に依存できないようにします。
-
-| asmdef（フォルダ） | 参照してよい自作アセンブリ | 根拠 |
-|---|---|---|
-| `Game.Core`（`Program/Game/Core/`） | なし | architecture.md 3.2「Core は他の機能および Contracts に依存しない」 |
-| `Contracts.Common`（`Program/Contracts/Common/`） | なし | 3.1「Common Contracts は Game Contracts および Core を参照しない」 |
-| `Contracts.Game`（`Program/Contracts/Game/`） | `Game.Core`、`Contracts.Common` | 3.1・3.2。Common の参照は循環しない範囲で必要な場合のみ |
-| `Game.TypeI` / `Game.TypeII` / `Game.TypeIII` | `Contracts.Game`、`Game.Core`、`Contracts.Common` | 5.3。Common は実際に必要なものに限定 |
-| `Game.Session` | `Contracts.Game`、`Game.Core` | 5.3 |
-| `Start` | `Contracts.Common` | 3.2・4 |
-| `Settings` | `Contracts.Common` | 3.2・10 |
-| `Result` | `Contracts.Common`、`Contracts.Game`、`Game.Core` | 3.2。Core は公開結果型の利用に限る |
-| `Infrastructure`（Persistence、Configuration、SceneNavigation、Audio） | `Contracts.Common` | 3.2「共通サービスは Game に依存しない」 |
-| `Infrastructure.Content`（制作データの読込） | `Contracts.Common`、`Contracts.Game`、`Game.Core` | 3.2「Game 固有の制作データ等を扱う実装だけは許可」 |
-| `CompositionRoot` | すべて | 3.2。構築・接続のためだけに参照する |
-
-- アセンブリ名は `Hackathon26Win07.` + 上表の名前です（例: `Hackathon26Win07.Game.TypeII`）。
-- Type I・II・III・Session は互いに参照しません。Start・Result・Settings も互いに参照しません。
-- 外部のライブラリ（VContainer、R3、UniTask、DOTween）は、`Game.Core` 以外で必要に応じて参照します。
-- asmdef の参照だけでは、同一アセンブリ内の型やメソッドへのアクセスは制限できません。Core の状態変更権限は、C# のアクセス修飾子とインターフェースで制限します（architecture.md 3.2, 5.3）。
+- アーキテクチャ設計書2.0の3章・5.3を正とし、必要な Package ごとに asmdef を作ります。Common Contracts と Game Contracts は別の asmdef にします。
+- Core は `noEngineReferences: true` とし、Unity・R3・VContainer・DOTween・他の機能・Contracts に依存させません。
+- Common Contracts は Game Contracts と Core を参照しません。Game Contracts は Core の公開データ型を参照してよいものとします。
+- Type I・II・III・Session は互いの具象実装を参照しません。必要な Game Contracts、Common Contracts、Core の公開データ型を利用します。Type II だけが Core の状態変更を実行します。
+- Start・Game・Result・Settings は相互に具象実装を直接参照せず、Infrastructure の具象実装も参照しません。Result は Game Contracts と必要な公開結果型を利用できます。
+- Infrastructure の共通実装は Common Contracts に依存し、Game 固有の実装に限り Game Contracts・必要な公開データ型を参照できます。
+- Composition Root は各機能と Infrastructure の構築・登録に必要な参照を持ちます。Root の共有サービスが Scene 固有のインスタンスに依存することは認めません。
+- 外部ライブラリは各 Package で必要なものに限定します。依存方向は10.5の検査対象にします。
 
 ```mermaid
 flowchart TD
-    CR["CompositionRoot"]
+    CR["Composition Root"]
     S["Start"]
-    G["Game.TypeI / TypeII / TypeIII / Session"]
+    G["Gameの各Package"]
     R["Result"]
     ST["Settings"]
     I["Infrastructure"]
-    IC["Infrastructure.Content"]
-    CC["Contracts.Common"]
-    GC["Contracts.Game"]
-    C["Game.Core"]
-
-    CR --> S & G & R & ST & I & IC
+    CC["Common Contracts"]
+    GC["Game Contracts"]
+    C["Core"]
+    CR --> S
+    CR --> G
+    CR --> R
+    CR --> ST
+    CR --> I
     S --> CC
     G --> CC
     R --> CC
     ST --> CC
     I --> CC
-    IC --> CC
     G --> GC
     R --> GC
-    IC --> GC
     GC --> C
     G --> C
-    R -. 公開結果型のみ .-> C
-    IC --> C
+    R -. 必要な公開結果型のみ .-> C
+    I -. Game固有の実装に限る .-> GC
 ```
 
-矢印は asmdef の参照です（矢印の元が先を参照する）。矢印でつながっていないパッケージのクラスは、コードに型名を書けません。
+矢印は参照する側から参照される側への静的依存を示します。Game は複数 Assembly の総称です。Core への Assembly 参照を許可することと、状態変更権限を与えることは別です。C# 標準のアクセス修飾子や公開契約で変更権限を制限します。
 
 ### 5.8 ProjectSettings と入力の設定
 
 - ProjectSettings と `InputSystem_Actions.inputactions` は、統合担当が開発前に設定します。
 - 以降は無断で変更しません。変更が必要なときは、traQ で統合担当に相談してから行います。
-
-Action Map の構成（architecture.md 6.1・6.2・7.2・8.2）
-
-| Action Map | 中身 | 一時停止中 |
-|---|---|---|
-| `Player1` / `Player2` | 移動（State）、火力のつまみ（State）、ホイール（Delta）、受け取り・納品（Edge） | 有効のまま。State は Session が最新値を保持し、Delta・Edge は Session が破棄する |
-| `Control` | Pause / Resume（Esc）。InputFrame には入れない | 有効。一時停止中も再開要求を受け付ける |
-| `UI` | Unity 標準の UI 操作（`InputSystemUIInputModule` が使う） | 有効。一時停止メニュー・設定画面を操作する |
-
-- 一時停止のために Action Map を無効にしません（architecture.md 6.2「State の観測は停止させないことを原則とする」）。
-- Input System の Update Mode は **Process Events In Dynamic Update** にします。Fixed Update にすると、`Time.timeScale = 0` の間は入力が処理されなくなるためです。
-- キーボードの割り当ては仮です。つまみのデバイスとの対応づけは、デバイスが決まってから行います（`Assets/firmware/`）。
 
 ### 5.9 ビルド
 
@@ -304,7 +274,7 @@ Action Map の構成（architecture.md 6.1・6.2・7.2・8.2）
 
 ### 6.1 基本の考え方
 
-- シーンは **Start・Game・Result の3つ** です（architecture.md 12.1）。一時停止メニューと設定画面は、シーンに重ねて表示するプレハブにします。設定画面は独立したシーンにしません。
+- アーキテクチャ2.0の3シーン構成案を作業上の前提とし、Start（タイトル）・Game（営業）・Result（結果）をそれぞれ独立したシーンにします。一時停止メニューは Game 上に重ねるプレハブ、Settings は必要なシーンから利用する共通機能とします（8.3）。今回はチュートリアルを実装しません。
 - 本物のシーンに置くのは、起動に必要なもの（LifetimeScope など）とプレハブのインスタンスだけにします。**作業の中身はプレハブ側で行います。**
 - 本物のシーンを編集するのは、プレハブを置く・外す・参照をつなぐときだけです。traQ でそのシーンを編集する旨を宣言してから行います。
 
@@ -351,8 +321,8 @@ Windows でも、パスの区切りは `/` で書きます。`.gitconfig` では
 
 | 種類 | 形式 | 理由 |
 |---|---|---|
-| 画像 | PNG または JPG | |
-| 効果音 | WAV または MP3 | |
+| 画像 | PNGorJPG | |
+| 効果音 | WAV or MP3 | |
 | BGM | WAV | MP3 は形式の仕様上、先頭と末尾に無音が入り、ループさせると継ぎ目で途切れるため |
 
 - BGM の差し替えはなるべく確定版だけにしてください。WAV は1分で約10MBあり、差し替えるたびに履歴に残ります。
@@ -372,121 +342,129 @@ Windows でも、パスの区切りは `/` で書きます。`.gitconfig` では
 
 ### 8.1 継ぎ目を先に決める
 
-Package 間の受け渡し（継ぎ目）を最初に決めておけば、各担当はほかの担当の進み具合を待たずに作業できます。
+Package 間の受け渡し（継ぎ目）を先に確定することで、各担当は他の担当の実装を待たずに開発できます。
 
-- 開発前（文章で）: Contracts の項目名と意味を [contracts.md](contracts.md) に書きます（草案）。
-- 開発初日の朝: 統合担当がこれをコードにし、何もしない仮の実装（スタブ）も一緒に用意します。たとえば、固定の入力を返す入力取得契約の実装や、ログを出すだけの出力の受信側です。
-- 初日のうち: 中身はダミーのまま、Start → Game → Result → Start の遷移と、起動から描画まで一通りつなげます。
+- 開発前（文章で）: Common Contracts・Game Contracts の項目名、意味、利用主体、状態変更権限を決めて `docs/` に置きます。
+- 開発初日の朝: 統合担当が契約をコードにし、何もしない仮実装（スタブ）を用意します。固定の入力を返す Session、ログを出す出力の受信側、ダミーの確定結果や共通サービス等を使います。
+- 初日のうち: 中身がダミーでも Start → Game → Result → Start、起動から入力・描画・結果引継ぎまで一通り接続します。個々の機能の本実装はその契約に従って進めます。
 
 #### 型を置く場所
 
-- `InputFrame`、公開状態、営業結果などの Core が受け取る・返す不変なデータ型は Core に置きます（architecture.md 3.1「Game Contracts は Core が公開する不変なデータ型を参照してよい」）。
-- アプリケーションレベルの開始条件（モード等）は、Core の型に依存しない形で Contracts.Common に置きます（architecture.md 3.1）。
-- Contracts には契約（インターフェースと、それに必要な受け渡し用の型）を置きます。Core は Contracts を参照しません。
+| 区分 | 内容 |
+|---|---|
+| Common Contracts | シーン遷移、設定、ハイスコア参照・更新、音声、共通の素材取得など。Game 内部に依存しない契約。 |
+| Game Contracts | 入力の書込・取得、営業制御、状態・事象の配信、結果の引継ぎ等。 |
+| Core の公開型 | InputFrame、WorldState、確定した営業結果等、Core が受け取る・返す値。外部に内部の可変状態を渡さない。 |
+
+Common Contracts は Game Contracts および Core を参照しません。Game Contracts は必要な Core の公開型を参照できます。Core は Contracts を参照しません。共有データ型の細部は契約の設計時に確定します。
 
 ### 8.2 継ぎ目を変えるときのルール
 
-- 項目の追加: 自由です。各自の PR で足してかまいません。
-- 名前の変更・削除・意味の変更: 統合担当と、影響を受ける担当の承認が必要です。PR のタイトルに【契約変更】と付け、traQ でも知らせます。
-- 公開状態の型は「足すだけ」を原則にします。使わなくなった項目は週の最後にまとめて消します。
+- 既存の利用側・実装側と互換性を維持する項目の追加は、各自の PR で行ってかまいません。
+- 名前・意味・必須項目の変更や削除、既存の実装を壊す追加は契約変更です。統合担当と影響を受ける担当の承認が必要です。PR タイトルに【契約変更】を付け、traQ でも知らせます。
+- 盤面の公開状態は必要な項目だけを追加します。不要になった項目の整理も契約変更ルールに従います。
 
-### 8.3 Scope の構成（architecture.md 12.2）
+### 8.3 全シーンの構成（全体図1）
 
-VContainer の LifetimeScope を、起動中ずっと残る Root（親）と、シーンごとの子に分けます。
+Composition Root が VContainer の LifetimeScope を構築・管理します。Root Scope はアプリケーション全体の寿命、Scene Scope はそれぞれのシーンの寿命を表します。Infrastructure は外部機構への接続を担う論理的な層であり、Root Scope と同義ではありません。
 
 ```mermaid
-flowchart TD
-    subgraph ROOT["Root Scope：起動中ずっと残る"]
-        RLS["RootLifetimeScope"]
-        I["Infrastructure：設定・記録・音声・制作データ・遷移"]
-        RA["Result：Application 側の結果処理・一時保持"]
+flowchart TB
+    subgraph Root["Root Scope：起動中ずっと残る"]
+        RLS["Composition Root"]
+        I["Infrastructure：制作データ・設定・保存・音声・遷移"]
+        RA["Result Application：確定結果の処理・一時保持"]
     end
-    subgraph SS["Start Scope：Start Scene の寿命"]
+    subgraph Start["Start Scene"]
+        SLS["StartLifetimeScope"]
         S["Start"]
         SU["Settings UI"]
     end
-    subgraph GS["Game Scope：1回の営業の寿命"]
-        G["Type I・Session・Type II・Core・Type III"]
-        GU["Settings UI・一時停止 UI"]
+    subgraph Game["Game Scene：1回の営業の寿命"]
+        GLS["GameLifetimeScope"]
+        G["Type I〜III・Session・Core"]
+        GU["一時停止 UI・Settings UI"]
     end
-    subgraph RS["Result Scope：Result Scene の寿命"]
-        RP["Result：Presentation・画面操作受付"]
+    subgraph Result["Result Scene"]
+        RSL["ResultLifetimeScope"]
+        RP["Result Presentation"]
     end
-    ROOT --> SS
-    ROOT --> GS
-    ROOT --> RS
+    RLS -- 親 --> SLS
+    RLS -- 親 --> GLS
+    RLS -- 親 --> RSL
 ```
 
-- `RootLifetimeScope` は VContainer の Project Root に指定し、起動時に1回だけ作ります。
-- LifetimeScope のクラスは `CompositionRoot` に置きます。LifetimeScope は各パッケージの登録メソッドを呼ぶだけにし、ゲームルール・画面ロジック・永続化処理を書きません（architecture.md 11）。
-- 各パッケージは、自分の登録メソッド（`IContainerBuilder` の拡張メソッド `Register〜()`）を自分のパッケージに持ちます。
+Root の LifetimeScope は VContainer の Project Root に指定し、起動時に1回だけ作る方針とします。
 
-| LifetimeScope | 残る期間 | 呼ぶ登録メソッド（例） |
+| Scope | 残る期間 | 登録する機能 |
 |---|---|---|
-| `RootLifetimeScope` | 起動中ずっと | `RegisterInfrastructure()`、`RegisterContent()`、`RegisterResultApplication()` |
-| `StartLifetimeScope` | Start Scene にいる間 | `RegisterStart()`、`RegisterSettingsUI()` |
-| `GameLifetimeScope` | 1回の営業の間 | `RegisterSession()`、`RegisterTypeI()`〜`RegisterTypeIII()`、`RegisterSettingsUI()` |
-| `ResultLifetimeScope` | Result Scene にいる間 | `RegisterResultPresentation()` |
+| RootLifetimeScope | 起動中ずっと | 制作データ、設定・ハイスコア、音声、シーン遷移、Result Application の結果処理・一時保持 |
+| StartLifetimeScope | タイトル画面にいる間 | Start、Settings UI |
+| GameLifetimeScope | 1回の営業の間 | Session、Type I〜III、Core、一時停止 UI、Settings UI |
+| ResultLifetimeScope | 結果画面にいる間 | Result Presentation、画面操作受付 |
+
+#### 共有サービスと利用先
+
+| Root の部品 | 主な利用側 |
+|---|---|
+| 制作データ | Type II（GameRules）、Type III（PresentationCatalog）、必要に応じて Start・Result・Settings の表示側 |
+| 設定 | Type I（入力方式・感度）、音声、Settings |
+| ハイスコア | Start・Result（参照）、Result Application（更新要求）、Settings（確認付きリセット） |
+| シーン遷移 | Start・Game・Result の UseCase |
+| 音声 | 各機能の表示側 |
+| Result Application | Type II から結果を受け取り、Result Presentation に引継ぎ結果を提供 |
+
+制作データ（`balance.json`、`visuals.json`、`text.json`）は Infrastructure が読み込み、必要な契約を介して各機能に渡します。設定・記録は Infrastructure の保存機能、音声は Infrastructure の再生機能が担当します。Composition Root はそれらを登録・接続するだけです。
 
 #### ルール
 
-- シーンをまたいで残したいものは Root に置き、それ以外は各シーンに置きます。
-- 子のシーンは Root の部品を、Contracts のインターフェースとして Inject で受け取ります。Root の部品の実装クラスは直接参照しません。
-- Root は Scene Scope 固有のインスタンスに依存しません（architecture.md 12.2）。Game Scope から Root への結果の引継ぎは値で行い、Core・View・購読への参照を Root に残しません（architecture.md 12.3）。
-- Result の Application 側（結果処理・記録更新要求・一時保持）は Root に、Presentation 側（結果画面）は Result Scope に置きます。記録更新を表示処理の成功に依存させません（architecture.md 9.2）。
+- 子の Scope は Root の共有サービスを Common Contracts または必要な Game Contracts のインターフェースとして Inject で受け取ります。具象実装を直接参照しません。
+- Root の共有サービスは Scene 固有のインスタンスを保持しません。Composition Root が構築のために機能の Assembly を参照することとは区別します。
+- Game 終了時は確定結果を Root 側の Result Application に値として引き渡し、Game Scope を破棄します。Result は Core や Game の View を保持しません。
+- Result Application の記録更新要求は Result Scene の表示成功に依存させません。ハイスコアの保存自体は Infrastructure に任せます。
+- Settings の画面と設定値の保持を分離します。Start と Game で同じ Settings UI を利用し、画面破棄後も設定値を保持します。
 
-Root の部品と、主に Inject される側
+### 8.4 営業シーンの中の構成
 
-| Root の部品 | 契約の場所 | 主に Inject される側 |
-|---|---|---|
-| シーン遷移 | Contracts.Common | Start、Game（途中退出）、Result |
-| ハイスコアの参照・更新 | Contracts.Common | Start（参照）、Result（更新要求） |
-| 設定の取得・変更・通知 | Contracts.Common | Type I（火力の入力方式、ホイール感度）、音、Settings |
-| 音 | Contracts.Common | Type III（効果音）、Start |
-| 制作データ | Contracts.Game | Type II（ゲームルール）、Type III（表示用データ） |
-| 結果の受け渡し・取得 | Contracts.Game | Type II（受け渡し）、Result Presentation（取得） |
+Type I〜III・Session・Core は GameLifetimeScope を共有しますが、他の Type や Session の具象実装に直接依存しません。
 
-### 8.4 Game Scene の中の構成
-
-Type I〜III と Session は、1つの LifetimeScope（`GameLifetimeScope`）を共有します。ただし asmdef で互いを参照できないので（「5.7」）、ほかのパッケージのクラスはコードに型名を書けません。パッケージの間の受け渡しは、Contracts のインターフェースだけで行います。
-
-```csharp
-public class GameLifetimeScope : LifetimeScope
-{
-    protected override void Configure(IContainerBuilder builder)
-    {
-        builder.RegisterSession();
-        builder.RegisterTypeI();
-        builder.RegisterTypeII();
-        builder.RegisterTypeIII();
-        builder.RegisterSettingsUI();
-    }
-}
+```mermaid
+flowchart LR
+    subgraph Game
+        T1["Type I"]
+        SE["Session"]
+        T2["Type II"]
+        C["Core"]
+        T3["Type III"]
+    end
+    T1 -->|書込契約| SE
+    SE -->|取得契約・InputFrame| T2
+    T1 -->|営業制御契約| T2
+    T2 -->|通常更新・Pause・Resume| C
+    C -->|公開状態・事象・結果| T2
+    T2 -->|出力契約| T3
+    T2 -->|結果伝達契約| RA["Result Application：Root Scope"]
 ```
 
-| メソッド | 編集する人 | 登録するもの | 役割 |
-|---|---|---|---|
-| `RegisterSession()` | 統合担当 | OfflineInputSession（入力の書込契約と取得契約の両方として） | 2人分の入力を保持し、Type II に1 Tick 分ずつ取り出させる |
-| `RegisterTypeI()` | Type I 担当 | View、Presenter、Handler、UseCase | キーボードとつまみの入力、一時停止・再開の操作を受け付ける |
-| `RegisterTypeII()` | Type II 担当 | FixedTickDriver、UseCase、Core | 一定の周期で入力を取り出して Core を進め、制御要求を直列化し、結果を出力契約に渡す |
-| `RegisterTypeIII()` | Type III 担当 | UseCase、Handler、Presenter、View | 公開状態を受け取り、表示・演出・一時停止画面を扱う |
-| `RegisterSettingsUI()` | Settings 担当 | 設定画面のプレハブ | Start Scene と共通 |
+図は実行・情報伝達の経路であり、具象型への直接参照を示しません。
 
-#### ルール
+| 登録領域（メソッド名は例） | 担当 | 登録するもの |
+|---|---|---|
+| RegisterSession | 統合担当 | Offline Session を書込契約と取得契約の両方として同じ実体に登録 |
+| RegisterTypeI | Type I 担当 | 入力受付・営業制御要求 |
+| RegisterTypeII | Type II 担当 | Driver・通常更新と営業制御・Core |
+| RegisterTypeIII | Type III 担当 | 出力受信・View の Lifecycle・表示・演出 |
+| RegisterSettingsUI | Settings 担当（担当確定までは統合担当が調整） | Start・Game で共通利用する設定画面 |
 
-- 自分のパッケージのクラスは、自分のパッケージの `Register〜()` で登録します。Core は Type II の一部として `RegisterTypeII()` で登録します。
-- 同じパッケージの中のクラスは、具象型のまま Inject してかまいません。
-- パッケージをまたぐときは、契約のインターフェースをコンストラクタで Inject して受け取ります。実装クラスを `new`、static、`Find` で取りに行きません。Root の部品も同じです。
-- 契約の実装クラスは、`.As<I〜>()` でインターフェースとして登録します。
-- `InputFrame` と公開状態は、引数と戻り値（または配信）で受け渡すデータの型です。Inject はしません。
-- Core の状態を変更するのは Type II だけです（architecture.md 5.2, 13）。
-- `GameLifetimeScope` を編集するのは統合担当だけです。
-- シーンに置いた View は、1つのシーンに1つしか置かない型に限り、`builder.RegisterComponentInHierarchy<T>()` で登録します。LifetimeScope の `[SerializeField]` で受け渡さないので、View を増やすたびにシーンを編集せずに済みます。
-  - 探すのは、LifetimeScope と同じシーンの中だけです。Root や別のシーンにあるものは見つかりません。
-  - 同じ型が複数あると、最初に見つかった1つが警告なしに使われます。そのため、同じ型を複数置く View には使いません。
-  - 見つからないときは、Play を押してコンテナを組み立てた時点でエラーになります。
-  - 非表示の GameObject も見つかります。
-  - ゲーム中に生成・破棄する View は、Play を押した時点でシーンに無いので見つかりません。これらは Type III がプレハブから生成します（architecture.md 8.1）。
+#### DI の登録・Inject に関するルール
+
+- 各 Package の担当は自分の Package の登録処理を編集します。LifetimeScope の構築・接続は統合担当が管理します。
+- 同じ Package の中では具象型を Inject してかまいません。Package をまたぐときは契約のインターフェースを介します。
+- 他 Package の実装を `new`、static、`Find` などで取りに行きません。
+- VContainer 標準の `.As<T>()` 等を使って実装を契約に接続します。入力の書込・取得契約は同じ Session 実体に解決されるようにします。
+- InputFrame・WorldState・確定結果は引数・戻り値などで受け渡す値であり、DI コンテナに可変状態として登録しません。
+- シーン内に1つだけ置く View の登録には `RegisterComponentInHierarchy<T>()` を使用できます。重複した型を登録しないこと、対象が解決できることを Unity 上で検証します。ゲーム中に生成・破棄する虫や落下物等は Type III が Prefab から生成・管理します。
+- 購読や初期公開状態の配信が準備できる前に Driver を起動しません。終了時には Driver・入力の停止、必要な結果の引継ぎ、購読解除、非同期処理の取消、View の解放、時間制御の復元を行います。
 
 ---
 
@@ -496,10 +474,11 @@ public class GameLifetimeScope : LifetimeScope
 - `CLAUDE.md` には `AGENTS.md` を参照する指示だけを書きます。
 - 口調などの個人的な設定は各自の `CLAUDE.local.md` に書きます。このファイルは gitignore します。
 - AI に main への直接 push とマージはさせません。
-- 設計書と食い違う指示があった場合は、設計書（`docs/architecture.md`）を優先します。
+- ゲーム仕様は現行の要件定義、基本構造はアーキテクチャ2.0、本書は開発運用の正本とします。AGENTS.md にはこれらの正本と参照順序を記載し、矛盾があれば人間に確認します。
+- AI による変更は担当 Package・Issue の範囲内に限定し、契約変更は8.2に従います。独自 API や記法を検査のためだけに追加しません。
 
 ---
-
+    
 ## 10. 静的検査・統合検査
 
 ### 10.1 基本方針
@@ -542,7 +521,8 @@ AIによって実装コストが低下しても、人間によるコードの読
 
 ### 10.3 Prefab・Sceneの参照整合性
 
-Unityが生成する.metaファイルおよびYAML形式のシリアライズデータを利用し、アセット間の参照整合性を静的に検査する。
+Unityが生成する.metaファイルおよびYAML形式のシリアライズデータを利用し、
+アセット間の参照整合性を静的に検査する。
 
 Unity Editorを起動せずに実行できる検査スクリプトを用意する。
 
@@ -559,13 +539,16 @@ Unity Editorを起動せずに実行できる検査スクリプトを用意す�
 
 #### 検査結果
 
+検査結果は以下の3種類に分類する。
+
 | 結果 | 意味 | CIでの扱い |
 |---|---|---|
 | Valid | 参照先の存在を確認できた | 成功 |
 | Invalid | 参照が破損していると確認できた | 失敗 |
 | Unverifiable | 静的検査では参照先を確定できない | 警告 |
 
-Unityの組み込みアセット、外部Package、インポート時に生成されるSubAsset等については、静的に解決できない参照が存在する。
+Unityの組み込みアセット、外部Package、インポート時に生成される
+SubAsset等については、静的に解決できない参照が存在する。
 
 これらを一律に参照切れとして扱ってはならない。
 
@@ -586,7 +569,8 @@ Unityの組み込みアセット、外部Package、インポート時に生成�
 
 R3の購読については、購読の所有者および寿命を明確にする。
 
-購読解除にはR3が標準で提供する機能を利用し、独自の購読管理APIは導入しない。
+購読解除にはR3が標準で提供する機能を利用し、
+独自の購読管理APIは導入しない。
 
 #### 実装規約
 
@@ -595,8 +579,8 @@ R3の購読については、購読の所有者および寿命を明確にする
 - CompositeDisposable、DisposableBag、AddTo等の標準的な機能を利用する。
 - 購読の寿命を所有者のLifecycleと一致させる。
 - 不要になった購読は解除する。
-- Rootの寿命を持つ購読と、Sceneの寿命を持つ購読を区別する。
-- Game Sceneの再生成によって購読が重複しないようにする。
+- Rootの寿命を持つ購読と、営業シーンの寿命を持つ購読を区別する。
+- 営業シーンの再生成によって購読が重複しないようにする。
 
 例えば、Presenterが購読を所有する場合は以下のように実装する。
 
@@ -625,9 +609,11 @@ public sealed class WorldPresenter : IDisposable
 }
 ```
 
-VContainerによって生成・管理されるPresenterについては、適切なLifetimeを指定し、Scopeの破棄に伴ってDisposeされるようにする。
+VContainerによって生成・管理されるPresenterについては、
+適切なLifetimeを指定し、Scopeの破棄に伴ってDisposeされるようにする。
 
-MonoBehaviourの破棄と購読の寿命が一致する場合は、R3標準のAddTo(this)等を利用してもよい。
+MonoBehaviourの破棄と購読の寿命が一致する場合は、
+R3標準のAddTo(this)等を利用してもよい。
 
 ただし、GameObjectの非表示・無効化と破棄は区別する。
 
@@ -645,15 +631,18 @@ https://github.com/DotNetAnalyzers/IDisposableAnalyzers
 | IDISP004 | 生成したIDisposableの戻り値の無視 |
 | IDISP006 | IDisposableの実装不足 |
 
-R3およびVContainerを利用した実装に対して、適切に検査できるかを導入時に確認する。
+R3およびVContainerを利用した実装に対して、
+適切に検査できるかを導入時に確認する。
 
-既存のAnalyzerでは検出できない問題がある場合に限り、R3の標準APIを対象とする独自Analyzerの追加を検討する。
+既存のAnalyzerでは検出できない問題がある場合に限り、
+R3の標準APIを対象とする独自Analyzerの追加を検討する。
 
 独自Analyzerの導入によって、プロダクト側に独自の記法を要求しない。
 
 #### 動作検証
 
-以下については静的検査だけで完全に保証することが難しいため、必要に応じて動作検証を行う。
+以下については静的検査だけで完全に保証することが難しいため、
+必要に応じて動作検証を行う。
 
 - 購読の寿命が適切であること
 - 営業終了時に購読が解除されること
@@ -664,45 +653,51 @@ R3およびVContainerを利用した実装に対して、適切に検査でき�
 
 ### 10.5 Package間の依存関係
 
-asmdefを解析し、architecture.md と「5.7」で定めたPackage間の依存関係に違反していないことを検査する。
+asmdefを解析し、設計書で定めたPackage間の依存関係に
+違反していないことを検査する。
 
 #### 検査項目
 
 - Type I・II・III・Session間の直接参照
-- Start・Result・Settings間の直接参照
-- CoreからUnityへの依存
-- Coreから許可されていない外部ライブラリへの依存
-- Contracts.CommonからContracts.Game・Coreへの依存
-- Infrastructure（共通サービス）からContracts.Game・Coreへの依存
+- CoreからUnity・Contracts・他機能・許可されていない外部ライブラリへの依存
+- Common ContractsからGame Contracts・Coreへの依存
+- Game Contractsから許可されていないPackageへの依存
+- Start・Game・Result・Settings間の具象実装の直接参照
+- 各機能からInfrastructureの具象実装への直接参照
 - Package間の循環依存
-- 「5.7」で許可されていないAssembly参照
+- アーキテクチャ2.0の3章・5.3で許可されていないAssembly参照
 
 参照先は名前による指定とGUIDによる指定の双方を考慮する。
 
-なお、asmdefによる参照制限だけでは、同一Assembly内の特定の公開型やメソッドへのアクセスは制限できない。
+なお、asmdefによる参照制限だけでは、
+同一Assembly内の特定の公開型やメソッドへのアクセスは制限できない。
 
-Coreの状態変更権限については、C#標準のアクセス修飾子、インターフェース、依存関係の設計等によって制限する。
+Coreの状態変更権限については、C#標準のアクセス修飾子、
+インターフェース、依存関係の設計等によって制限する。
 
 ### 10.6 シーン遷移および起動処理
 
-シーン遷移後の起動失敗については、静的検査と実際の動作検証を組み合わせる。
+シーン遷移後の起動失敗については、
+静的検査と実際の動作検証を組み合わせる。
 
 #### 静的検査
 
-Unity標準のBuild Settings、Build Profile、Sceneのシリアライズ情報等を利用して検査する。
+Unity標準のBuild Settings、Build Profile、
+Sceneのシリアライズ情報等を利用して検査する。
 
-- 遷移先シーン（Start・Game・Result）が存在すること
+- 遷移先シーンが存在すること
 - 必要なシーンがビルド対象に登録されていること
 - Scene内のアセット参照が破損していないこと
 - asmdefの依存関係に違反していないこと
 
-シーン遷移はRootのシーン遷移機能を通じて行う。
+シーン遷移は設計書で定めたRootのシーン遷移機能を通じて行う。
 
 検査のためだけに独自のシーン定義ファイル等を追加しない。
 
 #### VContainerの検証
 
-VContainerの登録および依存解決については、VContainerが標準で提供する機能を利用する。
+VContainerの登録および依存解決については、
+VContainerが標準で提供する機能を利用する。
 
 以下を検証対象とする。
 
@@ -710,26 +705,24 @@ VContainerの登録および依存解決については、VContainerが標準で
 - 循環依存が存在しないこと
 - 必要なViewが解決できること
 - RootLifetimeScopeと各SceneのLifetimeScopeが正しく構築されること
-- 同一インスタンスを共有すべきインターフェース（入力の書込契約と取得契約等）が、同一インスタンスに解決されること
+- 同一インスタンスを共有すべきインターフェースが、同一インスタンスに解決されること
 - LifetimeScopeの破棄時に、管理対象のリソースが適切に解放されること
 
-コンテナを構築するだけでなく、実際に必要となるEntryPointやサービスの依存解決まで行う。
+コンテナを構築するだけでなく、
+実際に必要となるEntryPointやサービスの依存解決まで行う。
 
 VContainerの依存解決アルゴリズムを独自の静的解析器として再実装しない。
 
 #### PlayModeテスト
 
-最低限、architecture.md 16.3 の遷移を検証する。
+最低限、以下のシーン遷移を検証する。
 
 ```mermaid
 flowchart LR
     S1["Start"] --> G1["Game"]
     G1 --> R1["Result"]
-    R1 --> G2["Game（再プレイ）"]
-    G2 --> S2["Start（途中退出）"]
-    S2 --> G3["Game"]
-    G3 --> R2["Result"]
-    R2 --> S3["Start"]
+    R1 --> S2["Start"]
+    S2 --> G2["Game"]
 ```
 
 以下を確認する。
@@ -739,15 +732,18 @@ flowchart LR
 - Coreが正常に進行する。
 - 必要なViewが生成・更新される。
 - RootLifetimeScopeが重複して生成されない。
-- 営業終了時・途中退出時にFixedTickDriverが停止する。
+- 営業終了時にFixedTickDriverが停止する。
 - 前回の営業に関する購読や非同期処理が残存しない。
-- Game Scope破棄後もResultから営業結果を参照できる。
 - 2回目の営業でも初回と同様に動作する。
-- Scene退出時にtimeScale等が復元される。
+- 一時停止中に最新の State が更新されても Core は進行せず、再開時に最新 State のみが適用され、古い Delta・Edge は適用されない。
+- 一時停止メニューは操作でき、Game Scene 退出時に timeScale 等が復元される。
+- Game Scope 破棄後も Result Scene から確定結果を取得でき、保存と表示が独立している。
+- 途中退出（Game → Start）でも旧 Scope のリソースが解放される。
 
 ### 10.7 CIの構成
 
-CIを、Unityを必要としない検査と、Unityを必要とする統合検査に分ける。
+CIを、Unityを必要としない検査と、
+Unityを必要とする統合検査に分ける。
 
 #### Unityを必要としない検査
 
@@ -759,13 +755,16 @@ CIを、Unityを必要としない検査と、Unityを必要とする統合検�
 - asmdefの依存関係検査
 - シーンファイルおよびビルド対象への登録検査
 
-C#の静的解析については、Coreだけでなく、必要な参照Assemblyを解決できる範囲でType I・II・III等も対象とする。
+C#の静的解析については、Coreだけでなく、
+必要な参照Assemblyを解決できる範囲でType I・II・III等も対象とする。
 
-Unity以外の環境で解析できないコードについては、Unity側のコンパイル・静的解析によって検証する。
+Unity以外の環境で解析できないコードについては、
+Unity側のコンパイル・静的解析によって検証する。
 
 #### Unityを必要とする統合検査
 
-CIの実行環境、ライセンス、実行時間等を考慮して、実行頻度を決定する。
+CIの実行環境、ライセンス、実行時間等を考慮して、
+実行頻度を決定する。
 
 - Unity上でのコンパイル
 - EditModeテスト
@@ -774,7 +773,10 @@ CIの実行環境、ライセンス、実行時間等を考慮して、実行頻
 - VContainerの依存解決
 - シーン遷移およびLifecycleの検証
 
-自動化が困難な場合は、担当者による動作確認および定期的な統合ビルドによって代替する。
+自動化が困難な場合は、担当者による動作確認および
+定期的な統合ビルドによって代替する。
+
+人間が Unity 上で営業シーンの状態・挙動を確認できる環境を維持する。具体的な確認方法・頻度は開発開始時に調整する（旧文書12章の意図を反映）。
 
 ### 10.8 独自実装の採用基準
 
@@ -791,13 +793,15 @@ CIの実行環境、ライセンス、実行時間等を考慮して、実行頻
 | Unityのシリアライズ処理の再実装 | 不採用 |
 | VContainerの依存解決処理の再実装 | 不採用 |
 
-独自実装は、検査基盤としてプロダクトから分離する（`Tools/`）。
+独自実装は、検査基盤としてプロダクトから分離する。
 
-検査スクリプトや独自Analyzerのために、ゲーム本体のコードが独自の構文やAPIに依存してはならない。
+検査スクリプトや独自Analyzerのために、
+ゲーム本体のコードが独自の構文やAPIに依存してはならない。
 
 ### 10.9 導入の優先順位
 
-開発期間が限られていることから、すべての検査を開発開始前に実装する必要はない。
+開発期間が限られていることから、すべての検査を
+開発開始前に実装する必要はない。
 
 | 優先度 | 内容 |
 |---|---|
@@ -811,18 +815,59 @@ CIの実行環境、ライセンス、実行時間等を考慮して、実行頻
 | P2 | fileIDの詳細な整合性検査 |
 | P2 | 既存Analyzerで検出できない問題への追加検査 |
 
-P0を開発開始前に導入し、それ以外は開発状況に応じて追加する。
+P0を優先して導入し、それ以外は開発状況に応じて追加する。
 
 検査基盤自体の開発が、ゲーム本体の開発を阻害してはならない。
-
+    
 ---
 
-## 11. 営業の進行制御とResultのアーキテクチャ
+## 11. 営業の進行制御とResultの実装上の要点
 
-この章の内容（Flow を作らないこと、営業状態、一時停止・再開、Result の責務と永続化、Online との整合）は、architecture.md に統合した。architecture.md 5〜9・12〜14・17 を参照すること。
+基本アーキテクチャの正本はアーキテクチャ設計書2.0の6〜12章とする。本章は開発担当間の接続・検証に必要な事項だけをまとめる。
 
----
+### 11.1 停止・再開（A-10・A-11）
 
-## 12. TODO
+| 領域 | 役割 |
+|---|---|
+| Type I | 通常入力と Pause・Resume 要求の受付。停止中も State の観測を続ける。 |
+| Session | State の最新値の保持。停止前の未消費 Delta・Edge と停止中の Delta・Edge を破棄する。 |
+| Type II | Core の通常更新と営業制御要求を直列化し、Core の確定状態を配信する。 |
+| Core | Running・Paused・Finished とゲーム内時間を管理する。 |
+| Type III | Core の確定状態に追従して、ゲーム演出を停止・再開し、必要なメニューを表示する。 |
 
-- [ ] ゲームシーンを見て、人間が Unity 上でどうなっているか確認できる状態が望ましい。（元のメモが途中で切れている。意図を確認して追記する）
+一時停止中も Pause・Resume 等の制御要求は通常 Tick とは別経路で処理可能にする。再開時は Session の最新 State を最初の InputFrame に反映し、停止時間分の Tick をまとめて実行しない。
+
+Unity・DOTween 等の標準機能を用いる。timeScale を用いる場合、変更箇所を一箇所に限定し、メニュー等には必要に応じて UnscaledTime を使用する。Game Scene から退出する際には時間制御を復元する。音声・非同期処理等の具体的な停止対象は詳細設計で決める。
+
+### 11.2 営業終了・結果引継ぎ（A-12・A-13に基づく採用案）
+
+```mermaid
+sequenceDiagram
+    participant C as Core
+    participant T as Type II
+    participant R as Result Application (Root Scope)
+    participant I as Infrastructure
+    participant V as Result Presentation (Result Scope)
+    C-->>T: Finished・確定結果
+    Note over T: 通常Tickを停止
+    T->>R: 契約を介して結果引継ぎ
+    R->>R: 不変な結果を一時保持
+    R->>I: ハイスコア更新要求
+    I-->>R: 保存結果または失敗
+    R->>I: Result Sceneへの遷移要求
+    Note over T,I: Game Scopeを終了・破棄
+    I->>V: Result Sceneを構築
+    V->>R: 結果の取得
+    R-->>V: 確定結果・保存結果
+```
+
+Result の Application と Presentation の寿命を区別し、確定結果は値として渡す。Game 側のインスタンスを Root に保持しない。保存の失敗によって確定結果を失わず、表示処理の成功を保存の前提にしない。重複通知や保存・遷移失敗時の具体的な契約は詳細設計で決める。
+
+今回の必須画面遷移は Start → Game → Result → Start であり、途中退出は Game → Start とする。Result からの直接再プレイはアーキテクチャ上の拡張候補であり、現行要件の必須機能には含めない。
+
+### 11.3 担当間の確認事項
+
+- Start・Game・Result・Settings の担当、および各 Scene の登録・統合担当を明示する。
+- Start・Result・Settings の具体的な UI・クラス、設定通知と保存タイミングを別途確定する。
+- 結果伝達、入力方式の切替、シーン遷移・停止再開の境界条件を契約およびテストに反映する。
+- 最新の要件定義とアーキテクチャ2.0に従い、旧案に由来する不要な Package・Scene・機能を実装しない。
