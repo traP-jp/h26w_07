@@ -77,7 +77,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Time.timeScale = 0;
             yield return null;
 
-            // 停止中も方向は観測し続ける。押下も流し、捨てるかどうかは Session が決める。
+            // View は停止を知らず、停止中も方向と押下を流し続ける。停止中の押下を捨てるのは Session（W10 で確かめる）。
             // 同じフレームで続けて押すと、後の入力が処理前の状態から作られて前の押下を消すので、1つずつ進める。
             Press(keyboard.dKey);
             yield return null;
@@ -85,18 +85,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Assert.That(handler.PotMoves, Has.Count.EqualTo(1));
             Assert.That(handler.PotMoves[0].X, Is.EqualTo(1));
-            var pressesBeforeResume = handler.Interacts;
+            Assert.That(handler.Interacts, Is.EqualTo(1));
 
+            // 左Shift を押したまま再開する。受付を止めて戻す場合（Disable→Enable）も、押したままのボタンを押下にしない。
             Time.timeScale = 1;
+            view.Disable();
+            yield return null;
+            view.Enable();
             yield return null;
             yield return null;
-            Assert.That(handler.Interacts, Is.EqualTo(pressesBeforeResume));
+            Assert.That(handler.Interacts, Is.EqualTo(1));
 
             Release(keyboard.leftShiftKey);
             yield return null;
             Press(keyboard.leftShiftKey);
             yield return null;
-            Assert.That(handler.Interacts, Is.EqualTo(pressesBeforeResume + 1));
+            Assert.That(handler.Interacts, Is.EqualTo(2));
         }
 
         void Configure(IContainerBuilder builder, StubGameStatus status, RecordingGameControl control)

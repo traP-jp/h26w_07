@@ -33,6 +33,8 @@ namespace Hackathon26Win07.Game.TypeI
         readonly HashSet<InputDevice> awaitingFirstReport = new HashSet<InputDevice>();
         // 接続後に状態が届いた、つまみの機器。ここにある間だけ、つまみの値を有効値として扱う。
         readonly HashSet<InputDevice> reportedKnobDevices = new HashSet<InputDevice>();
+        // 有効化のときに同期を頼んだ、つまみの機器。同じ機器に二度頼まないために使う。
+        readonly HashSet<InputDevice> awaitingKnobSync = new HashSet<InputDevice>();
         // 接続した時点で押されていたボタン。一度離されるまで押下にしない。
         readonly HashSet<InputControl> heldSinceConnect = new HashSet<InputControl>();
 
@@ -101,9 +103,16 @@ namespace Hackathon26Win07.Game.TypeI
             InputSystem.onAfterUpdate += onAfterUpdate;
             foreach (var map in maps) map.Enable();
 
-            // 有効化の前から繋がっていて、状態が届いたことのある機器は、今の位置を有効値とする。
+            // 有効化の前から繋がっているつまみの機器は、今の位置を送るよう頼み、届くまで指定なしとする。
+            // lastUpdateTime は付け直しても戻らず、付け直した直後の既定値0を有効値と取り違えるため。
+            // 同期に応じない機器だけは、状態が届いたことがあれば今の位置を有効値とする。
             foreach (var control in knob.controls)
-                if (control.device.lastUpdateTime > 0) reportedKnobDevices.Add(control.device);
+            {
+                var device = control.device;
+                if (reportedKnobDevices.Contains(device) || awaitingKnobSync.Contains(device)) continue;
+                if (InputSystem.TrySyncDevice(device)) awaitingKnobSync.Add(device);
+                else if (device.lastUpdateTime > 0) reportedKnobDevices.Add(device);
+            }
         }
 
         public void Disable()
@@ -123,6 +132,7 @@ namespace Hackathon26Win07.Game.TypeI
 
             awaitingFirstReport.Clear();
             reportedKnobDevices.Clear();
+            awaitingKnobSync.Clear();
             heldSinceConnect.Clear();
             lastPotMove = Vector2.zero;
             lastFireMove = Vector2.zero;

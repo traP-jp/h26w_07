@@ -128,7 +128,7 @@ namespace Hackathon26Win07.Tests.EditMode
             InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0, 1) });
             InputSystem.Update();
             Assert.That(handler.Wheels, Has.Count.EqualTo(1));
-            Assert.That(handler.Wheels[0], Is.GreaterThan(0));
+            Assert.That(handler.Wheels[0], Is.EqualTo(GameInputPresenter.PowerPerWheelNotch).Within(Tolerance));
 
             InputSystem.AddDevice(knob);
             InputSystem.Update();
@@ -138,6 +138,65 @@ namespace Hackathon26Win07.Tests.EditMode
             InputSystem.Update();
             Assert.That(handler.KnobPositions, Has.Count.EqualTo(3));
             Assert.That(handler.KnobPositions[2], Is.EqualTo(0.30f).Within(Tolerance));
+        }
+
+        [Test]
+        public void W09_04_付け直してまだ報告の無いつまみは_Scopeを作り直しても0を送らない()
+        {
+            var knob = InputSystem.AddDevice<TestKnob>();
+            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.70f });
+            InputSystem.Update();
+            InputSystem.RemoveDevice(knob);
+            InputSystem.AddDevice(knob);
+            // 付け直した機器は、同期の要求に応じるが、まだ今の位置を送ってこない。
+            knob.AcceptsSync = true;
+
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Is.Empty);
+
+            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.30f });
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(0.30f).Within(Tolerance));
+        }
+
+        // W09-03（PlayMode）は Scope を作り直す流れを見る。ここでは同じ View の受付の止め直しと、購読の解除を見る。
+        [Test]
+        public void W09_03_同じViewで有効化し直してもEscの要求は1回()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            presenter.Start();
+
+            // 重ねて有効化しても、Action への登録は1つのまま。
+            view.Enable();
+            view.Disable();
+            view.Enable();
+
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+            Assert.That(handler.TogglePauses, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void W09_03_Presenterを破棄するとViewが動いていても要求しない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            using (var presenter = new GameInputPresenter(view, handler))
+            {
+                presenter.Start();
+            }
+
+            // View を別の持ち主が有効化し直しても、破棄した Presenter の購読は残らない。
+            view.Enable();
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+            Assert.That(handler.TogglePauses, Is.EqualTo(0));
         }
 
         [Test]
@@ -151,8 +210,9 @@ namespace Hackathon26Win07.Tests.EditMode
             InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0, -1) });
             InputSystem.Update();
 
+            // 仮想の値を直接入れるので、OS ごとのスクロール量の差（ScrollDeltaBehavior）はここでは見ない。W30-06 の実機確認で見る。
             Assert.That(handler.Wheels, Has.Count.EqualTo(1));
-            Assert.That(handler.Wheels[0], Is.LessThan(0).And.GreaterThanOrEqualTo(-GameInputPresenter.PowerPerWheelNotch - Tolerance));
+            Assert.That(handler.Wheels[0], Is.EqualTo(-GameInputPresenter.PowerPerWheelNotch).Within(Tolerance));
         }
 
         static void AssertDirections(List<Vector2F> actual, params Vector2F[] expected)
@@ -216,5 +276,13 @@ namespace Hackathon26Win07.Tests.EditMode
     [InputControlLayout(stateType = typeof(TestKnobState))]
     public sealed class TestKnob : InputDevice
     {
+        // 同期の要求に応じる機器として振る舞う。応じても、今の位置はテストが送るまで届かない。
+        public bool AcceptsSync { get; set; }
+
+        protected override unsafe long ExecuteCommand(InputDeviceCommand* commandPtr)
+        {
+            if (AcceptsSync && commandPtr->type == RequestSyncCommand.Type) return InputDeviceCommand.GenericSuccess;
+            return base.ExecuteCommand(commandPtr);
+        }
     }
 }
