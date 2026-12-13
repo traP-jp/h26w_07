@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Infrastructure.Content;
+using HeatLevel = Hackathon26Win07.Infrastructure.Content.HeatLevel;
 using NUnit.Framework;
 using UnityEngine;
 
