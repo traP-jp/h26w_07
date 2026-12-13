@@ -1,0 +1,346 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeIII;
+using NUnit.Framework;
+using R3;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace Hackathon26Win07.Tests.PlayMode
+{
+    // W14：盤面の表示一覧を EntityView に反映する（Type III・盤面 View）。
+    // Handler のスタブから ID 付きの表示一覧を本物の Presenter に渡す（presentation.md の単体確認）。
+    public sealed class BoardPresenterTests
+    {
+        const float ChillFlameScale = 0.6f;
+        const float ShadowOpacity = 0.4f;
+        const float ShadowFadeElevation = 2f;
+        const float Tolerance = 1e-4f;
+
+        static readonly Vec2 PotAt = new Vec2(4, 2);
+        static readonly Vec2 FireAt = new Vec2(6, 3);
+
+        ReactiveProperty<BoardDisplay> _board;
+        StubHandler _handler;
+        StubSprites _sprites;
+        BoardView _view;
+        BoardPresenter _presenter;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _board = new ReactiveProperty<BoardDisplay>(Display());
+            _handler = new StubHandler(_board);
+            _sprites = new StubSprites();
+            _view = new GameObject("BoardView").AddComponent<BoardView>();
+            _presenter = new BoardPresenter(_handler, _view, Catalog(), _sprites, Shapes());
+            _presenter.Initialize();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _presenter.Dispose();
+            Object.Destroy(_view.gameObject);
+            _sprites.Dispose();
+            _board.Dispose();
+        }
+
+        [UnityTest, Description("W14-02")]
+        public IEnumerator W14_02_妨害のViewはIDの集合の差分で作り直し_同じIDのViewは同じものを使う()
+        {
+            _board.Value = Display(hazards: new[] { Bug(1, 2, 2), Bug(2, 4, 4) });
+            _presenter.TryGetView("hazard.1", out var first);
+            _presenter.TryGetView("hazard.2", out var second);
+
+            _board.Value = Display(hazards: new[] { Bug(2, 5, 4), Bug(3, 9, 1) });
+            yield return null;
+
+            Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.2", "hazard.3" }));
+            Assert.That(first == null, Is.True, "1 の View は管理対象から外れて破棄される");
+            Assert.That(View("hazard.2"), Is.SameAs(second), "2 の View は同じもの");
+            Assert.That(Children("hazard.3"), Is.EqualTo(1));
+
+            _board.Value = Display(hazards: new[] { Bug(2, 5, 4), Bug(3, 9, 1) });
+            yield return null;
+            Assert.That(View("hazard.2"), Is.SameAs(second));
+            Assert.That(Children("hazard.3"), Is.EqualTo(1));
+
+            _presenter.Rebuild();
+            yield return null;
+            Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.2", "hazard.3" }));
+            Assert.That(Children("hazard."), Is.EqualTo(2), "作り直した後も2体");
+        }
+
+        [UnityTest, Description("W14-05")]
+        public IEnumerator W14_05_加熱しすぎと焦げ間近では料理の位置に煙が出て_戻すと消え_再通知で増えない()
+        {
+            var potFoot = Projection().ToWorld(new Vector2(PotAt.X, PotAt.Z));
+
+            // 加熱しすぎ（W13 が完成の絵に煙を重ねた一覧）
+            _board.Value = Display(dish: Dish("dish.fried_rice.done", smoking: true));
+            yield return null;
+            Assert.That(Children("pot.overlay"), Is.EqualTo(1));
+            Assert.That(View("pot.overlay").SlotId, Is.EqualTo("effect.smoke"));
+            Assert.That(Vector2.Distance(View("pot.overlay").transform.position, potFoot), Is.LessThan(Tolerance));
+
+            // 通常に戻す
+            _board.Value = Display(dish: Dish("dish.fried_rice.cooking", smoking: false));
+            yield return null;
+            Assert.That(Children("pot.overlay"), Is.EqualTo(0));
+
+            // 焦げ間近（調理中の絵に煙）。同じ状態を何度通知しても煙は1つ
+            for (var i = 0; i < 3; i++)
+            {
+                _board.Value = Display(dish: Dish("dish.fried_rice.cooking", smoking: true));
+                yield return null;
+            }
+            Assert.That(Children("pot.overlay"), Is.EqualTo(1));
+
+            // 次の皿
+            _board.Value = Display(dish: Dish("dish.mapo_tofu.cooking", smoking: false));
+            yield return null;
+            Assert.That(Children("pot.overlay"), Is.EqualTo(0));
+        }
+
+        [UnityTest, Description("W14-06")]
+        public IEnumerator W14_06_鍋と料理と炎のスロットIDで画像を受け取って表示し_作り直しても共有の画像を破棄しない()
+        {
+            _board.Value = Display(dish: Dish("dish.fried_rice.cooking", smoking: false));
+
+            Assert.That(_sprites.Requested, Is.SupersetOf(new[] { "kitchen.pot", "dish.fried_rice.cooking", "kitchen.fire.1" }));
+            Assert.That(Art(View("pot")).sprite, Is.SameAs(_sprites.Get("kitchen.pot")));
+            Assert.That(ContentRenderer(View("pot")).sprite, Is.SameAs(_sprites.Get("dish.fried_rice.cooking")));
+            Assert.That(Art(View("fire")).sprite, Is.SameAs(_sprites.Get("kitchen.fire.1")));
+
+            _presenter.Rebuild();
+            yield return null;
+
+            Assert.That(_sprites.All.All(sprite => sprite != null), Is.True, "共有の画像は破棄しない");
+            Assert.That(Art(View("pot")).sprite, Is.SameAs(_sprites.Get("kitchen.pot")));
+        }
+
+        [Test]
+        public void 弱体中の炎は縮小して色を掛け_弱体の絵を重ねる()
+        {
+            _board.Value = Display();
+            var normalScale = Art(View("fire")).transform.localScale.x;
+            Assert.That(_presenter.Keys, Has.No.Member("fire.overlay"));
+
+            _board.Value = Display(chilled: true);
+
+            Assert.That(Art(View("fire")).transform.localScale.x, Is.EqualTo(normalScale * ChillFlameScale).Within(Tolerance));
+            Assert.That(Art(View("fire")).color, Is.EqualTo(new Color(0f, 0.5f, 1f, 1f)).Using(ColorComparer));
+            Assert.That(View("fire.overlay").SlotId, Is.EqualTo("effect.chill"));
+        }
+
+        [Test]
+        public void 予告は不透明度を下げて描き_落下物は高さの分だけ上に描く()
+        {
+            var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.Warning, opacity: 0.5f);
+            var falling = new BoardItem(new Vec2(3, 3), GameSlotIds.Ice, elevation: 1.5f);
+
+            _board.Value = Display(hazards: new[] { new HazardDisplay(9, warning, falling) });
+
+            Assert.That(Art(View("hazard.9")).color.a, Is.EqualTo(0.5f).Within(Tolerance));
+            var foot = View("hazard.9.falling").transform.position;
+            Assert.That(Art(View("hazard.9.falling")).transform.position.y, Is.GreaterThan(foot.y + 1f), "高さ 1.5 の分だけ上");
+            Assert.That(SortingOrder("hazard.9.falling"), Is.GreaterThan(SortingOrder("hazard.9")), "高い方が手前");
+        }
+
+        [Test]
+        public void 影は影を落とすスロットにだけ_判定の輪郭を囲む大きさで描き_高いほど薄くする()
+        {
+            _board.Value = Display(hazards: new[] { Bug(1, 6, 1) });
+
+            var potShadow = Shadow(View("pot"));
+            Assert.That(potShadow.enabled, Is.True);
+            Assert.That(potShadow.sortingLayerName, Is.EqualTo(SortingLayers.Field));
+            Assert.That(potShadow.color.a, Is.EqualTo(ShadowOpacity * (1f - 0.5f / ShadowFadeElevation)).Within(Tolerance),
+                "鍋の高さ 0.5 の分だけ薄い");
+            Assert.That(Shadow(View("hazard.1")).color.a, Is.EqualTo(ShadowOpacity).Within(Tolerance));
+            Assert.That(Shadow(View("fire")).enabled, Is.False, "炎は影を落とさない");
+
+            // 鍋の判定は幅 2・奥行き 1 の楕円。手前の辺の近く（奥行き 2）では、投影した幅は 2 ユニット分になる
+            var projection = Projection();
+            var expectedWidth = projection.ToWorld(new Vector2(PotAt.X + 1f, PotAt.Z)).x
+                - projection.ToWorld(new Vector2(PotAt.X - 1f, PotAt.Z)).x;
+            Assert.That(potShadow.bounds.size.x, Is.EqualTo(expectedWidth).Within(0.02f));
+        }
+
+        [Test]
+        public void 指定口の強調は強調する口にだけ重ねる()
+        {
+            var ports = new[]
+            {
+                new PortDisplay(new Vec2(0, 5), false), new PortDisplay(new Vec2(0, 1), true),
+                new PortDisplay(new Vec2(12, 5), true), new PortDisplay(new Vec2(12, 1), false),
+            };
+            _board.Value = Display(ports: ports);
+
+            Assert.That(_presenter.Keys.Where(k => k.StartsWith("port.", StringComparison.Ordinal) && k.EndsWith(".highlight", StringComparison.Ordinal)),
+                Is.EquivalentTo(new[] { "port.1.highlight", "port.2.highlight" }));
+            Assert.That(View("port.0").SlotId, Is.EqualTo("field.port"));
+        }
+
+        EntityView View(string key)
+        {
+            Assert.That(_presenter.TryGetView(key, out var view), Is.True, key);
+            return view;
+        }
+
+        IEnumerable<string> HazardKeys() => _presenter.Keys.Where(k => k.StartsWith("hazard.", StringComparison.Ordinal));
+
+        // 名前が prefix で始まる、まだ破棄されていない子の数
+        int Children(string prefix)
+        {
+            return _view.transform.Cast<Transform>().Count(child => child.name.StartsWith(prefix, StringComparison.Ordinal));
+        }
+
+        int SortingOrder(string key) => Art(View(key)).sortingOrder;
+
+        static SpriteRenderer Art(EntityView view)
+        {
+            return view.transform.Find(EntityView.VisualName).Find(EntityView.ArtName).GetComponent<SpriteRenderer>();
+        }
+
+        static SpriteRenderer ContentRenderer(EntityView view)
+        {
+            return Art(view).transform.Find(EntityView.ContentName).GetComponent<SpriteRenderer>();
+        }
+
+        static SpriteRenderer Shadow(EntityView view)
+        {
+            return view.transform.Find(EntityView.ShadowName).GetComponent<SpriteRenderer>();
+        }
+
+        static StageProjection Projection() => new StageProjection(Catalog().Stage);
+
+        static readonly IEqualityComparer<Color> ColorComparer = new ColorEquality();
+
+        static BoardDisplay Display(
+            BoardItem? dish = null,
+            bool chilled = false,
+            IEnumerable<PortDisplay> ports = null,
+            IEnumerable<HazardDisplay> hazards = null)
+        {
+            return new BoardDisplay(
+                new BoardItem(PotAt, GameSlotIds.Pot),
+                dish,
+                new BoardItem(FireAt, GameSlotIds.Fire(1), chilled ? GameSlotIds.Chill : null),
+                chilled,
+                null,
+                ports ?? Array.Empty<PortDisplay>(),
+                hazards ?? Array.Empty<HazardDisplay>());
+        }
+
+        static BoardItem Dish(string slotId, bool smoking)
+        {
+            return new BoardItem(PotAt, slotId, smoking ? GameSlotIds.Smoke : null);
+        }
+
+        static HazardDisplay Bug(int id, float x, float z) => new HazardDisplay(id, new BoardItem(new Vec2(x, z), GameSlotIds.Bug));
+
+        static PresentationCatalog Catalog()
+        {
+            var slots = new Dictionary<string, SlotVisual>
+            {
+                [GameSlotIds.Pot] = Slot(shadow: true, elevation: 0.5f),
+                [GameSlotIds.Fire(1)] = Slot(),
+                [GameSlotIds.Chill] = Slot(),
+                [GameSlotIds.Smoke] = Slot(),
+                ["dish.fried_rice.cooking"] = Slot(),
+                ["dish.fried_rice.done"] = Slot(),
+                ["dish.mapo_tofu.cooking"] = Slot(),
+                [GameSlotIds.Port] = Slot(),
+                [GameSlotIds.PortHighlight] = Slot(order: 1),
+                [GameSlotIds.Bug] = Slot(shadow: true),
+                [GameSlotIds.Ice] = Slot(),
+                [GameSlotIds.Warning] = Slot(),
+            };
+            var empty = new Dictionary<string, string>();
+            return new PresentationCatalog(
+                new StageVisualRule(new GameRules(1, "none", 12, 6), new Vector2F(-8, -4), new Vector2F(8, -4),
+                    new Vector2F(5.6f, 0.4f), new Vector2F(-5.6f, 0.4f), new Vec2(6, 3), ShadowOpacity, ShadowFadeElevation),
+                new PresentationRules(0.9f, 0.7f, 0.8f, ChillFlameScale, "#0080FF", 0.5f, 0.5f, 3f),
+                slots, empty, empty, new Dictionary<string, IReadOnlyList<string>>());
+        }
+
+        static SlotVisual Slot(bool shadow = false, float elevation = 0f, int order = 0)
+        {
+            return new SlotVisual(null, 1f, new Vector2F(0.5f, 0f), order, elevation, shadow, 100, 100);
+        }
+
+        static HitShapeSet Shapes()
+        {
+            return new HitShapeSet(
+                HitShape.Ellipse(new Vec2(2, 1)),
+                HitShape.Circle(0.4f),
+                HitShape.Circle(0.3f),
+                HitShape.Circle(0.5f),
+                HitShape.Box(new Vec2(0.6f, 0.6f)));
+        }
+
+        sealed class StubHandler : IBoardHandler
+        {
+            public StubHandler(ReactiveProperty<BoardDisplay> board) => Board = board;
+
+            public ReadOnlyReactiveProperty<BoardDisplay> Board { get; }
+        }
+
+        // ISpriteResolver の代役。スロットごとに1枚作って使い回し、要求されたスロットを記録する
+        sealed class StubSprites : ISpriteResolver, IDisposable
+        {
+            readonly Dictionary<string, Sprite> _sprites = new Dictionary<string, Sprite>();
+
+            public List<string> Requested { get; } = new List<string>();
+
+            public IEnumerable<Sprite> All => _sprites.Values;
+
+            public Sprite GetSprite(string slotId)
+            {
+                Requested.Add(slotId);
+                return Get(slotId);
+            }
+
+            public Sprite Get(string slotId)
+            {
+                if (!_sprites.TryGetValue(slotId, out var sprite))
+                {
+                    var texture = new Texture2D(100, 100);
+                    sprite = Sprite.Create(texture, new Rect(0, 0, 100, 100), new Vector2(0.5f, 0.5f), 100f);
+                    sprite.name = slotId;
+                    _sprites.Add(slotId, sprite);
+                }
+                return sprite;
+            }
+
+            public void Dispose()
+            {
+                foreach (var sprite in _sprites.Values)
+                {
+                    Object.Destroy(sprite.texture);
+                    Object.Destroy(sprite);
+                }
+                _sprites.Clear();
+            }
+        }
+
+        sealed class ColorEquality : IEqualityComparer<Color>
+        {
+            public bool Equals(Color a, Color b)
+            {
+                return Mathf.Abs(a.r - b.r) < 0.01f && Mathf.Abs(a.g - b.g) < 0.01f
+                    && Mathf.Abs(a.b - b.b) < 0.01f && Mathf.Abs(a.a - b.a) < 0.01f;
+            }
+
+            public int GetHashCode(Color color) => 0;
+        }
+    }
+}
