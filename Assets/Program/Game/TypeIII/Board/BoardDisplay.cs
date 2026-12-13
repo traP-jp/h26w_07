@@ -98,15 +98,19 @@ namespace Hackathon26Win07.Game.TypeIII
 
     public readonly struct HazardDisplay
     {
-        public HazardDisplay(int id, BoardItem item, BoardItem? falling = null)
+        public HazardDisplay(int id, string kind, BoardItem item, BoardItem? falling = null)
         {
             Id = id;
+            Kind = kind ?? throw new ArgumentNullException(nameof(kind));
             Item = item;
             Falling = falling;
         }
 
         // Core の妨害 ID。View の生成・更新・破棄はこの ID の集合の差分で決める（architecture.md 8.1）
         public int Id { get; }
+
+        // 妨害の種類（Core の HazardKinds）。予告の絵は種類によらず同じなので、落ちてくる前の予告でも種類はここで分かる
+        public string Kind { get; }
 
         // 虫の体、または落下の予告
         public BoardItem Item { get; }

@@ -89,10 +89,10 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 var hazard = hazards[i];
                 result[i] = hazard.State == HazardStates.Warning
-                    ? new HazardDisplay(hazard.Id,
+                    ? new HazardDisplay(hazard.Id, hazard.Kind,
                         new BoardItem(hazard.Position, GameSlotIds.Warning, opacity: _rules.WarningOpacity),
                         Falling(hazard))
-                    : new HazardDisplay(hazard.Id, new BoardItem(hazard.Position, HazardSlotId(hazard.Kind)));
+                    : new HazardDisplay(hazard.Id, hazard.Kind, new BoardItem(hazard.Position, HazardSlotId(hazard.Kind)));
             }
             return result;
         }

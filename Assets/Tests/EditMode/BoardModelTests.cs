@@ -53,6 +53,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(hazards.Select(h => h.Id), Is.EqualTo(new[] { 2, 3 }));
             Assert.That(hazards[0].Item.Position.X, Is.EqualTo(4.5f), "2 の移動を反映する");
             Assert.That(hazards[1].Item.SlotId, Is.EqualTo("hazard.bug"));
+            Assert.That(hazards[1].Kind, Is.EqualTo(HazardKinds.Bug));
             Assert.That(hazards[1].Falling, Is.Null);
 
             // 同じ状態をもう一度受けても ID は重複しない
@@ -107,22 +108,23 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test, Description("W13-03")]
         public void W13_03_予告がある状態から購読を始めても予告の地点と種類がすぐにそろう()
         {
+            // 落ちるまで 2 秒ある（DropSeconds より前）ので、予告の絵は氷も油も同じで、落下物もまだない
             _output.Publish(World(hazards: new[]
             {
                 new HazardState(7, HazardKinds.Ice, new Vec2(3, 2), HazardStates.Warning, Ticks(2f)),
-                new HazardState(8, HazardKinds.Oil, new Vec2(8, 4), HazardStates.Warning, Ticks(0.25f)),
+                new HazardState(8, HazardKinds.Oil, new Vec2(8, 4), HazardStates.Warning, Ticks(2f)),
             }));
 
             using var handler = CreateHandler();
 
             var hazards = Board(handler).Hazards;
             Assert.That(hazards.Select(h => h.Id), Is.EqualTo(new[] { 7, 8 }));
-            Assert.That(hazards[0].Item.SlotId, Is.EqualTo("hazard.warning"));
-            Assert.That(hazards[0].Item.Position, Is.EqualTo(new Vec2(3, 2)));
-            Assert.That(hazards[0].Item.Opacity, Is.EqualTo(WarningOpacity));
-            Assert.That(hazards[0].Falling, Is.Null, "落ちるまで 2 秒あるので、まだ落ちてこない");
-            Assert.That(hazards[1].Falling?.SlotId, Is.EqualTo("hazard.oil"), "予告の種類の落下物");
-            Assert.That(hazards[1].Falling?.Position, Is.EqualTo(new Vec2(8, 4)));
+            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.warning", "hazard.warning" }));
+            Assert.That(hazards.Select(h => h.Item.Opacity), Is.EqualTo(new[] { WarningOpacity, WarningOpacity }));
+            Assert.That(hazards.Select(h => h.Falling.HasValue), Is.All.False, "落ちるまで 2 秒あるので、まだ落ちてこない");
+            // 初回の通知だけで、予告地点と種類の両方が読み取れる
+            Assert.That(hazards.Select(h => h.Kind), Is.EqualTo(new[] { HazardKinds.Ice, HazardKinds.Oil }));
+            Assert.That(hazards.Select(h => h.Item.Position), Is.EqualTo(new[] { new Vec2(3, 2), new Vec2(8, 4) }));
             // 過去の事象列に依存しない：事象の購読を始めない
             Assert.That(_output.EventSubscriptions, Is.EqualTo(0));
         }
@@ -185,15 +187,17 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Board(handler).Dish?.OverlaySlotId, Is.Null);
         }
 
-        [TestCase(0.6f, null)]
-        [TestCase(0.5f, DropElevation)]
-        [TestCase(0.25f, DropElevation / 2f)]
-        [TestCase(0f, 0f)]
-        public void 落下物は落ちる前のDropSeconds秒の間_高い所から予告地点へ下りてくる(float remainingSeconds, float? elevation)
+        [TestCase(HazardKinds.Ice, 0.6f, null)]
+        [TestCase(HazardKinds.Ice, 0.5f, DropElevation)]
+        [TestCase(HazardKinds.Ice, 0.25f, DropElevation / 2f)]
+        [TestCase(HazardKinds.Ice, 0f, 0f)]
+        [TestCase(HazardKinds.Oil, 0.6f, null)]
+        [TestCase(HazardKinds.Oil, 0.25f, DropElevation / 2f)]
+        public void 落下物は落ちる前のDropSeconds秒の間_高い所から予告地点へ下りてくる(string kind, float remainingSeconds, float? elevation)
         {
             _output.Publish(World(hazards: new[]
             {
-                new HazardState(4, HazardKinds.Ice, new Vec2(6, 3), HazardStates.Warning, Ticks(remainingSeconds)),
+                new HazardState(4, kind, new Vec2(6, 3), HazardStates.Warning, Ticks(remainingSeconds)),
             }));
             using var handler = CreateHandler();
 
@@ -204,7 +208,8 @@ namespace Hackathon26Win07.Tests.EditMode
                 return;
             }
             Assert.That(falling?.Elevation, Is.EqualTo(elevation.Value).Within(1e-5f));
-            Assert.That(falling?.SlotId, Is.EqualTo("hazard.ice"));
+            Assert.That(falling?.SlotId, Is.EqualTo("hazard." + kind));
+            Assert.That(falling?.Position, Is.EqualTo(new Vec2(6, 3)));
             Assert.That(falling?.Opacity, Is.EqualTo(1f));
         }
 
