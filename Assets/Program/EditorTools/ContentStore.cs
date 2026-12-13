@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Hackathon26Win07.Infrastructure.Content;
+using UnityEditor;
+using UnityEngine;
+
+namespace Hackathon26Win07.EditorTools
+{
+    // Editor で制作データを編集・保存する窓口（制作データ管理設計書 13.4・13.5・13.8）。
+    // 調整ウィンドウ・Scene ビューのバー・調理台の四隅のハンドルが共有する。
+    // ハンドルや数値の編集はメモリ上の値を変えて「未保存の変更」にするだけで、保存は人が一覧を確かめてから行う。
+    // 編集は Unity の Undo に載る。保存の直前に外からの変更を確かめ、変わっていれば書き込まない
+    [InitializeOnLoad]
+    public static class ContentStore
+    {
+        const string UndoLabel = "制作データの編集";
+
+        static ContentDocument document;
+        // false のときはテスト用の一時フォルダを読んでいる。AssetDatabase に知らせない
+        static bool projectDirectory = true;
+        static ContentUndoState undoState;
+
+        static ContentStore()
+        {
+            Undo.undoRedoPerformed += OnUndoRedo;
+        }
+
+        public static event Action Changed;
+
+        public static string Directory =>
+            Path.Combine(System.IO.Directory.GetParent(Application.dataPath).FullName, ContentFiles.ResourcesDirectory);
+
+        static ContentDocument Document
+        {
+            get
+            {
+                if (document == null)
+                {
+                    document = new ContentDocument(Directory);
+                    SyncUndoState();
+                }
+                return document;
+            }
+        }
+
+        // 編集中の内容。読めなかったときは null
+        public static ContentData Current => Document.Current;
+
+        public static string LoadError => Document.LoadError;
+
+        // 未保存の編集があるあいだに、外からファイルが変わった
+        public static bool HasExternalChange { get; private set; }
+
+        public static bool AnyDirty => Document.AnyDirty;
+
+        public static IReadOnlyList<PendingChange> PendingChanges => Document.PendingChanges;
+
+        // ファイルにある内容（未保存の編集を含まない）。読めなければ null
+        public static ContentData ReadSaved() => Document.ReadSaved();
+
+        // Current の DTO を edit で書き換え、未保存にする。Undo に記録する
+        public static void Edit(Action<ContentData> edit)
+        {
+            if (Current == null) return;
+            // 入れ物はまだ変更前の内容を持っているので、ここで記録してから新しい内容にする
+            Undo.RecordObject(UndoState, UndoLabel);
+            edit(Current);
+            Document.MarkEdited();
+            SyncUndoState();
+            Changed?.Invoke();
+        }
+
+        // ファイルから読み直し、未保存の編集を捨てる。それより前の編集には Undo で戻れなくする（戻すとファイルと食い違うため）
+        public static void Reload()
+        {
+            Document.Reload();
+            HasExternalChange = false;
+            Undo.ClearUndo(UndoState);
+            SyncUndoState();
+            Changed?.Invoke();
+        }
+
+        public static bool SaveAll() => Write(() => Document.SaveAll(), Document.PendingChanges.Select(c => c.File));
+
+        public static bool SaveChange(PendingChange change) => Write(() => Document.SaveChange(change), new[] { change.File });
+
+        public static void RevertChange(PendingChange change)
+        {
+            if (Current == null) return;
+            Undo.RecordObject(UndoState, UndoLabel);
+            Document.RevertChange(change);
+            SyncUndoState();
+            Changed?.Invoke();
+        }
+
+        // ファイルが変わったときに呼ぶ。未保存の編集が無ければ読み直し、あれば警告だけ出す
+        public static void OnFilesChanged()
+        {
+            if (document == null || !document.HasExternalChange()) return;
+            if (document.AnyDirty)
+            {
+                HasExternalChange = true;
+                Debug.LogWarning("[Content] 未保存の変更があるあいだに、制作データのファイルが外部で変更されました。" +
+                    "調整ウィンドウで、読み込み直すか、未保存の変更を残すかを選んでください。");
+                Changed?.Invoke();
+            }
+            else
+            {
+                Reload();
+            }
+        }
+
+        static bool Write(Action save, IEnumerable<string> files)
+        {
+            var targets = files.Distinct().ToList();
+            try
+            {
+                save();
+            }
+            catch (ContentConflictException e)
+            {
+                // 上書きを防ぐ。読み込み直すかを確かめる（W39 で画面を作り込む）
+                HasExternalChange = true;
+                Changed?.Invoke();
+                if (EditorUtility.DisplayDialog("外部で変更されています",
+                        $"{e.Message}ため、保存しませんでした。\n\nファイルから読み込み直しますか？（未保存の編集は捨てます）",
+                        "読み込み直す", "キャンセル"))
+                {
+                    Reload();
+                }
+                return false;
+            }
+            foreach (var file in targets)
+            {
+                if (projectDirectory)
+                    AssetDatabase.ImportAsset($"{ContentFiles.ResourcesDirectory}/{file}", ImportAssetOptions.ForceUpdate);
+                Debug.Log($"[Content] {file} を保存しました。");
+            }
+            if (!Document.AnyDirty) HasExternalChange = false;
+            SyncUndoState();
+            Changed?.Invoke();
+            return true;
+        }
+
+        static ContentUndoState UndoState
+        {
+            get
+            {
+                if (undoState == null)
+                {
+                    // ドメインの再読み込みのあとは、残っている入れ物を使い続ける（Undo の履歴が指しているため）
+                    undoState = Resources.FindObjectsOfTypeAll<ContentUndoState>().FirstOrDefault();
+                    if (undoState == null)
+                    {
+                        undoState = ScriptableObject.CreateInstance<ContentUndoState>();
+                        undoState.hideFlags = HideFlags.HideAndDontSave;
+                    }
+                }
+                return undoState;
+            }
+        }
+
+        static void SyncUndoState()
+        {
+            if (document?.Current == null) return;
+            var texts = document.Snapshot();
+            var state = UndoState;
+            state.Balance = texts[ContentFiles.Balance];
+            state.Visuals = texts[ContentFiles.Visuals];
+            state.Text = texts[ContentFiles.Text];
+        }
+
+        static void OnUndoRedo()
+        {
+            if (document?.Current == null || undoState == null) return;
+            var texts = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [ContentFiles.Balance] = undoState.Balance,
+                [ContentFiles.Visuals] = undoState.Visuals,
+                [ContentFiles.Text] = undoState.Text
+            };
+            var current = document.Snapshot();
+            if (ContentFiles.All.All(file => texts[file] == current[file])) return;
+            try
+            {
+                document.Restore(texts);
+            }
+            catch (InvalidDataException e)
+            {
+                Debug.LogWarning("[Content] Undo した内容を読めませんでした: " + e.Message);
+                return;
+            }
+            Changed?.Invoke();
+        }
+
+        // テスト用。読み込み先を差し替え、Undo の入れ物を作り直す
+        internal static void UseDirectoryForTests(string directory)
+        {
+            document = directory == null ? null : new ContentDocument(directory);
+            projectDirectory = directory == null;
+            HasExternalChange = false;
+            if (undoState != null) Undo.ClearUndo(undoState);
+            SyncUndoState();
+            Changed?.Invoke();
+        }
+    }
+}
