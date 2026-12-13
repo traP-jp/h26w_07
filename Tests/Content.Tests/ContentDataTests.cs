@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using NUnit.Framework;
+
+namespace Hackathon26Win07.Infrastructure.Content.Tests
+{
+    public sealed class ContentDataTests
+    {
+        static Func<string, byte[]> ReadFixture() =>
+            ContentFiles.ReadFrom(Path.Combine(TestContext.CurrentContext.TestDirectory, "W38"));
+
+        [Test, Category("W38-01")]
+        public void UsesTheSameDtosAndConversionsAsTheGame()
+        {
+            var data = ContentData.Read(ReadFixture());
+            var rules = RulesBuilder.Build(data.Balance.Core, "normal");
+            Assert.That(rules.DurationTicks, Is.EqualTo(120));
+            Assert.That(rules.PotSpeedPerTick, Is.EqualTo(0.1f));
+            Assert.That(rules.BugPenalty, Is.EqualTo(0.75m));
+            Assert.That(rules.Dishes["fried_rice"].Steps[0].MinTemperature, Is.EqualTo(120));
+            Assert.That(data.Balance.Core.Session.DurationSec, Is.EqualTo(2m));
+            Assert.That(data.Visuals.Dish["fried_rice"]["done"].Image, Is.Null);
+            Assert.That(data.Text.Names["fried_rice"], Is.EqualTo("チャーハン"));
+        }
+
+        [Test]
+        public void FractionalBugPenaltyPreservesTheExactHalfPointForScoring()
+        {
+            var read = ReadFixture();
+            var json = Encoding.UTF8.GetString(read(ContentFiles.Balance));
+            var balance = Encoding.UTF8.GetBytes(json.Replace("\"bugPenaltyPct\": 75", "\"bugPenaltyPct\": 9.1", StringComparison.Ordinal));
+            var data = ContentData.Read(file => file == ContentFiles.Balance ? balance : read(file));
+            var rules = RulesBuilder.Build(data.Balance.Core, "normal");
+            Assert.That(rules.BugPenalty, Is.EqualTo(0.091m));
+            Assert.That(500m * (1m - rules.BugPenalty), Is.EqualTo(454.5m));
+        }
+
+        [Test]
+        public void OvercookLimitMatchesProgressAtTheExactTick()
+        {
+            var read = ReadFixture();
+            var json = Encoding.UTF8.GetString(read(ContentFiles.Balance));
+            var balance = Encoding.UTF8.GetBytes(json.Replace("\"limitPct\": 125", "\"limitPct\": 120.8", StringComparison.Ordinal));
+            var data = ContentData.Read(file => file == ContentFiles.Balance ? balance : read(file));
+            var rules = RulesBuilder.Build(data.Balance.Core, "normal");
+            Assert.That(rules.OvercookLimit, Is.EqualTo((float)453 / 375));
+        }
+
+        [TestCase("0", 0, 0)]
+        [TestCase("0.001", 0, 1)]
+        [TestCase("0.025", 2, 1)]
+        [TestCase("0.05", 3, 0)]
+        public void OnlyFractionalTicksWarnAndCustomerReactionCanBeZero(string seconds, long expected, int count)
+        {
+            var core = ContentData.Read(ReadFixture()).Balance.Core;
+            core.Customer.ReactionSec = decimal.Parse(seconds, System.Globalization.CultureInfo.InvariantCulture);
+            var warnings = new List<string>();
+            var rules = RulesBuilder.Build(core, "normal", warnings.Add);
+            Assert.That(rules.CustomerReactionTicks, Is.EqualTo(expected));
+            Assert.That(warnings, Has.Count.EqualTo(count));
+            if (count > 0) Assert.That(warnings[0], Does.Contain("customer.reactionSec"));
+        }
+
+        [TestCase("balance.json")]
+        [TestCase("visuals.json")]
+        [TestCase("text.json")]
+        public void MissingRuntimeFileNamesTheOffendingFile(string name)
+        {
+            var read = ReadFixture();
+            var error = Assert.Throws<InvalidDataException>(() =>
+                ContentData.Read(file => file == name ? null : read(file)));
+            Assert.That(error.Message, Does.Contain(name));
+        }
+
+        [TestCase("requiredSec")]
+        [TestCase("timeLimitSec")]
+        [TestCase("limitSec")]
+        [TestCase("spawnIntervalSec")]
+        [TestCase("lifetimeSec")]
+        public void RejectsPositiveDurationsThatRoundToZeroTicks(string field)
+        {
+            var core = ContentData.Read(ReadFixture()).Balance.Core;
+            switch (field)
+            {
+                case "requiredSec": core.Dishes[0].Steps[0].RequiredSec = 0.001m; break;
+                case "timeLimitSec": core.Dishes[0].TimeLimitSec = 0.001m; break;
+                case "limitSec": core.Burn.LimitSec = 0.001m; break;
+                case "spawnIntervalSec": core.Bug.SpawnIntervalSec = 0.001m; break;
+                case "lifetimeSec": core.Bug.LifetimeSec = 0.001m; break;
+            }
+            var error = Assert.Throws<InvalidDataException>(() => RulesBuilder.Build(core, "normal"));
+            Assert.That(error.Message, Does.Contain(field));
+            Assert.That(error.Message, Does.Contain("0 Tick"));
+        }
+
+        [TestCase("\"durationSec\": 2", "\"durationSec\": 2,")]
+        [TestCase("\"durationSec\": 2", "\"durationSec\": 2, \"extra\": 0")]
+        [TestCase("\"durationSec\": 2", "\"durationSec\": 2, \"durationSec\": 3")]
+        [TestCase("\"durationSec\": 2", "")]
+        [TestCase("\"heat\": \"mid\"", "\"heat\": \"no_heat\"")]
+        [TestCase("\"durationSec\": 2", "\"DurationSec\": 2")]
+        [TestCase("\"durationSec\": 2", "\"durationSec\": \"2\"")]
+        [TestCase("\"baseScore\": 100", "\"baseScore\": 99.75")]
+        [TestCase("\"heat\": \"mid\"", "\"heat\": \"MID\"")]
+        [TestCase("\"burnsBugs\": true", "\"burnsBugs\": 1")]
+        public void RejectsInvalidJsonBeforeBuildingRules(string before, string after)
+        {
+            var read = ReadFixture();
+            var json = Encoding.UTF8.GetString(read(ContentFiles.Balance));
+            Assert.That(json, Does.Contain(before));
+            var invalid = Encoding.UTF8.GetBytes(json.Replace(before, after, StringComparison.Ordinal));
+            var error = Assert.Throws<InvalidDataException>(() =>
+                ContentData.Read(file => file == ContentFiles.Balance ? invalid : read(file)));
+            Assert.That(error.Message, Does.Contain(ContentFiles.Balance));
+        }
+    }
+}
