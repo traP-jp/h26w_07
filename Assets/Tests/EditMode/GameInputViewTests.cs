@@ -6,6 +6,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.Layouts;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.InputSystem.Utilities;
@@ -25,6 +26,7 @@ namespace Hackathon26Win07.Tests.EditMode
             // 状態が届いた機器を lastUpdateTime で見分けるので、時刻を0より先に進めておく。
             currentTime = 1;
             InputSystem.RegisterLayout<TestKnob>();
+            InputSystem.RegisterLayout<TestKnobPad>();
             handler = new RecordingInputHandler();
         }
 
@@ -163,6 +165,40 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(handler.KnobPositions[0], Is.EqualTo(0.30f).Within(Tolerance));
         }
 
+        [Test]
+        public void W09_02_方向とつまみが載った機器で_方向だけの報告では送らず軸の報告で0を渡す()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+
+            var pad = InputSystem.AddDevice<TestKnobPad>();
+            InputSystem.Update();
+
+            // 方向キーの差分だけが先に届いても、つまみの値はまだ届いていない。
+            InputSystem.QueueDeltaStateEvent(pad.button, (byte)1);
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Is.Empty);
+
+            InputSystem.QueueStateEvent(pad, new TestKnobPadState { position = 0, button = 1 });
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Is.EqualTo(new float?[] { 0f }));
+        }
+
+        [Test]
+        public void W09_02_方向とつまみが載った機器で_軸だけの差分でも有効値になる()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+
+            var pad = InputSystem.AddDevice<TestKnobPad>();
+            InputSystem.QueueDeltaStateEvent(pad.position, 0.30f);
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(0.30f).Within(Tolerance));
+        }
+
         // W09-03（PlayMode）は Scope を作り直す流れを見る。ここでは同じ View の受付の止め直しと、購読の解除を見る。
         [Test]
         public void W09_03_同じViewで有効化し直してもEscの要求は1回()
@@ -239,7 +275,9 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
                 var actions = Object.Instantiate(source);
-                actions.FindAction("Fire/Knob", true).AddBinding("<TestKnob>/position");
+                var knob = actions.FindAction("Fire/Knob", true);
+                knob.AddBinding("<TestKnob>/position");
+                knob.AddBinding("<TestKnobPad>/position");
                 return actions;
             }
         }
@@ -283,6 +321,36 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             if (AcceptsSync && commandPtr->type == RequestSyncCommand.Type) return InputDeviceCommand.GenericSuccess;
             return base.ExecuteCommand(commandPtr);
+        }
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 8)]
+    public struct TestKnobPadState : IInputStateTypeInfo
+    {
+        [InputControl(name = "position", layout = "Axis")]
+        [FieldOffset(0)]
+        public float position;
+
+        // 方向キーの代わり。軸とは別の場所に置き、差分の報告で軸を含まないようにする。
+        [InputControl(name = "button", layout = "Button")]
+        [FieldOffset(4)]
+        public byte button;
+
+        public FourCC format => new FourCC('T', 'K', 'N', 'P');
+    }
+
+    // 方向キーとつまみが1台に載った機器の代わり（D08 4節1）。
+    [InputControlLayout(stateType = typeof(TestKnobPadState))]
+    public sealed class TestKnobPad : InputDevice
+    {
+        public AxisControl position { get; private set; }
+        public ButtonControl button { get; private set; }
+
+        protected override void FinishSetup()
+        {
+            base.FinishSetup();
+            position = GetChildControl<AxisControl>("position");
+            button = GetChildControl<ButtonControl>("button");
         }
     }
 }

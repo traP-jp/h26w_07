@@ -31,7 +31,7 @@ namespace Hackathon26Win07.Game.TypeI
 
         // 接続後にまだ状態が届いていない機器。最初の報告で押されていたボタンを押下にしない。
         readonly HashSet<InputDevice> awaitingFirstReport = new HashSet<InputDevice>();
-        // 接続後に状態が届いた、つまみの機器。ここにある間だけ、つまみの値を有効値として扱う。
+        // 接続後につまみの軸を含む報告が届いた機器。ここにある間だけ、つまみの値を有効値として扱う。
         readonly HashSet<InputDevice> reportedKnobDevices = new HashSet<InputDevice>();
         // 有効化のときに同期を頼んだ、つまみの機器。同じ機器に二度頼まないために使う。
         readonly HashSet<InputDevice> awaitingKnobSync = new HashSet<InputDevice>();
@@ -191,7 +191,7 @@ namespace Hackathon26Win07.Game.TypeI
         {
             if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
 
-            if (UsesDevice(knob, device)) reportedKnobDevices.Add(device);
+            if (ContainsKnobValue(eventPtr, device)) reportedKnobDevices.Add(device);
             if (!awaitingFirstReport.Remove(device)) return;
 
             HoldIfPressed(interact, device, eventPtr);
@@ -230,10 +230,14 @@ namespace Hackathon26Win07.Game.TypeI
             return false;
         }
 
-        static bool UsesDevice(InputAction action, InputDevice device)
+        // その報告がつまみの軸の範囲を含むときだけ true。方向キーだけの差分などは、つまみの報告に数えない。
+        bool ContainsKnobValue(InputEventPtr eventPtr, InputDevice device)
         {
-            foreach (var control in action.controls)
-                if (control.device == device) return true;
+            foreach (var control in knob.controls)
+            {
+                if (control.device != device || !(control is InputControl<float> axis)) continue;
+                if (axis.ReadValueFromEvent(eventPtr, out _)) return true;
+            }
             return false;
         }
 
