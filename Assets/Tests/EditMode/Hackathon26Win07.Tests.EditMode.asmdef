@@ -4,6 +4,7 @@
   "references": [
     "Hackathon26Win07.Game.TypeI",
     "UnityEngine.TestRunner",
+    "UniTask",
     "UnityEditor.TestRunner",
     "Hackathon26Win07.CompositionRoot",
     "Hackathon26Win07.Game.TypeII",

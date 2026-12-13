@@ -3,6 +3,7 @@
   "rootNamespace": "Hackathon26Win07.Tests.PlayMode",
   "references": [
     "UnityEngine.TestRunner",
+    "UniTask",
     "UnityEditor.TestRunner",
     "Hackathon26Win07.CompositionRoot",
     "Hackathon26Win07.Contracts.Common",
