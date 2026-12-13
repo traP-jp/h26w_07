@@ -13,6 +13,7 @@
 | `W31-01` | EditMode | Rootと各子Scopeを構築し、設定の読取と書込・記録の各契約を解決する。別の子からも変更した値を読める。 |
 | `W31-02` | EditMode | Game側の結果受理先とResult側の読取先で同じ確定結果を共有する。子だけを破棄しても値が残る。 |
 | `W31-03` | PlayMode | Scene往復でRootが増えず、旧Sceneを破棄後に共有サービスが利用できる。重複通知がない。 |
+| `W31-04` | PlayMode | StartとGameの子Scopeから同じ画像・文言取得サービスを解決できる。子Scopeの破棄・再入場で同じスロットのSpriteが再生成されず、Root終了時に生成物の解放処理が一度だけ走る。 |
 
 ## W32　Composition Root・Start
 
