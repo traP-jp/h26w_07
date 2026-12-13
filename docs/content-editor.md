@@ -43,14 +43,17 @@ flowchart LR
   H["人（Unity Editor）"] -->|"Content ウィンドウ・Scene ビューのハンドル"| J
   A["AI"] -->|"ファイルを直接編集"| J
   J["JSON（balance・visuals・text）と art/"] -->|"検証（dotnet・Editor）"| V["検証の結果"]
-  J -->|"起動時に1回読む"| IC["Infrastructure.Content"]
+  J -->|"JSONは起動時に1回、画像は必要時に読む"| IC["Infrastructure.Content"]
   IC -->|"IGameRulesProvider"| T2["Type II → Core（判定と配置）"]
   IC -->|"PresentationCatalog"| T3["Type III（EntityView に描く）"]
+  IC -->|"ISpriteResolver・IUiTextReader"| T3
+  IC -->|"ISpriteResolver・IUiTextReader"| ST["Start"]
+  IC -->|"IUiTextReader"| SE["Settings"]
   S["Game のシーン（鍋・火の判定の形、StageLayout）と虫・落下物のプレハブ"] -->|"営業開始時に読む"| T2
 ```
 
 - 制作データは JSON のファイルに書き、ゲームも Editor のツールもそれを読む。ScriptableObject は使わない。
-- ゲームは起動時に一度だけ読む。データを変えたら再生し直す。
+- ゲームは起動時にJSONを一度だけ読む。データを変えたら再生し直す。
 - Edit モードでは、Editor のコードが JSON を直接読み、プレビューを描く。JSON を保存すると、プレビューはその場で変わる。
 - 当たり判定は Core が真上から見た座標で計算する。画面の座標は表示のためだけに、調理台の四隅から作る投影で求める。
 - 判定の形と調理台の上の配置（動ける範囲・初期位置・受け渡し口）は JSON に置かない。鍋と火の判定の形は Game のシーンのオブジェクトに、虫と落下物の判定の形はプレハブに、配置と受け渡し口の形はシーンの `StageLayout` に置く。営業開始時に Type II がこれらを読んで Core に渡す。
@@ -79,7 +82,7 @@ flowchart LR
 | 1 | Editor のツールを置くアセンブリ | 統合担当 | 決定。Editor 専用の asmdef を1つ、`Hackathon26Win07.EditorTools`（`Assets/Program/EditorTools/`、Editor プラットフォームのみ）として置く。CompositionRoot と同じく、すべての自作アセンブリを参照してよい。実行時のアセンブリからは参照せず、ビルドにも入らないので、実行時の依存の向き（アーキテクチャ設計書 2.0 3.2）は変わらない。Infrastructure の下に置かないので、「Infrastructure は Game に依存しない」とも食い違わない |
 | 2 | Newtonsoft Json の導入 | 統合担当 | `com.unity.nuget.newtonsoft-json` を `Packages/manifest.json` に書く。いまはほかのパッケージの依存で入っているだけ |
 | 3 | CI への追加 | 統合担当 | `ci.yml` に、`Tests/Content.Tests` の `dotnet test` と、制作データの検証のコマンドを足す |
-| 4 | 表示用データの契約の置き場所 | 統合担当・該当 Issue の作業者 | 決定（[D05](design/D05_制作データ取得契約.md)）。Unity に依存しない `PresentationCatalog` を `Contracts.Game` に置き、Sprite への変換は Type III で行う |
+| 4 | 表示用データの契約の置き場所 | 統合担当・該当 Issue の作業者 | 決定（[D05](design/D05_制作データ取得契約.md)）。Unity に依存しない `PresentationCatalog` を `Contracts.Game` に置き、実行時のSprite取得とダミー生成は [D04](design/D04_共通サービス契約.md) の共通契約を通じて Infrastructure.Content が行う |
 | 5 | モードごとの違いの持ち方 | 該当 Issue の作業者 | 保留。チュートリアル・練習モードは実装しない（仕様書 15）ので、いまのモードは通常営業だけ。モードが増えたら、`IGameRulesProvider.GetRules(GameMode)` の中でコードで違いを決め、値を調整したくなったら `balance.json` に区分を足す |
 | 6 | 動ける範囲の外に出ようとしたときの扱い | 該当 Issue の作業者 | 範囲の境界で止める |
 | 7 | 仕様書とこの文書との食い違い | — | 解決済み。仕様書16章を JSON に直し、18章の見下ろしの描き方の保留は D01 で解消した |
@@ -169,7 +172,9 @@ flowchart LR
 | `customer.reactionSec` | 秒 | 0〜60 | 次の客に替わるまでの時間 |
 | `bug.spawnIntervalSec` / `lifetimeSec` / `speed` | 秒 / 秒 / ユニット/秒 | (0, 600] / (0, 600] / 0〜100 | `BugRule` |
 
-`presentation` の項目は `reactionTiers.greatPct`・`reactionTiers.goodPct`（客の反応の段階の境目。0〜100、great > good）と `nearBurnSmokePct`（焦げポイントがこの割合を超えたら煙を出す。0〜100）。
+`presentation` の基本項目は `reactionTiers.greatPct`・`reactionTiers.goodPct`（客の反応の段階の境目。0〜100、great > good）と `nearBurnSmokePct`（焦げポイントがこの割合を超えたら煙を出す。0〜100）。
+
+温度計の上下端は `presentation.thermometer.minTemp` と `maxTemp`（℃）に置く。`PresentationData.Thermometer` に既存の `HeatRangeData` を使い、[D05 §4](design/D05_制作データ取得契約.md) の表示用の上下端に渡す。Schemaで必須・型・単項目の制約を検査し、読込時に有限な下端と上端が下端 < 上端を満たし、全工程の適温帯を含むことを確認する。実温度が範囲を外れても目印だけを端に固定する。焼却目盛りは最大段階の下限を参照する。
 
 [D07](design/D07_盤面の投影とイラストの合成.md) の表示の値も `presentation` に置く。
 
@@ -229,8 +234,8 @@ flowchart LR
 | 区分 | キー | 値 | 一覧を決めるもの |
 |---|---|---|---|
 | `names` | 料理は `料理ID`、工程は `料理ID.工程ID` | 文字列 | `balance.json` の料理と工程 |
-| `ui` | `ui.` で始まるキー（`ui.time_left` など） | 文字列 | コード（`TextCatalog.UiKeys`） |
-| `lines` | `line.` で始まるキー（`line.pot.done` など） | 文字列の配列。表示側が1つを選ぶ | コード（`TextCatalog.LineKeys`） |
+| `ui` | `ui.` で始まるキー（`ui.time_left` など） | 文字列 | 共通UI・タイトル・設定はContracts.Common、ゲーム固有はContracts.Game |
+| `lines` | `line.` で始まるキー（`line.pot.done` など） | 文字列の配列。表示側が1つを選ぶ | Contracts.Game |
 
 台詞を選ぶ乱数は表示側（Type III）のものを使い、Core の乱数は使わない。
 
@@ -262,11 +267,11 @@ flowchart LR
 | `ui` | `ui.thermometer`、`ui.menu_card`、`ui.balloon` | コード | UI |
 | `title` | `title.logo`・`button`（タイトル画面） | コード | UI |
 
-- コードで決める一覧は `SlotCatalog` に置く。表示のコードを足すときに、スロットもここに足す。
+- タイトル・共通UIのIDはContracts.Common、ゲーム固有のIDと料理・炎のキー生成はContracts.Gameで定義する。`SlotCatalog` はその定義を使い、各スロットのダミー寸法を管理する。必須キーの一覧は表示と検証で共有する（[D05 §5](design/D05_制作データ取得契約.md)）。
 - `visuals.json` には、必要なスロットがすべて書かれている状態を保つ。足りないスロットと、もう使われないスロットは検証でエラーにする。
 - ダミーはスロット ID から決めた色の四角に、スロット ID の文字を重ねたものとする。`image` が null のときと、画像のファイルが無いときに表示する。
 - ダミーの大きさは、発注書の「サイズの目安」（3840×2160 のキャンバス上のピクセル）にそろえ、スロットごとに `SlotCatalog` に持たせる。絵が届く前から配置を決められるようにするためである（[D07](design/D07_盤面の投影とイラストの合成.md)）。
-- `Infrastructure.Content` は `SlotCatalog.GetDummySizes(料理IDの一覧)` から各スロットの幅と高さを取得し、画像の有無にかかわらず `SlotVisual` に渡す。Type III は `PresentationCatalog.Slots` から `DummyWidthPx`・`DummyHeightPx` を読み、表示時に倍率を掛ける。寸法を `visuals.json` に書き足す必要はない。
+- `Infrastructure.Content` は `SlotCatalog.GetDummySizes(料理IDの一覧)` から各スロットの幅と高さを取得し、画像の有無にかかわらず `SlotVisual` に渡す。実行時の `ISpriteResolver` は `DummyWidthPx`・`DummyHeightPx` でダミーを生成する。表示側が倍率を掛ける。寸法を `visuals.json` に書き足す必要はない。
 - Canvas の UI とタイトル画面の画像も、同じダミーを表示する。
 
 ## 10. 画像の取り込み
@@ -419,6 +424,8 @@ public sealed class LayoutRule
 
 ### 12.1 投影
 
+実行時とEditorは `Game.TypeIII.StageProjection` の `ToWorld(logical)` と `FromWorld(world)` を使う。論理座標は手前左が原点で `Vector2(x, z)`、ワールド座標は `Vector2(x, y)`。変換中は丸めず、配置を保存する際にEditorで範囲内に収めて0.01単位に丸める。不正な寸法・基準点、非有限値、退化・逆変換不能な四隅を拒否し、Editorでは警告して直前の有効値を保つ。
+
 真上から見た座標から画面の座標への変換（投影）は、四隅 `p0`（手前左）・`p1`（手前右）・`p2`（奥右）・`p3`（奥左）から作る射影変換とする。台形・平行四辺形・左右非対称な形のどれでも表せる。
 
 Type III は次の式に使う幅・奥行きと四隅を `PresentationCatalog.Stage` から取得する。幅と奥行きは `balance.json` の `core.board` に由来する `BoardWidth`・`BoardDepth`（ユニット）で、判定と同じ値を使う。四隅は `visuals.json` の `stage.corners` に由来する `FrontLeft`・`FrontRight`・`BackRight`・`BackLeft`（ワールド座標）の順に対応する。
@@ -467,6 +474,8 @@ a1 = atan2(g, f),  a2 = atan2(h, e)
 
 ### 12.3 判定の輪郭
 
+輪郭と影には `StageProjection.LocalToWorld(point, foot, prefab)`、ハンドルの逆変換には `WorldToLocal(point, foot, prefab)` を使う。`foot` はワールド座標の足元。`Outline()` の点にはすでに形状のずれが含まれるので、ずれは二重に加算しない。
+
 判定の輪郭は輪郭の点（`HitShape.Outline()`）を置いた位置で1点ずつ投影して描く。
 
 ```text
@@ -490,7 +499,7 @@ public sealed class EntityView : MonoBehaviour
     public const string ShadowName = "__shadow";
     [SerializeField] private string slotId;
     [SerializeField] private Material spriteMaterial;
-    public void Show(SlotVisual visual);          // 画像・倍率・接地点・高さ・Sorting Layer
+    public void Show(EntityVisual visual);          // 画像・倍率・接地点・高さ・Sorting Layer
     public void SetDistortion(Linear2 distortion); // 12.2 の M
     public void SetSortingOrder(int order);
     public void ShowShadow(Sprite sprite, float alpha, Vector3 localCenter, Vector2 size);
@@ -498,6 +507,7 @@ public sealed class EntityView : MonoBehaviour
 }
 ```
 
+- 実行時のPresenterは `ISpriteResolver` で解決したSpriteと `SlotVisual` の表示値を組み合わせ、Type III側の `EntityVisual` として渡す。Editモードはプレビュー用の画像を使う。
 - GameObject の位置は足元（真上から見た位置を投影した点）とする。
 - 画像のずれ v は `(取り込みの接地点 − pivot) × 画像の大きさ × scale + 上向き × elevation` とする。`__art` の位置は `回転θ × v`、回転は θ、拡大は `scale` にする。`__visual` の回転は φ、拡大は `(sx, sy)` にする。こうすると v と画像の両方に M がかかる。
 - Edit モードで作る子オブジェクトには `HideFlags.DontSave | HideFlags.NotEditable` を付ける。
@@ -513,7 +523,7 @@ public sealed class EntityView : MonoBehaviour
 - 影は絵を使わず、同じ GameObject の `HitShapeAuthoring` の判定の形（円と楕円は楕円の画像、四角は四角の画像）を Field の Layer の `sortingOrder = 100` に半透明の黒で描く。
 - 影の濃さは `shadowOpacity × clamp01(1 − elevation / shadowFadeElevation)` とする。大きさと位置は、12.3 で投影した輪郭を囲む四角から決める。
 - 影を落とすかはスロットの `shadow` で決める。鍋と虫は `true`、炎と落下物は `false` にする（[D07](design/D07_盤面の投影とイラストの合成.md)）。
-- ダミーと影のために作る Texture2D と Sprite は、`AssemblyReloadEvents.beforeAssemblyReload` で破棄する。
+- Editモードのダミーと影のために作る Texture2D と Sprite は、`AssemblyReloadEvents.beforeAssemblyReload` で破棄する。
 
 ## 13. Unity Editor のツール
 
@@ -618,6 +628,8 @@ GameObject の位置は使わない。値は調理台の座標なので、四隅
 
 ### 13.7 画像の割り当て（D&D）
 
+タイトルも盤面も、既存のスロットへ一度割り当てれば同じIDを使う全画面に反映する。差し替えにコード変更・JSONの手編集・Inspectorへの再登録は不要。保存した内容はEditモードのプレビューで確認し、ゲームは再生し直す。
+
 Content ウィンドウの画像タブで、スロットの行に画像を D&D すると、art/ へのコピーと `visuals.json` の書き換えを一度に行い、すぐに保存する。
 
 1. `visuals.json` に未保存の変更があれば、一緒に保存されることを伝えて、続けるかを確かめる。
@@ -655,7 +667,7 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 | 書式 | 決まった整形になっているか | エラー |
 | 範囲・ID | 8.2・8.4 の範囲、ID の書式と重複 | エラー |
 | ファイル間の対応 | 料理・工程・スロット・文言の一覧が、3つのファイルで一致するか | エラー |
-| 値の大小関係 | 適温の範囲、炎の段階、客の反応の境目 | エラー |
+| 値の大小関係 | 適温の範囲、温度計の上下端と全適温帯の包含、炎の段階、客の反応の境目 | エラー |
 | 投影 | 四隅が凸の四角形か、描いた前提の位置が調理台の中か | エラー |
 | Tick への変換 | 秒を Tick に直したときに割り切れるか | 警告 |
 | 画像 | 指す画像があるか、大文字・小文字まで一致するか、使われていない画像が無いか | 警告 |
@@ -684,9 +696,9 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 |---|---|---|
 | `Hackathon26Win07.Core` | `Game.Core` | `Vec2`、`HitShape`、`ConvexPolygon`、`GameRules`、`HitShapeSet`、`LayoutRule`、`SpawnIds` |
 | `Hackathon26Win07.Content` | `Infrastructure.Content` の中の、Unity に依存しないフォルダ（`Data/`） | DTO、整形（`ContentJson`）、変換（`RulesBuilder`）、検証（`ContentValidator`）、3ファイルにまたがる編集（`ContentEditing`）、Schema の生成、`SlotCatalog`、`TextCatalog` |
-| （モックでは Editor の `ContentHub` が兼ねる） | `Infrastructure.Content` | `Resources.Load` で読み、検証し、`IGameRulesProvider` を実装する。`RootLifetimeScope` の `RegisterContent()` で登録する |
+| （モックでは Editor の `ContentHub` が兼ねる） | `Infrastructure.Content` | `Resources.Load` で読み、検証し、`IGameRulesProvider`・`ISpriteResolver`・`IUiTextReader` を実装する。`RootLifetimeScope` の `RegisterContent()` で登録する |
 | `Hackathon26Win07.Workbench` の表示用データ | `Contracts.Game` | `PresentationCatalog`、`StageVisualRule`、`SlotVisual`、`PresentationRules` |
-| `Hackathon26Win07.Workbench` | `Game.TypeIII` | `EntityView`、`StageProjection`、`Linear2`、`SortingLayers`、`FieldAuthoring` |
+| `Hackathon26Win07.Workbench` | `Game.TypeIII` | `EntityView`、`EntityVisual`、`StageProjection`、`Linear2`、`SortingLayers`、`FieldAuthoring` |
 | `StageLayout`・`HitShapeAuthoring`・`HitShapeData`（モックでは `Hackathon26Win07.Workbench`） | `Game.TypeII` | 判定の形と配置の部品。`RegisterTypeII()` が `StageLayout` を登録し、Type II が `HitShapeSet` と `LayoutRule` にして Core に渡す |
 | `Hackathon26Win07.EditorTools` | `EditorTools`（`Assets/Program/EditorTools/`、Editor 専用。議題1） | `ContentStore`、`ContentUndoState`、`ContentWindow`、`EditorPreview`、`ContentSceneBar`、`HitShapeAuthoringEditor`、`StageLayoutEditor`、`SpriteResolver`、`ContentAssetPostprocessor`、各 CustomEditor、`WorkbenchMenu`（「デモ/セットアップ」は除く。14章） |
 | `Tools/Hackathon26Win07.ContentTool` | `Tools/ContentTool` | 検証・整形・Schema の生成のコマンド |
@@ -695,6 +707,8 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 - `Data/` フォルダは Unity の API を使わない。`Tests/Content.Tests` と `Tools/ContentTool` は、このフォルダと `Game.Core` のソースをそのままコンパイルする。どちらも C# 9.0 に制限する。
 - `Infrastructure.Content` が起動時に一度だけ3つのファイルを読んで検証し、エラーがあれば内容をログに出す。検証後に `GameRules` を作り、そのインスタンスを `StageVisualRule` に渡して `PresentationCatalog` を組み立てる。
 - Type II は `IGameRulesProvider.GetRules()` で `GameRules` を受け取り、`StageLayout` から作った `HitShapeSet`、`LayoutRule`、Seed と一緒に `GameSimulation` に渡す。
+- Type IIとType IIIには同じGame Scopeの配置と形状を渡す。[D09](design/D09_調理台の配置と当たり判定.md) の並びで口の位置を参照する。
+- [#124](https://github.com/traP-jp/h26w_07/issues/124) の移行では [#115](https://github.com/traP-jp/h26w_07/pull/115) を維持し、W14の投影部分とテストを先行公開する。両方の取り込み後、W40担当が後続PRでEditorToolsからGame.TypeIIIを参照して重複計算を削除する。Undo・保存・ハンドルはEditor専用とする。実行時からEditorToolsは参照しない。
 - Type III は Root Scope に登録した `PresentationCatalog` を直接受け取る。Presenter が Core の公開状態から位置を求めて、`EntityView` に表示するもの・重なり順・歪みを渡す。
 
 モックと本制作では、次の点が違う。
@@ -712,7 +726,7 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 - 整形が崩れたら `format` で直す。JSON にはコメントを書かない。値の説明は DTO に書く。
 - 料理や工程を足したら `fix` で足りないスロットと文言を補う。使われなくなったものは `prune` で消す。
 - DTO を変えたら `schema` で Schema を作り直す。
-- 初期位置を持つもの・スロット・文言のキーを足すときは、`SpawnIds`・`SlotCatalog`・`TextCatalog` に書く。判定を持つものを足すときは、`HitShapeSet` に項目を足す。
+- 初期位置は `SpawnIds` に追加する。スロットと文言キーはD05 §5の各定義元に追加し、`SlotCatalog` の寸法と `TextCatalog` の検証対象を揃える。判定を持つものを足すときは、`HitShapeSet` に項目を足す。
 - シーンとプレハブは Unity を通して操作し（議題11）、チーム開発の決定事項 6.1 と14章の規則に従う。AI に頼んだ人に当てはまる決まりを、AI にも当てはめる。判定の形と配置もシーンとプレハブにあるので、同じく Unity を通して変える。
 - 人が Unity Editor で制作データを編集しているあいだは、同じファイルを編集しない。重なったときは、13.4 の確認が保存を止める。
 - Editor のコードを書いたら、Unity の DLL を参照してコンパイルを確かめる。Unity を閉じているときは batch mode でメソッドを実行して動作を確かめ、確認用に置いたスクリプトは消す。
