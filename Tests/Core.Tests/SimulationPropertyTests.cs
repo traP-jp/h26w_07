@@ -74,6 +74,42 @@ namespace Hackathon26Win07.Game.Core.Tests
             return new InputFrame(new PotInput(move, interact), new FireInput(fire, targetPower, input.Next(-3, 4) / 10f));
         }
 
+        // 1皿目に成功し、別列を指定された2皿目は納品しない。3皿目は1皿目の納品列を再利用できる。
+        [TestCase(1, 1, 0)]
+        [TestCase(7, 2, 1)]
+        public void NextPickupExcludesFailedOrdersDeliveryRow(int worldSeed, int firstRow, int failedRow)
+        {
+            var rules = CreateRules();
+            var layout = CreateLayout();
+            var circle = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(circle, circle, HitShape.Circle(0.2f), circle, HitShape.Circle(0.25f));
+            var game = new GameSimulation(rules, shapes, layout, worldSeed);
+            var input = new System.Random(1873);
+            int rows = layout.Ports.Count / 2;
+            // 停止・再開なし。2皿目の確定後は入力せず、客の反応が終わり次の食材が届くまで待つ。
+            for (int tick = 1; tick < rules.DurationTicks; tick++)
+            {
+                var before = game.Current;
+                bool skip = before.Statistics.SuccessCount == 1 && before.Pot.HasOrder;
+                var after = game.Step(before.Statistics.FailureCount == 0
+                    ? NextFrame(before, layout, input, skip) : default).State;
+                if (after.Statistics.SuccessCount > before.Statistics.SuccessCount)
+                    Assert.That(before.Order.DeliveryPortIndex - rows, Is.EqualTo(firstRow));
+                if (after.Statistics.FailureCount > before.Statistics.FailureCount)
+                {
+                    Assert.That(skip, Is.True);
+                    Assert.That(before.Order.DeliveryPortIndex - rows, Is.EqualTo(failedRow));
+                }
+                if (after.Statistics.FailureCount == 0 || !after.Order.Arrived) continue;
+                Assert.That(after.Statistics.SuccessCount, Is.EqualTo(1));
+                Assert.That(after.Statistics.FailureCount, Is.EqualTo(1));
+                Assert.That(after.Order.PickupPortIndex, Is.Not.EqualTo(failedRow));
+                Assert.That(after.Order.PickupPortIndex, Is.EqualTo(firstRow));
+                return;
+            }
+            Assert.Fail("3皿目の食材が到着しなかった");
+        }
+
         [TestCaseSource(nameof(Cases))]
         public void CheckWholeSession(string id, int worldSeed, int inputSeed, bool skipSecondDelivery)
         {
