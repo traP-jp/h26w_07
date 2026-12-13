@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+
+namespace Hackathon26Win07.Game.TypeIII
+{
+    // 公開状態（WorldState）から盤面の表示一覧を作る（W13）。
+    // 毎回その時点の状態だけから作り、過去の状態や事象に依存しない。
+    // ゲームルールは再計算せず、Core が公開した値（炎の段階・弱体・焦げの割合など）をそのまま使う（D05-4、#121）。
+    public sealed class BoardUseCase
+    {
+        readonly LayoutRule _layout;
+        readonly PresentationRules _rules;
+
+        public BoardUseCase(LayoutRule layout, PresentationCatalog catalog)
+        {
+            _layout = layout ?? throw new ArgumentNullException(nameof(layout));
+            _rules = (catalog ?? throw new ArgumentNullException(nameof(catalog))).Rules;
+        }
+
+        public BoardDisplay Build(WorldState world)
+        {
+            if (world == null)
+            {
+                throw new ArgumentNullException(nameof(world));
+            }
+            var order = world.Order;
+            // 客の反応中は、注文の表示（指定口の強調・食材）を出さない（仕様書 12.1 の表）
+            var activeOrder = order.DishId != null && world.Customer.ReactionId == null;
+
+            return new BoardDisplay(
+                new BoardItem(world.Pot.Position, GameSlotIds.Pot),
+                Dish(world.Pot, order),
+                new BoardItem(world.Fire.Position, GameSlotIds.Fire(world.Fire.FlameStage),
+                    world.Fire.Chilled ? GameSlotIds.Chill : null),
+                world.Fire.Chilled,
+                Ingredients(world.Pot, order, activeOrder),
+                Ports(order, activeOrder),
+                Hazards(world.Hazards));
+        }
+
+        // 鍋に料理が入っている間だけ、進捗が 100% 未満なら調理中、以上なら完成の絵を重ねる。
+        // 焦げた料理の絵は失敗の事象から W18 が出す（#123）
+        BoardItem? Dish(PotState pot, OrderState order)
+        {
+            if (!pot.HasOrder || order.DishId == null)
+            {
+                return null;
+            }
+            var slotId = order.Progress >= 1f ? GameSlotIds.DishDone(order.DishId) : GameSlotIds.DishCooking(order.DishId);
+            return new BoardItem(pot.Position, slotId, IsSmoking(order) ? GameSlotIds.Smoke : null);
+        }
+
+        // 加熱しすぎ（最終工程の 100% 超）か、焦げ間近（焦げの割合がしきい値を超えた）なら煙を出す（W13-05、#123）
+        bool IsSmoking(OrderState order)
+        {
+            return order.Progress > 1f || order.BurnRatio > _rules.NearBurnSmokeThreshold;
+        }
+
+        // 食材は、届いていて鍋が空の間だけ、受け取り口に鍋とは別の絵で置く（D03、D07）
+        BoardItem? Ingredients(PotState pot, OrderState order, bool activeOrder)
+        {
+            if (!activeOrder || !order.Arrived || pot.HasOrder || !IsPort(order.PickupPortIndex))
+            {
+                return null;
+            }
+            return new BoardItem(_layout.Ports[order.PickupPortIndex], GameSlotIds.DishIngredients(order.DishId));
+        }
+
+        // 食材が届いてから客の反応が始まるまで、受け取り口と納品口の両方を強調する（仕様書 12.1 の表）
+        IEnumerable<PortDisplay> Ports(OrderState order, bool activeOrder)
+        {
+            var ports = _layout.Ports;
+            var highlight = activeOrder && order.Arrived;
+            var result = new PortDisplay[ports.Count];
+            for (var i = 0; i < ports.Count; i++)
+            {
+                result[i] = new PortDisplay(ports[i],
+                    highlight && (i == order.PickupPortIndex || i == order.DeliveryPortIndex));
+            }
+            return result;
+        }
+
+        IEnumerable<HazardDisplay> Hazards(IReadOnlyList<HazardState> hazards)
+        {
+            var result = new HazardDisplay[hazards.Count];
+            for (var i = 0; i < hazards.Count; i++)
+            {
+                var hazard = hazards[i];
+                result[i] = hazard.State == HazardStates.Warning
+                    ? new HazardDisplay(hazard.Id,
+                        new BoardItem(hazard.Position, GameSlotIds.Warning, opacity: _rules.WarningOpacity),
+                        Falling(hazard))
+                    : new HazardDisplay(hazard.Id, new BoardItem(hazard.Position, HazardSlotId(hazard.Kind)));
+            }
+            return result;
+        }
+
+        // 落ちる前の DropSeconds 秒の間、落下物を DropElevation から 0 まで下げて描く（制作データ管理設計書 12、D07 3章）。
+        // 表示だけの動きで、判定には使わない
+        BoardItem? Falling(HazardState hazard)
+        {
+            var remainingSeconds = hazard.RemainingTicks / (float)GameRules.TicksPerSecond;
+            if (!(_rules.DropSeconds > 0f) || remainingSeconds > _rules.DropSeconds)
+            {
+                return null;
+            }
+            var elevation = _rules.DropElevation * Math.Max(0f, remainingSeconds) / _rules.DropSeconds;
+            return new BoardItem(hazard.Position, HazardSlotId(hazard.Kind), elevation: elevation);
+        }
+
+        static string HazardSlotId(string kind)
+        {
+            switch (kind)
+            {
+                case HazardKinds.Bug: return GameSlotIds.Bug;
+                case HazardKinds.Ice: return GameSlotIds.Ice;
+                case HazardKinds.Oil: return GameSlotIds.Oil;
+                default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "表示の決まっていない妨害の種類");
+            }
+        }
+
+        bool IsPort(int index) => index >= 0 && index < _layout.Ports.Count;
+    }
+}
