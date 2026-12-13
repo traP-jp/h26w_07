@@ -27,6 +27,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             data.Visuals.Field["backdrop"].Order = -20;
             data.Visuals.Field["board"].Order = -10;
             data.Visuals.Field["port_highlight"].Order = 1;
+            // テスト用の制作データは鍋の elevation が 0 で、同じ奥行きの炎と重なり順が同点になり前後が定まらない。
+            // 本番と同じく鍋を火の上で少し浮かせる（D07 4章、制作データ管理設計書 9章の例）
+            data.Visuals.Kitchen["pot"].Elevation = 0.5f;
             var catalog = new GameContent(data, "normal").Catalog;
             check.Setup(catalog);
 
