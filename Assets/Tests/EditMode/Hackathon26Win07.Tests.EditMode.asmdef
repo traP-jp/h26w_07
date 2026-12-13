@@ -7,6 +7,7 @@
     "UniTask",
     "UnityEditor.TestRunner",
     "Hackathon26Win07.Infrastructure.Content",
+    "Hackathon26Win07.Start",
     "Hackathon26Win07.CompositionRoot",
     "Hackathon26Win07.Game.TypeII",
     "Hackathon26Win07.Contracts.Common",
