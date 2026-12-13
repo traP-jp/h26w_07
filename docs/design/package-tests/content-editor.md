@@ -36,6 +36,6 @@
 
 | ケース | 検証方法 | 入力・操作と期待結果 |
 |---|---|---|
-| `W40-01` | EditMode | テスト用SceneとPrefabでHitShapeAuthoringの形状・ずれを変えて保存し再読込する。生成したHitShapeSetの論理寸法とずれが一致し、画像倍率だけを変えても維持される。StageLayoutからの配置反映はW33-07で確認する。 |
+| `W40-01` | EditMode | テスト用SceneとPrefabでHitShapeAuthoringの形状・ずれを変えて保存し再読込する。生成したHitShapeSetの論理寸法とずれが一致し、画像倍率だけを変えても維持される。StageLayoutからの配置反映はW33-07で確認する。 SceneとPrefabの輪郭が往復誤差1e-5未満で復元され、不正な四隅で前回の投影が保たれる。 |
 | `W40-02` | EditMode | 寸法0と負値でInspectorのエラーを確認し、正値で解消する。Undoで元の形状とずれに戻る。 |
 | `W40-03` | 手動 | 鍋・火のScene実体と虫・落下物のPrefabでハンドルを動かし、投影された輪郭と編集結果が一致する。 |

@@ -26,6 +26,31 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(data.Text.Names["fried_rice"], Is.EqualTo("チャーハン"));
         }
 
+        [TestCase(50f)]
+        [TestCase(100f)]
+        public void RejectsMaximumTemperatureAtOrBelowAmbient(float maximum)
+        {
+            var core = ContentData.Read(ReadFixture()).Balance.Core;
+            core.Heat.AmbientTemp = 100f;
+            core.Heat.MaxTemp = maximum;
+
+            var error = Assert.Throws<InvalidDataException>(() => RulesBuilder.Build(core, "normal"));
+            Assert.That(error.Message, Does.Contain("balance.json")
+                .And.Contain("core.heat.maxTemp").And.Contain("core.heat.ambientTemp"));
+        }
+
+        [Test]
+        public void PreservesAFractionalTemperatureIncrease()
+        {
+            var core = ContentData.Read(ReadFixture()).Balance.Core;
+            core.Heat.AmbientTemp = 100f;
+            core.Heat.MaxTemp = 100.5f;
+
+            var rules = RulesBuilder.Build(core, "normal");
+            Assert.That(rules.AmbientTemperature, Is.EqualTo(100f));
+            Assert.That(rules.MaximumTemperature, Is.EqualTo(100.5f));
+        }
+
         [Test]
         public void FractionalBugPenaltyPreservesTheExactHalfPointForScoring()
         {
