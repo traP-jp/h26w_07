@@ -44,9 +44,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             if (!catalog.Slots.TryGetValue(slotId, out var slot))
                 throw new InvalidDataException($"visuals.json: スロット {slotId} がありません");
 
-            // image は art/ からの相対パス。Resources.Load は拡張子を含めない。
-            var sprite = string.IsNullOrEmpty(slot.Image) ? null :
-                Resources.Load<Sprite>("art/" + Path.ChangeExtension(slot.Image, null));
+            var sprite = slot.Image == null ? null :
+                Resources.Load<Sprite>(SlotCatalog.ImageResourceKey(slotId, slot.Image));
             if (sprite == null)
             {
                 sprite = DummySprite.Create(slotId, slot.DummyWidthPx, slot.DummyHeightPx);

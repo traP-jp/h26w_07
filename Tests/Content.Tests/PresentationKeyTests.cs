@@ -15,6 +15,54 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         static Func<string, byte[]> ReadFixture() =>
             ContentFiles.ReadFrom(Path.Combine(TestContext.CurrentContext.TestDirectory, "W38"));
 
+        static ContentIssue[] ValidateImages(string logo, string button)
+        {
+            var read = ReadFixture();
+            var json = JObject.Parse(Encoding.UTF8.GetString(read(ContentFiles.Visuals)));
+            json["title"]["logo"]["image"] = logo;
+            json["title"]["button"]["image"] = button;
+            return ContentValidator.ValidateCatalog(file =>
+                file == ContentFiles.Visuals ? Encoding.UTF8.GetBytes(json.ToString()) : read(file)).ToArray();
+        }
+
+        [TestCase("w41_shared.png", "w41_shared.jpg")]
+        [TestCase("title/Image.jpeg", "title/image.png")]
+        [TestCase("title/Icon.png", "title/icon.png")]
+        [TestCase("title/ガ.png", "title/カ\u3099.jpeg")]
+        public void DifferentFilesCannotUseOneResourceKey(string logo, string button)
+        {
+            var issue = ValidateImages(logo, button).Single();
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issue.File, Is.EqualTo(ContentFiles.Visuals));
+            Assert.That(issue.Message, Does.Contain("title.logo").And.Contain("title.button"));
+            Assert.That(issue.Message, Does.Contain(logo).And.Contain(button));
+        }
+
+        [TestCase("w41_shared.png", "w41_shared.png")]
+        [TestCase("title/仮.1.jpeg", "other/仮.1.jpg")]
+        [TestCase("title/final.PNG", null)]
+        public void AllowsSharedImagesAndDifferentFolders(string logo, string button)
+        {
+            Assert.That(ValidateImages(logo, button), Is.Empty);
+        }
+
+        [TestCase("")]
+        [TestCase("title/no_extension")]
+        [TestCase("title/.png")]
+        [TestCase("title/logo.gif")]
+        [TestCase("/title/logo.png")]
+        [TestCase("C:/title/logo.png")]
+        [TestCase("title\\logo.png")]
+        [TestCase("title/../logo.png")]
+        [TestCase("title/./logo.png")]
+        [TestCase("title//logo.png")]
+        public void InvalidRelativeImagePathIdentifiesTheSlot(string path)
+        {
+            var issue = ValidateImages(path, null).Single();
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issue.Message, Does.Contain("title.logo.image"));
+        }
+
         [Test]
         public void UsesTheSameIdsForTheCatalogAndTheCommandLine()
         {

@@ -57,6 +57,16 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(error.Message, Does.Contain(key));
         }
 
+        [Test, Description("W41-01")]
+        public void ResourceKeyConflictsAreRejectedBeforeTheFirstLookup()
+        {
+            var data = Read();
+            data.Visuals.Title["logo"].Image = "w41_shared.png";
+            data.Visuals.Title["button"].Image = "w41_shared.jpg";
+            var error = Assert.Throws<InvalidDataException>(() => new GameContent(data, "normal"));
+            Assert.That(error.Message, Does.Contain("title.logo").And.Contain("title.button"));
+        }
+
         [Test, Description("W41-02")]
         public void TitleAndSettingsUseTheOriginalTextAcrossReopens()
         {

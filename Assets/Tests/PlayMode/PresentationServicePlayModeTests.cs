@@ -18,6 +18,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var data = ContentData.Read(file =>
                 Resources.Load<TextAsset>("W38/" + Path.GetFileNameWithoutExtension(file)).bytes);
             data.Visuals.Title["logo"].Image = "w41_shared.png";
+            data.Visuals.Character["pot.standing"].Image = "w41_shared.png";
             var builder = new ContainerBuilder();
             builder.RegisterInstance(new GameContent(data, "normal").Catalog);
             builder.RegisterPresentationServices();
@@ -32,6 +33,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var shared = Resources.Load<Sprite>("art/w41_shared");
             Assert.That(shared, Is.Not.Null);
             Assert.That(sprites.GetSprite(CommonSlotIds.TitleLogo), Is.SameAs(shared));
+            Assert.That(sprites.GetSprite(CommonSlotIds.PotStanding), Is.SameAs(shared));
             Assert.That(() => sprites.GetSprite("title.unknown"),
                 Throws.TypeOf<InvalidDataException>().With.Message.Contains("title.unknown"));
 
