@@ -1,0 +1,469 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeIII;
+using NUnit.Framework;
+using R3;
+using VContainer;
+
+namespace Hackathon26Win07.Tests.EditMode
+{
+    // W15 Type III・HUD Model（design/package-tests/presentation.md の W15-01〜05、#123 の鍋側の表情）
+    public sealed class HudModelTests
+    {
+        const float NearBurn = 0.8f;
+        const float BurnMark = 0.75f;
+        const float ThermoMin = 20f;
+        const float ThermoMax = 260f;
+
+        static PresentationCatalog Catalog()
+        {
+            var rules = new GameRules(180 * GameRules.TicksPerSecond, "none", 16, 6);
+            return new PresentationCatalog(
+                new StageVisualRule(rules, new Vector2F(0, 0), new Vector2F(16, 0), new Vector2F(13.6f, 3.6f),
+                    new Vector2F(2.4f, 3.6f), new Vec2(8, 3), 0.35f, 3),
+                new PresentationRules(0.9f, 0.7f, NearBurn, 0.5f, "#AADDFF", 0.5f, 1, 2, ThermoMin, ThermoMax),
+                new Dictionary<string, SlotVisual>(),
+                new Dictionary<string, string>
+                {
+                    ["fried_rice"] = "炒飯",
+                    ["fried_rice.fry"] = "炒める",
+                    ["fried_rice.finish"] = "仕上げ",
+                    ["mapo_tofu"] = "麻婆豆腐",
+                },
+                new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<string>>(),
+                BurnMark);
+        }
+
+        static HudUseCase UseCase() => new HudUseCase(Catalog());
+
+        static WorldState World(PotState pot = default, FireState fire = default, OrderState order = default,
+            CustomerState customer = default, GameStatus status = GameStatus.Running, int score = 0,
+            long remainingTicks = 6000)
+        {
+            return new WorldState(status, new GameStatistics(score, 0, 0, null, 0), remainingTicks,
+                pot, fire, order, customer, Array.Empty<HazardState>());
+        }
+
+        static PotState Pot(bool hasOrder, float temperature = 25f) => new PotState(new Vec2(6, 3), hasOrder, temperature);
+
+        static FireState Fire(float power, float effective, int stage = 0, bool chilled = false) =>
+            new FireState(new Vec2(10, 3), power, effective, stage, chilled);
+
+        static OrderState Order(string dishId, int stepIndex, float[] stepProgress, float progress = 0f,
+            float min = 120f, float max = 160f, long remainingTicks = 1800, bool arrived = true,
+            float burnRatio = 0f, bool heating = false)
+        {
+            var stepIds = new[] { "fry", "finish" };
+            var heats = new[] { HeatLevel.High, HeatLevel.Mid };
+            var steps = stepProgress.Select((p, i) => new StepState(stepIds[i], heats[i], p)).ToArray();
+            return new OrderState(dishId, stepIds[stepIndex], progress, min, max, remainingTicks, 0, 1,
+                arrived, 0m, 0, burnRatio, stepIndex, steps, heating);
+        }
+
+        [Test]
+        public void W15_01_実効火力だけが戻り設定火力と温度は受け取った値のまま()
+        {
+            var useCase = UseCase();
+
+            var weakened = useCase.Build(World(pot: Pot(true, 137.25f), fire: Fire(0.8f, 0.4f, 1, true)));
+            var restored = useCase.Build(World(pot: Pot(true, 151.5f), fire: Fire(0.8f, 0.8f, 3, false)));
+
+            Assert.That(weakened.SetPower, Is.EqualTo(0.8f));
+            Assert.That(restored.SetPower, Is.EqualTo(0.8f));
+            Assert.That(weakened.EffectivePower, Is.EqualTo(0.4f));
+            Assert.That(restored.EffectivePower, Is.EqualTo(0.8f));
+            Assert.That(weakened.Temperature, Is.EqualTo(137.25f));
+            Assert.That(restored.Temperature, Is.EqualTo(151.5f));
+        }
+
+        [Test]
+        public void W15_01_Handlerは公開状態が届くたびに表示値を置き換える()
+        {
+            using var output = new FakeGameOutput(World(fire: Fire(0.8f, 0.4f, 1, true)));
+            using (var handler = new HudHandler(output, UseCase(), new FakeGameControl(), new FakeSettingsScreen()))
+            {
+                Assert.That(handler.Hud.CurrentValue.EffectivePower, Is.EqualTo(0.4f));
+
+                output.WorldProperty.Value = World(fire: Fire(0.8f, 0.8f, 3, false));
+
+                Assert.That(handler.Hud.CurrentValue.SetPower, Is.EqualTo(0.8f));
+                Assert.That(handler.Hud.CurrentValue.EffectivePower, Is.EqualTo(0.8f));
+            }
+        }
+
+        [Test]
+        public void W15_02_工程が替わると適温帯と強調行が同じ表示値で替わる()
+        {
+            var useCase = UseCase();
+
+            var first = useCase.Build(World(pot: Pot(true),
+                order: Order("fried_rice", 0, new[] { 0.9f, 0f }, 0.27f, 120f, 160f)));
+            var second = useCase.Build(World(pot: Pot(true),
+                order: Order("fried_rice", 1, new[] { 1f, 0f }, 0.3f, 180f, 220f)));
+
+            Assert.That(first.TargetMinTemperature, Is.EqualTo(120f));
+            Assert.That(first.TargetMaxTemperature, Is.EqualTo(160f));
+            Assert.That(first.Card.CurrentRow, Is.EqualTo(0));
+            Assert.That(second.TargetMinTemperature, Is.EqualTo(180f));
+            Assert.That(second.TargetMaxTemperature, Is.EqualTo(220f));
+            Assert.That(second.Card.CurrentRow, Is.EqualTo(1));
+            Assert.That(second.Card.Rows[1].IsCurrent, Is.True);
+            Assert.That(second.Card.Rows[0].IsCurrent, Is.False);
+            Assert.That(second.Card.Rows[1].Name, Is.EqualTo("仕上げ"));
+            Assert.That(second.Card.Rows[1].Heat, Is.EqualTo(HeatLevel.Mid));
+        }
+
+        [Test]
+        public void W15_02_注文が交代すると前の料理名と残り時間と反応が残らない()
+        {
+            var useCase = UseCase();
+
+            var cooking = useCase.Build(World(pot: Pot(true),
+                order: Order("fried_rice", 0, new[] { 0.5f, 0f }, remainingTicks: 300)));
+            var reacting = useCase.Build(World(pot: Pot(false),
+                order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, remainingTicks: 120),
+                customer: new CustomerState("c1", ReactionIds.Success, 60, 0.9f)));
+            var next = useCase.Build(World(pot: Pot(false),
+                order: Order("mapo_tofu", 0, new[] { 0f, 0f }, remainingTicks: 2400, arrived: false)));
+
+            Assert.That(cooking.Card.DishName, Is.EqualTo("炒飯"));
+            Assert.That(cooking.Card.DishRemainingTicks, Is.EqualTo(300));
+            Assert.That(reacting.ReactionId, Is.EqualTo(ReactionIds.Success));
+            Assert.That(reacting.ReactionQuality, Is.EqualTo(0.9f));
+            Assert.That(next.Card.DishId, Is.EqualTo("mapo_tofu"));
+            Assert.That(next.Card.DishName, Is.EqualTo("麻婆豆腐"));
+            Assert.That(next.Card.DishRemainingTicks, Is.Null);
+            Assert.That(next.ReactionId, Is.Null);
+            Assert.That(next.ReactionQuality, Is.Null);
+            Assert.That(next.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 0f, 0f }));
+        }
+
+        [Test]
+        public void W15_02_食材の到着で両口を強調し受取Tickに残り時間の初期値を出す()
+        {
+            var useCase = UseCase();
+
+            var ordered = useCase.Build(World(pot: Pot(false),
+                order: Order("fried_rice", 0, new[] { 0f, 0f }, remainingTicks: 1800, arrived: false)));
+            var arrived = useCase.Build(World(pot: Pot(false),
+                order: Order("fried_rice", 0, new[] { 0f, 0f }, remainingTicks: 1800, arrived: true)));
+            var pickedUp = useCase.Build(World(pot: Pot(true),
+                order: Order("fried_rice", 0, new[] { 0f, 0f }, remainingTicks: 1800, arrived: true)));
+
+            Assert.That(ordered.Card, Is.Not.Null);
+            Assert.That(ordered.PortsHighlighted, Is.False);
+            Assert.That(ordered.Card.DishRemainingTicks, Is.Null);
+            Assert.That(arrived.PortsHighlighted, Is.True);
+            Assert.That(arrived.PickupPortIndex, Is.EqualTo(0));
+            Assert.That(arrived.DeliveryPortIndex, Is.EqualTo(1));
+            Assert.That(arrived.Card.DishRemainingTicks, Is.Null);
+            Assert.That(pickedUp.PortsHighlighted, Is.True);
+            Assert.That(pickedUp.Card.DishRemainingTicks, Is.EqualTo(1800));
+            Assert.That(pickedUp.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 0f, 0f }));
+        }
+
+        [Test]
+        public void W15_02_客の反応中はカードと強調が消える()
+        {
+            var hud = UseCase().Build(World(pot: Pot(false),
+                order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, arrived: true),
+                customer: new CustomerState("c1", ReactionIds.Angry, 30, 0f)));
+
+            Assert.That(hud.Card, Is.Null);
+            Assert.That(hud.PortsHighlighted, Is.False);
+            Assert.That(hud.HasTargetBand, Is.False);
+            Assert.That(hud.ReactionId, Is.EqualTo(ReactionIds.Angry));
+            Assert.That(hud.ReactionQuality, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void W15_02_営業の残り時間と得点は受け取った値のまま()
+        {
+            var hud = UseCase().Build(World(score: 1234, remainingTicks: 4321));
+
+            Assert.That(hud.Score, Is.EqualTo(1234));
+            Assert.That(hud.RemainingTicks, Is.EqualTo(4321));
+            Assert.That(hud.Card, Is.Null);
+        }
+
+        [Test]
+        public void W15_03_確定した営業状態でメニューを開閉し再開の要求だけでは閉じない()
+        {
+            using var output = new FakeGameOutput(World());
+            var control = new FakeGameControl();
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), control, settings))
+            {
+                var menu = new List<bool>();
+                using (handler.MenuOpen.Subscribe(menu.Add))
+                {
+                    output.SetStatus(GameStatus.Paused);
+
+                    handler.OpenSettings();
+                    handler.OpenSettings();
+                    Assert.That(settings.OpenCount, Is.EqualTo(1));
+
+                    settings.Close();
+                    handler.Resume();
+                    Assert.That(control.Requests, Is.EqualTo(new[] { ControlRequest.Resume }));
+                    Assert.That(handler.MenuOpen.CurrentValue, Is.True, "Status が Running になるまでは開いたまま");
+
+                    output.SetStatus(GameStatus.Running);
+                }
+
+                Assert.That(menu, Is.EqualTo(new[] { false, true, false }));
+            }
+        }
+
+        [Test]
+        public void W15_03_途中退出は停止中に一度だけ所定の契約へ渡す()
+        {
+            using var output = new FakeGameOutput(World());
+            var control = new FakeGameControl();
+            using (var handler = new HudHandler(output, UseCase(), control, new FakeSettingsScreen()))
+            {
+                handler.ExitToTitle();
+                Assert.That(control.ExitCount, Is.EqualTo(0), "営業中はメニューの操作を受け付けない");
+
+                output.SetStatus(GameStatus.Paused);
+                handler.ExitToTitle();
+
+                Assert.That(control.ExitCount, Is.EqualTo(1));
+                Assert.That(control.Requests, Is.Empty);
+            }
+        }
+
+        [Test]
+        public void W15_03_営業中のメニュー操作は契約に渡さない()
+        {
+            using var output = new FakeGameOutput(World());
+            var control = new FakeGameControl();
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), control, settings))
+            {
+                handler.Resume();
+                handler.OpenSettings();
+
+                Assert.That(control.Requests, Is.Empty);
+                Assert.That(settings.OpenCount, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public void W15_03_破棄した後は公開状態を受け取らない()
+        {
+            using var output = new FakeGameOutput(World(score: 1));
+            var scores = new List<int>();
+            var menu = new List<bool>();
+            using (var handler = new HudHandler(output, UseCase(), new FakeGameControl(), new FakeSettingsScreen()))
+            using (handler.Hud.Subscribe(h => scores.Add(h.Score)))
+            using (handler.MenuOpen.Subscribe(menu.Add))
+            {
+                handler.Dispose();
+                output.WorldProperty.Value = World(score: 2);
+                output.SetStatus(GameStatus.Paused);
+            }
+
+            Assert.That(scores, Is.EqualTo(new[] { 1 }));
+            Assert.That(menu, Is.EqualTo(new[] { false }));
+        }
+
+        [Test]
+        public void W15_04_2工程の強調行と進捗と完成と加熱しすぎを区別しバーは100で止まる()
+        {
+            var useCase = UseCase();
+
+            var firstDone = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 0f }, 0.3f)));
+            var secondRunning = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 0.5f }, 0.65f)));
+            var completed = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f)));
+            var overheated = useCase.Build(World(pot: Pot(true),
+                order: Order("fried_rice", 1, new[] { 1f, 1.2f }, 1.14f, burnRatio: 0.5f)));
+
+            Assert.That(firstDone.Card.CurrentRow, Is.EqualTo(1));
+            Assert.That(firstDone.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 0f }));
+            Assert.That(firstDone.Card.CookState, Is.EqualTo(DishCookState.Cooking));
+
+            Assert.That(secondRunning.Card.CurrentRow, Is.EqualTo(1));
+            Assert.That(secondRunning.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 0.5f }));
+            Assert.That(secondRunning.Card.CookState, Is.EqualTo(DishCookState.Cooking));
+
+            Assert.That(completed.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 1f }));
+            Assert.That(completed.Card.CookState, Is.EqualTo(DishCookState.Completed));
+
+            Assert.That(overheated.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 1f }));
+            Assert.That(overheated.Card.CookState, Is.EqualTo(DishCookState.Overheated));
+        }
+
+        [Test]
+        public void W15_05_焼却目盛りは最大段階の下限で温度計の範囲はカタログの値()
+        {
+            var hud = UseCase().Build(World());
+
+            Assert.That(hud.BurnMark, Is.EqualTo(BurnMark));
+            Assert.That(hud.ThermometerMinTemperature, Is.EqualTo(ThermoMin));
+            Assert.That(hud.ThermometerMaxTemperature, Is.EqualTo(ThermoMax));
+        }
+
+        [Test]
+        public void W15_05_火だけの弱体化は設定値を保ち実効の低下を示す()
+        {
+            var hud = UseCase().Build(World(pot: Pot(true, 180f), fire: Fire(1f, 0.6f, 2, true)));
+
+            Assert.That(hud.SetPower, Is.EqualTo(1f));
+            Assert.That(hud.EffectivePower, Is.EqualTo(0.6f));
+            Assert.That(hud.FireWeakened, Is.True);
+            Assert.That(hud.FlameStage, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void W15_05_鍋だけの冷却は補正後の温度をそのまま渡し火力の低下を示さない()
+        {
+            var hud = UseCase().Build(World(pot: Pot(true, 95.5f), fire: Fire(1f, 1f, 3, false)));
+
+            Assert.That(hud.Temperature, Is.EqualTo(95.5f));
+            Assert.That(hud.SetPower, Is.EqualTo(1f));
+            Assert.That(hud.EffectivePower, Is.EqualTo(1f));
+            Assert.That(hud.FireWeakened, Is.False);
+            Assert.That(hud.FlameStage, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void W15_05_焦げ間近の警告は次の皿に残らない()
+        {
+            var useCase = UseCase();
+
+            var nearBurn = useCase.Build(World(pot: Pot(true),
+                order: Order("fried_rice", 0, new[] { 0.5f, 0f }, burnRatio: 0.9f)));
+            var failed = useCase.Build(World(pot: Pot(false),
+                order: Order("fried_rice", 0, new[] { 0.5f, 0f }, burnRatio: 0.9f),
+                customer: new CustomerState("c1", ReactionIds.Angry, 30, 0f)));
+            var nextDish = useCase.Build(World(pot: Pot(true),
+                order: Order("mapo_tofu", 0, new[] { 0f, 0f }, burnRatio: 0f)));
+
+            Assert.That(nearBurn.Face, Is.EqualTo(PotFace.NearBurnWarning));
+            Assert.That(failed.Face, Is.EqualTo(PotFace.Normal));
+            Assert.That(nextDish.Face, Is.EqualTo(PotFace.Normal));
+        }
+
+        [Test]
+        public void 鍋側の表情は警告と完成が重なると警告を優先する()
+        {
+            var hud = UseCase().Build(World(pot: Pot(true),
+                order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, burnRatio: 0.85f)));
+
+            Assert.That(hud.Face, Is.EqualTo(PotFace.NearBurnWarning));
+            Assert.That(hud.Card.CookState, Is.EqualTo(DishCookState.Completed));
+        }
+
+        [Test]
+        public void 鍋側の表情は完成で喜びそれ以外は通常()
+        {
+            var useCase = UseCase();
+
+            var completed = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f)));
+            var overheated = useCase.Build(World(pot: Pot(true),
+                order: Order("fried_rice", 1, new[] { 1f, 1.1f }, 1.07f, burnRatio: 0.3f)));
+            var cooking = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 0, new[] { 0.5f, 0f })));
+            var empty = useCase.Build(World(pot: Pot(false)));
+
+            Assert.That(completed.Face, Is.EqualTo(PotFace.Completed));
+            Assert.That(overheated.Face, Is.EqualTo(PotFace.Completed));
+            Assert.That(cooking.Face, Is.EqualTo(PotFace.Normal));
+            Assert.That(empty.Face, Is.EqualTo(PotFace.Normal));
+        }
+
+        [Test]
+        public void 焦げ警告はしきい値を超えている間だけでしきい値ちょうどでは出ない()
+        {
+            var useCase = UseCase();
+
+            var atThreshold = useCase.Build(World(pot: Pot(true),
+                order: Order("fried_rice", 0, new[] { 0.5f, 0f }, burnRatio: NearBurn)));
+            var above = useCase.Build(World(pot: Pot(true),
+                order: Order("fried_rice", 0, new[] { 0.5f, 0f }, burnRatio: 0.81f)));
+
+            Assert.That(atThreshold.Face, Is.EqualTo(PotFace.Normal));
+            Assert.That(above.Face, Is.EqualTo(PotFace.NearBurnWarning));
+        }
+
+        [Test]
+        public void RegisterTypeIIIでHUDのHandlerを解決できる()
+        {
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance(Catalog());
+            builder.RegisterInstance<IGameOutput>(new FakeGameOutput(World(score: 7)));
+            builder.RegisterInstance<IGameControl>(new FakeGameControl());
+            builder.RegisterInstance<ISettingsScreen>(new FakeSettingsScreen());
+            builder.RegisterTypeIII();
+
+            using (var container = builder.Build())
+            {
+                Assert.That(container.Resolve<IHudHandler>().Hud.CurrentValue.Score, Is.EqualTo(7));
+            }
+        }
+
+        sealed class FakeGameOutput : IGameOutput, IDisposable
+        {
+            public readonly ReactiveProperty<WorldState> WorldProperty;
+            readonly ReactiveProperty<GameStatus> status;
+            readonly Subject<GameEvent> events = new Subject<GameEvent>();
+
+            public FakeGameOutput(WorldState initial)
+            {
+                WorldProperty = new ReactiveProperty<WorldState>(initial);
+                status = new ReactiveProperty<GameStatus>(initial.Status);
+            }
+
+            public ReadOnlyReactiveProperty<WorldState> World => WorldProperty;
+            public ReadOnlyReactiveProperty<GameStatus> Status => status;
+            public Observable<GameEvent> Events => events;
+
+            // 本物と同じく World → Status の順で配信する。
+            public void SetStatus(GameStatus value)
+            {
+                var current = WorldProperty.Value;
+                WorldProperty.Value = new WorldState(value, current.Statistics, current.RemainingTicks, current.Pot,
+                    current.Fire, current.Order, current.Customer, current.Hazards);
+                status.Value = value;
+            }
+
+            public void Dispose()
+            {
+                WorldProperty.Dispose();
+                status.Dispose();
+                events.Dispose();
+            }
+        }
+
+        sealed class FakeGameControl : IGameControl
+        {
+            public readonly List<ControlRequest> Requests = new List<ControlRequest>();
+            public int ExitCount;
+
+            public void Request(ControlRequest request) => Requests.Add(request);
+            public void Exit() => ExitCount++;
+        }
+
+        sealed class FakeSettingsScreen : ISettingsScreen, IDisposable
+        {
+            readonly ReactiveProperty<bool> isOpen = new ReactiveProperty<bool>(false);
+            public int OpenCount;
+
+            public ReadOnlyReactiveProperty<bool> IsOpen => isOpen;
+
+            public void Open()
+            {
+                OpenCount++;
+                isOpen.Value = true;
+            }
+
+            public void Close() => isOpen.Value = false;
+
+            public void Dispose() => isOpen.Dispose();
+        }
+    }
+}
