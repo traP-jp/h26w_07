@@ -33,7 +33,7 @@ namespace Hackathon26Win07.Game.Core.Board
         }
     }
 
-    internal static class BoardDispatcher
+    internal static partial class BoardDispatcher
     {
         public static BoardResult Step(BoardInput input, LayoutRule layout, HitShapeSet hitShapes,
             float potDistancePerTick, float fireDistancePerTick)
