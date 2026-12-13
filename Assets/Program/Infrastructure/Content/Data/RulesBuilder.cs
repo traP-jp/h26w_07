@@ -58,6 +58,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                     Ticks(dish.TimeLimitSec, 3600, $"{dish.Id}.timeLimitSec"), steps));
             }
             Require(dishes.Count > 0, "dishes");
+            // W38 の単品見本だけは抽選設定がなくても読み込める。
+            Require(dishes.Count == 1 || core.Difficulty != null, "difficulty");
 
             // D07 で炎は4段階、最大段階だけが虫を焼ける。
             Require(core.FlameStages.Length == 4, "flameStages");
