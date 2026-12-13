@@ -111,6 +111,7 @@ namespace Hackathon26Win07.Tests.EditMode
             // B10の仮登録とは切り離し、W38のテスト用制作データで本物の登録を検査する。
             var builder = new ContainerBuilder();
             builder.RegisterContent("W38");
+            builder.RegisterPresentationServices();
             using var root = builder.Build();
             using var game = root.CreateScope();
             using var result = root.CreateScope();
@@ -118,6 +119,10 @@ namespace Hackathon26Win07.Tests.EditMode
             var catalog = game.Resolve<PresentationCatalog>();
             Assert.That(result.Resolve<IGameRulesProvider>(), Is.SameAs(rules));
             Assert.That(result.Resolve<PresentationCatalog>(), Is.SameAs(catalog));
+            var texts = game.Resolve<IUiTextReader>();
+            Assert.That(result.Resolve<IUiTextReader>(), Is.SameAs(texts));
+            Assert.That(texts.GetText(CommonUiTextKeys.HighScore), Is.EqualTo("最高得点"));
+            Assert.That(game.Resolve<ISpriteResolver>(), Is.SameAs(result.Resolve<ISpriteResolver>()));
             Assert.That(catalog.Names[rules.GetRules().Dishes["fried_rice"].Id], Is.EqualTo("チャーハン"));
         }
 

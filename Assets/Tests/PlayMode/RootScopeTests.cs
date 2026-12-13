@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Infrastructure;
 using NUnit.Framework;
 using R3;
@@ -40,7 +41,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(root.Container.Resolve<IHighScoreStore>(), Is.SameAs(storage));
         }
 
-        sealed class InMemoryStorage : ISettingsStore, IHighScoreStore
+        internal sealed class InMemoryStorage : ISettingsStore, IHighScoreStore
         {
             StoredSettings settings = new StoredSettings();
             int score;
@@ -55,6 +56,59 @@ namespace Hackathon26Win07.Tests.PlayMode
     public sealed class RootScopeTests
     {
         [UnityTest]
+        public IEnumerator W31_04_TitleAssetsSurviveChildScopesAndAreReleasedWithTheRoot()
+        {
+            // 破棄まで検査するため、テストランナーが所有する Root と寿命を分ける。
+            var owner = Object.FindFirstObjectByType<RootLifetimeScope>();
+            var ownerImages = owner.Container.Resolve<ISpriteResolver>();
+            var ownerLogo = ownerImages.GetSprite(CommonSlotIds.TitleLogo);
+            ISpriteResolver images;
+            Sprite logo;
+            Texture2D texture;
+            using (var root = owner.CreateChild<RootLifetimeScope>(builder =>
+                builder.RegisterInstance(new IsolateRootStorage.InMemoryStorage()).As<ISettingsStore, IHighScoreStore>()))
+            {
+                var catalog = root.Container.Resolve<PresentationCatalog>();
+                IUiTextReader texts;
+                using (var start = root.CreateChild<StartLifetimeScope>())
+                {
+                    images = start.Container.Resolve<ISpriteResolver>();
+                    Assert.That(images, Is.Not.SameAs(ownerImages));
+                    texts = start.Container.Resolve<IUiTextReader>();
+                    logo = images.GetSprite(CommonSlotIds.TitleLogo);
+                    texture = logo.texture;
+                    Assert.That(logo.rect.width, Is.EqualTo(catalog.Slots[CommonSlotIds.TitleLogo].DummyWidthPx));
+                    foreach (var key in CommonUiTextKeys.Required)
+                        Assert.That(texts.GetText(key), Is.EqualTo(catalog.UiTexts[key]), key);
+                }
+                yield return null;
+                using (var game = root.CreateChild<GameLifetimeScope>())
+                {
+                    Assert.That(game.Container.Resolve<ISpriteResolver>(), Is.SameAs(images));
+                    Assert.That(game.Container.Resolve<IUiTextReader>(), Is.SameAs(texts));
+                    Assert.That(game.Container.Resolve<PresentationCatalog>(), Is.SameAs(catalog));
+                }
+                yield return null;
+                using (var again = root.CreateChild<StartLifetimeScope>())
+                {
+                    var resolver = again.Container.Resolve<ISpriteResolver>();
+                    Assert.That(resolver, Is.SameAs(images));
+                    Assert.That(again.Container.Resolve<IUiTextReader>(), Is.SameAs(texts));
+                    Assert.That(resolver.GetSprite(CommonSlotIds.TitleLogo), Is.SameAs(logo));
+                }
+                yield return null;
+                Assert.That(logo != null && texture != null, Is.True);
+            }
+            yield return null;
+            Assert.That(logo == null, Is.True);
+            Assert.That(texture == null, Is.True);
+            Assert.Throws<System.ObjectDisposedException>(() => images.GetSprite(CommonSlotIds.TitleLogo));
+            Assert.That(owner.Container.Resolve<ISpriteResolver>(), Is.SameAs(ownerImages));
+            Assert.That(ownerImages.GetSprite(CommonSlotIds.TitleLogo), Is.SameAs(ownerLogo));
+            Assert.That(ownerLogo != null, Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator W31_03_SettingsStayAvailableAndNotifyOnceAfterEachSceneChange()
         {
             yield return SceneManager.LoadSceneAsync("Start");
@@ -62,7 +116,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var first = Object.FindFirstObjectByType<StartLifetimeScope>();
             var audio = first.Container.Resolve<IAudioPlayer>();
             var sources = root.GetComponentsInChildren<AudioSource>();
-            Assert.That(sources, Has.Length.EqualTo(2));
+            Assert.That(sources, Has.Length.EqualTo(3));
             var settings = first.Container.Resolve<ISettingsReader>();
             var writer = root.Container.Resolve<ISettingsWriter>();
             float previous = settings.BgmVolume.CurrentValue;
