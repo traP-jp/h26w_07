@@ -1,3 +1,6 @@
+using System.Linq;
+using Hackathon26Win07.Game.Core.Random;
+
 namespace Hackathon26Win07.Game.Core.Order
 {
     // L0が調理後の値と、油・焦げ・加熱しすぎによる強制失敗の有無を渡す。
@@ -55,6 +58,43 @@ namespace Hackathon26Win07.Game.Core.Order
 
     internal static class OrderDispatcher
     {
+        public static OrderSelection Next(GameRules rules, long elapsed, OrderHistory history,
+            int rows, int? previousDelivery, RandomState random)
+        {
+            // W38の1品の見本は難易度設定なしでも受け取れる。
+            if (rules.Difficulty == null)
+                return new OrderSelection(rules.Dishes.Keys.First(), 0, rows == 1 ? 0 : 1, random);
+            double level = Difficulty.Level(rules.Difficulty, elapsed, rules.DurationTicks, history);
+            return Difficulty.SelectOrder(rules.Difficulty, level, rows, previousDelivery, random);
+        }
+
+        public static (bool Bug, FallingKind? Fall, RandomState Next) DrawHazards(
+            GameRules rules, long elapsed, OrderHistory history, bool tryBug, bool tryFall, RandomState random)
+        {
+            var rule = rules.Difficulty;
+            double level = Difficulty.Level(rule, elapsed, rules.DurationTicks, history);
+            bool bug = false;
+            FallingKind? fall = null;
+            if (tryBug)
+            {
+                var draw = random.Draw();
+                bug = Difficulty.SpawnBug(rule, level, draw.Sample);
+                random = draw.Next;
+            }
+            if (tryFall)
+            {
+                var draw = random.Draw();
+                random = draw.Next;
+                if (Difficulty.SpawnFall(rule, level, draw.Sample))
+                {
+                    var kind = random.Draw();
+                    fall = kind.Sample < (double)(decimal)rule.OilChance ? FallingKind.Oil : FallingKind.Ice;
+                    random = kind.Next;
+                }
+            }
+            return (bug, fall, random);
+        }
+
         public static OrderResult Step(OrderInput input, long timeLimit, long requiredTicks, int baseScore,
             decimal bugPenalty, long reactionTicks)
         {
@@ -80,7 +120,7 @@ namespace Hackathon26Win07.Game.Core.Order
 
             var result = decision.Value == DishFailure.None
                 ? Scoring.Deliver(baseScore, update.HeatedTicks, requiredTicks, update.Bugs, bugPenalty)
-                : new DishResult(decision.Value);
+                : new DishResult(decision.Value, update.Bugs);
             return OrderManagement.React(result, reactionTicks, Scoring.Add(input.Totals, result), true);
         }
     }

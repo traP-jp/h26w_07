@@ -38,6 +38,22 @@ namespace Hackathon26Win07.Game.Core.Cooking
 
     internal static class CookingDispatcher
     {
+        public static float ChangePower(float previous, FireInput input) => Heating.UpdateSetPower(previous, input);
+
+        public static bool IgnitesOil(FallingKind kind, bool hitFire) => HazardResolution.IgnitesOil(kind, hitFire);
+
+        public static BugResolution ResolveBug(int id, bool touchesPot, bool touchesFire, float power,
+            GameRules rules)
+        {
+            var maximum = rules.FlameStages[rules.FlameStages.Count - 1];
+            return HazardResolution.ResolveBug(id, touchesPot, touchesFire, power, maximum.MinPower);
+        }
+
+        public static CookingProgress Advance(DishRule dish, long heatedTicks, decimal burnPoints,
+            float temperature, GameRules rules) =>
+            CookingProgress.Advance(dish.Steps, heatedTicks, burnPoints, temperature, rules.BurnLimitTicks,
+                rules.BurnRecoveryRate, rules.OvercookLimit);
+
         public static HeatResult Heat(HeatInput input, IceRule ice, float ambientTemperature,
             float maximumTemperature, float heatingRange)
         {
