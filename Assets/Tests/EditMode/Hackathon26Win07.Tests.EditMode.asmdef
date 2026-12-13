@@ -2,6 +2,7 @@
   "name": "Hackathon26Win07.Tests.EditMode",
   "rootNamespace": "Hackathon26Win07.Tests.EditMode",
   "references": [
+    "Hackathon26Win07.Game.TypeI",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
     "Hackathon26Win07.CompositionRoot",
@@ -18,6 +19,7 @@
   "allowUnsafeCode": false,
   "overrideReferences": true,
   "precompiledReferences": [
+    "R3.dll",
     "nunit.framework.dll"
   ],
   "autoReferenced": false,
