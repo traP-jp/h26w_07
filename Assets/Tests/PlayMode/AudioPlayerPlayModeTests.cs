@@ -27,12 +27,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             try
             {
                 var sources = root.GetComponentsInChildren<AudioSource>();
-                Assert.That(sources, Has.Length.EqualTo(2));
-                var bgm = sources.Single(source => source.loop);
+                Assert.That(sources, Has.Length.EqualTo(3));
+                player.PlayBgm("placeholder_bgm");
+                var bgm = sources.Single(source => source.loop && source.clip != null && source.clip.name == "placeholder_bgm");
+                var loopSe = sources.Single(source => source.loop && source != bgm);
                 var se = sources.Single(source => !source.loop);
                 Assert.That(bgm.volume, Is.EqualTo(previousBgm));
                 Assert.That(se.volume, Is.EqualTo(previousSe));
-                player.PlayBgm("placeholder_bgm");
+                Assert.That(loopSe.volume, Is.EqualTo(previousSe));
+                Assert.That(loopSe.playOnAwake, Is.False);
+                Assert.That(loopSe.isPlaying, Is.False);
+                player.StartLoopSe("placeholder_se");
+                Assert.That(loopSe.isPlaying, Is.True);
                 player.PlaySe("placeholder_se");
                 Assert.That(bgm.isPlaying, Is.True);
                 Assert.That(se.isPlaying, Is.True);
@@ -44,15 +50,18 @@ namespace Hackathon26Win07.Tests.PlayMode
                     writer.SetBgmVolume(volume);
                     Assert.That(bgm.volume, Is.EqualTo(volume));
                     Assert.That(se.volume, Is.EqualTo(0.25f));
+                    Assert.That(loopSe.volume, Is.EqualTo(0.25f));
                 }
                 writer.SetBgmVolume(0.75f);
                 foreach (float volume in new[] { 0f, 1f })
                 {
                     writer.SetSeVolume(volume);
                     Assert.That(se.volume, Is.EqualTo(volume));
+                    Assert.That(loopSe.volume, Is.EqualTo(volume));
                     Assert.That(bgm.volume, Is.EqualTo(0.75f));
                 }
 
+                player.StopLoopSe("placeholder_se");
                 foreach (string scene in new[] { "Result", "Start" })
                 {
                     yield return SceneManager.LoadSceneAsync(scene);
@@ -64,6 +73,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                         Is.EqualTo(new[] { root }));
                     Assert.That(root.GetComponentsInChildren<AudioSource>(), Is.EquivalentTo(sources));
                     Assert.That(bgm.isPlaying, Is.True);
+                    Assert.That(loopSe.isPlaying, Is.False);
                 }
 
                 player.StopBgm();
@@ -73,9 +83,54 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
             finally
             {
+                player.StopLoopSe("placeholder_se");
                 player.StopBgm();
                 writer.SetBgmVolume(previousBgm);
                 writer.SetSeVolume(previousSe);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LoopStopsIndependentlyAndReusesItsSourceOnReentry()
+        {
+            yield return SceneManager.LoadSceneAsync("Start");
+            var root = Object.FindFirstObjectByType<RootLifetimeScope>();
+            var player = root.Container.Resolve<IAudioPlayer>();
+            try
+            {
+                player.PlayBgm("placeholder_bgm");
+                player.StartLoopSe("placeholder_se");
+                var sources = root.GetComponentsInChildren<AudioSource>();
+                var loopSe = sources.Single(source => source.loop && source.clip != null && source.clip.name == "placeholder_se");
+                var bgm = sources.Single(source => source.loop && source != loopSe);
+                var se = sources.Single(source => !source.loop);
+                player.StartLoopSe("placeholder_se");
+                player.StopLoopSe("placeholder_bgm");
+                Assert.That(loopSe.isPlaying, Is.True);
+                player.PlaySe("placeholder_se");
+                player.StopLoopSe("placeholder_se");
+                player.StopLoopSe("placeholder_se");
+                Assert.That(loopSe.isPlaying, Is.False);
+                Assert.That(loopSe.timeSamples, Is.Zero);
+                Assert.That(bgm.isPlaying, Is.True);
+                Assert.That(se.isPlaying, Is.True);
+
+                player.StartLoopSe("placeholder_se");
+                player.StopBgm();
+                Assert.That(loopSe.isPlaying, Is.True);
+                player.StopLoopSe("placeholder_se");
+                yield return SceneManager.LoadSceneAsync("Result");
+                yield return SceneManager.LoadSceneAsync("Start");
+                Assert.That(loopSe.isPlaying, Is.False);
+                var start = Object.FindFirstObjectByType<StartLifetimeScope>();
+                start.Container.Resolve<IAudioPlayer>().StartLoopSe("placeholder_se");
+                Assert.That(loopSe.isPlaying, Is.True);
+                Assert.That(root.GetComponentsInChildren<AudioSource>(), Is.EquivalentTo(sources));
+            }
+            finally
+            {
+                player.StopLoopSe("placeholder_se");
+                player.StopBgm();
             }
         }
     }
