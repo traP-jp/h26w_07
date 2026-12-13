@@ -28,15 +28,10 @@ namespace Hackathon26Win07.Tests.EditMode
                 new DishFailed(7, "dish.b", pot, DishFailureReason.Oil)
             };
             using var subject = new Subject<GameEvent>();
-            Observable<GameEvent> events = subject;
             var received = new List<GameEvent>();
             var dispatched = new List<string>();
 
-            using var subscription = events.Subscribe(e =>
-            {
-                received.Add(e);
-                dispatched.Add(Describe(e));
-            });
+            using var subscription = SubscribeByType(subject, received, dispatched);
             foreach (var e in sequence)
                 subject.OnNext(e);
 
@@ -54,6 +49,17 @@ namespace Hackathon26Win07.Tests.EditMode
                 "delivered 120",
                 "failed dish.b Oil 2,3"
             }));
+        }
+
+        // IGameOutput.Events と同じ型で受け取る。
+        private static IDisposable SubscribeByType(Observable<GameEvent> events, List<GameEvent> received,
+            List<string> dispatched)
+        {
+            return events.Subscribe(e =>
+            {
+                received.Add(e);
+                dispatched.Add(Describe(e));
+            });
         }
 
         private static string Describe(GameEvent e)
