@@ -19,7 +19,7 @@
 | [design/](design/) | `design/` | 各 Design の契約・判断理由・確認項目。承認状況は各文書と対応する Issue で確認する |
 | [extension-ideas.md](extension-ideas.md) | `26冬ハッカソン07班 拡張案（検討用）.md` | 拡張案（検討用）。採用・優先順位・対象バージョンは未定 |
 
-- コピー元は [正本の `18e708e`](https://github.com/fken57/h26w_07_docs_with_ai/tree/18e708e7c9d69c3a78d6ebe389f7794b1a62e32b)（2026-12-13、正本PR #27 反映後）。
+- コピー元は [正本の d42178a](https://github.com/fken57/h26w_07_docs_with_ai/tree/d42178a04723554659fc66740d05212f80ce7951)（2026-12-14、[正本PR #30](https://github.com/fken57/h26w_07_docs_with_ai/pull/30) の審査対象）。正本での統合後に同一内容であることを確認してから、この写しを main に取り込む。
 - 写しの本文には正本のファイル名が残る。日本語名のリンクを開くときは、上の対応表かコピー元を使う。`design/` 内のファイル名は正本と同じ。
 - 文書どうしが食い違うときは、AI も人も独断で決めず、影響を受ける担当者に確認する（team-development.md 冒頭・9）。
 
