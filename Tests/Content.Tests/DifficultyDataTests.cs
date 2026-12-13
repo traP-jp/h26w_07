@@ -1,5 +1,7 @@
 using System.IO;
 using System.Linq;
+using System.Text;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tests
@@ -44,6 +46,24 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(rules.Difficulty.Dishes[i].Early, Is.EqualTo(core.Difficulty.Dishes[dish.Id].Early));
                 Assert.That(rules.Difficulty.Dishes[i].Late, Is.EqualTo(core.Difficulty.Dishes[dish.Id].Late));
             }
+        }
+
+        [TestCase(2)]
+        [TestCase(5)]
+        [Category("C06-01")]
+        public void MultipleDishesRequireDifficultyInBalanceJson(int dishCount)
+        {
+            var directory = TestContext.CurrentContext.TestDirectory;
+            var fixture = ContentFiles.ReadFrom(Path.Combine(directory, "W38"));
+            var balance = JObject.Parse(File.ReadAllText(Path.Combine(directory, "C06", ContentFiles.Balance)));
+            var core = (JObject)balance["core"];
+            Assert.That(core.Remove("difficulty"), Is.True);
+            core["dishes"] = new JArray(core["dishes"].Take(dishCount));
+            var bytes = Encoding.UTF8.GetBytes(balance.ToString());
+            var data = ContentData.Read(file => file == ContentFiles.Balance ? bytes : fixture(file));
+
+            var error = Assert.Throws<InvalidDataException>(() => RulesBuilder.Build(data.Balance.Core, "normal"));
+            Assert.That(error.Message, Does.Contain("balance.json").And.Contain("core.difficulty"));
         }
 
         [Test, Category("C06-05")]
