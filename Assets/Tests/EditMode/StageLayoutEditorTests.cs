@@ -95,6 +95,25 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void ResizingAPortChangesTheSharedShapeForEveryPort()
+        {
+            var layout = Place();
+            Undo.IncrementCurrentGroup();
+            // 受け渡し口 3 の中心から右上へ 0.3・0.4 のところまでつまみを動かす → 半径 0.5
+            StageLayoutEditor.ResizePort(layout, StageLayoutEditor.Grip.Width, new Vector2(0.3f, 0.4f));
+            Assert.That(layout.PortShape.radius, Is.EqualTo(0.5f));
+
+            layout.PortShape = new HitShapeData { type = HitShapeType.Box, size = new Vector2(1f, 1f) };
+            StageLayoutEditor.ResizePort(layout, StageLayoutEditor.Grip.Depth, new Vector2(0f, -0.754f));
+            Assert.That(layout.PortShape.size, Is.EqualTo(new Vector2(1f, 1.51f)));
+            StageLayoutEditor.ResizePort(layout, StageLayoutEditor.Grip.Width, new Vector2(0.001f, 0f));
+            Assert.That(layout.PortShape.size.x, Is.EqualTo(0.01f), "0.01 未満にしない");
+
+            Undo.PerformUndo();
+            Assert.That(layout.PortShape.radius, Is.EqualTo(0.25f));
+        }
+
+        [Test]
         public void SavedSceneKeepsTheLayoutAndContentFilesDoNotChange()
         {
             var contentDirectory = Path.Combine(Path.GetTempPath(), "B05_" + Guid.NewGuid().ToString("N"));
@@ -173,7 +192,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 SceneManager.MoveGameObjectToScene(instance, scene);
                 return instance.AddComponent<HitShapeAuthoring>();
             }
-            var serialized = new SerializedObject(layout);
+            using var serialized = new SerializedObject(layout);
             serialized.FindProperty("pot").objectReferenceValue = Shape("pot");
             serialized.FindProperty("fire").objectReferenceValue = Shape("fire");
             serialized.FindProperty("bugPrefab").objectReferenceValue = Shape("bug");

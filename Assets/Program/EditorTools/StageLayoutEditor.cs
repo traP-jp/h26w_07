@@ -15,6 +15,9 @@ namespace Hackathon26Win07.EditorTools
     {
         public enum Point { AreaVertex, PotSpawn, FireSpawn, Port }
 
+        // 受け渡し口の判定形状の大きさを動かすつまみ。円は Width で半径を動かす
+        public enum Grip { Width, Depth }
+
         const string UndoLabel = "配置の変更";
         const float MarkerSize = 0.1f;
         static readonly Color AreaColor = new Color(0.3f, 0.85f, 1f);
@@ -71,6 +74,50 @@ namespace Hackathon26Win07.EditorTools
             Handle(layout, projection, Point.FireSpawn, 0, layout.FireSpawn, Handles.CircleHandleCap, SpawnColor);
             for (int i = 0; i < layout.Ports.Count; i++)
                 Handle(layout, projection, Point.Port, i, layout.Ports[i], Handles.RectangleHandleCap, PortColor);
+            // どの受け渡し口のつまみを動かしても、共通の portShape が変わり、すべての口が同じ形になる
+            for (int i = 0; i < layout.Ports.Count; i++)
+                SizeHandles(layout, projection, layout.Ports[i]);
+        }
+
+        static void SizeHandles(StageLayout layout, StageProjection projection, Vector2 port)
+        {
+            var data = layout.PortShape;
+            if (data.ToShape().FindProblem() != null) return;
+            bool circle = data.type == Game.Core.HitShapeType.Circle;
+            void SizeGrip(Grip grip, Vector2 local)
+            {
+                Vector3 world = projection.ToWorld(port + local);
+                Handles.color = PortColor;
+                EditorGUI.BeginChangeCheck();
+                var moved = Handles.FreeMoveHandle(world, HandleUtility.GetHandleSize(world) * MarkerSize * 0.6f,
+                    Vector3.zero, Handles.DotHandleCap);
+                if (EditorGUI.EndChangeCheck())
+                    ResizePort(layout, grip, projection.FromWorld(moved) - port);
+            }
+
+            SizeGrip(Grip.Width,
+                data.offset + Vector2.right * (circle ? data.radius : data.size.x / 2));
+            if (!circle)
+                SizeGrip(Grip.Depth, data.offset + Vector2.up * (data.size.y / 2));
+        }
+
+        // 受け渡し口の中心からの論理座標のずれ local で、共通の判定形状の大きさを決める。0.01 単位に丸め、0.01 未満にしない
+        public static void ResizePort(StageLayout layout, Grip grip, Vector2 local)
+        {
+            if (!float.IsFinite(local.x) || !float.IsFinite(local.y)) return;
+            static float Length(float value) => Mathf.Max(0.01f, EditorStage.Round(value));
+            var data = layout.PortShape;
+            var relative = local - data.offset;
+            if (data.type == Game.Core.HitShapeType.Circle)
+                data.radius = Length(relative.magnitude);
+            else if (grip == Grip.Width)
+                data.size.x = Length(Mathf.Abs(relative.x) * 2);
+            else
+                data.size.y = Length(Mathf.Abs(relative.y) * 2);
+            if (data.Equals(layout.PortShape)) return;
+            Undo.RecordObject(layout, "受け渡し口の判定形状の変更");
+            layout.PortShape = data;
+            EditorUtility.SetDirty(layout);
         }
 
         static void Handle(StageLayout layout, StageProjection projection, Point point, int index, Vector2 logical,
