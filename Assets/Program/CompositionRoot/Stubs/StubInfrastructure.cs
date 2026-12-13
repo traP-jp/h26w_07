@@ -47,11 +47,4 @@ namespace Hackathon26Win07.CompositionRoot
             return true;
         }
     }
-
-    sealed class StubAudioPlayer : IAudioPlayer
-    {
-        public void PlayBgm(string id) => Debug.Log($"[B10] BGM再生 {id}");
-        public void StopBgm() => Debug.Log("[B10] BGM停止");
-        public void PlaySe(string id) => Debug.Log($"[B10] SE再生 {id}");
-    }
 }
