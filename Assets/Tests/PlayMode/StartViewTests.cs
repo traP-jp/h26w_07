@@ -21,10 +21,12 @@ namespace Hackathon26Win07.Tests.PlayMode
     {
         GameObject cameraObject;
         StartView view;
+        TitleContent content;
 
         [SetUp]
         public void SetUp()
         {
+            content = new TitleContent();
             if (Camera.main == null)
                 cameraObject = new GameObject("Start Test Camera", typeof(Camera)) { tag = "MainCamera" };
         }
@@ -34,6 +36,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             if (view != null) Object.Destroy(view.gameObject);
             if (cameraObject != null) Object.Destroy(cameraObject);
+            content.Dispose();
         }
 
         [UnityTest]
@@ -130,21 +133,98 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(scaler.referenceResolution, Is.EqualTo(new Vector2(3840, 2160)));
             Assert.That(scaler.matchWidthOrHeight, Is.EqualTo(0.5f));
             var labels = view.GetComponentsInChildren<Text>().Select(text => text.text).ToList();
-            Assert.That(labels, Does.Contain("title.logo"));
-            Assert.That(labels, Does.Contain("character.pot.standing"));
-            Assert.That(labels, Does.Contain("character.fire.standing"));
-            Assert.That(labels.Count(label => label == "title.button"), Is.EqualTo(2));
+            // スロットIDは共通サービスが未納画像に描く。割当済み画像には重ねない。
+            var artwork = view.GetComponentsInChildren<Image>().Select(image => image.sprite).ToList();
+            Assert.That(artwork, Does.Contain(content.Art["title.logo"]));
+            Assert.That(artwork, Does.Contain(content.Art["character.pot.standing"]));
+            Assert.That(artwork, Does.Contain(content.Art["character.fire.standing"]));
+            Assert.That(artwork.Count(sprite => sprite == content.Art["title.button"]), Is.EqualTo(2));
+            Assert.That(labels, Has.Count.EqualTo(4));
+            Assert.That(labels, Does.Contain("ハイスコア"));
             Assert.That(labels, Does.Contain("開始"));
             Assert.That(labels, Does.Contain("設定"));
         }
 
-        IObjectResolver Mount(IStartHandler handler)
+        [UnityTest]
+        public IEnumerator W20_04_ReturningToTitleUsesTheSharedSpritesAndConfiguredText()
+        {
+            // ロゴと火は割当済み、鍋とボタンはサービスが作ったダミーを受け取る。
+            content.Labels[CommonUiTextKeys.Start] = "調理開始";
+            content.Labels[CommonUiTextKeys.Settings] = "環境設定";
+            content.Labels[CommonUiTextKeys.HighScore] = "最高記録";
+            for (int visit = 0; visit < 2; visit++)
+            {
+                using var handler = new Handler(850 + visit);
+                using (var scope = Mount(handler))
+                {
+                    yield return null;
+                    CheckImage("Logo", CommonSlotIds.TitleLogo);
+                    CheckImage("Pot", CommonSlotIds.PotStanding);
+                    CheckImage("Fire", CommonSlotIds.FireStanding);
+                    CheckImage("Play", CommonSlotIds.TitleButton);
+                    CheckImage("Settings", CommonSlotIds.TitleButton);
+                    Assert.That(Score(), Is.EqualTo((850 + visit).ToString()));
+                    Assert.That(view.GetComponentsInChildren<Text>().Single(t => t.name == "High Score").text,
+                        Is.EqualTo("最高記録"));
+                    var buttons = view.GetComponentsInChildren<Button>();
+                    Assert.That(buttons.Single(b => b.name == "Play").GetComponentInChildren<Text>().text,
+                        Is.EqualTo("調理開始"));
+                    Assert.That(buttons.Single(b => b.name == "Settings").GetComponentInChildren<Text>().text,
+                        Is.EqualTo("環境設定"));
+                    Click("Play");
+                    Click("Settings");
+                    Assert.That(handler.StartCalls, Is.EqualTo(1));
+                    Assert.That(handler.OpenCalls, Is.EqualTo(1));
+                    Object.Destroy(view.gameObject);
+                    yield return null;
+                }
+                Assert.That(content.Art.Values.All(sprite => sprite != null), Is.True);
+            }
+        }
+
+        void CheckImage(string name, string slot)
+        {
+            var image = view.GetComponentsInChildren<Image>().Single(item => item.name == name);
+            Assert.That(image.sprite, Is.SameAs(content.Art[slot]), name);
+            Assert.That(image.color, Is.EqualTo(Color.white), name);
+        }
+
+        [UnityTest]
+        public IEnumerator W20_04_LabelsWorkWhenTheScopeInitializesBeforeViewAwake()
+        {
+            var parent = new GameObject("Inactive title");
+            parent.SetActive(false);
+            try
+            {
+                using var handler = new Handler(850);
+                using var scope = Mount(handler, parent.transform);
+                parent.SetActive(true);
+                yield return null;
+                var buttons = view.GetComponentsInChildren<Button>();
+                Assert.That(buttons, Has.Length.EqualTo(2));
+                foreach (var button in buttons)
+                {
+                    var label = button.GetComponentInChildren<Text>();
+                    Assert.That(label.font != null, Is.True, button.name);
+                    Assert.That(label.text, Is.EqualTo(button.name == "Play" ? "開始" : "設定"));
+                    // 未納ボタンの下部には共通サービスがスロットIDを描く。
+                    Assert.That(label.rectTransform.anchorMin.y, Is.GreaterThanOrEqualTo(0.22f));
+                }
+            }
+            finally
+            {
+                Object.Destroy(parent);
+            }
+        }
+
+        IObjectResolver Mount(IStartHandler handler, Transform parent = null)
         {
             var prefab = Resources.Load<StartView>("StartView");
             Assert.That(prefab, Is.Not.Null);
-            view = Object.Instantiate(prefab);
+            view = Object.Instantiate(prefab, parent, false);
             var builder = new ContainerBuilder();
             builder.RegisterInstance(handler);
+            builder.RegisterInstance(content).As<ISpriteResolver, IUiTextReader>();
             builder.RegisterStartView(view);
             return builder.Build();
         }
@@ -164,6 +244,38 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(hits, Is.Not.Empty, name);
             Assert.That(hits[0].gameObject, Is.SameAs(button.gameObject));
             ExecuteEvents.Execute(hits[0].gameObject, pointer, ExecuteEvents.pointerClickHandler);
+        }
+
+        sealed class TitleContent : ISpriteResolver, IUiTextReader, IDisposable
+        {
+            public readonly Dictionary<string, string> Labels = new Dictionary<string, string>
+            {
+                [CommonUiTextKeys.Start] = "開始",
+                [CommonUiTextKeys.Settings] = "設定",
+                [CommonUiTextKeys.HighScore] = "ハイスコア"
+            };
+
+            public readonly Dictionary<string, Sprite> Art = new Dictionary<string, Sprite>
+            {
+                [CommonSlotIds.TitleLogo] = MakeSprite("LogoArt"),
+                [CommonSlotIds.FireStanding] = MakeSprite("FireArt"),
+                [CommonSlotIds.PotStanding] = MakeSprite(CommonSlotIds.PotStanding),
+                [CommonSlotIds.TitleButton] = MakeSprite(CommonSlotIds.TitleButton)
+            };
+
+            static Sprite MakeSprite(string name)
+            {
+                var sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1), Vector2.one * 0.5f);
+                sprite.name = name;
+                return sprite;
+            }
+
+            public Sprite GetSprite(string slotId) => Art[slotId];
+            public string GetText(string key) => Labels[key];
+            public void Dispose()
+            {
+                foreach (var sprite in Art.Values) Object.Destroy(sprite);
+            }
         }
 
         sealed class Handler : IStartHandler, IDisposable
