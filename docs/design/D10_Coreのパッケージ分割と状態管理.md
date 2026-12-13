@@ -98,7 +98,7 @@ Type IIはD02の制御要求を優先する。`Apply(ControlRequest)` では通�
 | 7 | Orderが未確定の受取済み注文の期限を判定する | 期限到達なら時間切れの失敗を確定する |
 | 8 | L0が営業終了を判定する | 最終Tickの確定分まで含める。未完了分は除外し、終了遷移時だけ営業結果を返す |
 
-受取待ちなら、食材が到着し、移動後の鍋が指定の受取口に接触し、`Interact` があるときにOrderが皿を生成する。接触は境界の一点でも成立する。同じ操作を納品に再利用しない。
+受取待ちなら、食材が到着し、移動後の鍋が指定の受け取り口に接触し、`Interact` があるときにOrderが皿を生成する。接触は境界の一点でも成立する。同じ操作を納品に再利用しない。
 
 手順3の妨害抽選と手順4の皿の更新には、通常Tick開始時の `DishState` を使う。受取Tickでも移動・火力・温度は更新するが、新しい皿の進捗と焦げは0に保ち、妨害抽選の乱数は消費しない。手順5〜7で結果が決まったら、その皿の残りの判定を省き、手順8は必ず行う。
 
@@ -125,7 +125,7 @@ Boardが火と鍋への命中を別々に返す。Heatingは設定火力を維�
 
 | Draft | 単独で確かめる規則 | 結合して確かめる境界 |
 |---|---|---|
-| [C01](https://github.com/orgs/traP-jp/projects/13/views/1?pane=issue&itemId=336455942) | Movement・Geometryの移動範囲と接触、Heatingの火力・温度 | 移動後の位置と絶対値・差分が同じTickの温度に反映される |
+| [C01](https://github.com/orgs/traP-jp/projects/13/views/1?pane=issue&itemId=336455942) | Movement・Geometryの移動可能範囲と接触、Heatingの火力・温度 | 移動後の位置と絶対値・差分が同じTickの温度に反映される |
 | [C02](https://github.com/orgs/traP-jp/projects/13/views/1?pane=issue&itemId=336455947) | CookingProgressの工程遷移・適温・焦げ・加熱しすぎ | 更新後の進捗と上限判定が採点に渡る |
 | [C03](https://github.com/orgs/traP-jp/projects/13/views/1?pane=issue&itemId=336455989) | OrderManagementの受取・期限・客交代、Scoringの丸め・品質 | 反応中も動ける。最終Tickを含め、確定した皿を一度だけ集計する |
 | [C04](https://github.com/orgs/traP-jp/projects/13/views/1?pane=issue&itemId=336455992) | HazardMotionの虫の動き、HazardResolutionの焼却優先 | 混入数が品質に反映され、焼却した虫は加算されない |
