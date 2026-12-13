@@ -28,6 +28,9 @@ namespace Hackathon26Win07.Game.Core
         public int BugId { get; }
         public Vector2F Position { get; }
 
+        // Position の Y を論理座標の Z として読む（D03 §4）。
+        public Vec2 LogicalPosition => new Vec2(Position.X, Position.Y);
+
         public BugBurned(long tick, int bugId, Vector2F position) : base(tick)
         {
             BugId = bugId;
