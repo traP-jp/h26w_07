@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 
@@ -62,12 +63,30 @@ namespace Hackathon26Win07.Infrastructure.Content
             return sizes;
         }
 
+        // image は art/ からの相対パス。検証と Resources.Load で同じ拡張子なしのキーを使う。
+        internal static string ImageResourceKey(string slotId, string image)
+        {
+            var segments = image.Split('/');
+            string file = segments[segments.Length - 1];
+            int dot = file.LastIndexOf('.');
+            if (dot <= 0 || string.IsNullOrWhiteSpace(file.Substring(0, dot)) ||
+                image.Any(c => char.IsControl(c) || "\\:*?\"<>|".Contains(c)) ||
+                segments.Any(part => string.IsNullOrWhiteSpace(part) || part == "." || part == "..") ||
+                !(image.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+                  image.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                  image.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException($"visuals.json: {slotId}.image は art/ からの相対パス（png・jpg・jpeg）で指定します: {image}");
+
+            return "art/" + image.Substring(0, image.LastIndexOf('.')).Normalize();
+        }
+
         internal static Dictionary<string, (SlotData Data, int Width, int Height)> GetSlots(
             IEnumerable<string> dishIds, VisualsData data)
         {
             var dishes = new HashSet<string>(dishIds, StringComparer.Ordinal);
             var sizes = GetDummySizes(dishes);
             var slots = new Dictionary<string, (SlotData, int, int)>(StringComparer.Ordinal);
+            var images = new Dictionary<string, (string SlotId, string Image)>(StringComparer.OrdinalIgnoreCase);
             void Add(string category, OrdinalMap<SlotData> group)
             {
                 foreach (var pair in group)
@@ -75,6 +94,15 @@ namespace Hackathon26Win07.Infrastructure.Content
                     var id = $"{category}.{pair.Key}";
                     if (!sizes.TryGetValue(id, out var size) || pair.Value == null)
                         throw new InvalidDataException($"visuals.json: スロット {id} が不正です");
+                    var image = pair.Value.Image;
+                    if (image != null)
+                    {
+                        string key = ImageResourceKey(id, image);
+                        if (images.TryGetValue(key, out var other) && other.Image != image)
+                            throw new InvalidDataException($"visuals.json: {other.SlotId}.image ({other.Image}) と " +
+                                $"{id}.image ({image}) は異なる画像に同じ Resources キー {key} を使っています");
+                        images[key] = (id, image);
+                    }
                     slots.Add(id, (pair.Value, size.Width, size.Height));
                 }
             }
