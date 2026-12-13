@@ -146,6 +146,31 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W20_04_ButtonGlyphsStayAboveTheDummySlotId()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            var buttons = view.GetComponentsInChildren<Button>();
+            Assert.That(buttons, Has.Length.EqualTo(2));
+            foreach (var button in buttons)
+            {
+                // フォントによって文字の下端がアンカーを越えるため、実際の描画頂点で比較する。
+                var label = button.GetComponentInChildren<Text>();
+                var mesh = label.canvasRenderer.GetMesh();
+                Assert.That(mesh, Is.Not.Null, button.name);
+                Assert.That(mesh.vertexCount, Is.Positive, button.name);
+                var rect = ((RectTransform)button.transform).rect;
+                foreach (var vertex in mesh.vertices)
+                {
+                    var point = button.transform.InverseTransformPoint(label.rectTransform.TransformPoint(vertex));
+                    Assert.That((point.y - rect.yMin) / rect.height, Is.InRange(0.22f, 1f), button.name);
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator W20_04_ReturningToTitleUsesTheSharedSpritesAndConfiguredText()
         {
             // ロゴと火は割当済み、鍋とボタンはサービスが作ったダミーを受け取る。

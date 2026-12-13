@@ -66,9 +66,9 @@ namespace Hackathon26Win07.Start
         {
             var label = new GameObject("Caption", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
             label.transform.SetParent(parent, false);
-            // 未納の画像では下部22%にスロットIDが入る。
-            label.rectTransform.anchorMin = new Vector2(0.04f, 0.24f);
-            label.rectTransform.anchorMax = new Vector2(0.96f, 0.94f);
+            // 下部22%の仮画像IDと、日本語フォントで枠から下にはみ出す字形の間を空ける。
+            label.rectTransform.anchorMin = new Vector2(0.04f, 0.38f);
+            label.rectTransform.anchorMax = new Vector2(0.96f, 1f);
             label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
             label.font = font;
             label.fontStyle = FontStyle.Bold;
