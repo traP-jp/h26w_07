@@ -1,0 +1,220 @@
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeI;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Layouts;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.Utilities;
+
+namespace Hackathon26Win07.Tests.EditMode
+{
+    public sealed class GameInputViewTests : InputTestFixture
+    {
+        const float Tolerance = 1e-6f;
+
+        RecordingInputHandler handler;
+
+        // View と Presenter は各テストで using を使って作り、InputTestFixture の後始末より先に破棄する。
+        public override void Setup()
+        {
+            base.Setup();
+            // 状態が届いた機器を lastUpdateTime で見分けるので、時刻を0より先に進めておく。
+            currentTime = 1;
+            InputSystem.RegisterLayout<TestKnob>();
+            handler = new RecordingInputHandler();
+        }
+
+        [Test]
+        public void W09_01_鍋と火の方向を分け_押し続けても押下は1回()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            presenter.Start();
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.RightArrow));
+            InputSystem.Update();
+
+            AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+            AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+
+            Press(keyboard.leftShiftKey);
+            InputSystem.Update();
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+
+            Release(keyboard.leftShiftKey);
+            Press(keyboard.leftShiftKey);
+            Assert.That(handler.Interacts, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void W09_02_接続だけでは送らず最初の有効値0を渡す()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+
+            var knob = InputSystem.AddDevice<TestKnob>();
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Is.Empty);
+
+            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0 });
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Is.EqualTo(new float?[] { 0f }));
+        }
+
+        [Test]
+        public void W09_02_切断した機器の方向だけ解除し_再接続で古い押下を出さない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var player1 = InputSystem.AddDevice<Keyboard>("Player1");
+            var player2 = InputSystem.AddDevice<Keyboard>("Player2");
+            presenter.Start();
+
+            InputSystem.QueueStateEvent(player1, new KeyboardState(Key.W));
+            InputSystem.QueueStateEvent(player2, new KeyboardState(Key.RightArrow, Key.LeftShift));
+            InputSystem.Update();
+            AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+            AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+
+            InputSystem.RemoveDevice(player2);
+            InputSystem.Update();
+            AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+            AssertDirections(handler.FireMoves, new Vector2F(1, 0), new Vector2F(0, 0));
+
+            // 押したまま再接続する。方向は今の状態を取り直し、左Shift は新しい押下にしない。
+            InputSystem.AddDevice(player2);
+            InputSystem.QueueStateEvent(player2, new KeyboardState(Key.RightArrow, Key.LeftShift));
+            InputSystem.Update();
+            AssertDirections(handler.FireMoves, new Vector2F(1, 0), new Vector2F(0, 0), new Vector2F(1, 0));
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+
+            Release(player2.leftShiftKey);
+            Press(player2.leftShiftKey);
+            Assert.That(handler.Interacts, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void W09_04_静止したつまみの値を取り_切断でnull_再接続後は届いた値だけ渡す()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var knob = InputSystem.AddDevice<TestKnob>();
+            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.70f });
+            InputSystem.Update();
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            presenter.Start();
+
+            // 回さなくても、有効化した時点の位置を渡す。方向キーと同時に使える。
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow));
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(0.70f).Within(Tolerance));
+            AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+
+            InputSystem.RemoveDevice(knob);
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(2));
+            Assert.That(handler.KnobPositions[1], Is.Null);
+
+            InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0, 1) });
+            InputSystem.Update();
+            Assert.That(handler.Wheels, Has.Count.EqualTo(1));
+            Assert.That(handler.Wheels[0], Is.GreaterThan(0));
+
+            InputSystem.AddDevice(knob);
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(2));
+
+            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.30f });
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(3));
+            Assert.That(handler.KnobPositions[2], Is.EqualTo(0.30f).Within(Tolerance));
+        }
+
+        [Test]
+        public void ホイール1目盛りを仮の量に換算する()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var mouse = InputSystem.AddDevice<Mouse>();
+            presenter.Start();
+
+            InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0, -1) });
+            InputSystem.Update();
+
+            Assert.That(handler.Wheels, Has.Count.EqualTo(1));
+            Assert.That(handler.Wheels[0], Is.LessThan(0).And.GreaterThanOrEqualTo(-GameInputPresenter.PowerPerWheelNotch - Tolerance));
+        }
+
+        static void AssertDirections(List<Vector2F> actual, params Vector2F[] expected)
+        {
+            Assert.That(actual, Has.Count.EqualTo(expected.Length), Describe(actual));
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Assert.That(actual[i].X, Is.EqualTo(expected[i].X).Within(Tolerance), Describe(actual));
+                Assert.That(actual[i].Y, Is.EqualTo(expected[i].Y).Within(Tolerance), Describe(actual));
+            }
+        }
+
+        static string Describe(List<Vector2F> moves)
+        {
+            var parts = new List<string>();
+            foreach (var move in moves) parts.Add($"({move.X}, {move.Y})");
+            return "実際: " + string.Join(" ", parts);
+        }
+
+        static class TestInputActions
+        {
+            // 本物の入力設定を複製し、未割り当ての Fire/Knob にだけテスト用のつまみを割り当てる。
+            public static InputActionAsset Create()
+            {
+                var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+                var actions = Object.Instantiate(source);
+                actions.FindAction("Fire/Knob", true).AddBinding("<TestKnob>/position");
+                return actions;
+            }
+        }
+
+        sealed class RecordingInputHandler : IGameInputHandler
+        {
+            public List<Vector2F> PotMoves { get; } = new List<Vector2F>();
+            public List<Vector2F> FireMoves { get; } = new List<Vector2F>();
+            public List<float?> KnobPositions { get; } = new List<float?>();
+            public List<float> Wheels { get; } = new List<float>();
+            public int Interacts { get; private set; }
+            public int TogglePauses { get; private set; }
+
+            public void OnPotMove(Vector2F direction) => PotMoves.Add(direction);
+            public void OnFireMove(Vector2F direction) => FireMoves.Add(direction);
+            public void OnInteract() => Interacts++;
+            public void OnKnobPosition(float? normalizedPosition) => KnobPositions.Add(normalizedPosition);
+            public void OnWheel(float normalizedDelta) => Wheels.Add(normalizedDelta);
+            public void OnTogglePause() => TogglePauses++;
+        }
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 4)]
+    public struct TestKnobState : IInputStateTypeInfo
+    {
+        [InputControl(name = "position", layout = "Axis")]
+        [FieldOffset(0)]
+        public float position;
+
+        public FourCC format => new FourCC('T', 'K', 'N', 'B');
+    }
+
+    // 自作つまみの代わり。実機の軸パスは H01 #81 で決まる。
+    [InputControlLayout(stateType = typeof(TestKnobState))]
+    public sealed class TestKnob : InputDevice
+    {
+    }
+}
