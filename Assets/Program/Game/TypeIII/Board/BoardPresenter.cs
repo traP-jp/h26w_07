@@ -204,7 +204,8 @@ namespace Hackathon26Win07.Game.TypeIII
             ShowShadow(view, entry.Shadow, slot, foot, elevation);
         }
 
-        // 判定の輪郭（形状のずれを含む）を1点ずつ投影し、囲む四角に影を描く（12.3・12.5）
+        // 判定の輪郭（形状のずれを含む）を1点ずつ投影し、囲む四角に影を描く（12.3・12.5）。
+        // 盤面の外へはみ出した輪郭は投影できない（無限大・NaN になる）ことがあり、そのときは影を出さない
         void ShowShadow(EntityView view, HitShape shape, SlotVisual slot, Vector2 foot, float elevation)
         {
             var stage = _catalog.Stage;
@@ -218,12 +219,22 @@ namespace Hackathon26Win07.Game.TypeIII
             foreach (var point in shape.Outline())
             {
                 var world = _projection.LocalToWorld(new Vector2(point.X, point.Z), foot, false);
+                if (!IsFinite(world))
+                {
+                    view.HideShadow();
+                    return;
+                }
                 min = Vector2.Min(min, world);
                 max = Vector2.Max(max, world);
             }
             var fade = stage.ShadowFadeElevation > 0f ? Mathf.Clamp01(1f - elevation / stage.ShadowFadeElevation) : 1f;
             view.ShowShadow(_shadowSprites.For(shape.Type), stage.ShadowOpacity * fade,
                 (Vector3)((min + max) / 2f - foot), max - min);
+        }
+
+        static bool IsFinite(Vector2 v)
+        {
+            return !float.IsNaN(v.x) && !float.IsInfinity(v.x) && !float.IsNaN(v.y) && !float.IsInfinity(v.y);
         }
 
         // シーン所有者がシーンに置いた固定の絵（調理台・ベルト・背景）。変形させず、置いた位置のまま描く

@@ -146,7 +146,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.Warning, opacity: 0.5f);
             var falling = new BoardItem(new Vec2(3, 3), GameSlotIds.Ice, elevation: 1.5f);
 
-            _board.Value = Display(hazards: new[] { new HazardDisplay(9, warning, falling) });
+            _board.Value = Display(hazards: new[] { new HazardDisplay(9, HazardKinds.Ice, warning, falling) });
 
             Assert.That(Art(View("hazard.9")).color.a, Is.EqualTo(0.5f).Within(Tolerance));
             var foot = View("hazard.9.falling").transform.position;
@@ -172,6 +172,36 @@ namespace Hackathon26Win07.Tests.PlayMode
             var expectedWidth = projection.ToWorld(new Vector2(PotAt.X + 1f, PotAt.Z)).x
                 - projection.ToWorld(new Vector2(PotAt.X - 1f, PotAt.Z)).x;
             Assert.That(potShadow.bounds.size.x, Is.EqualTo(expectedWidth).Within(0.02f));
+        }
+
+        [UnityTest]
+        public IEnumerator 判定の輪郭が投影できない位置では影を消し_戻ると再び描く()
+        {
+            // 奥ほど狭い台形の盤面。足元 (6, 0.5) では、奥行き 3 の箱の手前側が盤面の外の投影できない所に出る
+            _presenter.Dispose();
+            Object.Destroy(_view.gameObject);
+            var corners = new[] { new Vector2F(0, 0), new Vector2F(14, 0), new Vector2F(8, 9), new Vector2F(6, 9) };
+            _board.Value = Display(hazards: new[] { Bug(1, 6, 3) });
+            _view = new GameObject("BoardView").AddComponent<BoardView>();
+            _presenter = new BoardPresenter(_handler, _view, Catalog(corners), _sprites, Shapes(bug: HitShape.Box(new Vec2(2, 3))));
+            _presenter.Initialize();
+            yield return null;
+
+            var bug = View("hazard.1");
+            Assert.That(Shadow(bug).enabled, Is.True, "通常の位置では影を描く");
+            AssertFinite(Shadow(bug).transform);
+
+            _board.Value = Display(hazards: new[] { Bug(1, 6, 0.5f) });
+            yield return null;
+            Assert.That(View("hazard.1"), Is.SameAs(bug));
+            Assert.That(Shadow(bug).enabled, Is.False, "投影できない輪郭では影を出さない");
+            AssertFinite(bug.transform);
+            AssertFinite(Shadow(bug).transform);
+
+            _board.Value = Display(hazards: new[] { Bug(1, 6, 3) });
+            yield return null;
+            Assert.That(Shadow(bug).enabled, Is.True, "通常の位置に戻ると再び描く");
+            AssertFinite(Shadow(bug).transform);
         }
 
         [Test]
@@ -204,6 +234,15 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         int SortingOrder(string key) => Art(View(key)).sortingOrder;
+
+        static void AssertFinite(Transform t)
+        {
+            foreach (var v in new[] { t.position, t.localPosition, t.localScale })
+            {
+                Assert.That(float.IsNaN(v.x) || float.IsInfinity(v.x) || float.IsNaN(v.y) || float.IsInfinity(v.y)
+                    || float.IsNaN(v.z) || float.IsInfinity(v.z), Is.False, t.name + " に非有限値: " + v);
+            }
+        }
 
         static SpriteRenderer Art(EntityView view)
         {
@@ -245,10 +284,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             return new BoardItem(PotAt, slotId, smoking ? GameSlotIds.Smoke : null);
         }
 
-        static HazardDisplay Bug(int id, float x, float z) => new HazardDisplay(id, new BoardItem(new Vec2(x, z), GameSlotIds.Bug));
+        static HazardDisplay Bug(int id, float x, float z) => new HazardDisplay(id, HazardKinds.Bug, new BoardItem(new Vec2(x, z), GameSlotIds.Bug));
 
-        static PresentationCatalog Catalog()
+        static PresentationCatalog Catalog(Vector2F[] corners = null)
         {
+            corners = corners ?? new[] { new Vector2F(-8, -4), new Vector2F(8, -4), new Vector2F(5.6f, 0.4f), new Vector2F(-5.6f, 0.4f) };
             var slots = new Dictionary<string, SlotVisual>
             {
                 [GameSlotIds.Pot] = Slot(shadow: true, elevation: 0.5f),
@@ -266,8 +306,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             };
             var empty = new Dictionary<string, string>();
             return new PresentationCatalog(
-                new StageVisualRule(new GameRules(1, "none", 12, 6), new Vector2F(-8, -4), new Vector2F(8, -4),
-                    new Vector2F(5.6f, 0.4f), new Vector2F(-5.6f, 0.4f), new Vec2(6, 3), ShadowOpacity, ShadowFadeElevation),
+                new StageVisualRule(new GameRules(1, "none", 12, 6), corners[0], corners[1],
+                    corners[2], corners[3], new Vec2(6, 3), ShadowOpacity, ShadowFadeElevation),
                 new PresentationRules(0.9f, 0.7f, 0.8f, ChillFlameScale, "#0080FF", 0.5f, 0.5f, 3f),
                 slots, empty, empty, new Dictionary<string, IReadOnlyList<string>>());
         }
@@ -277,12 +317,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             return new SlotVisual(null, 1f, new Vector2F(0.5f, 0f), order, elevation, shadow, 100, 100);
         }
 
-        static HitShapeSet Shapes()
+        static HitShapeSet Shapes(HitShape bug = null)
         {
             return new HitShapeSet(
                 HitShape.Ellipse(new Vec2(2, 1)),
                 HitShape.Circle(0.4f),
-                HitShape.Circle(0.3f),
+                bug ?? HitShape.Circle(0.3f),
                 HitShape.Circle(0.5f),
                 HitShape.Box(new Vec2(0.6f, 0.6f)));
         }
