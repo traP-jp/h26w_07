@@ -72,12 +72,16 @@ namespace Hackathon26Win07.Infrastructure.Content
             Require(core.Session.DurationSec >= 1, "session.durationSec");
             Require(core.Overcook.LimitPct > 100 && core.Overcook.LimitPct <= 1000, "overcook.limitPct");
             Require(core.Quality.BugPenaltyPct >= 0 && core.Quality.BugPenaltyPct <= 100, "quality.bugPenaltyPct");
+            float ambientTemp = InRange(core.Heat.AmbientTemp, -50, 1000, "heat.ambientTemp");
+            float maxTemp = InRange(core.Heat.MaxTemp, 0, 1000, "heat.maxTemp");
+            if (maxTemp <= ambientTemp)
+                throw new InvalidDataException("balance.json: core.heat.maxTemp は core.heat.ambientTemp より高くしてください");
+
             return new GameRules(
                 Ticks(core.Session.DurationSec, 3600, "session.durationSec"), randomEventPolicyId,
                 InRange(core.Board.Width, 1, 100, "board.width"), InRange(core.Board.Depth, 1, 100, "board.depth"),
                 Speed(core.Movement.PotSpeed, "movement.potSpeed"), Speed(core.Movement.FireSpeed, "movement.fireSpeed"),
-                InRange(core.Heat.AmbientTemp, -50, 1000, "heat.ambientTemp"),
-                InRange(core.Heat.MaxTemp, 0, 1000, "heat.maxTemp"),
+                ambientTemp, maxTemp,
                 InRange(core.Heat.ReachDistance, float.Epsilon, 100, "heat.reachDistance"),
                 dishes.Values, flames,
                 Ticks(core.Burn.LimitSec, 600, "burn.limitSec"),
