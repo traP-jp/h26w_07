@@ -5,7 +5,7 @@ using Hackathon26Win07.Game.Core;
 
 namespace Hackathon26Win07.Contracts.Game
 {
-    // 画像はパスで渡す。Sprite の生成とキャッシュは表示側の責務。
+    // 画像はパスで渡す。Sprite の生成とキャッシュは Infrastructure.Content が担う。
     public sealed class SlotVisual
     {
         public string Image { get; }
