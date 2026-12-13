@@ -263,11 +263,17 @@ namespace Hackathon26Win07.Tests.EditMode
             using (handler.Hud.Subscribe(h => scores.Add(h.Score)))
             using (handler.MenuOpen.Subscribe(menu.Add))
             {
+                Assert.That(output.WorldSubscriberCount, Is.EqualTo(1));
+                Assert.That(output.StatusSubscriberCount, Is.EqualTo(1));
+
                 handler.Dispose();
                 output.WorldProperty.Value = World(score: 2);
                 output.SetStatus(GameStatus.Paused);
             }
 
+            // Handler 自身の値を閉じるだけでなく、IGameOutput への購読も解除していること
+            Assert.That(output.WorldSubscriberCount, Is.EqualTo(0));
+            Assert.That(output.StatusSubscriberCount, Is.EqualTo(0));
             Assert.That(scores, Is.EqualTo(new[] { 1 }));
             Assert.That(menu, Is.EqualTo(new[] { false }));
         }
@@ -395,7 +401,8 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var builder = new ContainerBuilder();
             builder.RegisterInstance(Catalog());
-            builder.RegisterInstance<IGameOutput>(new FakeGameOutput(World(score: 7)));
+            using var output = new FakeGameOutput(World(score: 7));
+            builder.RegisterInstance<IGameOutput>(output);
             builder.RegisterInstance<IGameControl>(new FakeGameControl());
             builder.RegisterInstance<ISettingsScreen>(new FakeSettingsScreen());
             builder.RegisterTypeIII();
@@ -403,7 +410,13 @@ namespace Hackathon26Win07.Tests.EditMode
             using (var container = builder.Build())
             {
                 Assert.That(container.Resolve<IHudHandler>().Hud.CurrentValue.Score, Is.EqualTo(7));
+                Assert.That(output.WorldSubscriberCount, Is.EqualTo(1));
+                Assert.That(output.StatusSubscriberCount, Is.EqualTo(1));
             }
+
+            // Scope の破棄で HudHandler が Dispose され、購読が解除される
+            Assert.That(output.WorldSubscriberCount, Is.EqualTo(0));
+            Assert.That(output.StatusSubscriberCount, Is.EqualTo(0));
         }
 
         sealed class FakeGameOutput : IGameOutput, IDisposable
@@ -411,16 +424,24 @@ namespace Hackathon26Win07.Tests.EditMode
             public readonly ReactiveProperty<WorldState> WorldProperty;
             readonly ReactiveProperty<GameStatus> status;
             readonly Subject<GameEvent> events = new Subject<GameEvent>();
+            readonly CountingProperty<WorldState> world;
+            readonly CountingProperty<GameStatus> countedStatus;
 
             public FakeGameOutput(WorldState initial)
             {
                 WorldProperty = new ReactiveProperty<WorldState>(initial);
                 status = new ReactiveProperty<GameStatus>(initial.Status);
+                world = new CountingProperty<WorldState>(WorldProperty);
+                countedStatus = new CountingProperty<GameStatus>(status);
             }
 
-            public ReadOnlyReactiveProperty<WorldState> World => WorldProperty;
-            public ReadOnlyReactiveProperty<GameStatus> Status => status;
+            public ReadOnlyReactiveProperty<WorldState> World => world;
+            public ReadOnlyReactiveProperty<GameStatus> Status => countedStatus;
             public Observable<GameEvent> Events => events;
+
+            // いま World・Status を購読している数（購読解除の漏れを見つけるため）
+            public int WorldSubscriberCount => world.SubscriberCount;
+            public int StatusSubscriberCount => countedStatus.SubscriberCount;
 
             // 本物と同じく World → Status の順で配信する。
             public void SetStatus(GameStatus value)
@@ -436,6 +457,43 @@ namespace Hackathon26Win07.Tests.EditMode
                 WorldProperty.Dispose();
                 status.Dispose();
                 events.Dispose();
+            }
+        }
+
+        // 中の ReactiveProperty をそのまま流しつつ、購読の数を増減させる包み
+        sealed class CountingProperty<T> : ReadOnlyReactiveProperty<T>
+        {
+            readonly ReactiveProperty<T> inner;
+
+            public CountingProperty(ReactiveProperty<T> inner)
+            {
+                this.inner = inner;
+            }
+
+            public int SubscriberCount { get; private set; }
+
+            public override T CurrentValue => inner.CurrentValue;
+
+            protected override IDisposable SubscribeCore(Observer<T> observer)
+            {
+                SubscriberCount++;
+                var subscription = inner.Subscribe(observer.OnNext, observer.OnErrorResume, observer.OnCompleted);
+                var released = false;
+                return Disposable.Create(() =>
+                {
+                    if (released)
+                    {
+                        return;
+                    }
+                    released = true;
+                    SubscriberCount--;
+                    subscription.Dispose();
+                });
+            }
+
+            // 中の Property は FakeGameOutput が閉じる
+            public override void Dispose()
+            {
             }
         }
 
