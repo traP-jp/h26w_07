@@ -14,7 +14,6 @@ namespace Hackathon26Win07.Tests.PlayMode
     // 盤面の Model（W13）・Presenter・View（W14）を本物のまま組み立てる。公開状態は BoardViewCheck が流す。
     public sealed class BoardViewCheckScope : LifetimeScope
     {
-        [SerializeField] BoardView boardView;
         [SerializeField] BoardViewCheck check;
 
         protected override void Configure(IContainerBuilder builder)
@@ -38,7 +37,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             builder.RegisterInstance(BoardViewCheck.Layout(catalog.Stage));
             builder.RegisterInstance(BoardViewCheck.Shapes());
             builder.RegisterComponent(check).As<IGameOutput>();
-            builder.RegisterBoard(boardView);
+            builder.RegisterBoard();
         }
     }
 }

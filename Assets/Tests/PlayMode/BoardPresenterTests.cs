@@ -107,6 +107,17 @@ namespace Hackathon26Win07.Tests.PlayMode
             _board.Value = Display(dish: Dish("dish.mapo_tofu.cooking", smoking: false));
             yield return null;
             Assert.That(Children("pot.overlay"), Is.EqualTo(0));
+
+            // 煙が出たまま提出して鍋が空になる。中身と煙が両方消える
+            _board.Value = Display(dish: Dish("dish.mapo_tofu.cooking", smoking: true));
+            yield return null;
+            Assert.That(ContentRenderer(View("pot")).enabled, Is.True);
+            Assert.That(Children("pot.overlay"), Is.EqualTo(1));
+            _board.Value = Display(dish: null);
+            yield return null;
+            Assert.That(ContentRenderer(View("pot")).enabled, Is.False, "空の鍋に中身を描かない");
+            Assert.That(ContentRenderer(View("pot")).sprite, Is.Null);
+            Assert.That(Children("pot.overlay"), Is.EqualTo(0), "空の鍋に煙を残さない");
         }
 
         [UnityTest, Description("W14-06")]
@@ -175,9 +186,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator 判定の輪郭が投影できない位置では影を消し_戻ると再び描く()
+        public IEnumerator 判定の輪郭が地平線を越えるか地平線の近くまではみ出す位置では影を消し_戻ると再び描く()
         {
-            // 奥ほど狭い台形の盤面。足元 (6, 0.5) では、奥行き 3 の箱の手前側が盤面の外の投影できない所に出る
+            // 奥ほど狭い台形の盤面（調理台の絵は 14×9 ユニットに収まる）。奥行き 3 の箱の手前の辺は、
+            // 足元 z=0.5 でちょうど地平線（射影の分母が 0）に、z=0.45・0.4 では地平線の向こうに出る。
+            // z=0.6 では地平線の手前だが、影は約 23×102 ユニットになり調理台の絵より大きい
             _presenter.Dispose();
             Object.Destroy(_view.gameObject);
             var corners = new[] { new Vector2F(0, 0), new Vector2F(14, 0), new Vector2F(8, 9), new Vector2F(6, 9) };
@@ -191,17 +204,20 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Shadow(bug).enabled, Is.True, "通常の位置では影を描く");
             AssertFinite(Shadow(bug).transform);
 
-            _board.Value = Display(hazards: new[] { Bug(1, 6, 0.5f) });
-            yield return null;
-            Assert.That(View("hazard.1"), Is.SameAs(bug));
-            Assert.That(Shadow(bug).enabled, Is.False, "投影できない輪郭では影を出さない");
-            AssertFinite(bug.transform);
-            AssertFinite(Shadow(bug).transform);
+            foreach (var z in new[] { 0.6f, 0.5f, 0.45f, 0.4f })
+            {
+                _board.Value = Display(hazards: new[] { Bug(1, 6, z) });
+                yield return null;
+                Assert.That(View("hazard.1"), Is.SameAs(bug));
+                Assert.That(Shadow(bug).enabled, Is.False, $"足元 z={z}: 投影できない輪郭では影を出さない");
+                AssertFinite(bug.transform);
+                AssertFinite(Shadow(bug).transform);
 
-            _board.Value = Display(hazards: new[] { Bug(1, 6, 3) });
-            yield return null;
-            Assert.That(Shadow(bug).enabled, Is.True, "通常の位置に戻ると再び描く");
-            AssertFinite(Shadow(bug).transform);
+                _board.Value = Display(hazards: new[] { Bug(1, 6, 3) });
+                yield return null;
+                Assert.That(Shadow(bug).enabled, Is.True, $"足元 z={z} から通常の位置に戻ると再び描く");
+                AssertFinite(Shadow(bug).transform);
+            }
         }
 
         [Test]

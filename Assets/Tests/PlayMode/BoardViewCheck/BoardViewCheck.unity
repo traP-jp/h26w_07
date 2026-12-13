@@ -212,7 +212,6 @@ MonoBehaviour:
     TypeName: 
   autoRun: 1
   autoInjectGameObjects: []
-  boardView: {fileID: 1444264720}
   check: {fileID: 965085463}
 --- !u!114 &965085463
 MonoBehaviour:

@@ -29,6 +29,9 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly List<string> _released = new List<string>();
         readonly Color _chillTint;
 
+        // 調理台の絵（四隅）を囲む四角の大きさ。影がこれより大きければ、輪郭が地平線の近くまではみ出している
+        readonly Vector2 _stageSize;
+
         IDisposable _subscription;
         BoardDisplay _current;
 
@@ -45,6 +48,8 @@ namespace Hackathon26Win07.Game.TypeIII
             _sprites = sprites ?? throw new ArgumentNullException(nameof(sprites));
             _shapes = shapes ?? throw new ArgumentNullException(nameof(shapes));
             _projection = new StageProjection(catalog.Stage);
+            _stageSize = Vector2.Max(Vector2.Max(_projection.FrontLeft, _projection.FrontRight), Vector2.Max(_projection.BackRight, _projection.BackLeft))
+                - Vector2.Min(Vector2.Min(_projection.FrontLeft, _projection.FrontRight), Vector2.Min(_projection.BackRight, _projection.BackLeft));
             _chillTint = ColorUtility.TryParseHtmlString(catalog.Rules.ChillFlameTint, out var tint) ? tint : Color.white;
         }
 
@@ -201,12 +206,13 @@ namespace Hackathon26Win07.Game.TypeIII
                 view.HideContent();
             }
 
-            ShowShadow(view, entry.Shadow, slot, foot, elevation);
+            ShowShadow(view, entry.Shadow, slot, logical, foot, elevation);
         }
 
         // 判定の輪郭（形状のずれを含む）を1点ずつ投影し、囲む四角に影を描く（12.3・12.5）。
-        // 盤面の外へはみ出した輪郭は投影できない（無限大・NaN になる）ことがあり、そのときは影を出さない
-        void ShowShadow(EntityView view, HitShape shape, SlotVisual slot, Vector2 foot, float elevation)
+        // 盤面の外へはみ出した輪郭は、地平線の上で無限大に、向こう側で裏返った点になり、地平線のすぐ手前でも巨大になる。
+        // 輪郭の点が1つでも地平線の手前に無いとき、または影が調理台の絵全体より大きくなるときは、影を出さない
+        void ShowShadow(EntityView view, HitShape shape, SlotVisual slot, Vector2 logical, Vector2 foot, float elevation)
         {
             var stage = _catalog.Stage;
             if (shape == null || !slot.Shadow || !(stage.ShadowOpacity > 0f))
@@ -218,7 +224,13 @@ namespace Hackathon26Win07.Game.TypeIII
             var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
             foreach (var point in shape.Outline())
             {
-                var world = _projection.LocalToWorld(new Vector2(point.X, point.Z), foot, false);
+                var offset = new Vector2(point.X, point.Z);
+                if (!_projection.CanProject(logical + offset))
+                {
+                    view.HideShadow();
+                    return;
+                }
+                var world = _projection.LocalToWorld(offset, foot, false);
                 if (!IsFinite(world))
                 {
                     view.HideShadow();
@@ -227,9 +239,15 @@ namespace Hackathon26Win07.Game.TypeIII
                 min = Vector2.Min(min, world);
                 max = Vector2.Max(max, world);
             }
+            var size = max - min;
+            if (size.x > _stageSize.x || size.y > _stageSize.y)
+            {
+                view.HideShadow();
+                return;
+            }
             var fade = stage.ShadowFadeElevation > 0f ? Mathf.Clamp01(1f - elevation / stage.ShadowFadeElevation) : 1f;
             view.ShowShadow(_shadowSprites.For(shape.Type), stage.ShadowOpacity * fade,
-                (Vector3)((min + max) / 2f - foot), max - min);
+                (Vector3)((min + max) / 2f - foot), size);
         }
 
         static bool IsFinite(Vector2 v)
