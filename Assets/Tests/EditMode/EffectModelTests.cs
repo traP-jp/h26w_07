@@ -1,0 +1,384 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeIII;
+using NUnit.Framework;
+using R3;
+using VContainer;
+
+namespace Hackathon26Win07.Tests.EditMode
+{
+    // W17 Type III・演出 Model（design/package-tests/presentation.md の W17-01〜03、#123 の焦げ警告と調理ループ）
+    // W17-04 は OilHitFire・DishCompleted・DishFailed が Core に入ってから足す。
+    public sealed class EffectModelTests
+    {
+        const float NearBurn = 0.8f;
+
+        static PresentationCatalog Catalog()
+        {
+            var rules = new GameRules(180 * GameRules.TicksPerSecond, "none", 16, 6);
+            return new PresentationCatalog(
+                new StageVisualRule(rules, new Vector2F(0, 0), new Vector2F(16, 0), new Vector2F(13.6f, 3.6f),
+                    new Vector2F(2.4f, 3.6f), new Vec2(8, 3), 0.35f, 3),
+                new PresentationRules(0.9f, 0.7f, NearBurn, 0.5f, "#AADDFF", 0.5f, 1, 2, 20f, 260f),
+                new Dictionary<string, SlotVisual>(), new Dictionary<string, string>(),
+                new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<string>>(), 0.75f);
+        }
+
+        static EffectUseCase UseCase() => new EffectUseCase(Catalog());
+
+        static WorldState World(bool hasOrder = false, string dishId = null, float progress = 0f,
+            float burnRatio = 0f, bool heating = false, GameStatus status = GameStatus.Running)
+        {
+            var order = dishId == null
+                ? default
+                : new OrderState(dishId, "fry", progress, 120f, 160f, 1800, 0, 1,
+                    true, 0m, 0, burnRatio, 0, new[] { new StepState("fry", HeatLevel.High, progress) }, heating);
+            return new WorldState(status, new GameStatistics(0, 0, 0, null, 0), 6000,
+                new PotState(new Vec2(6, 3), hasOrder, 140f), new FireState(new Vec2(10, 3), 0.8f, 0.8f, 3, false),
+                order, default, Array.Empty<HazardState>());
+        }
+
+        static WorldState Cooking(float progress = 0.5f, float burnRatio = 0f, bool heating = true,
+            GameStatus status = GameStatus.Running, string dishId = "fried_rice")
+        {
+            return World(true, dishId, progress, burnRatio, heating, status);
+        }
+
+        [Test]
+        public void W17_01_同じTickの虫2匹の焼却が対象と地点の対応した演出として入力順に1件ずつ届く()
+        {
+            using var output = new FakeGameOutput(World());
+            using var handler = new EffectHandler(output, UseCase());
+            var received = new List<EffectRequest>();
+            using (handler.Effects.Subscribe(received.Add))
+            {
+                output.Publish(new BugBurned(42, 7, new Vector2F(3.5f, 1.25f)),
+                    new BugBurned(42, 3, new Vector2F(9f, 4.5f)));
+            }
+
+            Assert.That(received.Count, Is.EqualTo(2));
+            Assert.That(received.Select(r => r.Kind), Is.EqualTo(new[] { EffectKind.BugBurned, EffectKind.BugBurned }));
+            Assert.That(received.Select(r => r.Tick), Is.EqualTo(new long?[] { 42, 42 }));
+            Assert.That(received.Select(r => r.TargetId), Is.EqualTo(new int?[] { 7, 3 }));
+            // Vector2F の Y を論理 Z として読む（D03 §4）
+            Assert.That(received[0].Position.Value.X, Is.EqualTo(3.5f));
+            Assert.That(received[0].Position.Value.Z, Is.EqualTo(1.25f));
+            Assert.That(received[1].Position.Value.X, Is.EqualTo(9f));
+            Assert.That(received[1].Position.Value.Z, Is.EqualTo(4.5f));
+            Assert.That(received.Select(r => r.SeId), Is.EqualTo(new[] { EffectSeIds.BugBurned, EffectSeIds.BugBurned }));
+        }
+
+        [Test]
+        public void W17_01_同じ虫と同じTickの事象が重なっても届いた件数だけ要求する()
+        {
+            var burned = new BugBurned(42, 7, new Vector2F(1, 1));
+            var useCase = UseCase();
+
+            var requests = new[] { burned, burned }.SelectMany(useCase.Translate).ToList();
+
+            Assert.That(requests.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void W17_02_納品成功の後に同じWorldを再配信しても納品演出とSEは1回ずつ()
+        {
+            using var output = new FakeGameOutput(World());
+            using var handler = new EffectHandler(output, UseCase());
+            var received = new List<EffectRequest>();
+            using (handler.Effects.Subscribe(received.Add))
+            {
+                var delivered = World();
+                output.WorldProperty.Value = delivered;
+                output.Publish(new DeliverySucceeded(100, 850, 0.92f));
+
+                // 同じ内容の公開状態を、別のインスタンスと同じインスタンスで再配信する
+                output.WorldProperty.Value = World();
+                output.WorldProperty.Value = delivered;
+                output.Republish();
+            }
+
+            var deliveries = received.Where(r => r.Kind == EffectKind.DeliverySucceeded).ToList();
+            Assert.That(deliveries.Count, Is.EqualTo(1));
+            Assert.That(deliveries[0].Tick, Is.EqualTo(100));
+            Assert.That(deliveries[0].SeId, Is.EqualTo(EffectSeIds.DeliverySucceeded));
+            Assert.That(received.Count(r => r.SeId == EffectSeIds.DeliverySucceeded), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void W17_02_成功事象のない事象列では成功演出を出さない()
+        {
+            var useCase = UseCase();
+
+            var none = Array.Empty<GameEvent>().SelectMany(useCase.Translate).ToList();
+            var burnedOnly = new GameEvent[] { new BugBurned(5, 1, new Vector2F(0, 0)) }
+                .SelectMany(useCase.Translate).ToList();
+
+            Assert.That(none, Is.Empty);
+            Assert.That(burnedOnly.Count(r => r.Kind == EffectKind.DeliverySucceeded), Is.EqualTo(0));
+            Assert.That(burnedOnly.Count(r => r.SeId == EffectSeIds.DeliverySucceeded), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void W17_03_購読を解除した後の事象は旧Presenterに届かず再購読でも過去の演出を出し直さない()
+        {
+            using var output = new FakeGameOutput(World());
+            using var handler = new EffectHandler(output, UseCase());
+            var old = new List<EffectRequest>();
+            using (handler.Effects.Subscribe(old.Add))
+            {
+                output.Publish(new DeliverySucceeded(10, 500, 0.8f));
+            }
+
+            output.Publish(new BugBurned(11, 2, new Vector2F(1, 1)));
+
+            var renewed = new List<EffectRequest>();
+            using (handler.Effects.Subscribe(renewed.Add))
+            {
+                Assert.That(renewed, Is.Empty, "再購読で過去の演出を出し直した");
+                output.Publish(new BugBurned(12, 4, new Vector2F(2, 2)));
+            }
+
+            Assert.That(old.Count, Is.EqualTo(1));
+            Assert.That(old[0].Kind, Is.EqualTo(EffectKind.DeliverySucceeded));
+            Assert.That(renewed.Count, Is.EqualTo(1));
+            Assert.That(renewed[0].TargetId, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void W17_03_Handlerを破棄した後の事象と状態は要求にならない()
+        {
+            using var output = new FakeGameOutput(World());
+            var handler = new EffectHandler(output, UseCase());
+            var received = new List<EffectRequest>();
+            var loop = new List<bool>();
+            using (handler.Effects.Subscribe(received.Add))
+            using (handler.CookingLoop.Subscribe(loop.Add))
+            {
+                handler.Dispose();
+
+                output.Publish(new BugBurned(1, 1, new Vector2F(0, 0)));
+                output.WorldProperty.Value = Cooking(burnRatio: 0.9f);
+            }
+
+            Assert.That(received, Is.Empty);
+            Assert.That(loop, Is.EqualTo(new[] { false }));
+        }
+
+        [Test]
+        public void 焦げ警告はしきい値を超えた状態に移ったときに1回だけ要求する()
+        {
+            using var output = new FakeGameOutput(Cooking(burnRatio: 0.5f));
+            using var handler = new EffectHandler(output, UseCase());
+            var received = new List<EffectRequest>();
+            using (handler.Effects.Subscribe(received.Add))
+            {
+                // しきい値ちょうどは超えていない
+                output.WorldProperty.Value = Cooking(burnRatio: NearBurn);
+                output.WorldProperty.Value = Cooking(burnRatio: 0.85f);
+                // 超えたままの再通知と一時停止の往復では出し直さない
+                output.WorldProperty.Value = Cooking(burnRatio: 0.9f);
+                output.SetStatus(GameStatus.Paused);
+                output.SetStatus(GameStatus.Running);
+                output.Republish();
+            }
+
+            var warnings = received.Where(r => r.Kind == EffectKind.NearBurnWarning).ToList();
+            Assert.That(warnings.Count, Is.EqualTo(1));
+            Assert.That(warnings[0].SeId, Is.EqualTo(EffectSeIds.NearBurnWarning));
+            Assert.That(warnings[0].Position.Value.X, Is.EqualTo(6f));
+            Assert.That(warnings[0].Position.Value.Z, Is.EqualTo(3f));
+        }
+
+        [Test]
+        public void 焦げ警告は初めての購読と購読し直しでは出さない()
+        {
+            using var output = new FakeGameOutput(Cooking(burnRatio: 0.9f));
+            var received = new List<EffectRequest>();
+            using (var first = new EffectHandler(output, UseCase()))
+            using (first.Effects.Subscribe(received.Add))
+            {
+                output.Republish();
+            }
+            // Game Scope を作り直したときと同じく、新しい Handler が超えた状態から始まる
+            using (var second = new EffectHandler(output, UseCase()))
+            using (second.Effects.Subscribe(received.Add))
+            {
+                output.Republish();
+            }
+
+            Assert.That(received, Is.Empty);
+        }
+
+        [Test]
+        public void 焦げ警告は次の皿に残らず次の皿で超えたときに改めて出る()
+        {
+            using var output = new FakeGameOutput(Cooking(burnRatio: 0.5f));
+            using var handler = new EffectHandler(output, UseCase());
+            var received = new List<EffectRequest>();
+            using (handler.Effects.Subscribe(received.Add))
+            {
+                output.WorldProperty.Value = Cooking(burnRatio: 0.9f);
+                // 失敗で鍋が空になる。焦げ割合が残っていても皿がなければ警告しない
+                output.WorldProperty.Value = World(false, "fried_rice", 0.6f, 0.9f);
+                Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(1));
+
+                output.WorldProperty.Value = Cooking(burnRatio: 0f, dishId: "mapo_tofu");
+                output.WorldProperty.Value = Cooking(burnRatio: 0.3f, dishId: "mapo_tofu");
+                Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(1));
+
+                output.WorldProperty.Value = Cooking(burnRatio: 0.95f, dishId: "mapo_tofu");
+            }
+
+            Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void 調理ループは条件が成り立つ間だけ要求し一時停止で止め再開で見直す()
+        {
+            using var output = new FakeGameOutput(World());
+            using var handler = new EffectHandler(output, UseCase());
+            var loop = new List<bool>();
+            using (handler.CookingLoop.Subscribe(loop.Add))
+            {
+                output.WorldProperty.Value = Cooking(0.1f);
+                // 毎 Tick 開始し直さない
+                output.WorldProperty.Value = Cooking(0.2f);
+                output.WorldProperty.Value = Cooking(0.3f);
+                output.SetStatus(GameStatus.Paused);
+                output.SetStatus(GameStatus.Running);
+            }
+
+            Assert.That(loop, Is.EqualTo(new[] { false, true, false, true }));
+        }
+
+        [Test]
+        public void 調理ループは再開時に条件が崩れていれば始めない()
+        {
+            using var output = new FakeGameOutput(Cooking(0.4f));
+            using var handler = new EffectHandler(output, UseCase());
+            var loop = new List<bool>();
+            using (handler.CookingLoop.Subscribe(loop.Add))
+            {
+                output.SetStatus(GameStatus.Paused);
+                // 停止中に加熱が止まったことが公開される
+                output.WorldProperty.Value = Cooking(0.4f, heating: false, status: GameStatus.Paused);
+                output.SetStatus(GameStatus.Running);
+            }
+
+            Assert.That(loop, Is.EqualTo(new[] { true, false }));
+        }
+
+        [Test]
+        public void 調理ループは完成と加熱の停止と皿がなくなったときに止まる()
+        {
+            using var output = new FakeGameOutput(Cooking(0.9f));
+            using var handler = new EffectHandler(output, UseCase());
+            var loop = new List<bool>();
+            using (handler.CookingLoop.Subscribe(loop.Add))
+            {
+                output.WorldProperty.Value = Cooking(1f);
+                output.WorldProperty.Value = Cooking(1.05f);
+                output.WorldProperty.Value = Cooking(0.5f, dishId: "mapo_tofu");
+                output.WorldProperty.Value = Cooking(0.5f, heating: false, dishId: "mapo_tofu");
+                output.WorldProperty.Value = Cooking(0.6f, dishId: "mapo_tofu");
+                output.WorldProperty.Value = World(false, "mapo_tofu", 0.6f, 0f, true);
+                output.SetStatus(GameStatus.Finished);
+            }
+
+            Assert.That(loop, Is.EqualTo(new[] { true, false, true, false, true, false }));
+        }
+
+        [Test]
+        public void 対応表にない事象は要求にしない()
+        {
+            Assert.That(UseCase().Translate(null), Is.Empty);
+        }
+
+        [Test]
+        public void RegisterTypeIIIで演出のHandlerを解決できる()
+        {
+            using var output = new FakeGameOutput(Cooking());
+            using var settings = new NullSettingsScreen();
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance(Catalog());
+            builder.RegisterInstance<IGameOutput>(output);
+            // 同じ登録メソッドで HUD（W15）も登録されるので、その依存も置く
+            builder.RegisterInstance<IGameControl>(new NullGameControl());
+            builder.RegisterInstance<ISettingsScreen>(settings);
+            builder.RegisterTypeIII();
+
+            using (var container = builder.Build())
+            {
+                Assert.That(container.Resolve<IEffectHandler>().CookingLoop.CurrentValue, Is.True);
+            }
+        }
+
+        sealed class NullGameControl : IGameControl
+        {
+            public void Request(ControlRequest request) { }
+            public void Exit() { }
+        }
+
+        sealed class NullSettingsScreen : ISettingsScreen, IDisposable
+        {
+            readonly ReactiveProperty<bool> isOpen = new ReactiveProperty<bool>(false);
+
+            public void Open() { }
+            public ReadOnlyReactiveProperty<bool> IsOpen => isOpen;
+            public void Dispose() => isOpen.Dispose();
+        }
+
+        // テスト用の IGameOutput。本物と同じく World → Status → Events の順で配信する。
+        sealed class FakeGameOutput : IGameOutput, IDisposable
+        {
+            public readonly ReactiveProperty<WorldState> WorldProperty;
+            readonly ReactiveProperty<GameStatus> status;
+            readonly Subject<GameEvent> events = new Subject<GameEvent>();
+
+            public FakeGameOutput(WorldState initial)
+            {
+                WorldProperty = new ReactiveProperty<WorldState>(initial);
+                status = new ReactiveProperty<GameStatus>(initial.Status);
+            }
+
+            public ReadOnlyReactiveProperty<WorldState> World => WorldProperty;
+            public ReadOnlyReactiveProperty<GameStatus> Status => status;
+            public Observable<GameEvent> Events => events;
+
+            public void Publish(params GameEvent[] gameEvents)
+            {
+                foreach (var gameEvent in gameEvents)
+                {
+                    events.OnNext(gameEvent);
+                }
+            }
+
+            // 同じ内容の公開状態を、新しいインスタンスとして再配信する
+            public void Republish()
+            {
+                var current = WorldProperty.Value;
+                WorldProperty.Value = new WorldState(current.Status, current.Statistics, current.RemainingTicks,
+                    current.Pot, current.Fire, current.Order, current.Customer, current.Hazards);
+            }
+
+            public void SetStatus(GameStatus value)
+            {
+                var current = WorldProperty.Value;
+                WorldProperty.Value = new WorldState(value, current.Statistics, current.RemainingTicks, current.Pot,
+                    current.Fire, current.Order, current.Customer, current.Hazards);
+                status.Value = value;
+            }
+
+            public void Dispose()
+            {
+                WorldProperty.Dispose();
+                status.Dispose();
+                events.Dispose();
+            }
+        }
+    }
+}
