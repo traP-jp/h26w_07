@@ -1,0 +1,16 @@
+{
+  "$schema": "../Schema/text.schema.json",
+  "names": {
+    "fried_rice": "チャーハン",
+    "fried_rice.fry": "炒める"
+  },
+  "ui": {
+    "ui.time_left": "残り時間"
+  },
+  "lines": {
+    "line.pot.done": [
+      "できた！",
+      "完成！"
+    ]
+  }
+}
