@@ -12,6 +12,8 @@ namespace Hackathon26Win07.Infrastructure
             builder.Register<UnityAudioOutput>(Lifetime.Singleton).As<IAudioOutput>();
             builder.Register<AudioPlayer>(Lifetime.Singleton).As<IAudioPlayer>();
             builder.RegisterEntryPoint<Letterbox>();
+            builder.Register<UnitySceneLoader>(Lifetime.Singleton).As<ISceneLoader>();
+            builder.Register<SceneNavigator>(Lifetime.Singleton).As<ISceneNavigator>();
         }
     }
 }

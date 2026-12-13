@@ -13,7 +13,6 @@ namespace Hackathon26Win07.CompositionRoot
                 .As<ISettingsReader, ISettingsWriter>();
             builder.Register<StubHighScore>(Lifetime.Singleton)
                 .As<IHighScoreReader, IHighScoreWriter, IHighScoreResetter>();
-            builder.Register<StubSceneNavigator>(Lifetime.Singleton).As<ISceneNavigator>();
         }
 
         public static void RegisterStubResultApplication(this IContainerBuilder builder)
