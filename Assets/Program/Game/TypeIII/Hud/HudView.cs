@@ -113,10 +113,13 @@ namespace Hackathon26Win07.Game.TypeIII
             temperatureText.text = text;
         }
 
+        // 制作データの検証は適温帯の下限と上限の大小を確かめていないので、逆に来ても小さいほうを下にする
         public void ShowTargetBand(float min01, float max01)
         {
             targetBand.gameObject.SetActive(true);
-            SetVertical(targetBand, Mathf.Clamp01(min01), Mathf.Clamp01(max01));
+            var low = Mathf.Clamp01(Mathf.Min(min01, max01));
+            var high = Mathf.Clamp01(Mathf.Max(min01, max01));
+            SetVertical(targetBand, low, high);
         }
 
         public void HideTargetBand() => targetBand.gameObject.SetActive(false);

@@ -118,6 +118,7 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
+        // 目盛りの幅が0か逆のときは0で割らずに下の端（0）にする
         static float OnScale(float value, float min, float max)
         {
             return max > min ? (value - min) / (max - min) : 0f;

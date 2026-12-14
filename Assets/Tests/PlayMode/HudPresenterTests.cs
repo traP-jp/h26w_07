@@ -229,6 +229,17 @@ namespace Hackathon26Win07.Tests.PlayMode
                 moved = (rows[1].Bar.anchoredPosition - barOrigin).sqrMagnitude > Tolerance;
             }
             Assert.That(moved, Is.True, "加熱しすぎの間はバーが振動する");
+            // 一時停止（timeScale 0）の間は振動も止まる（architecture.md 8.2）
+            Time.timeScale = 0f;
+            yield return null;
+            var pausedPosition = rows[1].Bar.anchoredPosition;
+            for (var frame = 0; frame < 5; frame++)
+            {
+                yield return null;
+                Assert.That(rows[1].Bar.anchoredPosition, Is.EqualTo(pausedPosition), "停止中はバーが動かない");
+            }
+            Assert.That(rows[1].IsShaking, Is.True, "止まっても加熱しすぎの状態は残る");
+            Time.timeScale = _timeScale;
             Assert.That(rows[0].Bar.anchoredPosition, Is.EqualTo(rows0Origin), "最後の行でないバーは動かない");
             Assert.That(rows[1].Glow.activeSelf, Is.False);
             Assert.That(rows[0].IsShaking, Is.False);
@@ -311,6 +322,36 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0.75f).Within(Tolerance));
             Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(1f).Within(Tolerance));
+        }
+
+        [UnityTest]
+        public IEnumerator 適温帯の下限と上限が逆に来ても_小さいほうを下にして帯を出す()
+        {
+            // 制作データの検証では適温帯の大小を確かめていないので、View で並べ替える
+            _handler.HudValue.Value = Display(band: true, bandMin: 120f, bandMax: 60f);
+            yield return null;
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0.3f).Within(Tolerance));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0.6f).Within(Tolerance));
+        }
+
+        [UnityTest]
+        public IEnumerator 温度計の目盛りの幅が0か逆のときは_目印と適温帯を下の端に出す()
+        {
+            _handler.HudValue.Value = Display(temperature: 100f, band: true, bandMin: 60f, bandMax: 120f,
+                thermometerMin: 100f, thermometerMax: 100f);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f), "幅が0なら0で割らずに下の端");
+            Assert.That(_hud.TemperatureMarker.anchorMax.y, Is.EqualTo(0f));
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0f));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0f));
+            Assert.That(_hud.TemperatureText.text, Is.EqualTo("100"), "数は Core の値のまま");
+
+            _handler.HudValue.Value = Display(temperature: 100f, band: true, bandMin: 60f, bandMax: 120f,
+                thermometerMin: 200f, thermometerMax: 0f);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f), "逆の目盛りも下の端");
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0f));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0f));
         }
 
         [UnityTest]
@@ -479,9 +520,10 @@ namespace Hackathon26Win07.Tests.PlayMode
         internal static HudDisplay Display(long remainingTicks = 3600, int score = 0,
             float temperature = 20f, bool band = false, float bandMin = 0f, float bandMax = 0f, PotFace face = PotFace.Normal,
             float setPower = 0f, float effectivePower = 0f, bool weakened = false, int flameStage = 0, float burnMark = 0.75f,
-            MenuCardDisplay card = null, string reactionId = null, float? reactionQuality = null)
+            MenuCardDisplay card = null, string reactionId = null, float? reactionQuality = null,
+            float thermometerMin = 0f, float thermometerMax = 200f)
         {
-            return new HudDisplay(remainingTicks, score, temperature, 0f, 200f, band, bandMin, bandMax, face,
+            return new HudDisplay(remainingTicks, score, temperature, thermometerMin, thermometerMax, band, bandMin, bandMax, face,
                 setPower, effectivePower, weakened, flameStage, burnMark, card, card != null, 0, 1, reactionId, reactionQuality);
         }
 
