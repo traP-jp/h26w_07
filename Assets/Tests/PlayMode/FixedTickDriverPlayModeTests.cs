@@ -17,19 +17,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W11_03_ResumesWithLatestStateAndNoCatchUp()
         {
             const double period = 1d / GameRules.TicksPerSecond;
-            var builder = new ContainerBuilder();
             var input = new RecordingReader { PowerTarget = 0.25f };
-            var shape = HitShape.Circle(0.5f);
-            builder.RegisterInstance(new HitShapeSet(shape, shape, shape, shape, shape));
-            builder.RegisterInstance(new LayoutRule(
-                new[] { new Vec2(0, 0), new Vec2(16, 0), new Vec2(16, 6), new Vec2(0, 6) },
-                new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(6, 3), [SpawnIds.Fire] = new Vec2(10, 3) },
-                new[] { new Vec2(0, 3), new Vec2(16, 3) }));
-            builder.RegisterInstance<IGameRulesProvider>(new FixedRules());
-            builder.RegisterInstance<IInputSessionReader>(input);
-            builder.RegisterInstance<IGameResultSink>(new UnexpectedResult());
-            builder.RegisterTypeII(Guid.NewGuid(), seed: 1);
-            using var scope = builder.Build();
+            using var scope = BuildScope(input);
             var control = scope.Resolve<IGameControl>();
             var driver = scope.Resolve<FixedTickDriver>();
             var output = scope.Resolve<IGameOutput>();
@@ -58,6 +47,51 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(input.Reads, Is.EqualTo(1));
             Assert.That(output.World.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(1));
             Assert.That(output.World.CurrentValue.Fire.Power, Is.EqualTo(0.75f));
+        }
+
+        [UnityTest]
+        public IEnumerator W11_03_PlayerLoopPublishesFirstTickAfterResume()
+        {
+            var input = new RecordingReader { PowerTarget = 0.25f };
+            using var scope = BuildScope(input);
+            var control = scope.Resolve<IGameControl>();
+            var output = scope.Resolve<IGameOutput>();
+            control.Request(ControlRequest.Pause);
+            for (int i = 0; i < 10 && output.Status.CurrentValue != GameStatus.Paused; i++)
+                yield return null;
+            Assert.That(output.Status.CurrentValue, Is.EqualTo(GameStatus.Paused));
+            Assert.That(input.Reads, Is.Zero);
+
+            WorldState first = null;
+            using var subscription = output.World.Subscribe(state =>
+            {
+                if (state.Statistics.PlayedTicks == 1) first = state;
+            });
+            input.PowerTarget = 0.75f;
+            control.Request(ControlRequest.Resume);
+            double deadline = UnityEngine.Time.realtimeSinceStartupAsDouble + 3;
+            while (first == null && UnityEngine.Time.realtimeSinceStartupAsDouble < deadline)
+                yield return null;
+
+            Assert.That(first, Is.Not.Null, "再開後の最初の通常更新が届きませんでした。");
+            Assert.That(first.Status, Is.EqualTo(GameStatus.Running));
+            Assert.That(first.Fire.Power, Is.EqualTo(0.75f));
+        }
+
+        static IObjectResolver BuildScope(RecordingReader input)
+        {
+            var builder = new ContainerBuilder();
+            var shape = HitShape.Circle(0.5f);
+            builder.RegisterInstance(new HitShapeSet(shape, shape, shape, shape, shape));
+            builder.RegisterInstance(new LayoutRule(
+                new[] { new Vec2(0, 0), new Vec2(16, 0), new Vec2(16, 6), new Vec2(0, 6) },
+                new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(6, 3), [SpawnIds.Fire] = new Vec2(10, 3) },
+                new[] { new Vec2(0, 3), new Vec2(16, 3) }));
+            builder.RegisterInstance<IGameRulesProvider>(new FixedRules());
+            builder.RegisterInstance<IInputSessionReader>(input);
+            builder.RegisterInstance<IGameResultSink>(new UnexpectedResult());
+            builder.RegisterTypeII(Guid.NewGuid(), seed: 1);
+            return builder.Build();
         }
 
         sealed class RecordingReader : IInputSessionReader

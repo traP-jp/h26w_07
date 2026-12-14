@@ -112,6 +112,28 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(input.Suspended, Is.True);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void W11_02_RedundantResumeDoesNotDeferRemainingTicks(bool duringRead)
+        {
+            driver.PostStart();
+            if (duringRead)
+            {
+                input.OnRead = () =>
+                {
+                    if (input.Reads == 1) driver.Request(ControlRequest.Resume);
+                };
+            }
+            else driver.Request(ControlRequest.Resume);
+
+            driver.Advance(3 * Period);
+            Assert.That(input.Reads, Is.EqualTo(3));
+            Assert.That(sink.Count, Is.EqualTo(1));
+            driver.Advance(0);
+            Assert.That(input.Reads, Is.EqualTo(3));
+            Assert.That(sink.Count, Is.EqualTo(1));
+        }
+
         [Test]
         public void W11_04_StopsBeforeSubmittingTheFinalResult()
         {

@@ -49,17 +49,19 @@ namespace Hackathon26Win07.Game.TypeII
                 if (ApplyPending() || simulation.Current.Status != GameStatus.Running) return;
 
                 elapsedTicks += elapsedSeconds * GameRules.TicksPerSecond;
-                while (elapsedTicks >= 1 && !stopped && pending.Count == 0)
+                while (elapsedTicks >= 1 && !stopped)
                 {
                     elapsedTicks--;
-                    if (!input.TryTake(out var frame) || stopped) continue;
-                    var change = simulation.Step(frame);
-                    if (change.State.Status == GameStatus.Finished) Stop();
-                    output.Publish(change);
-                }
+                    if (input.TryTake(out var frame) && !stopped)
+                    {
+                        var change = simulation.Step(frame);
+                        if (change.State.Status == GameStatus.Finished) Stop();
+                        output.Publish(change);
+                    }
 
-                // 入力取得や配信中の要求は、この遷移を配信し終えてから次の取得より先に処理する。
-                ApplyPending();
+                    // 次の取得より先に制御を処理し、状態を変えない要求なら残りの周期を進める。
+                    if (pending.Count > 0 && ApplyPending()) return;
+                }
             }
             finally
             {
