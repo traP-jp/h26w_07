@@ -7,7 +7,7 @@ import digitalio
 import pwmio
 import supervisor
 import usb_hid
-from adafruit_hid.keyboard import Keyboard
+from adafruit_hid import find_device
 from adafruit_hid.keycode import Keycode
 
 # GP26 measured at the two stops on this Pico, with a small noise margin.
@@ -38,7 +38,7 @@ for pin, key in (
 
 knob = analogio.AnalogIn(board.GP26)
 led = pwmio.PWMOut(board.LED, frequency=1000, duty_cycle=0)
-keyboard = Keyboard(usb_hid.devices)
+keyboard = find_device(usb_hid.devices, usage_page=1, usage=6)
 joystick = None
 for device in usb_hid.devices:
     if device.usage_page == 1 and device.usage == 4:
@@ -51,6 +51,9 @@ if joystick is None:
 report = bytearray((0, 0, 0, 8, 0))
 previous = [False] * len(buttons)
 pressed = [False] * len(buttons)
+# Standard keyboard report: modifiers, reserved, then six key slots.
+key_report = bytearray(8)
+keys_pending = True
 filtered = None
 position = None
 last_sent = None
@@ -59,21 +62,25 @@ next_log = 0
 try:
     while True:
         now = time.monotonic()
-        for i, (button, key) in enumerate(buttons):
+        for i, (button, _) in enumerate(buttons):
             # Active low. Require two matching readings per switch.
             current = not button.value
             if current == previous[i] and current != pressed[i]:
-                try:
-                    if current:
-                        keyboard.press(key)
-                    else:
-                        keyboard.release(key)
-                    pressed[i] = current
-                except OSError:
-                    # Retry the current state when the USB endpoint is ready.
-                    previous[i] = current
-                    continue
+                pressed[i] = current
+                keys_pending = True
             previous[i] = current
+
+        if not supervisor.runtime.usb_connected:
+            keys_pending = True
+        elif keys_pending:
+            # Always retry the latest debounced state, including all keys up.
+            for i, (_, key) in enumerate(buttons):
+                key_report[2 + i] = key if pressed[i] else 0
+            try:
+                keyboard.send_report(key_report)
+                keys_pending = False
+            except OSError:
+                keys_pending = True
 
         raw = (knob.value + knob.value + knob.value + knob.value) // 4
         # Start at the actual position, including on a stationary reconnect.
@@ -106,4 +113,7 @@ try:
         time.sleep(0.01)
 finally:
     led.duty_cycle = 0
-    keyboard.release_all()
+    try:
+        keyboard.send_report(bytes(8))
+    except OSError:
+        pass  # USB may already be disconnected during shutdown.
