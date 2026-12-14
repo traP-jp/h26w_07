@@ -107,7 +107,7 @@ namespace Hackathon26Win07.Contracts.Game
         public IReadOnlyDictionary<string, string> Names { get; }
         public IReadOnlyDictionary<string, string> UiTexts { get; }
         public IReadOnlyDictionary<string, IReadOnlyList<string>> Lines { get; }
-        // 虫を焼却できる炎の段階の下限（0〜1）。W42-B で判定と同じ GameRules に接続する。
+        // 虫を焼却できる炎の段階の下限（0〜1）。焼却判定と同じ GameRules の値を使う。
         public float BugBurnThreshold { get; }
 
         public PresentationCatalog(StageVisualRule stage, PresentationRules rules,

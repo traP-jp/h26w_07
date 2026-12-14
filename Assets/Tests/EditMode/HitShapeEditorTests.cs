@@ -103,6 +103,52 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(set.Falling.Offset, Is.EqualTo(new Vec2(0.25f, -1)));
         }
 
+        [TestCase("pot", HitShapeType.Circle, false)]
+        [TestCase("fire", HitShapeType.Box, false)]
+        [TestCase("bug", HitShapeType.Ellipse, true)]
+        [TestCase("falling", HitShapeType.Box, true)]
+        [Description("W40-03 ハンドル移動の逆投影、判定輪郭と Undo の補助検査")]
+        public void ProjectedGripEditsMatchTheOutlineAndUndo(string name, HitShapeType type, bool prefab)
+        {
+            var item = Place(name, type);
+            var projection = new HitShapeProjection(new Vector2(12, 6), new Vector2(-6, -3),
+                new Vector2(6, -3), new Vector2(4, 4), new Vector2(-5, 2), new Vector2(6, 3));
+            // Scene は配置した足元、Prefab は作画基準を原点にハンドルの移動先を求める。
+            var origin = prefab ? new Vector2(6, 3) : new Vector2(3, 2);
+            Vector2 foot = prefab ? Vector2.zero : projection.ToWorld(origin);
+            item.transform.position = foot;
+            var before = item.Shape;
+            void Drag(Grip grip, Vector2 target)
+            {
+                var world = foot + (projection.ToWorld(origin + target) - projection.ToWorld(origin));
+                HitShapeAuthoringEditor.Move(item, grip, projection.WorldToLocal(world, foot, prefab));
+            }
+
+            Undo.IncrementCurrentGroup();
+            int group = Undo.GetCurrentGroup();
+            var center = new Vector2(0.25f, -0.12f);
+            Drag(Grip.Center, center);
+            Drag(Grip.Width, center + Vector2.right * 0.75f);
+            if (type != HitShapeType.Circle)
+                Drag(Grip.Depth, center + Vector2.up * 0.4f);
+            Undo.FlushUndoRecordObjects();
+            Undo.CollapseUndoOperations(group);
+
+            var shape = item.ToShape();
+            Assert.That(shape.Offset, Is.EqualTo(new Vec2(0.25f, -0.12f)));
+            var outline = shape.Outline();
+            var bounds = new Bounds(new Vector3(outline[0].X, outline[0].Z, 0), Vector3.zero);
+            foreach (var point in outline)
+                bounds.Encapsulate(new Vector3(point.X, point.Z, 0));
+            Assert.That(bounds.center.x, Is.EqualTo(center.x).Within(1e-5f));
+            Assert.That(bounds.center.y, Is.EqualTo(center.y).Within(1e-5f));
+            Assert.That(bounds.size.x, Is.EqualTo(1.5f).Within(1e-5f));
+            Assert.That(bounds.size.y, Is.EqualTo(type == HitShapeType.Circle ? 1.5f : 0.8f).Within(1e-5f));
+
+            Undo.PerformUndo();
+            Assert.That(item.Shape, Is.EqualTo(before));
+        }
+
         [Test, Description("W40-02")]
         public void InspectorReportsNonPositiveSizesAndUndoRestoresTheStoredShape()
         {
