@@ -74,6 +74,8 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             _presenter.Rebuild();
             yield return null;
+            Assert.That(second == null, Is.True, "作り直すと古い View は破棄される");
+            Assert.That(View("hazard.2"), Is.Not.SameAs(second), "作り直した後は新しい View");
             Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.2", "hazard.3" }));
             Assert.That(Children("hazard."), Is.EqualTo(2), "作り直した後も2体");
         }
@@ -130,9 +132,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(ContentRenderer(View("pot")).sprite, Is.SameAs(_sprites.Get("dish.fried_rice.cooking")));
             Assert.That(Art(View("fire")).sprite, Is.SameAs(_sprites.Get("kitchen.fire.1")));
 
+            var oldPot = View("pot");
             _presenter.Rebuild();
             yield return null;
 
+            Assert.That(oldPot == null, Is.True, "作り直すと古い鍋の View は破棄される");
             Assert.That(_sprites.All.All(sprite => sprite != null), Is.True, "共有の画像は破棄しない");
             Assert.That(Art(View("pot")).sprite, Is.SameAs(_sprites.Get("kitchen.pot")));
         }
