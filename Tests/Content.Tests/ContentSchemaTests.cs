@@ -149,6 +149,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         }
 
         [TestCase(ContentFiles.Balance, "presentation.reactionTiers.goodPct", "100", "presentation.reactionTiers.goodPct")]
+        [TestCase(ContentFiles.Balance, "presentation.reactionTiers.goodPct", "-0.0001", "presentation.reactionTiers.goodPct")]
         [TestCase(ContentFiles.Balance, "presentation.reactionTiers.goodPct", "0", null)]
         [TestCase(ContentFiles.Balance, "presentation.reactionTiers.greatPct", "70", "presentation.reactionTiers.greatPct")]
         [TestCase(ContentFiles.Balance, "presentation.reactionTiers.greatPct", "100", null)]
