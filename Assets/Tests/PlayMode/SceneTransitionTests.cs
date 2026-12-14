@@ -21,12 +21,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             foreach (var scene in new[] { "Start", "Game", "Result", "Start", "Game" })
             {
-                // B10 の仮画面が出す初期配信と最初の事象だけを許可する。
+                // 初期配信後の状態は Root が読み込んだ本番ルールと照合する。
                 if (scene == "Game")
                 {
                     LogAssert.Expect(LogType.Log, new Regex(@"^\[B10\] World @ 0 "));
                     LogAssert.Expect(LogType.Log, "[B10] Status Running");
-                    LogAssert.Expect(LogType.Log, "[B10] DeliverySucceeded @ 1");
                 }
                 yield return SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
                 yield return null; // 読み込んだシーンの Start などを1フレーム進める
@@ -48,6 +47,10 @@ namespace Hackathon26Win07.Tests.PlayMode
                         Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline));
                         yield return null;
                     }
+                    var rules = roots[0].Container.Resolve<IGameRulesProvider>().GetRules();
+                    var world = output.World.CurrentValue;
+                    Assert.That(rules.Dishes.ContainsKey(world.Order.DishId), Is.True);
+                    Assert.That(world.RemainingTicks + world.Statistics.PlayedTicks, Is.EqualTo(rules.DurationTicks));
                 }
             }
 

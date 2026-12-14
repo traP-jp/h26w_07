@@ -87,6 +87,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                     Assert.That(game.Container.Resolve<ISpriteResolver>(), Is.SameAs(images));
                     Assert.That(game.Container.Resolve<IUiTextReader>(), Is.SameAs(texts));
                     Assert.That(game.Container.Resolve<PresentationCatalog>(), Is.SameAs(catalog));
+                    foreach (var key in GameUiTextKeys.Required)
+                        Assert.That(texts.GetText(key), Is.EqualTo(catalog.UiTexts[key]), key);
                 }
                 yield return null;
                 using (var again = root.CreateChild<StartLifetimeScope>())
