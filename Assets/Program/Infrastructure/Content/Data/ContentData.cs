@@ -39,7 +39,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                 Parse<TextData>(ContentFiles.Text, bytes[ContentFiles.Text]));
         }
 
-        static T Parse<T>(string file, byte[] bytes)
+        internal static T Parse<T>(string file, byte[] bytes)
         {
             try
             {

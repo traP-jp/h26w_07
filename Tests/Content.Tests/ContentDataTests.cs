@@ -19,6 +19,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(rules.DurationTicks, Is.EqualTo(120));
             Assert.That(rules.PotSpeedPerTick, Is.EqualTo(0.1f));
             Assert.That(rules.BugPenalty, Is.EqualTo(0.75m));
+            Assert.That(rules.Difficulty, Is.Null, "難易度を省略した単品見本はそのまま読み込める");
             Assert.That(rules.Dishes["fried_rice"].Steps[0].MinTemperature, Is.EqualTo(120));
             Assert.That(data.Balance.Core.Session.DurationSec, Is.EqualTo(2m));
             Assert.That(data.Visuals.Dish["fried_rice"]["done"].Image, Is.Null);
@@ -121,6 +122,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         }
 
         [TestCase("\"durationSec\": 2", "\"durationSec\": 2,")]
+        [TestCase("\"session\": {", "\"difficulty\": null, \"session\": {")]
+        [TestCase("\"session\": {", "\"difficulty\": { \"failureThreshold\": 2 }, \"session\": {")]
         [TestCase("\"durationSec\": 2", "\"durationSec\": 2, \"extra\": 0")]
         [TestCase("\"durationSec\": 2", "\"durationSec\": 2, \"durationSec\": 3")]
         [TestCase("\"durationSec\": 2", "")]
