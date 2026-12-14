@@ -54,7 +54,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 EffectKind.FallingWarned => GameSlotIds.Warning,
                 EffectKind.OrderArrived or EffectKind.DishPickedUp => GameSlotIds.PortHighlight,
                 EffectKind.DeliverySucceeded => GameSlotIds.PotHappy,
-                EffectKind.StepAdvanced => GameSlotIds.HeatHigh,
+                EffectKind.StepAdvanced => GameSlotIds.MenuCard,
                 _ => dish == null ? GameSlotIds.Smoke : GameSlotIds.Pot
             };
 
