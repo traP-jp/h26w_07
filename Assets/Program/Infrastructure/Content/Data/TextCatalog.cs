@@ -28,10 +28,10 @@ namespace Hackathon26Win07.Infrastructure.Content
             var keys = new HashSet<string>(required, StringComparer.Ordinal);
             foreach (var key in keys)
                 if (!values.TryGetValue(key, out var value) || isEmpty(value))
-                    throw ContentIssue.Invalid($"{group}.{key}", $"text.json: {group} の {key} がありません");
+                    throw ContentIssue.Invalid(ContentIssue.MapPath(group, key), $"text.json: {group} の {key} がありません");
             foreach (var key in values.Keys)
                 if (!keys.Contains(key))
-                    throw ContentIssue.Invalid($"{group}.{key}", $"text.json: {group} の {key} は未定義です");
+                    throw ContentIssue.Invalid(ContentIssue.MapPath(group, key), $"text.json: {group} の {key} は未定義です");
         }
     }
 }

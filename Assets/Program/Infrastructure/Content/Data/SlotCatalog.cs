@@ -62,6 +62,15 @@ namespace Hackathon26Win07.Infrastructure.Content
             return sizes;
         }
 
+        // 公開スロット ID は変えず、検証結果だけを visuals.json 内のパスにする。
+        // dish.<料理ID>.<状態> は実際に3階層。それ以外は最初のドット以降が辞書の1キー。
+        internal static string SlotPath(string id)
+        {
+            int dot = id.IndexOf('.');
+            if (id.StartsWith("dish.", StringComparison.Ordinal) || id.IndexOf('.', dot + 1) < 0) return id;
+            return ContentIssue.MapPath(id.Substring(0, dot), id.Substring(dot + 1));
+        }
+
         // image は art/ からの相対パス。検証と Resources.Load で同じ拡張子なしのキーを使う。
         internal static string ImageResourceKey(string slotId, string image)
         {
@@ -74,7 +83,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                 !(image.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
                   image.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
                   image.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)))
-                throw ContentIssue.Invalid($"{slotId}.image", $"visuals.json: {slotId}.image は art/ からの相対パス（png・jpg・jpeg）で指定します: {image}");
+                throw ContentIssue.Invalid(SlotPath(slotId) + ".image", $"visuals.json: {slotId}.image は art/ からの相対パス（png・jpg・jpeg）で指定します: {image}");
 
             return "art/" + image.Substring(0, image.LastIndexOf('.')).Normalize();
         }
@@ -92,13 +101,13 @@ namespace Hackathon26Win07.Infrastructure.Content
                 {
                     var id = $"{category}.{pair.Key}";
                     if (!sizes.TryGetValue(id, out var size) || pair.Value == null)
-                        throw ContentIssue.Invalid(id, $"visuals.json: スロット {id} が不正です");
+                        throw ContentIssue.Invalid(ContentIssue.MapPath(category, pair.Key), $"visuals.json: スロット {id} が不正です");
                     var image = pair.Value.Image;
                     if (image != null)
                     {
                         string key = ImageResourceKey(id, image);
                         if (images.TryGetValue(key, out var other) && other.Image != image)
-                            throw ContentIssue.Invalid($"{id}.image", $"visuals.json: {other.SlotId}.image ({other.Image}) と " +
+                            throw ContentIssue.Invalid(SlotPath(id) + ".image", $"visuals.json: {other.SlotId}.image ({other.Image}) と " +
                                 $"{id}.image ({image}) は異なる画像に同じ Resources キー {key} を使っています");
                         images[key] = (id, image);
                     }
@@ -117,12 +126,12 @@ namespace Hackathon26Win07.Infrastructure.Content
             foreach (var dish in data.Dish)
             {
                 if (!dishes.Contains(dish.Key) || dish.Value == null)
-                    throw ContentIssue.Invalid($"dish.{dish.Key}", $"visuals.json: dish.{dish.Key} の料理が不正です");
+                    throw ContentIssue.Invalid(ContentIssue.MapPath("dish", dish.Key), $"visuals.json: dish.{dish.Key} の料理が不正です");
                 Add($"dish.{dish.Key}", dish.Value);
             }
             foreach (var id in sizes.Keys)
                 if (!slots.ContainsKey(id))
-                    throw ContentIssue.Invalid(id, $"visuals.json: スロット {id} がありません");
+                    throw ContentIssue.Invalid(SlotPath(id), $"visuals.json: スロット {id} がありません");
             return slots;
         }
     }

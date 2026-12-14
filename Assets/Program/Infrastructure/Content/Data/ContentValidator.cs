@@ -97,10 +97,10 @@ namespace Hackathon26Win07.Infrastructure.Content
             {
                 var image = slot.Value.Data.Image?.Normalize();
                 if (image == null)
-                    issues.Add(new ContentIssue(ContentSeverity.Info, "dummy", ContentFiles.Visuals, 0, slot.Key, "画像が未割当です"));
+                    issues.Add(new ContentIssue(ContentSeverity.Info, "dummy", ContentFiles.Visuals, 0, SlotCatalog.SlotPath(slot.Key), "画像が未割当です"));
                 else if (used.Add(image) && !files.Contains(image))
                     issues.Add(new ContentIssue(ContentSeverity.Warning, "missing-image", ContentFiles.Visuals, 0,
-                        slot.Key + ".image", $"art/{image} がありません。大文字・小文字も確認してください"));
+                        SlotCatalog.SlotPath(slot.Key) + ".image", $"art/{image} がありません。大文字・小文字も確認してください"));
             }
             foreach (var image in files.Except(used).OrderBy(name => name, StringComparer.Ordinal))
                 issues.Add(new ContentIssue(ContentSeverity.Warning, "unused-image", ContentFiles.Visuals, 0,
@@ -155,10 +155,11 @@ namespace Hackathon26Win07.Infrastructure.Content
 
         internal static Vector2F CheckSlot(string id, SlotData slot)
         {
-            var pivot = Pair(slot.Pivot, $"{id}.pivot");
+            string path = SlotCatalog.SlotPath(id);
+            var pivot = Pair(slot.Pivot, $"{path}.pivot");
             void Check(bool valid, string field)
             {
-                if (!valid) throw ContentIssue.Invalid($"{id}.{field}", $"visuals.json: {id}.{field} が範囲外です");
+                if (!valid) throw ContentIssue.Invalid($"{path}.{field}", $"visuals.json: {id}.{field} が範囲外です");
             }
 
             Check(slot.Scale > 0 && slot.Scale <= 20, "scale");
