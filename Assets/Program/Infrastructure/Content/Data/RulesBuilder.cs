@@ -11,7 +11,9 @@ namespace Hackathon26Win07.Infrastructure.Content
     {
         public static GameRules Build(CoreData core, string randomEventPolicyId, Action<string> warn = null)
         {
-            long Ticks(decimal seconds, int max, string key, bool allowZero = false)
+            const int maxSessionSeconds = 3600;
+
+            long Ticks(decimal seconds, decimal max, string key, bool allowZero = false)
             {
                 Require(seconds <= max && (allowZero ? seconds >= 0 : seconds > 0), key);
                 decimal exact = seconds * GameRules.TicksPerSecond;
@@ -56,6 +58,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                     Ticks(dish.TimeLimitSec, 3600, $"{dish.Id}.timeLimitSec"), steps));
             }
             Require(dishes.Count > 0, "dishes");
+            // W38 の単品見本だけは抽選設定がなくても読み込める。
+            Require(dishes.Count == 1 || core.Difficulty != null, "difficulty");
 
             // D07 で炎は4段階、最大段階だけが虫を焼ける。
             Require(core.FlameStages.Length == 4, "flameStages");
@@ -78,7 +82,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                 throw new InvalidDataException("balance.json: core.heat.maxTemp は core.heat.ambientTemp より高くしてください");
 
             return new GameRules(
-                Ticks(core.Session.DurationSec, 3600, "session.durationSec"), randomEventPolicyId,
+                Ticks(core.Session.DurationSec, maxSessionSeconds, "session.durationSec"), randomEventPolicyId,
                 InRange(core.Board.Width, 1, 100, "board.width"), InRange(core.Board.Depth, 1, 100, "board.depth"),
                 Speed(core.Movement.PotSpeed, "movement.potSpeed"), Speed(core.Movement.FireSpeed, "movement.fireSpeed"),
                 ambientTemp, maxTemp,
@@ -92,7 +96,48 @@ namespace Hackathon26Win07.Infrastructure.Content
                 Ticks(core.Customer.ReactionSec, 60, "customer.reactionSec", allowZero: true),
                 new BugRule(Ticks(core.Bug.SpawnIntervalSec, 600, "bug.spawnIntervalSec"),
                     Ticks(core.Bug.LifetimeSec, 600, "bug.lifetimeSec"),
-                    InRange(core.Bug.Speed, 0, 100, "bug.speed") / GameRules.TicksPerSecond));
+                    InRange(core.Bug.Speed, 0, 100, "bug.speed") / GameRules.TicksPerSecond),
+                core.Difficulty == null ? null : BuildDifficulty(core.Difficulty));
+
+            DifficultyRule BuildDifficulty(DifficultyData data)
+            {
+                static float Rate(decimal value, string key)
+                {
+                    Require(value >= 0 && value <= 100, $"difficulty.{key}");
+                    return (float)(value / 100m);
+                }
+
+                // 辞書のキー順ではなく、料理の定義順で抽選区間を割り当てる。
+                Require(data.Dishes.Count == core.Dishes.Length, "difficulty.dishes");
+                var weights = new List<DishWeight>();
+                foreach (var dish in core.Dishes)
+                {
+                    Require(data.Dishes.TryGetValue(dish.Id, out var weight) && weight != null &&
+                        weight.Early >= 0 && weight.Late >= 0, $"difficulty.dishes.{dish.Id}");
+                    weights.Add(new DishWeight(dish.Id, weight.Early, weight.Late));
+                }
+                Require(weights.Any(w => w.Early > 0) && weights.Any(w => w.Late > 0), "difficulty.dishes");
+                float time = Rate(data.TimeWeightPct, "timeWeightPct");
+                float quality = Rate(data.QualityWeightPct, "qualityWeightPct");
+                Require(data.TimeWeightPct + data.QualityWeightPct == 100, "difficulty.timeWeightPct + qualityWeightPct");
+                Require(data.FailureThreshold > 0, "difficulty.failureThreshold");
+                // 最長の営業の最終 Tick で予告や効果を開始しても、終了 Tick が収まるようにする。
+                const long maxDelay = long.MaxValue - maxSessionSeconds * GameRules.TicksPerSecond;
+                const decimal maxSeconds = maxDelay / (decimal)GameRules.TicksPerSecond;
+                var ice = data.Ice;
+                return new DifficultyRule(weights, time, quality, data.FailureThreshold,
+                    Rate(data.FailurePenaltyPct, "failurePenaltyPct"),
+                    Rate(data.EarlyBugChancePct, "earlyBugChancePct"), Rate(data.LateBugChancePct, "lateBugChancePct"),
+                    Rate(data.EarlyFallChancePct, "earlyFallChancePct"), Rate(data.LateFallChancePct, "lateFallChancePct"),
+                    Rate(data.OilChancePct, "oilChancePct"), Rate(data.BugTrackingPct, "bugTrackingPct"),
+                    Ticks(data.FallIntervalSec, maxSeconds, "difficulty.fallIntervalSec"),
+                    Ticks(data.WarningSec, maxSeconds, "difficulty.warningSec"),
+                    Ticks(data.ArrivalSec, maxSeconds, "difficulty.arrivalSec"),
+                    new IceRule(Rate(ice.PowerMultiplierPct, "ice.powerMultiplierPct"),
+                        Ticks(ice.FireSec, maxSeconds, "difficulty.ice.fireSec"),
+                        InRange(ice.Cooling, 0, float.MaxValue, "difficulty.ice.cooling"),
+                        Ticks(ice.PotSec, maxSeconds, "difficulty.ice.potSec")));
+            }
         }
 
         static void CheckRange(HeatRangeData range, string level)
