@@ -15,7 +15,8 @@
     "Hackathon26Win07.Result",
     "Hackathon26Win07.Game.Core",
     "Hackathon26Win07.Game.TypeIII",
-    "VContainer"
+    "VContainer",
+    "Hackathon26Win07.EditorTools"
   ],
   "includePlatforms": [
     "Editor"

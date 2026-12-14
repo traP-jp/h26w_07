@@ -114,6 +114,23 @@ namespace Hackathon26Win07.Game.Core.Board
             return extent;
         }
 
+        // 四角・楕円は判定と同じ頂点を使う。円だけは輪郭表示用に標本化する。
+        internal static Vec2[] Outline(HitShape shape)
+        {
+            Span<Point> vertices = stackalloc Point[HitShape.EllipseSegments];
+            int count = shape.Type == HitShapeType.Circle ? 64 : WritePolygon(shape, vertices);
+            var outline = new Vec2[count];
+            for (int i = 0; i < count; i++)
+            {
+                double angle = 2 * Math.PI * i / count;
+                var point = shape.Type == HitShapeType.Circle
+                    ? new Point(shape.Radius * Math.Cos(angle), shape.Radius * Math.Sin(angle))
+                    : vertices[i];
+                outline[i] = new Vec2((float)(point.X + shape.Offset.X), (float)(point.Z + shape.Offset.Z));
+            }
+            return outline;
+        }
+
         private static int WritePolygon(HitShape shape, Span<Point> vertices)
         {
             double halfWidth = shape.Size.X * 0.5d;
