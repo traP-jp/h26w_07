@@ -204,23 +204,56 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             using var handler = new Handler(850);
             using var scope = Mount(handler);
-            yield return null;
-            Canvas.ForceUpdateCanvases();
-            var buttons = view.GetComponentsInChildren<Button>();
-            Assert.That(buttons, Has.Length.EqualTo(2));
-            foreach (var button in buttons)
+            var canvas = view.GetComponent<Canvas>();
+            // バッチ実行時の小さな画面では文字の大きさが丸められるため、描画しないカメラで実際の画面の大きさに配置する。
+            var measure = new GameObject("Glyph Measure Camera", typeof(Camera)).GetComponent<Camera>();
+            measure.enabled = false;
+            RenderTexture texture = null;
+            try
             {
-                // フォントによって文字の下端がアンカーを越えるため、実際の描画頂点で比較する。
-                var label = button.GetComponentInChildren<Text>();
-                var mesh = label.canvasRenderer.GetMesh();
-                Assert.That(mesh, Is.Not.Null, button.name);
-                Assert.That(mesh.vertexCount, Is.Positive, button.name);
-                var rect = ((RectTransform)button.transform).rect;
-                foreach (var vertex in mesh.vertices)
+                canvas.worldCamera = measure;
+                foreach (var size in new[] { new Vector2Int(3840, 2160), new Vector2Int(1920, 1080) })
                 {
-                    var point = button.transform.InverseTransformPoint(label.rectTransform.TransformPoint(vertex));
-                    Assert.That((point.y - rect.yMin) / rect.height, Is.InRange(0.22f, 1f), button.name);
+                    measure.targetTexture = null;
+                    if (texture != null)
+                    {
+                        texture.Release();
+                        Object.Destroy(texture);
+                    }
+                    texture = new RenderTexture(size.x, size.y, 0);
+                    measure.targetTexture = texture;
+                    yield return null;
+                    Assert.That(canvas.scaleFactor, Is.EqualTo(size.x / 3840f).Within(0.001f), $"{size.x}x{size.y}");
+                    var buttons = view.GetComponentsInChildren<Button>();
+                    Assert.That(buttons, Has.Length.EqualTo(2));
+                    foreach (var button in buttons)
+                        button.GetComponentInChildren<Text>().SetAllDirty();
+                    Canvas.ForceUpdateCanvases();
+                    foreach (var button in buttons)
+                    {
+                        // フォントによって文字の下端がアンカーを越えるため、実際の描画頂点で比較する。
+                        var label = button.GetComponentInChildren<Text>();
+                        var mesh = label.canvasRenderer.GetMesh();
+                        Assert.That(mesh, Is.Not.Null, $"{button.name} {size.x}x{size.y}");
+                        Assert.That(mesh.vertexCount, Is.Positive, $"{button.name} {size.x}x{size.y}");
+                        var rect = ((RectTransform)button.transform).rect;
+                        foreach (var vertex in mesh.vertices)
+                        {
+                            var point = button.transform.InverseTransformPoint(label.rectTransform.TransformPoint(vertex));
+                            Assert.That((point.y - rect.yMin) / rect.height, Is.InRange(0.22f, 1f), $"{button.name} {size.x}x{size.y}");
+                        }
+                    }
                 }
+            }
+            finally
+            {
+                measure.targetTexture = null;
+                if (texture != null)
+                {
+                    texture.Release();
+                    Object.Destroy(texture);
+                }
+                Object.Destroy(measure.gameObject);
             }
         }
 
