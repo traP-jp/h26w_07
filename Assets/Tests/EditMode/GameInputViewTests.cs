@@ -125,7 +125,8 @@ namespace Hackathon26Win07.Tests.EditMode
             // 前提1：右矢印だけの差分が受け付けられた。
             AssertDirections(handler.FireMoves, new Vector2F(1, 0), new Vector2F(0, 0), new Vector2F(1, 0));
             // 前提2：付け直しで左Shift の状態は0に戻っている（1のままだと、前の実装でも押下が起きず確かめにならない）。
-            Assert.That(ReadCurrentState(keyboard.leftShiftKey), Is.EqualTo(0f));
+            // isPressed は付け直しの前の値のキャッシュを返しうるので、機器の状態を直接見る。
+            Assert.That(keyboard.leftShiftKey.CheckStateIsAtDefault(), Is.True);
             Assert.That(handler.Interacts, Is.EqualTo(1));
 
             // 次の報告で、押したままの左Shift が届く。古い押下なので押下にしない。
@@ -363,12 +364,6 @@ namespace Hackathon26Win07.Tests.EditMode
             var parts = new List<string>();
             foreach (var move in moves) parts.Add($"({move.X}, {move.Y})");
             return "実際: " + string.Join(" ", parts);
-        }
-
-        // 機器の今の状態から値を直接読む。isPressed などは付け直しの前の値のキャッシュを返しうるため、使わない。
-        static unsafe float ReadCurrentState(ButtonControl button)
-        {
-            return button.ReadValueFromState(button.currentStatePtr);
         }
 
         // key を含む1バイトだけを書き換える差分の報告を送る。そのバイトでは key だけを押した状態にする。
