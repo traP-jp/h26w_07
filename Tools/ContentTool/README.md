@@ -26,6 +26,13 @@ dotnet run --project Tools/ContentTool -- validate
 - 画像の未割当は情報、未納・大文字小文字の不一致・未使用は警告、未知のスロットや文言はエラーです。
   #155 の合流前は visuals.json と text.json が両方とも未配置の場合に限り、両方を警告として扱います。
   片方だけがない場合と balance.json の欠落はエラーです。
+  #155 の本番配置時に統合担当 fken57 が ValidateDirectory の waiting 分岐を削除し、
+  両方を削除した場合も含めて missing-file が常にエラーになるようにテストと一緒に更新します。
+
+CLI と Editor の検証タブからは ContentValidator.ValidateDirectory に Resources フォルダのパスを渡します。
+ValidateCatalog はディスクへの保存前にデータ自体を調べるための部分検査です。
+検証結果の Key は該当項目への移動に使えます。例として core.dishes[0].baseScore、
+title.logo.scale があります。画像の相対パスは両側を NFC に正規化し、大文字と小文字は区別します。
 
 仕様書16章の調整値は既存の DTO に従います。18章の未決事項について値や ID を追加しません。
 移動範囲や判定形状は Scene と Prefab の管理対象なので、生成する Schema には含みません。

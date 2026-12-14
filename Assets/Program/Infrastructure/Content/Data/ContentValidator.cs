@@ -9,13 +9,13 @@ using Hackathon26Win07.Game.Core;
 namespace Hackathon26Win07.Infrastructure.Content
 {
     // 制作データの検証（制作データ管理設計書 15）。コマンド（Tools/ContentTool）と Editor の両方から呼ぶ。
-    // Unity に依存しないので、ファイルの読み方は呼び出し側が渡す。
+    // ValidateDirectory は本番データを検査し、保存前の部分検査には読み取り関数を渡せる。
     public static class ContentValidator
     {
         // 不正なバイト列を置換文字に変えずに、例外にする
         static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
-        // 温度計は balance.json 単独で検査し、素材と文言は3ファイルが揃ってから照合する。
+        // メモリ上の DTO と参照関係を検査する。製品データの検証には ValidateDirectory を使う。
         public static IReadOnlyList<ContentIssue> ValidateCatalog(Func<string, byte[]> readFile)
         {
             var bytes = ContentFiles.All.ToDictionary(file => file, readFile, StringComparer.Ordinal);
@@ -43,17 +43,18 @@ namespace Hackathon26Win07.Infrastructure.Content
             }
             catch (InvalidDataException ex)
             {
-                var error = new ContentIssue(ContentSeverity.Error, "catalog", file, 0, null, ex.Message);
+                var key = ex.Data[nameof(ContentIssue.Key)] as string;
+                var error = new ContentIssue(ContentSeverity.Error, "catalog", file, 0, key, ex.Message);
                 return issues.Concat(new[] { error }).ToArray();
             }
         }
 
         // 制作データのファイル構成・整形・素材はディスク上の実データで確認する。
-        internal static IReadOnlyList<ContentIssue> ValidateDirectory(string directory)
+        public static IReadOnlyList<ContentIssue> ValidateDirectory(string directory)
         {
             var bytes = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
             var issues = ValidateCatalog(file => bytes[file]).ToList();
-            // W37 の導入までは表示用の2ファイルが両方とも未配置の場合だけ許す。
+            // #155 の本番配置時に統合担当 fken57 がこの猶予を外し、3ファイルすべての欠落をエラーにする。
             bool waiting = bytes[ContentFiles.Visuals] == null && bytes[ContentFiles.Text] == null;
             for (int i = 0; i < issues.Count; i++)
             {
@@ -89,12 +90,12 @@ namespace Hackathon26Win07.Infrastructure.Content
             {
                 foreach (var path in Directory.EnumerateFiles(art, "*", SearchOption.AllDirectories))
                     if (Regex.IsMatch(path, @"\.(png|jpe?g)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-                        files.Add(path.Substring(art.Length + 1).Replace('\\', '/'));
+                        files.Add(path.Substring(art.Length + 1).Replace('\\', '/').Normalize());
             }
             var used = new HashSet<string>(StringComparer.Ordinal);
             foreach (var slot in SlotCatalog.GetSlots(balance.Core.Dishes.Select(d => d.Id), visuals))
             {
-                var image = slot.Value.Data.Image;
+                var image = slot.Value.Data.Image?.Normalize();
                 if (image == null)
                     issues.Add(new ContentIssue(ContentSeverity.Info, "dummy", ContentFiles.Visuals, 0, slot.Key, "画像が未割当です"));
                 else if (used.Add(image) && !files.Contains(image))
@@ -112,37 +113,42 @@ namespace Hackathon26Win07.Infrastructure.Content
             var tiers = data.ReactionTiers;
             var chill = data.Chill;
             var falling = data.Falling;
-            if (!(tiers.GreatPct <= 100 && tiers.GreatPct > tiers.GoodPct && tiers.GoodPct >= 0))
-                throw new InvalidDataException("balance.json: presentation.reactionTiers の範囲が不正です");
-            if (!(data.NearBurnSmokePct >= 0 && data.NearBurnSmokePct <= 100))
-                throw new InvalidDataException("balance.json: presentation.nearBurnSmokePct の範囲が不正です");
-            if (!(chill.FlameScalePct > 0 && chill.FlameScalePct <= 100) ||
-                !Regex.IsMatch(chill.FlameTint, @"\A#[0-9A-Fa-f]{6}\z"))
-                throw new InvalidDataException("balance.json: presentation.chill が不正です");
-            if (!(falling.WarningOpacityPct > 0 && falling.WarningOpacityPct <= 100 &&
-                falling.DropSec > 0 && falling.DropSec <= 10 && falling.DropElevation > 0 && falling.DropElevation <= 100))
-                throw new InvalidDataException("balance.json: presentation.falling の範囲が不正です");
+            void Check(bool valid, string key)
+            {
+                if (!valid) throw ContentIssue.Invalid("presentation." + key,
+                    $"balance.json: presentation.{key} が不正です");
+            }
+
+            Check(tiers.GoodPct >= 0 && tiers.GoodPct < 100, "reactionTiers.goodPct");
+            Check(tiers.GreatPct > tiers.GoodPct && tiers.GreatPct <= 100, "reactionTiers.greatPct");
+            Check(data.NearBurnSmokePct >= 0 && data.NearBurnSmokePct <= 100, "nearBurnSmokePct");
+            Check(chill.FlameScalePct > 0 && chill.FlameScalePct <= 100, "chill.flameScalePct");
+            Check(Regex.IsMatch(chill.FlameTint, @"\A#[0-9A-Fa-f]{6}\z"), "chill.flameTint");
+            Check(falling.WarningOpacityPct > 0 && falling.WarningOpacityPct <= 100, "falling.warningOpacityPct");
+            Check(falling.DropSec > 0 && falling.DropSec <= 10, "falling.dropSec");
+            Check(falling.DropElevation > 0 && falling.DropElevation <= 100, "falling.dropElevation");
         }
 
         internal static (Vector2F Anchor, Vector2F[] Points) CheckStage(GameRules rules, StageData stage)
         {
             var anchor = Pair(stage.ArtAnchor, "stage.artAnchor");
             if (!(anchor.X >= 0 && anchor.X <= rules.BoardWidth && anchor.Y >= 0 && anchor.Y <= rules.BoardDepth))
-                throw new InvalidDataException("visuals.json: stage.artAnchor が調理台の外です");
-            if (!(stage.ShadowOpacity >= 0 && stage.ShadowOpacity <= 1 &&
-                stage.ShadowFadeElevation > 0 && stage.ShadowFadeElevation <= 100))
-                throw new InvalidDataException("visuals.json: stage の影の設定が不正です");
+                throw ContentIssue.Invalid("stage.artAnchor", "visuals.json: stage.artAnchor が調理台の外です");
+            if (!(stage.ShadowOpacity >= 0 && stage.ShadowOpacity <= 1))
+                throw ContentIssue.Invalid("stage.shadowOpacity", "visuals.json: stage.shadowOpacity（影の濃さ）が不正です");
+            if (!(stage.ShadowFadeElevation > 0 && stage.ShadowFadeElevation <= 100))
+                throw ContentIssue.Invalid("stage.shadowFadeElevation", "visuals.json: stage.shadowFadeElevation（影の高さ）が不正です");
 
             var c = stage.Corners;
-            var points = new[] { Pair(c.FrontLeft, "frontLeft"), Pair(c.FrontRight, "frontRight"),
-                Pair(c.BackRight, "backRight"), Pair(c.BackLeft, "backLeft") };
+            var points = new[] { Pair(c.FrontLeft, "stage.corners.frontLeft"), Pair(c.FrontRight, "stage.corners.frontRight"),
+                Pair(c.BackRight, "stage.corners.backRight"), Pair(c.BackLeft, "stage.corners.backLeft") };
             for (int i = 0; i < points.Length; i++)
             {
                 var a = points[i];
                 var b = points[(i + 1) % 4];
                 var next = points[(i + 2) % 4];
                 if (!((b.X - a.X) * (next.Y - b.Y) > (b.Y - a.Y) * (next.X - b.X)))
-                    throw new InvalidDataException("visuals.json: stage.corners は手前左から反時計回りの凸四角形にします");
+                    throw ContentIssue.Invalid("stage.corners", "visuals.json: stage.corners は手前左から反時計回りの凸四角形にします");
             }
             return (anchor, points);
         }
@@ -150,17 +156,23 @@ namespace Hackathon26Win07.Infrastructure.Content
         internal static Vector2F CheckSlot(string id, SlotData slot)
         {
             var pivot = Pair(slot.Pivot, $"{id}.pivot");
-            if (!(slot.Scale > 0 && slot.Scale <= 20 && slot.Order >= -1000 && slot.Order <= 1000 &&
-                slot.Elevation >= -10 && slot.Elevation <= 10 && pivot.X >= 0 && pivot.X <= 1 &&
-                pivot.Y >= 0 && pivot.Y <= 1))
-                throw new InvalidDataException($"visuals.json: {id} の表示設定が範囲外です");
+            void Check(bool valid, string field)
+            {
+                if (!valid) throw ContentIssue.Invalid($"{id}.{field}", $"visuals.json: {id}.{field} が範囲外です");
+            }
+
+            Check(slot.Scale > 0 && slot.Scale <= 20, "scale");
+            Check(slot.Order >= -1000 && slot.Order <= 1000, "order");
+            Check(slot.Elevation >= -10 && slot.Elevation <= 10, "elevation");
+            Check(pivot.X >= 0 && pivot.X <= 1, "pivot[0]");
+            Check(pivot.Y >= 0 && pivot.Y <= 1, "pivot[1]");
             return pivot;
         }
 
         static Vector2F Pair(float[] values, string key)
         {
             if (values.Length != 2 || float.IsInfinity(values[0]) || float.IsInfinity(values[1]))
-                throw new InvalidDataException($"visuals.json: {key} は2要素の座標で指定します");
+                throw ContentIssue.Invalid(key, $"visuals.json: {key} は2要素の座標で指定します");
             return new Vector2F(values[0], values[1]);
         }
 

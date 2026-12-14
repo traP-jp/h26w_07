@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
@@ -12,11 +13,12 @@ namespace Hackathon26Win07.Infrastructure.Content
     internal sealed class ContentSchema
     {
         internal const string DirectoryName = "Assets/Content/Schema";
-        readonly DefaultContractResolver resolver = new DefaultContractResolver
+        readonly ContentJson.DeclarationOrderResolver resolver = new ContentJson.DeclarationOrderResolver
         {
             NamingStrategy = new CamelCaseNamingStrategy()
         };
         readonly JObject definitions = new JObject();
+        readonly Dictionary<string, Type> types = new Dictionary<string, Type>(StringComparer.Ordinal);
 
         internal static string FileName(string file) => Path.ChangeExtension(file, ".schema.json");
 
@@ -36,7 +38,9 @@ namespace Hackathon26Win07.Infrastructure.Content
                 ["title"] = file
             };
             root.Merge(generator.ObjectShape((JsonObjectContract)generator.resolver.ResolveContract(type)));
-            root["properties"]["$schema"]["const"] = "../Schema/" + FileName(file);
+            if (!(root["properties"]?["$schema"] is JObject schema))
+                throw new NotSupportedException($"{type.FullName} に $schema がありません");
+            schema["const"] = "../Schema/" + FileName(file);
             root["definitions"] = generator.definitions;
             return ContentJson.Format(root);
         }
@@ -45,12 +49,12 @@ namespace Hackathon26Win07.Infrastructure.Content
         {
             var properties = new JObject();
             var required = new JArray();
-            foreach (var property in contract.Properties.Where(p => !p.Ignored).OrderBy(p => p.PropertyName, StringComparer.Ordinal))
+            foreach (var property in contract.Properties.Where(p => !p.Ignored))
             {
                 var rule = property.IsRequiredSpecified ? property.Required : contract.ItemRequired ?? Required.Default;
                 if (rule == Required.Always || rule == Required.AllowNull) required.Add(property.PropertyName);
                 var shape = Shape(property.PropertyType);
-                if (rule == Required.AllowNull || rule == Required.Default)
+                if (rule == Required.AllowNull || (rule == Required.Default && !property.PropertyType.IsValueType))
                     shape = new JObject { ["anyOf"] = new JArray(shape, new JObject { ["type"] = "null" }) };
                 var description = property.AttributeProvider.GetAttributes(typeof(DescriptionAttribute), true)
                     .OfType<DescriptionAttribute>().FirstOrDefault();
@@ -95,8 +99,11 @@ namespace Hackathon26Win07.Infrastructure.Content
                 case JsonDictionaryContract map:
                     return new JObject { ["type"] = "object", ["additionalProperties"] = Shape(map.DictionaryValueType) };
                 case JsonObjectContract obj:
-                    if (!definitions.ContainsKey(type.Name))
+                    if (types.TryGetValue(type.Name, out var known) && known != type)
+                        throw new NotSupportedException($"Schema の型名が重複しています: {known.FullName}, {type.FullName}");
+                    if (known == null)
                     {
+                        types.Add(type.Name, type);
                         definitions.Add(type.Name, new JObject());
                         definitions[type.Name] = ObjectShape(obj);
                     }

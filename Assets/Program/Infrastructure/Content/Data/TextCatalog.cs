@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
@@ -29,10 +28,10 @@ namespace Hackathon26Win07.Infrastructure.Content
             var keys = new HashSet<string>(required, StringComparer.Ordinal);
             foreach (var key in keys)
                 if (!values.TryGetValue(key, out var value) || isEmpty(value))
-                    throw new InvalidDataException($"text.json: {group} の {key} がありません");
+                    throw ContentIssue.Invalid($"{group}.{key}", $"text.json: {group} の {key} がありません");
             foreach (var key in values.Keys)
                 if (!keys.Contains(key))
-                    throw new InvalidDataException($"text.json: {group} の {key} は未定義です");
+                    throw ContentIssue.Invalid($"{group}.{key}", $"text.json: {group} の {key} は未定義です");
         }
     }
 }

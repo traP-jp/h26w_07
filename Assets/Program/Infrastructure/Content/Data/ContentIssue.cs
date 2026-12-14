@@ -11,6 +11,10 @@ namespace Hackathon26Win07.Infrastructure.Content
     // 検証で見つかった1件。種類を表すコードと、該当する箇所へ移るためのキーを持つ（15.1）
     public sealed class ContentIssue
     {
+        // 読み込み側の InvalidDataException を保ち、メッセージを解析せずに項目を渡す。
+        internal static System.IO.InvalidDataException Invalid(string key, string message, System.Exception cause = null)
+            => new System.IO.InvalidDataException(message, cause) { Data = { [nameof(Key)] = key } };
+
         public ContentIssue(ContentSeverity severity, string code, string file, int line, string key, string message)
         {
             Severity = severity;

@@ -7,16 +7,6 @@
       "type": "string",
       "const": "../Schema/text.schema.json"
     },
-    "lines": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      },
-      "description": "台詞の候補"
-    },
     "names": {
       "type": "object",
       "additionalProperties": {
@@ -30,13 +20,23 @@
         "type": "string"
       },
       "description": "UIの文言"
+    },
+    "lines": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": "台詞の候補"
     }
   },
   "required": [
     "$schema",
-    "lines",
     "names",
-    "ui"
+    "ui",
+    "lines"
   ],
   "additionalProperties": false,
   "definitions": {}

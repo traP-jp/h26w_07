@@ -7,13 +7,10 @@
       "type": "string",
       "const": "../Schema/visuals.schema.json"
     },
-    "character": {
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/definitions/SlotData"
-      }
+    "stage": {
+      "$ref": "#/definitions/StageData"
     },
-    "customer": {
+    "field": {
       "type": "object",
       "additionalProperties": {
         "$ref": "#/definitions/SlotData"
@@ -28,13 +25,7 @@
         }
       }
     },
-    "effect": {
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/definitions/SlotData"
-      }
-    },
-    "field": {
+    "kitchen": {
       "type": "object",
       "additionalProperties": {
         "$ref": "#/definitions/SlotData"
@@ -46,16 +37,19 @@
         "$ref": "#/definitions/SlotData"
       }
     },
-    "kitchen": {
+    "effect": {
       "type": "object",
       "additionalProperties": {
         "$ref": "#/definitions/SlotData"
       }
     },
-    "stage": {
-      "$ref": "#/definitions/StageData"
+    "character": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/SlotData"
+      }
     },
-    "title": {
+    "customer": {
       "type": "object",
       "additionalProperties": {
         "$ref": "#/definitions/SlotData"
@@ -66,82 +60,35 @@
       "additionalProperties": {
         "$ref": "#/definitions/SlotData"
       }
+    },
+    "title": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/SlotData"
+      }
     }
   },
   "required": [
     "$schema",
+    "stage",
+    "field",
+    "dish",
+    "kitchen",
+    "hazard",
+    "effect",
     "character",
     "customer",
-    "dish",
-    "effect",
-    "field",
-    "hazard",
-    "kitchen",
-    "stage",
-    "title",
-    "ui"
+    "ui",
+    "title"
   ],
   "additionalProperties": false,
   "definitions": {
-    "SlotData": {
-      "type": "object",
-      "properties": {
-        "elevation": {
-          "type": "number",
-          "minimum": -3.4028234663852886E+38,
-          "maximum": 3.4028234663852886E+38,
-          "description": "表示する高さ（ユニット）"
-        },
-        "image": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "art/からの相対パス、未割当はnull"
-        },
-        "order": {
-          "type": "integer",
-          "minimum": -2147483648,
-          "maximum": 2147483647,
-          "description": "重なり順の補正"
-        },
-        "pivot": {
-          "type": "array",
-          "items": {
-            "type": "number",
-            "minimum": -3.4028234663852886E+38,
-            "maximum": 3.4028234663852886E+38
-          },
-          "description": "接地点（左下が[0,0]）"
-        },
-        "scale": {
-          "type": "number",
-          "minimum": -3.4028234663852886E+38,
-          "maximum": 3.4028234663852886E+38,
-          "description": "表示倍率"
-        },
-        "shadow": {
-          "type": "boolean",
-          "description": "影を落とすか"
-        }
-      },
-      "required": [
-        "elevation",
-        "image",
-        "order",
-        "pivot",
-        "scale",
-        "shadow"
-      ],
-      "additionalProperties": false
-    },
     "StageData": {
       "type": "object",
       "properties": {
+        "corners": {
+          "$ref": "#/definitions/CornersData"
+        },
         "artAnchor": {
           "type": "array",
           "items": {
@@ -151,49 +98,30 @@
           },
           "description": "作画の基準点（論理座標の[x,z]）"
         },
-        "corners": {
-          "$ref": "#/definitions/CornersData"
+        "shadowOpacity": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "高さ0での影の濃さ（0〜1）"
         },
         "shadowFadeElevation": {
           "type": "number",
           "minimum": -3.4028234663852886E+38,
           "maximum": 3.4028234663852886E+38,
           "description": "影の消える高さ（ユニット）"
-        },
-        "shadowOpacity": {
-          "type": "number",
-          "minimum": -3.4028234663852886E+38,
-          "maximum": 3.4028234663852886E+38,
-          "description": "高さ0での影の濃さ（0〜1）"
         }
       },
       "required": [
-        "artAnchor",
         "corners",
-        "shadowFadeElevation",
-        "shadowOpacity"
+        "artAnchor",
+        "shadowOpacity",
+        "shadowFadeElevation"
       ],
       "additionalProperties": false
     },
     "CornersData": {
       "type": "object",
       "properties": {
-        "backLeft": {
-          "type": "array",
-          "items": {
-            "type": "number",
-            "minimum": -3.4028234663852886E+38,
-            "maximum": 3.4028234663852886E+38
-          }
-        },
-        "backRight": {
-          "type": "array",
-          "items": {
-            "type": "number",
-            "minimum": -3.4028234663852886E+38,
-            "maximum": 3.4028234663852886E+38
-          }
-        },
         "frontLeft": {
           "type": "array",
           "items": {
@@ -209,13 +137,85 @@
             "minimum": -3.4028234663852886E+38,
             "maximum": 3.4028234663852886E+38
           }
+        },
+        "backRight": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -3.4028234663852886E+38,
+            "maximum": 3.4028234663852886E+38
+          }
+        },
+        "backLeft": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -3.4028234663852886E+38,
+            "maximum": 3.4028234663852886E+38
+          }
         }
       },
       "required": [
-        "backLeft",
-        "backRight",
         "frontLeft",
-        "frontRight"
+        "frontRight",
+        "backRight",
+        "backLeft"
+      ],
+      "additionalProperties": false
+    },
+    "SlotData": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "art/からの相対パス、未割当はnull"
+        },
+        "scale": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "表示倍率"
+        },
+        "pivot": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -3.4028234663852886E+38,
+            "maximum": 3.4028234663852886E+38
+          },
+          "description": "接地点（左下が[0,0]）"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "重なり順の補正"
+        },
+        "elevation": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "表示する高さ（ユニット）"
+        },
+        "shadow": {
+          "type": "boolean",
+          "description": "影を落とすか"
+        }
+      },
+      "required": [
+        "image",
+        "scale",
+        "pivot",
+        "order",
+        "elevation",
+        "shadow"
       ],
       "additionalProperties": false
     }
