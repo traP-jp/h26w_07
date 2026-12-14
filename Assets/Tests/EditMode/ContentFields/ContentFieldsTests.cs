@@ -54,7 +54,7 @@ namespace Hackathon26Win07.Tests.ContentFields
 
         string Copy(string file) => Path.Combine(directory, file);
 
-        // B05 公開前のテスト用。1ファイルずつ変更し、競合の例では text.json だけを扱う。
+        // B05 の全ファイル再読込を模擬する。外部変更の検出対象は text.json。
         void Reload()
         {
             originalText = File.ReadAllText(Copy(ContentFiles.Text));
@@ -216,6 +216,27 @@ namespace Hackathon26Win07.Tests.ContentFields
             Choose("reload");
             Assert.That(Root.Q<TextField>(NameKey).value, Is.EqualTo("外部更新"));
             Assert.That(edited, Is.Null);
+        }
+
+        [Test, Description("W39-04")]
+        public void ReloadWarnsBeforeDiscardingEditsAcrossFiles()
+        {
+            var originalTemp = Root.Q<FloatField>(TempKey).value;
+            var balance = File.ReadAllBytes(Copy(ContentFiles.Balance));
+            Root.Q<FloatField>(TempKey).value = originalTemp + 1;
+            ExternalEdit();
+            Assert.That(WarnIfChanged(), Is.True);
+            var notice = Root.Q<ContentConflictNotice>();
+            Assert.That(notice.Q<HelpBox>().text, Does.Contain("全ファイル"));
+            Assert.That(notice.Q<Button>("reload").text, Does.Contain("すべて破棄"));
+            Choose("cancel");
+            Assert.That(Root.Q<FloatField>(TempKey).value, Is.EqualTo(originalTemp + 1));
+            Assert.That(Root.Q<TextField>(NameKey).value, Is.EqualTo("未保存"));
+            Assert.That(Save(), Is.False);
+            Choose("reload");
+            Assert.That(Root.Q<FloatField>(TempKey).value, Is.EqualTo(originalTemp));
+            Assert.That(Root.Q<TextField>(NameKey).value, Is.EqualTo("外部更新"));
+            Assert.That(File.ReadAllBytes(Copy(ContentFiles.Balance)), Is.EqualTo(balance));
         }
 
         [Test, Description("W39-05")]

@@ -11,14 +11,14 @@ namespace Hackathon26Win07.EditorTools
         {
             Add(new HelpBox(
                 $"{file} は外部で変更されました。上書きせず保存を保留しています。\n" +
-                "再読込すると、このファイルの未保存の編集を破棄して外部の変更を取り込みます。",
+                "再読込すると、料理・画像・文言のすべての未保存の編集を破棄し、全ファイルを読み直します。",
                 HelpBoxMessageType.Warning));
             Add(new Button(RemoveFromHierarchy) { text = "再読込をキャンセル", name = "cancel" });
             Add(new Button(() =>
             {
                 reload();
                 RemoveFromHierarchy();
-            }) { text = "未保存の編集を破棄して再読込", name = "reload" });
+            }) { text = "未保存の編集をすべて破棄して再読込", name = "reload" });
         }
     }
 }
