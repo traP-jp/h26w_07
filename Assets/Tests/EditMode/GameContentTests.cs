@@ -4,6 +4,7 @@ using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Infrastructure.Content;
 using NUnit.Framework;
 using UnityEngine;
+using CoreHeat = Hackathon26Win07.Game.Core.HeatLevel;
 using HeatLevel = Hackathon26Win07.Infrastructure.Content.HeatLevel;
 
 namespace Hackathon26Win07.Tests.EditMode
@@ -93,10 +94,63 @@ namespace Hackathon26Win07.Tests.EditMode
             };
             data.Text.Names.Add("fried_rice.steam", "蒸す");
             var steps = new GameContent(data, "normal").GetRules().Dishes["fried_rice"].Steps;
+            Assert.That(steps[0].Heat, Is.EqualTo(CoreHeat.High));
+            Assert.That(steps[1].Heat, Is.EqualTo(CoreHeat.Low));
             Assert.That(steps[0].MinTemperature, Is.EqualTo(160));
             Assert.That(steps[0].MaxTemperature, Is.EqualTo(185));
             Assert.That(steps[1].MinTemperature, Is.EqualTo(70));
             Assert.That(steps[1].MaxTemperature, Is.EqualTo(90));
+        }
+
+        [Test, Description("W42-B-03")]
+        public void SharesRecipeAndBurnBoundaryWithoutClippingPotTemperature()
+        {
+            var data = Read();
+            var scale = data.Balance.Presentation.Thermometer;
+            scale.MinTemp = 120;
+            scale.MaxTemp = 145;
+            data.Balance.Core.FlameStages[3].MinPowerPct = 82;
+            var content = new GameContent(data, "normal");
+            var rules = content.GetRules();
+            scale.MaxTemp = 300;
+            data.Balance.Core.FlameStages[3].MinPowerPct = 95;
+            Assert.That(content.Catalog.Rules.ThermometerMinTemp, Is.EqualTo(120));
+            Assert.That(content.Catalog.Rules.ThermometerMaxTemp, Is.EqualTo(145));
+            Assert.That(content.Catalog.BugBurnThreshold, Is.EqualTo(0.82f));
+            Assert.That(content.Catalog.BugBurnThreshold, Is.EqualTo(rules.FlameStages[3].MinPower));
+
+            var center = new Vec2(6, 3);
+            var layout = new LayoutRule(
+                new[] { new Vec2(0, 0), new Vec2(12, 0), new Vec2(12, 6), new Vec2(0, 6) },
+                new Dictionary<string, Vec2> { [SpawnIds.Pot] = center, [SpawnIds.Fire] = center },
+                new[] { center, new Vec2(12, 3) });
+            var shape = HitShape.Circle(0.25f);
+            var game = new GameSimulation(rules, new HitShapeSet(shape, shape, shape, shape, shape), layout, 0);
+            Assert.That(game.Current.Pot.Temperature, Is.EqualTo(25));
+            Assert.That(game.Current.Order.Steps[0].Heat, Is.EqualTo(CoreHeat.Mid));
+            var pickup = game.Step(new InputFrame(new PotInput(default, true),
+                new FireInput(default, content.Catalog.BugBurnThreshold, 0))).State;
+            Assert.That(pickup.Fire.FlameStage, Is.EqualTo(3));
+            Assert.That(pickup.Pot.HasOrder, Is.True);
+            var hot = game.Step(new InputFrame(default, new FireInput(default, 1, 0))).State;
+            Assert.That(hot.Pot.Temperature, Is.EqualTo(250));
+            Assert.That(hot.Order.BurnPoints, Is.EqualTo(1m));
+        }
+
+        [TestCase(150f, 100f)]
+        [TestCase(120f, 120f)]
+        [TestCase(121f, 145f)]
+        [TestCase(120f, 144f)]
+        [TestCase(float.NegativeInfinity, 145f)]
+        [TestCase(120f, float.PositiveInfinity)]
+        [TestCase(float.NaN, 145f)]
+        [Description("W42-B-03")]
+        public void RejectsInvalidThermometerBeforeRegistration(float min, float max)
+        {
+            var data = Read();
+            data.Balance.Presentation.Thermometer = new HeatRangeData { MinTemp = min, MaxTemp = max };
+            var error = Assert.Throws<InvalidDataException>(() => new GameContent(data, "normal"));
+            Assert.That(error.Message, Does.Contain("presentation.thermometer"));
         }
 
         [TestCase("slot", "dish.fried_rice.cooking")]

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using CoreHeat = Hackathon26Win07.Game.Core.HeatLevel;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tests
 {
@@ -24,6 +26,59 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(data.Balance.Core.Session.DurationSec, Is.EqualTo(2m));
             Assert.That(data.Visuals.Dish["fried_rice"]["done"].Image, Is.Null);
             Assert.That(data.Text.Names["fried_rice"], Is.EqualTo("チャーハン"));
+        }
+
+        [Test, Category("W42-B-03")]
+        public void ProductionScaleIncludesEveryRecipeAndPreservesTheSelectedHeat()
+        {
+            var read = ReadFixture();
+            var production = ContentFiles.ReadFrom(Path.Combine(TestContext.CurrentContext.TestDirectory, "C06"));
+            var data = ContentData.Read(file => file == ContentFiles.Balance ? production(file) : read(file));
+            var rules = RulesBuilder.Build(data.Balance.Core, "normal");
+            var scale = data.Balance.Presentation.Thermometer;
+            RulesBuilder.ValidateThermometer(scale, rules);
+            Assert.That((scale.MinTemp, scale.MaxTemp), Is.EqualTo((0f, 250f)));
+            Assert.That(rules.Dishes["fried_rice"].Steps[0].Heat, Is.EqualTo(CoreHeat.Mid));
+            Assert.That(rules.Dishes["hamburg_steak"].Steps[0].Heat, Is.EqualTo(CoreHeat.High));
+            Assert.That(rules.Dishes["hamburg_steak"].Steps[1].Heat, Is.EqualTo(CoreHeat.Low));
+            Assert.That(rules.BugBurnThreshold, Is.EqualTo(rules.FlameStages[3].MinPower));
+            scale.MinTemp = 71;
+            var error = Assert.Throws<InvalidDataException>(() => RulesBuilder.ValidateThermometer(scale, rules));
+            Assert.That(error.Message, Does.Contain("presentation.thermometer").And.Contain("keema_curry"));
+        }
+
+        [TestCase(150, 100)]
+        [TestCase(120, 120)]
+        [TestCase(121, 145)]
+        [TestCase(120, 144)]
+        [Category("W42-B-03")]
+        public void CatalogValidationRejectsReversedOrTruncatedScale(int min, int max)
+        {
+            var read = ReadFixture();
+            var json = JObject.Parse(Encoding.UTF8.GetString(read(ContentFiles.Balance)));
+            var scale = json["presentation"]["thermometer"];
+            scale["minTemp"] = min;
+            scale["maxTemp"] = max;
+            var issues = ContentValidator.ValidateCatalog(file =>
+                file == ContentFiles.Balance ? Encoding.UTF8.GetBytes(json.ToString()) : read(file));
+            Assert.That(issues, Has.Count.EqualTo(1));
+            Assert.That(issues[0].Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issues[0].Message, Does.Contain("presentation.thermometer"));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        [Category("W42-B-03")]
+        public void ThermometerIsRequiredAndUsesNumericEndpoints(bool missing)
+        {
+            var read = ReadFixture();
+            var json = JObject.Parse(Encoding.UTF8.GetString(read(ContentFiles.Balance)));
+            var presentation = (JObject)json["presentation"];
+            if (missing) presentation.Remove("thermometer");
+            else presentation["thermometer"]["maxTemp"] = "250";
+            var error = Assert.Throws<InvalidDataException>(() => ContentData.Read(file =>
+                file == ContentFiles.Balance ? Encoding.UTF8.GetBytes(json.ToString()) : read(file)));
+            Assert.That(error.Message, Does.Contain("thermometer"));
         }
 
         [TestCase(50f)]

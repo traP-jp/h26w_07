@@ -23,7 +23,9 @@ namespace Hackathon26Win07.Infrastructure.Content
             string file = ContentFiles.Balance;
             try
             {
-                var dishes = ContentData.Parse<BalanceData>(file, bytes[file]).Core.Dishes;
+                var balance = ContentData.Parse<BalanceData>(file, bytes[file]);
+                RulesBuilder.ValidateThermometer(balance.Presentation.Thermometer, RulesBuilder.Build(balance.Core, "normal"));
+                var dishes = balance.Core.Dishes;
                 file = ContentFiles.Visuals;
                 SlotCatalog.GetSlots(dishes.Select(dish => dish.Id), ContentData.Parse<VisualsData>(file, bytes[file]));
                 file = ContentFiles.Text;
