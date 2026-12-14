@@ -5,6 +5,7 @@ using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
+using R3;
 using UnityEngine;
 using VContainer.Unity;
 
@@ -18,17 +19,20 @@ namespace Hackathon26Win07.CompositionRoot
         readonly IGameSessionRegistry sessions;
         readonly ISceneNavigator navigator;
         readonly EffectPresenter effects;
+        readonly ISettingsScreen settings;
+        IDisposable settingsSubscription;
         bool registered;
         bool exiting;
 
         public GameSessionLifetime(Guid sessionId, FixedTickDriver driver, IGameSessionRegistry sessions,
-            ISceneNavigator navigator, EffectPresenter effects)
+            ISceneNavigator navigator, EffectPresenter effects, ISettingsScreen settings)
         {
             this.sessionId = sessionId;
             this.driver = driver;
             this.sessions = sessions;
             this.navigator = navigator;
             this.effects = effects;
+            this.settings = settings;
         }
 
         public void Initialize()
@@ -36,12 +40,14 @@ namespace Hackathon26Win07.CompositionRoot
             sessions.Begin(sessionId);
             registered = true;
             driver.ExitRequested += Exit;
+            settingsSubscription = settings.IsOpen.Subscribe(driver.SetResumeBlocked);
         }
 
         void End()
         {
             if (!registered) return;
             registered = false;
+            settingsSubscription.Dispose();
             sessions.End(sessionId);
         }
 

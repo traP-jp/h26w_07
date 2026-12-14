@@ -111,6 +111,31 @@ namespace Hackathon26Win07.Tests.EditMode
 
         [TestCase(true)]
         [TestCase(false)]
+        public void W33_05_OnlyResumeAfterClosingSettingsSurvivesPublication(bool resumeAfterClose)
+        {
+            driver.PostStart();
+            using var subscription = output.Status.Subscribe(status =>
+            {
+                if (status != GameStatus.Paused) return;
+                driver.SetResumeBlocked(true);
+                driver.Request(ControlRequest.Resume);
+                driver.SetResumeBlocked(false);
+                if (resumeAfterClose) driver.Request(ControlRequest.Resume);
+            });
+
+            driver.Request(ControlRequest.Pause);
+            driver.Request(ControlRequest.Resume);
+            driver.Advance(Period);
+            Assert.That(output.Status.CurrentValue, Is.EqualTo(GameStatus.Paused));
+            Assert.That(input.Suspended, Is.True);
+            driver.Advance(Period);
+            Assert.That(output.Status.CurrentValue, Is.EqualTo(resumeAfterClose ? GameStatus.Running : GameStatus.Paused));
+            Assert.That(input.Suspended, Is.EqualTo(!resumeAfterClose));
+            Assert.That(input.Reads, Is.Zero);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
         public void W11_02_PauseDuringReadOrPublicationFinishesExactlyOneTick(bool duringRead)
         {
             driver.PostStart();

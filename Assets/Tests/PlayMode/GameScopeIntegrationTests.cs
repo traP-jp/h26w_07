@@ -203,6 +203,57 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W33_05_設定を開く直前の再開要求は閉じても復活しない()
+        {
+            Build();
+            var driver = Get<FixedTickDriver>();
+            var output = Get<IGameOutput>();
+            var screen = Get<ISettingsScreen>();
+            var input = Get<IInputSessionReader>();
+            const double period = 1d / GameRules.TicksPerSecond;
+            driver.Request(ControlRequest.Pause);
+            for (int i = 0; i < 10 && !menu.IsVisible; i++) yield return null;
+            Assert.That(menu.IsVisible, Is.True);
+            var ticks = output.World.CurrentValue.Statistics.PlayedTicks;
+
+            void AssertPaused()
+            {
+                Assert.That(output.Status.CurrentValue, Is.EqualTo(GameStatus.Paused));
+                Assert.That(input.TryTake(out _), Is.False);
+                Assert.That(output.World.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(ticks));
+            }
+
+            // キー → 設定 → 制御要求の適用。設定中は更新せず、閉じても再開しない。
+            Get<IGameInputHandler>().OnTogglePause();
+            menu.SettingsButton.onClick.Invoke();
+            Assert.That(screen.IsOpen.CurrentValue, Is.True);
+            driver.Advance(0);
+            AssertPaused();
+            driver.Advance(period);
+            AssertPaused();
+            settings.GetComponentsInChildren<Button>().Single(b => b.name == "Close").onClick.Invoke();
+            Assert.That(screen.IsOpen.CurrentValue, Is.False);
+            driver.Advance(period);
+            AssertPaused();
+
+            // 再開ボタン → 設定 → 閉じるまで同一フレームでも、古い要求を適用しない。
+            menu.ResumeButton.onClick.Invoke();
+            menu.SettingsButton.onClick.Invoke();
+            Assert.That(screen.IsOpen.CurrentValue, Is.True);
+            settings.GetComponentsInChildren<Button>().Single(b => b.name == "Close").onClick.Invoke();
+            Assert.That(screen.IsOpen.CurrentValue, Is.False);
+            driver.Advance(period);
+            AssertPaused();
+
+            Get<IGameInputHandler>().OnTogglePause();
+            driver.Advance(period);
+            Assert.That(output.Status.CurrentValue, Is.EqualTo(GameStatus.Running));
+            Assert.That(output.World.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(ticks));
+            driver.Advance(period);
+            Assert.That(output.World.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(ticks + 1));
+        }
+
+        [UnityTest]
         public IEnumerator W33_08_途中退出後の旧結果を拒否し次の営業の結果だけを受理する()
         {
             Build();

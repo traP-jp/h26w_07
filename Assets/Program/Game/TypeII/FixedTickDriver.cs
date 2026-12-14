@@ -12,7 +12,9 @@ namespace Hackathon26Win07.Game.TypeII
         readonly GameSimulation simulation;
         readonly IInputSessionReader input;
         readonly GameOutput output;
-        readonly Queue<ControlRequest> pending = new Queue<ControlRequest>();
+        readonly Queue<(ControlRequest Request, uint ResumeVersion)> pending = new();
+        uint resumeVersion;
+        bool resumeBlocked;
         double elapsedTicks;
         bool started;
         int initialFrame;
@@ -36,7 +38,16 @@ namespace Hackathon26Win07.Game.TypeII
 
         public void Request(ControlRequest request)
         {
-            if (!stopped) pending.Enqueue(request);
+            if (stopped || (request == ControlRequest.Resume && resumeBlocked)) return;
+            pending.Enqueue((request, resumeVersion));
+        }
+
+        // 設定を開く前の再開要求は、同じフレームで閉じても無効にする。
+        // 配信中に呼ばれてもキューの件数や一時停止要求は変えない。
+        public void SetResumeBlocked(bool blocked)
+        {
+            if (blocked && !resumeBlocked) resumeVersion++;
+            resumeBlocked = blocked;
         }
 
         // 表示の時間倍率から独立させる。非スケール時間には長いフレームの上限を明示的に適用する。
@@ -89,7 +100,8 @@ namespace Hackathon26Win07.Game.TypeII
             // 制御の配信からさらに届いた要求は次のフレームで扱う。
             for (int remaining = pending.Count; remaining > 0 && !stopped; remaining--)
             {
-                var request = pending.Dequeue();
+                var (request, version) = pending.Dequeue();
+                if (request == ControlRequest.Resume && (resumeBlocked || version != resumeVersion)) continue;
                 bool pause = request == ControlRequest.Pause;
                 if (pause == (simulation.Current.Status == GameStatus.Paused)) continue;
 
