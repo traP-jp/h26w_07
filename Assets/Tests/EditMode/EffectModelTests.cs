@@ -157,21 +157,25 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test]
         public void W17_03_Handlerを破棄した後の事象と状態は要求にならない()
         {
-            using var output = new FakeGameOutput(World());
+            // 加熱中から始め、Dispose で false を流さず OnCompleted だけが届くことも確かめる
+            using var output = new FakeGameOutput(Cooking(burnRatio: 0.5f));
             var handler = new EffectHandler(output, UseCase());
             var received = new List<EffectRequest>();
             var loop = new List<bool>();
+            var completed = false;
             using (handler.Effects.Subscribe(received.Add))
-            using (handler.CookingLoop.Subscribe(loop.Add))
+            using (handler.CookingLoop.Subscribe(loop.Add, _ => completed = true))
             {
                 handler.Dispose();
 
                 output.Publish(new BugBurned(1, 1, new Vector2F(0, 0)));
                 output.WorldProperty.Value = Cooking(burnRatio: 0.9f);
+                output.WorldProperty.Value = World();
             }
 
             Assert.That(received, Is.Empty);
-            Assert.That(loop, Is.EqualTo(new[] { false }));
+            Assert.That(loop, Is.EqualTo(new[] { true }), "Dispose で調理ループに false を流した");
+            Assert.That(completed, Is.True);
         }
 
         [Test]
@@ -224,6 +228,19 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Assert.That(redelivered, Is.True);
             Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void 焦げ警告は鍋に皿の注文があっても料理がなければ出さない()
+        {
+            // HUD の焦げ警告の表情（W15）と同じく、DishId のない注文は焦げ警告の対象にしない
+            var noDish = new OrderState(null, "fry", 0.5f, 120f, 160f, 1800, 0, 1,
+                true, 0m, 0, 0.9f, 0, null, true);
+            var world = new WorldState(GameStatus.Running, new GameStatistics(0, 0, 0, null, 0), 6000,
+                new PotState(new Vec2(6, 3), true, 140f), new FireState(new Vec2(10, 3), 0.8f, 0.8f, 3, false),
+                noDish, default, Array.Empty<HazardState>());
+
+            Assert.That(UseCase().IsNearBurn(world), Is.False);
         }
 
         [Test]
@@ -328,6 +345,22 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void 調理ループは加熱中に営業が終わったら止まる()
+        {
+            // 営業終了では未完了の皿を失敗にしないので、加熱中の皿が鍋に残ったまま Finished になる（D03 §4）
+            using var output = new FakeGameOutput(Cooking(0.5f));
+            using var handler = new EffectHandler(output, UseCase());
+            var loop = new List<bool>();
+            using (handler.CookingLoop.Subscribe(loop.Add))
+            {
+                output.SetStatus(GameStatus.Finished);
+                Assert.That(handler.CookingLoop.CurrentValue, Is.False);
+            }
+
+            Assert.That(loop, Is.EqualTo(new[] { true, false }));
+        }
+
+        [Test]
         // 今ある事象型はすべて対応表にあり、テストから新しい事象型は作れないので、null だけを確かめる。
         // 対応表にまだ無い事象型（OrderArrived など、#147）が Core に入ったら、その事象で0件になることを足す
         public void 事象がnullなら要求にしない()
@@ -352,6 +385,8 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 var root = container.Resolve<IEffectHandler>();
                 Assert.That(root.CookingLoop.CurrentValue, Is.True);
+                // 同じ Scope の中では同じインスタンスを返す（Transient ではない）
+                Assert.That(container.Resolve<IEffectHandler>(), Is.SameAs(root));
                 // Game Scope ごとに作り直す（Scoped）。子の Scope では別のインスタンスになる
                 using (var child = container.CreateScope(_ => { }))
                 {
