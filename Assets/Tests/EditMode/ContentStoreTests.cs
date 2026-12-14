@@ -40,6 +40,89 @@ namespace Hackathon26Win07.Tests.EditMode
             Directory.Delete(directory, true);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void IndependentLinesKeepTheSecondEditPending(bool save)
+        {
+            const string key = "line.pot.done";
+            var doc = new ContentDocument(directory);
+            var lines = doc.Current.Text.Lines[key];
+            var first = lines[0];
+            lines[0] = "2026-12-15T00:00:00Z";
+            lines[1] = "B";
+            doc.MarkEdited();
+            Assert.That(doc.PendingChanges, Has.Count.EqualTo(2));
+            var change = doc.PendingChanges.Single(c => c.TokenPath.EndsWith("[0]", StringComparison.Ordinal));
+            if (save) doc.SaveChange(change);
+            else doc.RevertChange(change);
+            var disk = new ContentDocument(directory).Current.Text.Lines[key];
+            Assert.That(disk[0], Is.EqualTo(save ? "2026-12-15T00:00:00Z" : first));
+            Assert.That(disk[1], Is.Not.EqualTo("B"));
+            Assert.That(doc.Current.Text.Lines[key][1], Is.EqualTo("B"));
+            Assert.That(doc.PendingChanges.Single().TokenPath, Does.EndWith("[1]"));
+        }
+
+        [Test]
+        public void IndividualSavePreservesTimeLimitAndUneditedFileFormatting()
+        {
+            var text = Disk(ContentFiles.Text).Replace("  ", "");
+            File.WriteAllText(Path.Combine(directory, ContentFiles.Text), text);
+            var doc = new ContentDocument(directory);
+            const decimal seconds = 8.0249999999999999999m;
+            var dish = doc.Current.Balance.Core.Dishes[0];
+            dish.TimeLimitSec = seconds;
+            doc.MarkEdited();
+            doc.SaveAll();
+            dish.BaseScore = 115;
+            doc.MarkEdited();
+            Assert.That(doc.IsDirty(ContentFiles.Text), Is.False);
+            doc.SaveChange(doc.PendingChanges.Single());
+            doc.Reload();
+            Assert.That(doc.Current.Balance.Core.Dishes[0].TimeLimitSec, Is.EqualTo(seconds));
+            var rules = RulesBuilder.Build(doc.Current.Balance.Core, "normal");
+            Assert.That(rules.Dishes["fried_rice"].TimeLimitTicks, Is.EqualTo(481));
+            Assert.That(Disk(ContentFiles.Text), Is.EqualTo(text));
+        }
+
+        [Test]
+        public void PartialCornerChangeCannotInvalidateProjection()
+        {
+            var doc = new ContentDocument(directory);
+            var before = Disk(ContentFiles.Visuals);
+            var corners = doc.Current.Visuals.Stage.Corners;
+            corners.FrontRight = new[] { 20f, 0f };
+            corners.FrontLeft = new[] { 17f, 0f };
+            doc.MarkEdited();
+            var left = doc.PendingChanges.Single(c => c.TokenPath == "stage.corners.frontLeft");
+            var right = doc.PendingChanges.Single(c => c.TokenPath == "stage.corners.frontRight");
+            Assert.Throws<InvalidDataException>(() => doc.SaveChange(left));
+            Assert.Throws<InvalidDataException>(() => doc.RevertChange(right));
+            Assert.That(Disk(ContentFiles.Visuals), Is.EqualTo(before));
+            Assert.That(doc.Current.Visuals.Stage.Corners.FrontRight[0], Is.EqualTo(20));
+            Assert.That(doc.PendingChanges, Has.Count.EqualTo(2));
+            doc.SaveAll();
+            Assert.That(doc.AnyDirty, Is.False);
+            Assert.That(doc.ReadSaved().Visuals.Stage.Corners.FrontLeft[0], Is.EqualTo(17));
+        }
+
+        [Test]
+        public void DomainReloadRetainsDraftAndDetectsExternalEdit()
+        {
+            var doc = new ContentDocument(directory);
+            doc.Current.Visuals.Stage.ArtAnchor[0] = 5;
+            doc.MarkEdited();
+            ContentStore.KeepEdits(doc, directory);
+            var path = Path.Combine(directory, ContentFiles.Visuals);
+            File.AppendAllText(path, " ");
+            var external = Disk(ContentFiles.Visuals);
+            var restored = ContentStore.OpenDocument(directory);
+            Assert.That(restored.Current.Visuals.Stage.ArtAnchor[0], Is.EqualTo(5));
+            Assert.That(restored.PendingChanges.Single().TokenPath, Is.EqualTo("stage.artAnchor"));
+            Assert.That(restored.HasExternalChange(), Is.True);
+            Assert.Throws<ContentConflictException>(() => restored.SaveAll());
+            Assert.That(Disk(ContentFiles.Visuals), Is.EqualTo(external));
+        }
+
         [Test]
         public void MovingTheArtAnchorBecomesAPendingChangeWithoutWriting()
         {

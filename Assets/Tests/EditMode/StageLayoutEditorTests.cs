@@ -82,6 +82,17 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(logical.x, Is.EqualTo(0f));
         }
 
+        [TestCase(12.006f, 12f)]
+        [TestCase(10.2699995f, 10.26f)]
+        public void RoundedEdgeStaysInsideFractionalBoard(float width, float expected)
+        {
+            var board = new Vector2(width, 6.006f);
+            var projection = new StageProjection(board, new Vector2(-6, -3), new Vector2(6, -3),
+                new Vector2(4, 2), new Vector2(-4, 2), new Vector2(6, 3));
+            Assert.That(StageLayoutEditor.TryToLogical(projection, projection.ToWorld(board), out var logical), Is.True);
+            Assert.That(logical, Is.EqualTo(new Vector2(expected, 6)));
+        }
+
         [Test]
         public void MovingAPointCanBeUndone()
         {

@@ -40,6 +40,13 @@ namespace Hackathon26Win07.Game.Core.Tests
         }
 
         [Test]
+        public void RejectsSelfIntersectingStarWithPositiveLocalTurns()
+        {
+            var star = new[] { new Vec2(6, 6), new Vec2(4, 0), new Vec2(9, 4), new Vec2(3, 4), new Vec2(8, 0) };
+            Assert.That(Problems(star, Spawns(new Vec2(6, 3), new Vec2(6, 3))), Is.Not.Empty);
+        }
+
+        [Test]
         public void BoundaryValuesAreAllowed()
         {
             // 範囲の頂点・受け渡し口が調理台の辺上、初期位置が範囲の辺上

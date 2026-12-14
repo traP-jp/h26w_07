@@ -76,7 +76,7 @@ namespace Hackathon26Win07.Game.Core
         static string Describe(Vec2 point) =>
             string.Format(CultureInfo.InvariantCulture, "({0}, {1})", point.X, point.Z);
 
-        // 連続する3頂点 a, b, c のすべてで cross(b − a, c − b) > 0
+        // 星形の自己交差も除くため、各辺の左側に他の全頂点があることを確かめる。
         static bool IsConvexCounterClockwise(IReadOnlyList<Vec2> polygon)
         {
             if (polygon.Count < 3) return false;
@@ -84,8 +84,11 @@ namespace Hackathon26Win07.Game.Core
             {
                 var a = polygon[i];
                 var b = polygon[(i + 1) % polygon.Count];
-                var c = polygon[(i + 2) % polygon.Count];
-                if (!(Cross(a, b, b, c) > 0)) return false;
+                for (int j = 0; j < polygon.Count; j++)
+                {
+                    if (j == i || j == (i + 1) % polygon.Count) continue;
+                    if (!(Cross(a, b, a, polygon[j]) > 0)) return false;
+                }
             }
             return true;
         }

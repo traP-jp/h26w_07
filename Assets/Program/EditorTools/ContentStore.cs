@@ -25,6 +25,7 @@ namespace Hackathon26Win07.EditorTools
         static ContentStore()
         {
             Undo.undoRedoPerformed += OnUndoRedo;
+            AssemblyReloadEvents.beforeAssemblyReload += BeforeReload;
         }
 
         public static event Action Changed;
@@ -38,11 +39,66 @@ namespace Hackathon26Win07.EditorTools
             {
                 if (document == null)
                 {
-                    document = new ContentDocument(Directory);
+                    document = OpenDocument(Directory);
+                    HasExternalChange = document.AnyDirty && document.HasExternalChange();
                     SyncUndoState();
                 }
                 return document;
             }
+        }
+
+        // 読み込み時の原文は Undo 対象に含めない。保存後の Undo でも外部変更を正しく判定する。
+        const string SessionKey = "Hackathon26Win07.ContentStore.Pending.";
+
+        static void BeforeReload()
+        {
+            if (projectDirectory && document != null) KeepEdits(document, Directory);
+        }
+
+        internal static void KeepEdits(ContentDocument source, string directory)
+        {
+            var key = SessionKey + directory;
+            if (!source.AnyDirty)
+            {
+                SessionState.EraseBool(key);
+                return;
+            }
+            var edits = source.Snapshot();
+            foreach (var file in ContentFiles.All)
+            {
+                SessionState.SetString(key + ".original." + file, source.Original(file));
+                SessionState.SetString(key + ".edit." + file, edits[file]);
+            }
+            SessionState.SetBool(key, true);
+        }
+
+        internal static ContentDocument OpenDocument(string directory)
+        {
+            var result = new ContentDocument(directory);
+            var key = SessionKey + directory;
+            if (!SessionState.GetBool(key, false)) return result;
+            var originals = ContentFiles.All.ToDictionary(file => file,
+                file => SessionState.GetString(key + ".original." + file, ""));
+            var edits = ContentFiles.All.ToDictionary(file => file,
+                file => SessionState.GetString(key + ".edit." + file, ""));
+            try
+            {
+                result.ResumeEdits(originals, edits);
+            }
+            catch (InvalidDataException e)
+            {
+                // スキーマ変更で復元できないときも、ディスクの再読み込みは可能にする。
+                // 復旧用の原文と編集内容は SessionState に残す。
+                Debug.LogWarning("[Content] 未保存の編集を復元できませんでした。" + e.Message);
+                return result;
+            }
+            SessionState.EraseBool(key);
+            foreach (var file in ContentFiles.All)
+            {
+                SessionState.EraseString(key + ".original." + file);
+                SessionState.EraseString(key + ".edit." + file);
+            }
+            return result;
         }
 
         // 編集中の内容。読めなかったときは null
@@ -90,7 +146,15 @@ namespace Hackathon26Win07.EditorTools
         {
             if (Current == null) return;
             Undo.RecordObject(UndoState, UndoLabel);
-            Document.RevertChange(change);
+            try
+            {
+                Document.RevertChange(change);
+            }
+            catch (InvalidDataException e)
+            {
+                Debug.LogWarning("[Content] 戻せませんでした。" + e.Message);
+                return;
+            }
             SyncUndoState();
             Changed?.Invoke();
         }
@@ -118,6 +182,11 @@ namespace Hackathon26Win07.EditorTools
             try
             {
                 save();
+            }
+            catch (InvalidDataException e)
+            {
+                Debug.LogWarning("[Content] 保存できませんでした。" + e.Message);
+                return false;
             }
             catch (ContentConflictException e)
             {
