@@ -20,6 +20,7 @@ using NUnit.Framework;
 using R3;
 using UnityEngine.InputSystem;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -107,11 +108,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             var scene = SceneManager.CreateScene($"W33-{Guid.NewGuid():N}");
             scenes.Add(scene);
             SceneManager.SetActiveScene(scene);
-            new GameObject("Camera", typeof(Camera)) { tag = "MainCamera" };
-            new GameObject("Board", typeof(BoardView));
-            HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
-            menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
-            settings = Object.Instantiate(Resources.Load<GameObject>("SettingsView")).GetComponent<SettingsView>();
             var go = new GameObject("Game");
             go.SetActive(false);
             var stage = go.AddComponent<StageLayout>();
@@ -124,6 +120,16 @@ namespace Hackathon26Win07.Tests.PlayMode
                 serialized.FindProperty(name).objectReferenceValue = shape;
             }
             serialized.ApplyModifiedPropertiesWithoutUndo();
+            StartScope(go, content);
+        }
+
+        void StartScope(GameObject go, GameContent content)
+        {
+            new GameObject("Camera", typeof(Camera)) { tag = "MainCamera" };
+            new GameObject("Board", typeof(BoardView));
+            HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
+            menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
+            settings = Object.Instantiate(Resources.Load<GameObject>("SettingsView")).GetComponent<SettingsView>();
             scope = go.AddComponent<GameLifetimeScope>();
             using (LifetimeScope.Enqueue(builder =>
             {
@@ -145,6 +151,56 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(root.Begun.Count, Is.EqualTo(scenes.Count));
         }
 
+        const string PortScene = "Hackathon26Win07.Tests.EditMode.PortSceneSetup";
+
+        [UnityTest, PrebuildSetup(PortScene), PostBuildCleanup(PortScene)]
+        public IEnumerator W33_07_保存前の受取口では受け取れない() => CheckSavedPort(false);
+
+        [UnityTest, PrebuildSetup(PortScene), PostBuildCleanup(PortScene)]
+        public IEnumerator W33_07_保存した印の位置で受け取れる() => CheckSavedPort(true);
+
+        IEnumerator CheckSavedPort(bool moveToNewPort)
+        {
+            var path = SessionState.GetString(PortScene, "");
+            Assert.That(path, Is.Not.Empty);
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Additive));
+            var scene = SceneManager.GetSceneByPath(path);
+            scenes.Add(scene);
+            SceneManager.SetActiveScene(scene);
+            var stage = scene.GetRootGameObjects().Single(o => o.GetComponent<StageLayout>() != null);
+            StartScope(stage, new GameContent(ContentData.Read(ReadSample), "normal"));
+            Assert.That(Get<LayoutRule>().Ports[0], Is.EqualTo(new Vec2(0, 4)));
+            Assert.That(Get<HitShapeSet>().Port.Radius, Is.EqualTo(0.35f));
+            yield return null;
+
+            var driver = Get<FixedTickDriver>();
+            var writer = Get<IInputSessionWriter>();
+            var world = Get<IGameOutput>().World;
+            const double period = 1d / GameRules.TicksPerSecond;
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.Order.Arrived, Is.True);
+            Assert.That(world.CurrentValue.Order.PickupPortIndex, Is.Zero);
+            var projection = new StageProjection(Get<PresentationCatalog>().Stage);
+            var expected = projection.ToWorld(new Vector2(0, 4));
+            Assert.That(Get<BoardPresenter>().TryGetView("port.0.highlight", out var mark), Is.True);
+            Assert.That(Vector2.Distance(mark.transform.position, expected), Is.LessThan(0.0001f));
+
+            Assert.That(world.CurrentValue.Pot.Position, Is.EqualTo(new Vec2(0.5f, 5)));
+            if (moveToNewPort)
+            {
+                writer.SetPotMove(new Vector2F(0, -1));
+                for (int i = 0; i < GameRules.TicksPerSecond / 6; i++) driver.Advance(period);
+                writer.SetPotMove(default);
+                Assert.That(world.CurrentValue.Pot.Position.Z, Is.EqualTo(4).Within(0.001f));
+            }
+            writer.PressInteract();
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.EqualTo(moveToNewPort));
+        }
+
+        static byte[] ReadSample(string file) =>
+            Resources.Load<TextAsset>("W38/" + System.IO.Path.GetFileNameWithoutExtension(file)).bytes;
+
         [UnityTest]
         public IEnumerator W33_06_適温帯Aの中では調理が進む() => CheckTargetBand(125, 150, true);
 
@@ -153,15 +209,12 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         IEnumerator CheckTargetBand(float min, float max, bool shouldProgress)
         {
-            byte[] Read(string file) =>
-                Resources.Load<TextAsset>("W38/" + System.IO.Path.GetFileNameWithoutExtension(file)).bytes;
-
             // 難易度設定のない一品の見本は受取口が先頭で固定。起動前に中火の上下限だけ異なる入力を用意する。
-            var balance = ContentData.Read(Read).Balance;
+            var balance = ContentData.Read(ReadSample).Balance;
             balance.Core.HeatLevels.Mid.MinTemp = min;
             balance.Core.HeatLevels.Mid.MaxTemp = max;
             var bytes = ContentJson.ToBytes(balance);
-            var data = ContentData.Read(file => file == ContentFiles.Balance ? bytes : Read(file));
+            var data = ContentData.Read(file => file == ContentFiles.Balance ? bytes : ReadSample(file));
             Build(new GameContent(data, "normal"), stage =>
             {
                 stage.PotSpawn = stage.FireSpawn = new Vector2(0.5f, 4);
