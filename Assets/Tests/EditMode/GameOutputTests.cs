@@ -122,7 +122,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 new object[] { change.State, events, change.Result }, null);
         }
 
-        static GameSimulation CreateSimulation(long ticks)
+        internal static GameSimulation CreateSimulation(long ticks)
         {
             var shape = HitShape.Circle(0.5f);
             return new GameSimulation(new GameRules(ticks, "none", 16, 6),
