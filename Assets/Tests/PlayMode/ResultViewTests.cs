@@ -23,6 +23,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             public ResultDisplay Latest;
             public int Calls;
+            public UniTaskCompletionSource<SceneTransitionResult> Pending;
             public SceneTransitionResult Transition = SceneTransitionResult.Success;
             public CancellationToken LastToken;
 
@@ -36,7 +37,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 Calls++;
                 LastToken = ct;
-                return UniTask.FromResult(Transition);
+                return Pending != null ? Pending.Task : UniTask.FromResult(Transition);
             }
         }
 
@@ -188,6 +189,28 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(hits.First().gameObject, Is.EqualTo(button.gameObject));
             ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
             Assert.That(button.interactable, Is.False);
+        }
+
+        [UnityTest, Description("W23-03")]
+        public IEnumerator LateFailureCannotReactivateTheButtonOfADisposedScope()
+        {
+            var handler = new Handler { Latest = First(), Pending = new UniTaskCompletionSource<SceneTransitionResult>() };
+            Button previous;
+            using (var scope = Mount(handler))
+            {
+                yield return null;
+                previous = view.GetComponentInChildren<Button>();
+                ClickBack();
+                previous.onClick.Invoke();
+                Assert.That(handler.Calls, Is.EqualTo(1));
+            }
+
+            // Scope だけが先に終了し、View が残っている間に旧要求の失敗が届く。
+            Assert.That(handler.Pending.TrySetResult(SceneTransitionResult.Failed), Is.True);
+            yield return null;
+            Assert.That(previous.interactable, Is.False);
+            previous.onClick.Invoke();
+            Assert.That(handler.Calls, Is.EqualTo(1));
         }
 
         [Test, Description("W23-03")]
