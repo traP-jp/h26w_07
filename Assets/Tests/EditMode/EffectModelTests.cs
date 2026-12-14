@@ -76,11 +76,17 @@ namespace Hackathon26Win07.Tests.EditMode
         public void W17_01_同じ虫と同じTickの事象が重なっても届いた件数だけ要求する()
         {
             var burned = new BugBurned(42, 7, new Vector2F(1, 1));
-            var useCase = UseCase();
+            using var output = new FakeGameOutput(World());
+            using var handler = new EffectHandler(output, UseCase());
+            var received = new List<EffectRequest>();
+            using (handler.Effects.Subscribe(received.Add))
+            {
+                // Handler を通しても、種類・Tick・対象が同じ要求をまとめない
+                output.Publish(burned, burned);
+            }
 
-            var requests = new[] { burned, burned }.SelectMany(useCase.Translate).ToList();
-
-            Assert.That(requests.Count, Is.EqualTo(2));
+            Assert.That(received.Count, Is.EqualTo(2));
+            Assert.That(received.Select(r => r.TargetId), Is.EqualTo(new int?[] { 7, 7 }));
         }
 
         [Test]
@@ -178,7 +184,9 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 // しきい値ちょうどは超えていない
                 output.WorldProperty.Value = Cooking(burnRatio: NearBurn);
+                Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(0));
                 output.WorldProperty.Value = Cooking(burnRatio: 0.85f);
+                Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(1));
                 // 超えたままの再通知と一時停止の往復では出し直さない
                 output.WorldProperty.Value = Cooking(burnRatio: 0.9f);
                 output.SetStatus(GameStatus.Paused);
@@ -280,7 +288,9 @@ namespace Hackathon26Win07.Tests.EditMode
             var loop = new List<bool>();
             using (handler.CookingLoop.Subscribe(loop.Add))
             {
+                // 進捗がちょうど 1 になった時点で止まる（Progress < 1 の間だけ鳴らす）
                 output.WorldProperty.Value = Cooking(1f);
+                Assert.That(handler.CookingLoop.CurrentValue, Is.False);
                 output.WorldProperty.Value = Cooking(1.05f);
                 output.WorldProperty.Value = Cooking(0.5f, dishId: "mapo_tofu");
                 output.WorldProperty.Value = Cooking(0.5f, heating: false, dishId: "mapo_tofu");
