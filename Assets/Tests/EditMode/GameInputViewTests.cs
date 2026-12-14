@@ -377,6 +377,35 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(handler.Wheels[0], Is.EqualTo(-GameInputPresenter.PowerPerWheelNotch).Within(Tolerance));
         }
 
+        [Test]
+        public void つまみの範囲外の値は1に収める()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            var knob = InputSystem.AddDevice<TestKnob>();
+
+            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 1.2f });
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Is.EqualTo(new float?[] { 1f }));
+
+            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 1f });
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Is.EqualTo(new float?[] { 1f, 1f }));
+
+            // NaN は Action が動いていない扱いにして0を返すので、機器からは Presenter の NaN の弾きまで届かない。ここでは見ない。
+        }
+
+        [Test]
+        public void 入力設定にActionが無くViewを作れないときは_渡された入力設定を破棄する()
+        {
+            var actions = TestInputActions.Create();
+            actions.RemoveActionMap("Control");
+
+            Assert.Throws<System.ArgumentException>(() => new GameInputView(actions));
+            Assert.That(actions == null, Is.True, "View が持ち主として破棄していない");
+        }
+
         static void AssertDirections(List<Vector2F> actual, params Vector2F[] expected)
         {
             Assert.That(actual, Has.Count.EqualTo(expected.Length), Describe(actual));
@@ -394,13 +423,15 @@ namespace Hackathon26Win07.Tests.EditMode
             return "実際: " + string.Join(" ", parts);
         }
 
-        // keys を含む1バイトだけを書き換える差分の報告を送る。そのバイトでは keys だけを押した状態にする。
-        // keys はすべて同じバイトにあること。
+        // first と rest を含む1バイトだけを書き換える差分の報告を送る。そのバイトでは渡したキーだけを押した状態にする。
+        // キーはすべて同じバイトにあること。キーを1つも渡さずには呼べない。
         // InputSystem.QueueDeltaStateEvent はビットのコントロールを受け付けず、
         // DeltaStateEvent.From はバイト0から作るので、ほかのキーのバイトを含まないよう手で組む。
-        static unsafe void QueueKeyByteDelta(Keyboard keyboard, params Key[] keys)
+        static unsafe void QueueKeyByteDelta(Keyboard keyboard, Key first, params Key[] rest)
         {
-            var byteOffset = KeyByteOffset(keyboard, keys[0]);
+            var keys = new List<Key> { first };
+            keys.AddRange(rest);
+            var byteOffset = KeyByteOffset(keyboard, first);
             Assert.That(byteOffset, Is.Not.EqualTo(KeyByteOffset(keyboard, Key.LeftShift)),
                 "左Shift と同じバイトでは差分から外せない");
 

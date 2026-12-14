@@ -57,18 +57,28 @@ namespace Hackathon26Win07.Game.TypeI
         public GameInputView(InputActionAsset actions)
         {
             this.actions = actions ? actions : throw new ArgumentNullException(nameof(actions));
-            maps = new[]
+            // Map や Action が見つからず作れないときも、受け取った入力設定はこの View が破棄する。
+            // 作れなければ Dispose が呼ばれず、RegisterTypeI で複製した入力設定が残るため。
+            try
             {
-                actions.FindActionMap("Pot", true),
-                actions.FindActionMap("Fire", true),
-                actions.FindActionMap("Control", true),
-            };
-            potMove = actions.FindAction("Pot/Move", true);
-            interact = actions.FindAction("Pot/Interact", true);
-            fireMove = actions.FindAction("Fire/Move", true);
-            knob = actions.FindAction("Fire/Knob", true);
-            wheel = actions.FindAction("Fire/Wheel", true);
-            togglePause = actions.FindAction("Control/TogglePause", true);
+                maps = new[]
+                {
+                    actions.FindActionMap("Pot", true),
+                    actions.FindActionMap("Fire", true),
+                    actions.FindActionMap("Control", true),
+                };
+                potMove = actions.FindAction("Pot/Move", true);
+                interact = actions.FindAction("Pot/Interact", true);
+                fireMove = actions.FindAction("Fire/Move", true);
+                knob = actions.FindAction("Fire/Knob", true);
+                wheel = actions.FindAction("Fire/Wheel", true);
+                togglePause = actions.FindAction("Control/TogglePause", true);
+            }
+            catch
+            {
+                DestroyActions();
+                throw;
+            }
 
             onInteract = context => Press(context, interacted);
             onTogglePause = context => Press(context, pauseToggled);
@@ -155,6 +165,11 @@ namespace Hackathon26Win07.Game.TypeI
             wheelTurned.Dispose();
             pauseToggled.Dispose();
 
+            DestroyActions();
+        }
+
+        void DestroyActions()
+        {
             if (Application.isPlaying) Object.Destroy(actions);
             else Object.DestroyImmediate(actions);
         }
