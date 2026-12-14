@@ -472,11 +472,15 @@ namespace Hackathon26Win07.Tests.EditMode
             var overheated = useCase.Build(World(pot: Pot(true),
                 order: Order("fried_rice", 1, new[] { 1f, 1.1f }, 1.07f, burnRatio: 0.3f)));
             var cooking = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 0, new[] { 0.5f, 0f })));
+            // 1 のすぐ下はまだ完成ではない（ほぼ 1 を完成とみなさない）
+            var almostDone = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 0.998f }, 0.999f)));
             var empty = useCase.Build(World(pot: Pot(false)));
 
             Assert.That(completed.Face, Is.EqualTo(PotFace.Completed));
             Assert.That(overheated.Face, Is.EqualTo(PotFace.Completed));
             Assert.That(cooking.Face, Is.EqualTo(PotFace.Normal));
+            Assert.That(almostDone.Face, Is.EqualTo(PotFace.Normal));
+            Assert.That(almostDone.Card.CookState, Is.EqualTo(DishCookState.Cooking));
             Assert.That(empty.Face, Is.EqualTo(PotFace.Normal));
         }
 
@@ -552,6 +556,9 @@ namespace Hackathon26Win07.Tests.EditMode
 
             public void Dispose()
             {
+                // 包みは中身を持たないが、持ち主として閉じておく（中身はこの後で閉じる）
+                world.Dispose();
+                countedStatus.Dispose();
                 WorldProperty.Dispose();
                 status.Dispose();
                 events.Dispose();
@@ -589,10 +596,13 @@ namespace Hackathon26Win07.Tests.EditMode
                 });
             }
 
-            // 中の Property は FakeGameOutput が閉じる
+            // 中の Property は FakeGameOutput が閉じる。
+            // 基底（R3 の ReadOnlyReactiveProperty）の Dispose は abstract で、呼べる base.Dispose がない
+#pragma warning disable IDISP010
             public override void Dispose()
             {
             }
+#pragma warning restore IDISP010
         }
 
         sealed class FakeGameControl : IGameControl

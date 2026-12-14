@@ -16,8 +16,12 @@ namespace Hackathon26Win07.Game.TypeIII
         // 設定画面が開いているか（ISettingsScreen.IsOpen をそのまま渡す）
         ReadOnlyReactiveProperty<bool> SettingsOpen { get; }
 
+        // 次の3つは、破棄する前で MenuOpen が true の間だけ受け付ける。受け付けないときは何もしない
+        // MenuOpen が true で SettingsOpen が false の間だけ、再開を要求する（閉じるのは Status が Running になってから）
         void Resume();
+        // MenuOpen が true で SettingsOpen が false の間だけ、設定画面を開く（開いている間は重ねて開かない）
         void OpenSettings();
+        // MenuOpen が true で SettingsOpen が false の間だけ、途中退出を要求する
         void ExitToTitle();
     }
 
