@@ -10,7 +10,9 @@ namespace Hackathon26Win07.Game.TypeIII
     {
         // 一度だけ出す演出と SE の要求。購読した後に起きた分だけ届き、過去の要求は保持も再送もしない
         Observable<EffectRequest> Effects { get; }
-        // 調理音（EffectSeIds.CookingLoop）を鳴らす間は true。値が変わったときだけ届く（購読時は今の値が1回届く）
+        // 調理音（EffectSeIds.CookingLoop）を鳴らす間は true。値が変わったときだけ届く（購読時は今の値が1回届く）。
+        // 一時停止・営業終了では false が届くが、Handler の Dispose（途中退出・Game Scope の破棄）では false を流さず
+        // OnCompleted だけが届く。受け手は自分の破棄（または OnCompleted）でも StopLoopSe を呼ぶ
         ReadOnlyReactiveProperty<bool> CookingLoop { get; }
     }
 
@@ -61,12 +63,13 @@ namespace Hackathon26Win07.Game.TypeIII
             _world = world;
             // 超えていない状態から超えた状態に移ったときだけ鳴らす。同じ状態の再通知では鳴らさない。
             // 皿がなくなれば超えていない状態に戻るので、次の皿に持ち越さない
-            var nearBurn = _useCase.IsNearBurn(world);
-            if (nearBurn && !_nearBurn)
+            // 前の状態を先に更新してから知らせる。受け手が同期で公開状態を再配信しても二重に鳴らさない
+            var wasNearBurn = _nearBurn;
+            _nearBurn = _useCase.IsNearBurn(world);
+            if (_nearBurn && !wasNearBurn)
             {
                 _effects.OnNext(_useCase.NearBurnWarning(world));
             }
-            _nearBurn = nearBurn;
             UpdateCookingLoop();
         }
 

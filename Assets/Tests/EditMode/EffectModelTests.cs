@@ -202,6 +202,31 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void 焦げ警告を受けた購読者が同期で公開状態を再配信しても警告は1回()
+        {
+            using var output = new FakeGameOutput(Cooking(burnRatio: 0.5f));
+            using var handler = new EffectHandler(output, UseCase());
+            var received = new List<EffectRequest>();
+            var redelivered = false;
+            using (handler.Effects.Subscribe(r =>
+            {
+                received.Add(r);
+                if (r.Kind == EffectKind.NearBurnWarning && !redelivered)
+                {
+                    // 警告を受けた中で、超えたままの公開状態がもう一度届く
+                    redelivered = true;
+                    output.WorldProperty.Value = Cooking(burnRatio: 0.95f);
+                }
+            }))
+            {
+                output.WorldProperty.Value = Cooking(burnRatio: 0.9f);
+            }
+
+            Assert.That(redelivered, Is.True);
+            Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(1));
+        }
+
+        [Test]
         public void 焦げ警告は初めての購読と購読し直しでは出さない()
         {
             using var output = new FakeGameOutput(Cooking(burnRatio: 0.9f));
@@ -303,7 +328,9 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        public void 対応表にない事象は要求にしない()
+        // 今ある事象型はすべて対応表にあり、テストから新しい事象型は作れないので、null だけを確かめる。
+        // 対応表にまだ無い事象型（OrderArrived など、#147）が Core に入ったら、その事象で0件になることを足す
+        public void 事象がnullなら要求にしない()
         {
             Assert.That(UseCase().Translate(null), Is.Empty);
         }
@@ -323,7 +350,13 @@ namespace Hackathon26Win07.Tests.EditMode
 
             using (var container = builder.Build())
             {
-                Assert.That(container.Resolve<IEffectHandler>().CookingLoop.CurrentValue, Is.True);
+                var root = container.Resolve<IEffectHandler>();
+                Assert.That(root.CookingLoop.CurrentValue, Is.True);
+                // Game Scope ごとに作り直す（Scoped）。子の Scope では別のインスタンスになる
+                using (var child = container.CreateScope(_ => { }))
+                {
+                    Assert.That(child.Resolve<IEffectHandler>(), Is.Not.SameAs(root));
+                }
             }
         }
 
