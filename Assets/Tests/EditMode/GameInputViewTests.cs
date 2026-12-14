@@ -141,6 +141,32 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void W09_02_再接続後の報告が分かれて届いても_離していたEscの本当の押下は捨てない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            presenter.Start();
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow, Key.LeftShift));
+            InputSystem.Update();
+            InputSystem.RemoveDevice(keyboard);
+            InputSystem.Update();
+
+            // 左Shift を押したまま付け直す。最初の報告は右矢印のバイトだけの差分で、同じバイトの Esc は離している。
+            InputSystem.AddDevice(keyboard);
+            QueueKeyByteDelta(keyboard, Key.RightArrow);
+            InputSystem.Update();
+            Assert.That(keyboard.leftShiftKey.CheckStateIsAtDefault(), Is.True);
+            Assert.That(handler.TogglePauses, Is.EqualTo(0));
+
+            // 左Shift をまだ確かめていない間に、本当に Esc を押す。付け直した時点で離していたので、押下として届く。
+            QueueKeyByteDelta(keyboard, Key.Escape, Key.RightArrow);
+            InputSystem.Update();
+            Assert.That(handler.TogglePauses, Is.EqualTo(1));
+        }
+
+        [Test]
         public void W09_04_静止したつまみの値を取り_切断でnull_再接続後は届いた値だけ渡す()
         {
             using var view = new GameInputView(TestInputActions.Create());
@@ -182,9 +208,11 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        public void W09_04_同期に応じないつまみは_Scope前に届いた位置を渡す()
+        public void 未決_同期に応じないつまみは_Scope前に届いた位置を渡す()
         {
-            // 同期に応じない機器で、Scope を作る前に 0.70 の報告が届いていた（同期に応じない機器の扱いは H01 #81 で決める）。
+            // 同期に応じない機器で、Scope を作る前に 0.70 の報告が届いていた。
+            // 今の動きを固定しているだけで、完了条件ではない。扱いは H01 #81 で決める（PR #141 の「残り」）。
+            // (a) にするときは、GameInputView.Enable の lastUpdateTime の分岐を消し、期待を「送らない」に変える。
             var knob = InputSystem.AddDevice<TestKnob>();
             InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.70f });
             InputSystem.Update();
@@ -366,16 +394,22 @@ namespace Hackathon26Win07.Tests.EditMode
             return "実際: " + string.Join(" ", parts);
         }
 
-        // key を含む1バイトだけを書き換える差分の報告を送る。そのバイトでは key だけを押した状態にする。
+        // keys を含む1バイトだけを書き換える差分の報告を送る。そのバイトでは keys だけを押した状態にする。
+        // keys はすべて同じバイトにあること。
         // InputSystem.QueueDeltaStateEvent はビットのコントロールを受け付けず、
         // DeltaStateEvent.From はバイト0から作るので、ほかのキーのバイトを含まないよう手で組む。
-        static unsafe void QueueKeyByteDelta(Keyboard keyboard, Key key)
+        static unsafe void QueueKeyByteDelta(Keyboard keyboard, params Key[] keys)
         {
-            var block = keyboard[key].stateBlock;
-            var byteOffset = block.byteOffset - keyboard.stateBlock.byteOffset + block.bitOffset / 8;
-            Assert.That(byteOffset, Is.Not.EqualTo(
-                keyboard.leftShiftKey.stateBlock.byteOffset - keyboard.stateBlock.byteOffset
-                + keyboard.leftShiftKey.stateBlock.bitOffset / 8), "左Shift と同じバイトでは差分から外せない");
+            var byteOffset = KeyByteOffset(keyboard, keys[0]);
+            Assert.That(byteOffset, Is.Not.EqualTo(KeyByteOffset(keyboard, Key.LeftShift)),
+                "左Shift と同じバイトでは差分から外せない");
+
+            byte bits = 0;
+            foreach (var key in keys)
+            {
+                Assert.That(KeyByteOffset(keyboard, key), Is.EqualTo(byteOffset), "キーが同じバイトにない");
+                bits |= (byte)(1 << (int)(keyboard[key].stateBlock.bitOffset % 8));
+            }
 
             var payloadOffset = sizeof(InputEvent) + 8;
             var eventSize = payloadOffset + 1;
@@ -384,8 +418,14 @@ namespace Hackathon26Win07.Tests.EditMode
             deltaEvent->baseEvent = new InputEvent(DeltaStateEvent.Type, eventSize, keyboard.deviceId);
             deltaEvent->stateFormat = keyboard.stateBlock.format;
             deltaEvent->stateOffset = byteOffset;
-            buffer[payloadOffset] = (byte)(1 << (int)(block.bitOffset % 8));
+            buffer[payloadOffset] = bits;
             InputSystem.QueueEvent(new InputEventPtr((InputEvent*)buffer));
+        }
+
+        static uint KeyByteOffset(Keyboard keyboard, Key key)
+        {
+            var block = keyboard[key].stateBlock;
+            return block.byteOffset - keyboard.stateBlock.byteOffset + block.bitOffset / 8;
         }
 
         static class TestInputActions

@@ -107,7 +107,8 @@ namespace Hackathon26Win07.Game.TypeI
 
             // 有効化の前から繋がっているつまみの機器は、今の位置を送るよう頼み、届くまで指定なしとする。
             // lastUpdateTime は付け直しても戻らず、付け直した直後の既定値0を有効値と取り違えるため。
-            // 同期に応じない機器だけは、状態が届いたことがあれば今の位置を有効値とする。
+            // 同期に応じない機器だけは、状態が届いたことがあれば今の位置を有効値とする
+            // （H01 #81 で見直す。PR #141 の「残り」を参照）。
             foreach (var control in knob.controls)
             {
                 var device = control.device;
