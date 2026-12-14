@@ -407,11 +407,45 @@ namespace Hackathon26Win07.Tests.EditMode
             using (handler.CookingLoop.Subscribe(loop.Add))
             {
                 output.PublishState(Cooking(0.5f, heating: true, status: GameStatus.Paused));
+                Assert.That(handler.CookingLoop.CurrentValue, Is.False, "一時停止中に調理ループを始めた");
                 output.PublishState(Cooking(0.5f, heating: true, status: GameStatus.Running));
                 output.Republish();
             }
 
             Assert.That(loop, Is.EqualTo(new[] { false, true }));
+        }
+
+        [Test]
+        public void 調理ループは一時停止中に作り直したHandlerでは始めず再開で始める()
+        {
+            // 停止中に Game Scope を作り直すと、加熱中・未完成の皿がある Paused の World から Handler が作られる
+            // （presentation.md W18-03、D04 §6「再開時は条件を再評価する」）
+            using var output = new FakeGameOutput(Cooking(0.5f, status: GameStatus.Paused));
+            using var handler = new EffectHandler(output, UseCase());
+            Assert.That(handler.CookingLoop.CurrentValue, Is.False, "一時停止中に作った Handler で調理ループを始めた");
+            var loop = new List<bool>();
+            using (handler.CookingLoop.Subscribe(loop.Add))
+            {
+                output.PublishState(Cooking(0.5f));
+                output.Republish();
+            }
+
+            Assert.That(loop, Is.EqualTo(new[] { false, true }));
+        }
+
+        [Test]
+        public void 調理ループは営業終了後に作ったHandlerでは始めない()
+        {
+            // 営業終了では未完了の皿が鍋に残ったまま Finished になる（D03 §4）
+            using var output = new FakeGameOutput(Cooking(0.5f, status: GameStatus.Finished));
+            using var handler = new EffectHandler(output, UseCase());
+            var loop = new List<bool>();
+            using (handler.CookingLoop.Subscribe(loop.Add))
+            {
+                output.Republish();
+            }
+
+            Assert.That(loop, Is.EqualTo(new[] { false }), "営業終了後に作った Handler で調理ループを始めた");
         }
 
         [Test]
@@ -509,7 +543,8 @@ namespace Hackathon26Win07.Tests.EditMode
                     current.Pot, current.Fire, current.Order, current.Customer, current.Hazards);
             }
 
-            // 本物の GameOutput.Publish と同じく、World を流してから World.Status を流す
+            // Type II の GameOutput.Publish（#147、fken_57/simulation）と StubGameOutput.Publish と同じく、
+            // World を流してから World.Status を流す
             public void PublishState(WorldState state)
             {
                 WorldProperty.Value = state;
