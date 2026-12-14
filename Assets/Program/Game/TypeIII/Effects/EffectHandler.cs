@@ -26,8 +26,6 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly Subject<EffectRequest> _effects = new Subject<EffectRequest>();
         readonly ReactiveProperty<bool> _cookingLoop;
         readonly CompositeDisposable _subscriptions = new CompositeDisposable();
-        WorldState _world;
-        GameStatus _status;
         bool _nearBurn;
 
         public EffectHandler(IGameOutput output, EffectUseCase useCase)
@@ -39,13 +37,12 @@ namespace Hackathon26Win07.Game.TypeIII
             _useCase = useCase ?? throw new ArgumentNullException(nameof(useCase));
 
             // 購読を始めた時点の状態を基準にする。すでに焦げ警告の状態でも、初めての購読では鳴らさない
-            _world = output.World.CurrentValue;
-            _status = output.Status.CurrentValue;
-            _nearBurn = _useCase.IsNearBurn(_world);
-            _cookingLoop = new ReactiveProperty<bool>(_useCase.IsCooking(_world, _status));
+            // 営業状態は World の Status で見るので、Status の流れは購読しない（一時停止・営業終了も World で届く）
+            var world = output.World.CurrentValue;
+            _nearBurn = _useCase.IsNearBurn(world);
+            _cookingLoop = new ReactiveProperty<bool>(_useCase.IsCooking(world));
 
             output.World.Subscribe(OnWorld).AddTo(_subscriptions);
-            output.Status.Subscribe(OnStatus).AddTo(_subscriptions);
             output.Events.Subscribe(OnEvent).AddTo(_subscriptions);
         }
 
@@ -62,7 +59,6 @@ namespace Hackathon26Win07.Game.TypeIII
 
         void OnWorld(WorldState world)
         {
-            _world = world;
             // 超えていない状態から超えた状態に移ったときだけ鳴らす。同じ状態の再通知では鳴らさない。
             // 皿がなくなれば超えていない状態に戻るので、次の皿に持ち越さない
             // 前の状態を先に更新してから知らせる。受け手が同期で公開状態を再配信しても二重に鳴らさない
@@ -72,13 +68,8 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _effects.OnNext(_useCase.NearBurnWarning(world));
             }
-            UpdateCookingLoop();
-        }
-
-        void OnStatus(GameStatus status)
-        {
-            _status = status;
-            UpdateCookingLoop();
+            // ReactiveProperty は同じ値を通知しないので、開始・停止は条件が変わったときに1回ずつ届く
+            _cookingLoop.Value = _useCase.IsCooking(world);
         }
 
         // 同じ Tick の事象もまとめずに、受信順に1件ずつ変える
@@ -88,12 +79,6 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _effects.OnNext(request);
             }
-        }
-
-        // ReactiveProperty は同じ値を通知しないので、開始・停止は条件が変わったときに1回ずつ届く
-        void UpdateCookingLoop()
-        {
-            _cookingLoop.Value = _useCase.IsCooking(_world, _status);
         }
     }
 }

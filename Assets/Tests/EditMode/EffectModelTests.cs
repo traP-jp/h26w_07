@@ -379,6 +379,23 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(loop, Is.EqualTo(new[] { true, false }));
         }
 
+        [TestCase(GameStatus.Finished)]
+        [TestCase(GameStatus.Paused)]
+        public void 調理ループは加熱の始まりと営業中でなくなる遷移が同時に届いても始めない(GameStatus status)
+        {
+            // 加熱していない Running から、最後の遷移（または一時停止の遷移）で加熱中・未完成の皿のまま
+            // 営業中でなくなる。World と Status は同じ遷移の値として World → Status の順に届く（D03 §4）
+            using var output = new FakeGameOutput(Cooking(0.5f, heating: false));
+            using var handler = new EffectHandler(output, UseCase());
+            var loop = new List<bool>();
+            using (handler.CookingLoop.Subscribe(loop.Add))
+            {
+                output.PublishState(Cooking(0.5f, heating: true, status: status));
+            }
+
+            Assert.That(loop, Is.EqualTo(new[] { false }), "営業中でなくなる遷移で調理ループの開始を要求した");
+        }
+
         [Test]
         // 今ある事象型はすべて対応表にあり、テストから新しい事象型は作れないので、null だけを確かめる。
         // 対応表にまだ無い事象型（OrderArrived など、#147）が Core に入ったら、その事象で0件になることを足す
@@ -469,6 +486,13 @@ namespace Hackathon26Win07.Tests.EditMode
                 var current = WorldProperty.Value;
                 WorldProperty.Value = new WorldState(current.Status, current.Statistics, current.RemainingTicks,
                     current.Pot, current.Fire, current.Order, current.Customer, current.Hazards);
+            }
+
+            // 本物の GameOutput.Publish と同じく、World を流してから World.Status を流す
+            public void PublishState(WorldState state)
+            {
+                WorldProperty.Value = state;
+                status.Value = state.Status;
             }
 
             public void SetStatus(GameStatus value)

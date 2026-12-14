@@ -13,7 +13,8 @@ namespace Hackathon26Win07.Game.TypeIII
         static readonly IReadOnlyList<EffectRequest> None = Array.Empty<EffectRequest>();
 
         readonly PresentationCatalog _catalog;
-        // 事象の型 → 要求。事象型を Core に足したら、ここに1行足す。Handler は変えなくてよい
+        // 事象の型 → 要求。事象型を Core に足したら、EffectKind とここに対応を足す（必要なら EffectRequest に項目も）。
+        // Handler は変えなくてよい
         readonly Dictionary<Type, Func<GameEvent, IReadOnlyList<EffectRequest>>> _table =
             new Dictionary<Type, Func<GameEvent, IReadOnlyList<EffectRequest>>>();
 
@@ -65,14 +66,16 @@ namespace Hackathon26Win07.Game.TypeIII
                 EffectSeIds.NearBurnWarning);
         }
 
-        // 調理音を鳴らす間か（#123）。営業中で、鍋の皿が加熱されて進み、まだ完成していない
-        public bool IsCooking(WorldState world, GameStatus status)
+        // 調理音を鳴らす間か（#123）。営業中で、鍋の皿が加熱されて進み、まだ完成していない。
+        // 営業状態は同じ World の Status で見る（D03：Status は Core が確定した WorldState に由来する）。
+        // 別に届く Status と組み合わせると、World → Status の配信の間で古い Status と新しい World を混ぜてしまう
+        public bool IsCooking(WorldState world)
         {
             if (world == null)
             {
                 throw new ArgumentNullException(nameof(world));
             }
-            return status == GameStatus.Running && world.Pot.HasOrder && world.Order.Heating
+            return world.Status == GameStatus.Running && world.Pot.HasOrder && world.Order.Heating
                 && world.Order.Progress < 1f;
         }
 
