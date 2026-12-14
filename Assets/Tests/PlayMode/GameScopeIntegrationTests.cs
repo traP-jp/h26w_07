@@ -16,6 +16,8 @@ using Hackathon26Win07.Infrastructure;
 using Hackathon26Win07.Result;
 using Hackathon26Win07.Settings;
 using NUnit.Framework;
+using R3;
+using UnityEngine.InputSystem;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -200,6 +202,81 @@ namespace Hackathon26Win07.Tests.PlayMode
             driver.Advance(1d / GameRules.TicksPerSecond);
             Assert.That(output.World.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(1));
             Assert.That(output.World.CurrentValue.Fire.Power, Is.EqualTo(0.1f).Within(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator W33_04_停止中に押した左Shiftでは受け取らず_離して再押下した時に一度だけ受け取る()
+        {
+            var inputFixture = new InputTestFixture();
+            inputFixture.Setup();
+            try
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                Build();
+                yield return null;
+                var driver = Get<FixedTickDriver>();
+                var output = Get<IGameOutput>();
+                var writer = Get<IInputSessionWriter>();
+                const double period = 1d / GameRules.TicksPerSecond;
+                WorldState World() => output.World.CurrentValue;
+
+                // 抽選された受取口まで Session と実際の Core を使って鍋を移動する。
+                for (int i = 0; i < 300 && !World().Order.Arrived; i++) driver.Advance(period);
+                Assert.That(World().Order.Arrived, Is.True);
+                int index = World().Order.PickupPortIndex;
+                var port = Get<LayoutRule>().Ports[index];
+                for (int i = 0; i < 180; i++)
+                {
+                    float dz = port.Z - World().Pot.Position.Z;
+                    if (Mathf.Abs(dz) < 0.06f && World().Pot.Position.X <= 0.55f) break;
+                    writer.SetPotMove(Mathf.Abs(dz) >= 0.06f ? new Vector2F(0, Mathf.Sign(dz)) : new Vector2F(-1, 0));
+                    driver.Advance(period);
+                }
+                writer.SetPotMove(default);
+                Assert.That(World().Pot.Position.X, Is.LessThanOrEqualTo(0.55f));
+                Assert.That(World().Pot.Position.Z, Is.EqualTo(port.Z).Within(0.06f));
+
+                int pickedUp = 0;
+                using var events = output.Events.Subscribe(e =>
+                {
+                    if (e is DishPickedUp pickup && pickup.PickupPortIndex == index) pickedUp++;
+                });
+                driver.Request(ControlRequest.Pause);
+                driver.Advance(0);
+                Assert.That(output.Status.CurrentValue, Is.EqualTo(GameStatus.Paused));
+                inputFixture.Press(keyboard.leftShiftKey);
+                yield return null;
+                Assert.That(keyboard.leftShiftKey.isPressed, Is.True);
+                int presses = 0;
+                using var input = Get<GameInputView>().Interacted.Subscribe(_ => presses++);
+                long pausedAt = World().Statistics.PlayedTicks;
+                menu.ResumeButton.onClick.Invoke();
+                driver.Advance(0);
+                Assert.That(output.Status.CurrentValue, Is.EqualTo(GameStatus.Running));
+                driver.Advance(period);
+                Assert.That(World().Statistics.PlayedTicks, Is.EqualTo(pausedAt + 1));
+                Assert.That(World().Pot.HasOrder, Is.False);
+                yield return null;
+                Assert.That(presses, Is.Zero);
+                Assert.That(pickedUp, Is.Zero);
+                Assert.That(World().Pot.HasOrder, Is.False);
+
+                inputFixture.Release(keyboard.leftShiftKey);
+                yield return null;
+                Assert.That(presses, Is.Zero);
+                inputFixture.Press(keyboard.leftShiftKey);
+                yield return null;
+                driver.Advance(period);
+                Assert.That(World().Pot.HasOrder, Is.True);
+                yield return null;
+                Assert.That(presses, Is.EqualTo(1));
+                Assert.That(pickedUp, Is.EqualTo(1));
+            }
+            finally
+            {
+                scope?.Dispose();
+                inputFixture.TearDown();
+            }
         }
 
         [UnityTest]

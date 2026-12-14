@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
 using System.Collections.Generic;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeIII;
@@ -37,6 +38,75 @@ namespace Hackathon26Win07.Tests.PlayMode
         GameObject _eventSystem;
         float _timeScale;
 
+        [UnityTest]
+        public IEnumerator W16_04_完成と納品が同じTickでも台詞が見え_再購読では繰り返さない()
+        {
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Success);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Success);
+            yield return null;
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            var text = _hud.SpeechBubble.GetComponentInChildren<Text>();
+            Assert.That(text.text, Is.EqualTo("できた！"));
+            Assert.That(text.font, Is.Not.Null);
+            Assert.That(_hud.ActiveRows(), Is.Empty);
+            _hudPresenter.Dispose();
+            using var again = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events));
+            again.Initialize();
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator W16_04_反応が0Tickでも同一フレームの再通知で完成台詞を消さない()
+        {
+            _handler.HudValue.Value = Display();
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            // 客の反応を挟まず次の注文が届く。受取前のカードには料理の残り時間がない。
+            var next = Card(0, null, new[] { Row("fry", HeatLevel.Mid, 0f, true) });
+            _handler.HudValue.Value = Display(card: next);
+            _handler.HudValue.Value = Display(card: next);
+            yield return null;
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("できた！"));
+
+            _handler.HudValue.Value = Display(card: next);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void W16_04_同じフレームでも次の皿の受取と警告を優先する()
+        {
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.HudValue.Value = Display(card: Card(0, 60, new[] { Row("fry", HeatLevel.Mid, 0f, true) }));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            _handler.Events.OnNext(new DishCompleted(10, "rice", default));
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+            _handler.HudValue.Value = Display();
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator W16_04_警告を優先し_初期表示と同じ状態の再通知では再生しない()
+        {
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            yield return null;
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+            _hudPresenter.Dispose();
+            using var again = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events));
+            again.Initialize();
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            Assert.That(_hud.WarningMark.activeSelf, Is.True);
+            _handler.HudValue.Value = Display();
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+        }
+
         [SetUp]
         public void SetUp()
         {
@@ -45,7 +115,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _hud = Instantiate<HudView>(HudPrefabPath);
             _menu = Instantiate<PauseMenuView>(PauseMenuPrefabPath);
             _eventSystem = new GameObject("EventSystem", typeof(EventSystem));
-            _hudPresenter = new HudPresenter(_handler, _hud);
+            _hudPresenter = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events));
             _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts());
             _hudPresenter.Initialize();
             _menuPresenter.Initialize();
@@ -151,6 +221,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.WarningMark.activeSelf, Is.True);
 
             _handler.HudValue.Value = Display(face: PotFace.Completed);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "表情だけでは完成の台詞を再生しない");
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
             yield return null;
             Assert.That(_hud.FaceImage.color, Is.EqualTo(_hud.FaceColor(PotFace.Completed)));
             Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
@@ -674,6 +746,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 設定画面は開く操作で開いた状態にし、閉じるのはテストが行う（設定画面の代役）
         internal sealed class StubHudHandler : IHudHandler, IDisposable
         {
+            public readonly Subject<GameEvent> Events = new Subject<GameEvent>();
             public readonly ReactiveProperty<HudDisplay> HudValue;
             public readonly ReactiveProperty<bool> MenuOpenValue = new ReactiveProperty<bool>(false);
             public readonly ReactiveProperty<bool> SettingsOpenValue = new ReactiveProperty<bool>(false);
@@ -703,6 +776,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             public void Dispose()
             {
+                Events.Dispose();
                 HudValue.Dispose();
                 MenuOpenValue.Dispose();
                 SettingsOpenValue.Dispose();
@@ -714,6 +788,29 @@ namespace Hackathon26Win07.Tests.PlayMode
     // Scope の破棄で Presenter の購読が解除されること（補足 8.4）。
     public sealed class HudViewRegistrationTests
     {
+        sealed class SpeechOutput : IGameOutput
+        {
+            public SpeechOutput(Observable<GameEvent> events) => Events = events;
+            public Observable<GameEvent> Events { get; }
+            public ReadOnlyReactiveProperty<WorldState> World => throw new NotSupportedException();
+            public ReadOnlyReactiveProperty<GameStatus> Status => throw new NotSupportedException();
+        }
+
+        static PresentationCatalog Catalog()
+        {
+            var rules = new GameRules(180 * GameRules.TicksPerSecond, "none", 16, 6);
+            return new PresentationCatalog(
+                new StageVisualRule(rules, new Vector2F(0, 0), new Vector2F(16, 0), new Vector2F(13.6f, 3.6f),
+                    new Vector2F(2.4f, 3.6f), new Vec2(8, 3), 0.35f, 3),
+                new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 200),
+                new Dictionary<string, SlotVisual>(), new Dictionary<string, string>(),
+                new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<string>>
+                {
+                    [GameLineKeys.PotDone] = new[] { "カタログの完成台詞" },
+                    [GameLineKeys.PotBurnWarning] = new[] { "カタログの警告台詞" }
+                });
+        }
+
         Scene _previous;
         Scene _scene;
         // 代役と Scope は TearDown で片付ける。破棄の対象はリストと GameObject で持つ
@@ -774,6 +871,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 builder.RegisterInstance<IHudHandler>(handler);
                 builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
+                builder.RegisterInstance<IGameOutput>(new SpeechOutput(handler.Events));
+                builder.RegisterInstance(Catalog());
                 builder.RegisterHudView();
             }).gameObject;
             yield return null;
@@ -783,12 +882,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Resolve<HudPresenter>(), Is.Not.Null);
             Assert.That(Resolve<PauseMenuPresenter>(), Is.Not.Null);
             Assert.That(_hud.ScoreText.text, Is.EqualTo("7"), "Initialize で購読を始める");
+            handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("カタログの完成台詞"));
+            handler.HudValue.Value = HudPresenterTests.Display(score: 7, face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("カタログの警告台詞"));
             Assert.That(_menu.IsVisible, Is.True);
 
             Object.Destroy(_scopeObject);
             yield return null;
 
             handler.HudValue.Value = HudPresenterTests.Display(score: 99);
+            handler.Events.OnNext(new DishCompleted(10, "rice", default));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
             handler.MenuOpenValue.Value = false;
             yield return null;
             Assert.That(_hud.ScoreText.text, Is.EqualTo("7"), "Scope の破棄で購読を解除する");

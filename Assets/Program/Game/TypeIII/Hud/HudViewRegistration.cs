@@ -1,3 +1,4 @@
+using Hackathon26Win07.Contracts.Game;
 using VContainer;
 using VContainer.Unity;
 
@@ -13,6 +14,19 @@ namespace Hackathon26Win07.Game.TypeIII
     public static class HudViewRegistration
     {
         public static void RegisterHudView(this IContainerBuilder builder)
+        {
+            builder.Register(resolver => new PotSpeechSource(resolver.Resolve<IGameOutput>().Events,
+                resolver.Resolve<PresentationCatalog>().Lines), Lifetime.Scoped);
+            RegisterViews(builder);
+        }
+
+        public static void RegisterHudView(this IContainerBuilder builder, PotSpeechSource speech)
+        {
+            builder.RegisterInstance(speech);
+            RegisterViews(builder);
+        }
+
+        static void RegisterViews(IContainerBuilder builder)
         {
             builder.RegisterComponentInHierarchy<HudView>();
             builder.RegisterComponentInHierarchy<PauseMenuView>();

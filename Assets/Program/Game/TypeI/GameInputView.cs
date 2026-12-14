@@ -15,6 +15,7 @@ namespace Hackathon26Win07.Game.TypeI
     {
         readonly InputAction knob;
         readonly HashSet<InputControl> reported = new HashSet<InputControl>();
+        internal ButtonReportHistory Buttons { get; }
         internal static KnobReportHistory Current { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -30,6 +31,10 @@ namespace Hackathon26Win07.Game.TypeI
         public KnobReportHistory(InputAction knob)
         {
             this.knob = knob ?? throw new ArgumentNullException(nameof(knob));
+            var source = knob.actionMap?.asset;
+            var interact = source?.FindAction("Pot/Interact");
+            var pause = source?.FindAction("Control/TogglePause");
+            if (interact != null && pause != null) Buttons = new ButtonReportHistory(interact, pause);
             InputSystem.onEvent += Observe;
             InputSystem.onDeviceChange += Forget;
         }
@@ -57,8 +62,99 @@ namespace Hackathon26Win07.Game.TypeI
             InputSystem.onDeviceChange -= Forget;
             InputSystem.onEvent -= Observe;
             Application.quitting -= Dispose;
+            Buttons?.Dispose();
             reported.Clear();
             if (Current == this) Current = null;
+        }
+    }
+
+    // 受付中かどうかと機器の接続状態は別。Scope をまたいでも、未報告のボタンだけ初回報告を待つ。
+    internal sealed class ButtonReportHistory : IDisposable
+    {
+        readonly InputAction interact;
+        readonly InputAction togglePause;
+        // 接続後に、押下のボタンをまだすべて確かめていない機器。確かめる前に押されていたボタンを押下にしない。
+        readonly HashSet<InputDevice> devicesCheckingButtons = new HashSet<InputDevice>();
+        // 接続後の報告で、押されているかを確かめたボタン。報告が分かれて届いても、ボタンごとに最初に読めた値で決める。
+        readonly HashSet<InputControl> checkedSinceConnect = new HashSet<InputControl>();
+        // 接続した時点で押されていたボタン。一度離されるまで押下にしない。
+        readonly HashSet<ButtonControl> heldSinceConnect = new HashSet<ButtonControl>();
+
+        public ButtonReportHistory(InputAction interact, InputAction togglePause)
+        {
+            this.interact = interact;
+            this.togglePause = togglePause;
+            InputSystem.onDeviceChange += OnDeviceChange;
+            InputSystem.onEvent += OnEvent;
+        }
+
+        public bool IsHeld(InputControl button) => button is ButtonControl key && heldSinceConnect.Contains(key);
+
+        public void Dispose()
+        {
+            InputSystem.onEvent -= OnEvent;
+            InputSystem.onDeviceChange -= OnDeviceChange;
+            devicesCheckingButtons.Clear();
+            checkedSinceConnect.Clear();
+            heldSinceConnect.Clear();
+        }
+
+        void OnDeviceChange(InputDevice device, InputDeviceChange change)
+        {
+            switch (change)
+            {
+                case InputDeviceChange.Added:
+                case InputDeviceChange.Reconnected:
+                    devicesCheckingButtons.Add(device);
+                    checkedSinceConnect.RemoveWhere(control => control.device == device);
+                    break;
+                case InputDeviceChange.Removed:
+                case InputDeviceChange.Disconnected:
+                    devicesCheckingButtons.Remove(device);
+                    checkedSinceConnect.RemoveWhere(control => control.device == device);
+                    heldSinceConnect.RemoveWhere(control => control.device == device);
+                    break;
+            }
+        }
+
+        // 状態が書き込まれる前に呼ばれる。接続後に、押下のボタンの値が初めて届いた報告を見分けるために使う。
+        void OnEvent(InputEventPtr eventPtr, InputDevice device)
+        {
+            if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
+
+            if (heldSinceConnect.Count != 0)
+                heldSinceConnect.RemoveWhere(button => button.device == device &&
+                    button.ReadValueFromEvent(eventPtr, out var value) && !button.IsValueConsideredPressed(value));
+            if (!devicesCheckingButtons.Contains(device)) return;
+
+            // 報告に値が無いボタン（そのバイトを含まない差分など）は、値が届く報告まで待たせる。
+            var allChecked = HoldIfPressed(interact, device, eventPtr);
+            allChecked &= HoldIfPressed(togglePause, device, eventPtr);
+            if (!allChecked) return;
+
+            devicesCheckingButtons.Remove(device);
+            checkedSinceConnect.RemoveWhere(control => control.device == device);
+        }
+
+        // その機器のボタンのうち、この報告で初めて値を読めたものを確かめ、押されていれば離すまで押下にしない。
+        // その機器のボタンをすべて確かめ終えたら true。
+        bool HoldIfPressed(InputAction action, InputDevice device, InputEventPtr eventPtr)
+        {
+            var allChecked = true;
+            foreach (var control in action.controls)
+            {
+                if (control.device != device || !(control is ButtonControl button)) continue;
+                if (checkedSinceConnect.Contains(control)) continue;
+                if (!button.ReadValueFromEvent(eventPtr, out var value))
+                {
+                    allChecked = false;
+                    continue;
+                }
+
+                checkedSinceConnect.Add(control);
+                if (button.IsValueConsideredPressed(value)) heldSinceConnect.Add(button);
+            }
+            return allChecked;
         }
     }
 
@@ -83,18 +179,10 @@ namespace Hackathon26Win07.Game.TypeI
         readonly Subject<float> wheelTurned = new Subject<float>();
         readonly Subject<Unit> pauseToggled = new Subject<Unit>();
 
-        // 接続後に、押下のボタンをまだすべて確かめていない機器。確かめる前に押されていたボタンを押下にしない。
-        readonly HashSet<InputDevice> devicesCheckingButtons = new HashSet<InputDevice>();
-        // 接続後の報告で、押されているかを確かめたボタン。報告が分かれて届いても、ボタンごとに最初に読めた値で決める。
-        readonly HashSet<InputControl> checkedSinceConnect = new HashSet<InputControl>();
         // 接続後につまみの軸を含む報告が届いた機器。ここにある間だけ、つまみの値を有効値として扱う。
         readonly HashSet<InputDevice> reportedKnobDevices = new HashSet<InputDevice>();
-        // 接続した時点で押されていたボタン。一度離されるまで押下にしない。
-        readonly HashSet<InputControl> heldSinceConnect = new HashSet<InputControl>();
-
         readonly Action<InputAction.CallbackContext> onInteract;
         readonly Action<InputAction.CallbackContext> onTogglePause;
-        readonly Action<InputAction.CallbackContext> onButtonReleased;
         readonly Action<InputAction.CallbackContext> onWheel;
         readonly Action<InputEventPtr, InputDevice> onEvent;
         readonly Action<InputDevice, InputDeviceChange> onDeviceChange;
@@ -107,6 +195,8 @@ namespace Hackathon26Win07.Game.TypeI
         bool disposed;
 
         readonly KnobReportHistory history;
+        ButtonReportHistory localButtons;
+        ButtonReportHistory Buttons => history?.Buttons ?? localButtons;
 
         public GameInputView(InputActionAsset actions) : this(actions, KnobReportHistory.Current) { }
 
@@ -139,7 +229,6 @@ namespace Hackathon26Win07.Game.TypeI
 
             onInteract = context => Press(context, interacted);
             onTogglePause = context => Press(context, pauseToggled);
-            onButtonReleased = context => heldSinceConnect.Remove(context.control);
             onWheel = OnWheel;
             onEvent = OnEvent;
             onDeviceChange = OnDeviceChange;
@@ -161,11 +250,10 @@ namespace Hackathon26Win07.Game.TypeI
             if (disposed) throw new ObjectDisposedException(nameof(GameInputView));
             if (enabled) return;
             enabled = true;
+            if (history?.Buttons == null) localButtons ??= new ButtonReportHistory(interact, togglePause);
 
             interact.performed += onInteract;
-            interact.canceled += onButtonReleased;
             togglePause.performed += onTogglePause;
-            togglePause.canceled += onButtonReleased;
             wheel.performed += onWheel;
             InputSystem.onEvent += onEvent;
             InputSystem.onDeviceChange += onDeviceChange;
@@ -195,15 +283,10 @@ namespace Hackathon26Win07.Game.TypeI
             InputSystem.onDeviceChange -= onDeviceChange;
             InputSystem.onEvent -= onEvent;
             wheel.performed -= onWheel;
-            togglePause.canceled -= onButtonReleased;
             togglePause.performed -= onTogglePause;
-            interact.canceled -= onButtonReleased;
             interact.performed -= onInteract;
 
-            devicesCheckingButtons.Clear();
-            checkedSinceConnect.Clear();
             reportedKnobDevices.Clear();
-            heldSinceConnect.Clear();
             // 前回の値は Handler に最後に送った値のまま残す。止めている間に離した方向や外したつまみは、
             // 有効化し直した後の最初の更新で、今の値との差として送る。
         }
@@ -213,6 +296,7 @@ namespace Hackathon26Win07.Game.TypeI
             if (disposed) return;
             Disable();
             disposed = true;
+            localButtons?.Dispose();
 
             potMoved.Dispose();
             fireMoved.Dispose();
@@ -232,7 +316,7 @@ namespace Hackathon26Win07.Game.TypeI
 
         void Press(InputAction.CallbackContext context, Subject<Unit> pressed)
         {
-            if (heldSinceConnect.Contains(context.control)) return;
+            if (Buttons.IsHeld(context.control)) return;
             pressed.OnNext(Unit.Default);
         }
 
@@ -244,60 +328,15 @@ namespace Hackathon26Win07.Game.TypeI
 
         void OnDeviceChange(InputDevice device, InputDeviceChange change)
         {
-            switch (change)
-            {
-                case InputDeviceChange.Added:
-                case InputDeviceChange.Reconnected:
-                    devicesCheckingButtons.Add(device);
-                    checkedSinceConnect.RemoveWhere(control => control.device == device);
-                    reportedKnobDevices.Remove(device);
-                    break;
-                case InputDeviceChange.Removed:
-                case InputDeviceChange.Disconnected:
-                    devicesCheckingButtons.Remove(device);
-                    checkedSinceConnect.RemoveWhere(control => control.device == device);
-                    reportedKnobDevices.Remove(device);
-                    heldSinceConnect.RemoveWhere(control => control.device == device);
-                    break;
-            }
+            if (change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
+                change == InputDeviceChange.Added || change == InputDeviceChange.Reconnected)
+                reportedKnobDevices.Remove(device);
         }
 
-        // 状態が書き込まれる前に呼ばれる。接続後に、押下のボタンの値が初めて届いた報告を見分けるために使う。
         void OnEvent(InputEventPtr eventPtr, InputDevice device)
         {
             if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
-
             if (ContainsKnobValue(eventPtr, device)) reportedKnobDevices.Add(device);
-            if (!devicesCheckingButtons.Contains(device)) return;
-
-            // 報告に値が無いボタン（そのバイトを含まない差分など）は、値が届く報告まで待たせる。
-            var allChecked = HoldIfPressed(interact, device, eventPtr);
-            allChecked &= HoldIfPressed(togglePause, device, eventPtr);
-            if (!allChecked) return;
-
-            devicesCheckingButtons.Remove(device);
-            checkedSinceConnect.RemoveWhere(control => control.device == device);
-        }
-
-        // その機器のボタンのうち、この報告で初めて値を読めたものを確かめ、押されていれば離すまで押下にしない。
-        // その機器のボタンをすべて確かめ終えたら true。
-        bool HoldIfPressed(InputAction action, InputDevice device, InputEventPtr eventPtr)
-        {
-            var allChecked = true;
-            foreach (var control in action.controls)
-            {
-                if (control.device != device || !(control is ButtonControl button)) continue;
-                if (checkedSinceConnect.Contains(control)) continue;
-                if (!button.ReadValueFromEvent(eventPtr, out var value))
-                {
-                    allChecked = false;
-                    continue;
-                }
-
-                checkedSinceConnect.Add(control);
-                if (button.IsValueConsideredPressed(value)) heldSinceConnect.Add(control);
-            }
-            return allChecked;
         }
 
         // 方向とつまみは State なので、更新のたびに今の値を読み、変わったときだけ流す。
