@@ -388,7 +388,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator 表示できない数が来ても_位置はNaNにならず_百分率の文字は伏せる()
         {
-            // Core は NaN や無限大を出さない前提。来ても NaN の位置や "-2147483648%" を出さないための表示の守り（B2）。
+            // Core は NaN や無限大を出さない前提。来ても NaN の位置や化けた数（"-2147483648%" など）を出さないための表示の守り（B2）。
             // 位置は NaN なら 0、無限大なら端。文字は「--」。
             // View の Clamp01 は無限大を端に止めるが NaN は通すので、Presenter の守りは NaN を入れて確かめる
             var rows = new[] { Row("A", HeatLevel.Mid, float.NaN, true), Row("B", HeatLevel.Low, float.PositiveInfinity, false) };
@@ -428,7 +428,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator intに収まらない百分率は_正でも負でも文字を伏せる()
         {
-            // int に丸めると最小値（"-2147483648%"）になる数を伏せる守り。正の側も負の側も確かめる（B2）
+            // int に丸めた結果が環境で変わる（"-2147483648%" などになる）数を伏せる守り。正の側も負の側も確かめる（B2）
             _handler.HudValue.Value = Display(setPower: -1e30f, effectivePower: 1e30f);
             yield return null;
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("--"), "負の側に溢れる百分率も伏せる");

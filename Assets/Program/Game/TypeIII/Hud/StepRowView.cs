@@ -48,6 +48,7 @@ namespace Hackathon26Win07.Game.TypeIII
             CaptureOrigin();
             nameText.text = stepName;
             heatImage.color = heat;
+            // bar01 は Presenter の Position01 を通した値。Clamp01 は範囲外の念のための守りで、NaN は通すので、ここでは NaN を守らない
             fill.anchorMax = new Vector2(Mathf.Clamp01(bar01), fill.anchorMax.y);
             highlight.SetActive(current);
         }

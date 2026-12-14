@@ -163,7 +163,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
         const string Hidden = "--";
 
-        // NaN・無限大・int に収まらない数は、int に丸めると最小値（"-2147483648"）になるので、数を伏せる
+        // NaN・無限大・int に収まらない数は、int に丸めた結果が環境で変わる（-2147483648 や 2147483647 など）ので、数を伏せる
         // （Core は出さない前提の表示の守り）。数の文字は、温度も百分率もここを通す
         static string Round(float value)
         {
