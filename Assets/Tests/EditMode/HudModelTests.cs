@@ -147,6 +147,39 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void W15_02_料理名が未登録なら料理IDを出す()
+        {
+            var hud = UseCase().Build(World(pot: Pot(true), order: Order("unknown_dish", 0, new[] { 0f, 0f })));
+
+            Assert.That(hud.Card.DishId, Is.EqualTo("unknown_dish"));
+            Assert.That(hud.Card.DishName, Is.EqualTo("unknown_dish"));
+        }
+
+        [Test]
+        public void W15_02_工程が空か工程の番号が範囲外でもどの行も強調しない()
+        {
+            var useCase = UseCase();
+            var empty = new OrderState("fried_rice", null, 0f, 120f, 160f, 1800, 0, 1,
+                true, 0m, 0, 0f, 0, Array.Empty<StepState>(), false);
+            var outOfRange = new OrderState("fried_rice", null, 0f, 120f, 160f, 1800, 0, 1,
+                true, 0m, 0, 0f, 2, new[] { new StepState("fry", HeatLevel.High, 1f), new StepState("finish", HeatLevel.Mid, 1f) },
+                false);
+
+            var emptyHud = useCase.Build(World(pot: Pot(true), order: empty));
+            var outOfRangeHud = useCase.Build(World(pot: Pot(true), order: outOfRange));
+
+            Assert.That(emptyHud.Card.Rows, Is.Empty);
+            Assert.That(outOfRangeHud.Card.Rows.Select(r => r.IsCurrent), Is.EqualTo(new[] { false, false }));
+        }
+
+        [Test]
+        public void HudUseCaseはnullのカタログと公開状態を受け付けない()
+        {
+            Assert.Throws<ArgumentNullException>(() => new HudUseCase(null));
+            Assert.Throws<ArgumentNullException>(() => UseCase().Build(null));
+        }
+
+        [Test]
         public void W15_02_食材の到着で両口を強調し受取Tickに残り時間の初期値を出す()
         {
             var useCase = UseCase();
