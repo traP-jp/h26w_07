@@ -4,6 +4,8 @@ using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Settings;
+using Hackathon26Win07.Start;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
@@ -15,7 +17,7 @@ using VContainer.Unity;
 
 namespace Hackathon26Win07.Tests.PlayMode
 {
-    // B10 の仮画面と固定入力を使う。実画面への切り替え時は対応する操作・得点に更新する。
+    // Startは実画面。Game・ResultはB10の仮画面と固定入力を使う。
     public sealed class StubRoundTripTests
     {
         [UnityTest]
@@ -29,19 +31,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             });
 
             yield return SceneManager.LoadSceneAsync("Start", LoadSceneMode.Single);
-            yield return WaitForButton("start-game");
+            yield return WaitForTitle();
             var root = Object.FindFirstObjectByType<RootLifetimeScope>();
             var query = root.Container.Resolve<IResultQuery>();
             var score = root.Container.Resolve<IHighScoreReader>();
             var options = Object.FindFirstObjectByType<StartLifetimeScope>().Container.Resolve<ISettingsScreen>();
             var initialBest = score.Get();
 
-            Click("open-settings");
-            yield return WaitForButton("close-settings");
+            StartSceneTests.Click<StartView>("Settings");
             Assert.That(options.IsOpen.CurrentValue, Is.True);
-            Click("close-settings");
+            StartSceneTests.Click<SettingsView>("Close");
             Assert.That(options.IsOpen.CurrentValue, Is.False);
-            Click("start-game");
+            StartSceneTests.Click<StartView>("Play");
             yield return WaitForButton("pause");
             var first = Object.FindFirstObjectByType<GameLifetimeScope>();
             var oldOutput = first.Container.Resolve<IGameOutput>();
@@ -59,14 +60,14 @@ namespace Hackathon26Win07.Tests.PlayMode
             Click("close-settings");
             Assert.That(oldOutput.World.CurrentValue, Is.SameAs(paused));
             Click("exit");
-            yield return WaitForButton("start-game");
+            yield return WaitForTitle();
             Assert.That(first == null, Is.True);
             Assert.That(streamClosed, Is.True, "退出後に旧 Game の配信が完了していません。");
             Assert.That(query.TryGetLatest(out _), Is.False);
             Assert.That(score.Get(), Is.EqualTo(initialBest));
             LogAssert.Expect(LogType.Log, "[B10] DeliverySucceeded @ 1");
 
-            Click("start-game");
+            StartSceneTests.Click<StartView>("Play");
             yield return WaitForButton("pause");
             var second = Object.FindFirstObjectByType<GameLifetimeScope>();
             var output = second.Container.Resolve<IGameOutput>();
@@ -92,8 +93,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(score.Get(), Is.EqualTo(result.HighScore.Current));
 
             Click("return-start");
-            yield return WaitForButton("start-game");
-            Click("start-game");
+            yield return WaitForTitle();
+            StartSceneTests.Click<StartView>("Play");
             yield return WaitForButton("pause");
             Assert.That(query.TryGetLatest(out _), Is.False);
             Assert.That(Object.FindObjectsByType<RootLifetimeScope>(FindObjectsSortMode.None),
@@ -109,7 +110,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(statuses, Is.EqualTo(new[] { GameStatus.Running, GameStatus.Paused, GameStatus.Running }));
             yield return WaitForButton("exit");
             Click("exit");
-            yield return WaitForButton("start-game");
+            yield return WaitForTitle();
+        }
+
+        static IEnumerator WaitForTitle()
+        {
+            var deadline = Time.realtimeSinceStartup + 30;
+            while (Object.FindFirstObjectByType<StartView>() == null)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline), "タイトル画面が開きません。");
+                yield return null;
+            }
+            yield return null;
         }
 
         static Button FindButton(string name)

@@ -6,6 +6,9 @@ using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Infrastructure;
 using Hackathon26Win07.Infrastructure.Content;
 using Hackathon26Win07.Result;
+using Hackathon26Win07.Settings;
+using Hackathon26Win07.Start;
+using R3;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -56,6 +59,24 @@ namespace Hackathon26Win07.Tests.EditMode
             var root = BuildRoot();
 
             Assert.That(root.Container, Is.Not.Null);
+        }
+
+        [Test, Description("W32-01")]
+        public void StartScopePublishesRootScoreAndSharesTheSettingsHandler()
+        {
+            var root = BuildRoot();
+            root.Container.Resolve<IHighScoreWriter>().Submit(850);
+            var scope = BuildScene(root, "Assets/Scenes/Start.unity");
+            var start = scope.Container.Resolve<IStartHandler>();
+            var settings = scope.Container.Resolve<ISettingsScreen>();
+            Assert.That(scope.Container.Resolve<ISettingsHandler>(), Is.SameAs(settings));
+            Assert.That(scope.Container.Resolve<StartView>().gameObject.scene, Is.EqualTo(scope.gameObject.scene));
+            Assert.That(scope.Container.Resolve<SettingsView>().gameObject.scene, Is.EqualTo(scope.gameObject.scene));
+            var scores = new List<int>();
+            using var subscription = start.HighScore.Subscribe(scores.Add);
+            Assert.That(scores, Is.EqualTo(new[] { 850 }));
+            start.OpenSettings();
+            Assert.That(settings.IsOpen.CurrentValue, Is.True);
         }
 
         [Test]

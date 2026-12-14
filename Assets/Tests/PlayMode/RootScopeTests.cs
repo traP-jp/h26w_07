@@ -48,7 +48,14 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             StoredSettings ISettingsStore.Load() => settings;
             int IHighScoreStore.Load() => score;
-            public bool TrySave(StoredSettings value) { settings = value; return true; }
+            public int SettingsSaves { get; private set; }
+
+            public bool TrySave(StoredSettings value)
+            {
+                settings = value;
+                SettingsSaves++;
+                return true;
+            }
             public bool TrySave(int value) { score = value; return true; }
         }
     }
@@ -70,8 +77,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 var catalog = root.Container.Resolve<PresentationCatalog>();
                 IUiTextReader texts;
-                using (var start = root.CreateChild<StartLifetimeScope>())
+                using (LifetimeScope.EnqueueParent(root))
                 {
+                    yield return SceneManager.LoadSceneAsync("Start");
+                    var start = Object.FindFirstObjectByType<StartLifetimeScope>();
                     images = start.Container.Resolve<ISpriteResolver>();
                     Assert.That(images, Is.Not.SameAs(ownerImages));
                     texts = start.Container.Resolve<IUiTextReader>();
@@ -81,7 +90,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                     foreach (var key in CommonUiTextKeys.Required)
                         Assert.That(texts.GetText(key), Is.EqualTo(catalog.UiTexts[key]), key);
                 }
-                yield return null;
+                yield return SceneManager.LoadSceneAsync("Result");
                 using (var game = root.CreateChild<GameLifetimeScope>())
                 {
                     Assert.That(game.Container.Resolve<ISpriteResolver>(), Is.SameAs(images));
@@ -91,14 +100,16 @@ namespace Hackathon26Win07.Tests.PlayMode
                         Assert.That(texts.GetText(key), Is.EqualTo(catalog.UiTexts[key]), key);
                 }
                 yield return null;
-                using (var again = root.CreateChild<StartLifetimeScope>())
+                using (LifetimeScope.EnqueueParent(root))
                 {
+                    yield return SceneManager.LoadSceneAsync("Start");
+                    var again = Object.FindFirstObjectByType<StartLifetimeScope>();
                     var resolver = again.Container.Resolve<ISpriteResolver>();
                     Assert.That(resolver, Is.SameAs(images));
                     Assert.That(again.Container.Resolve<IUiTextReader>(), Is.SameAs(texts));
                     Assert.That(resolver.GetSprite(CommonSlotIds.TitleLogo), Is.SameAs(logo));
                 }
-                yield return null;
+                yield return SceneManager.LoadSceneAsync("Result");
                 Assert.That(logo != null && texture != null, Is.True);
             }
             yield return null;
