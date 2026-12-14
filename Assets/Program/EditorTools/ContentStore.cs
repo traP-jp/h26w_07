@@ -19,7 +19,8 @@ namespace Hackathon26Win07.EditorTools
 
         static ContentDocument document;
         // false のときはテスト用の一時フォルダを読んでいる。AssetDatabase に知らせない
-        static bool projectDirectory = true;
+        static TestDirectory testDirectory;
+        static bool ProjectDirectory => testDirectory == null;
         static ContentUndoState undoState;
 
         static ContentStore()
@@ -52,7 +53,10 @@ namespace Hackathon26Win07.EditorTools
 
         static void BeforeReload()
         {
-            if (projectDirectory && document != null) KeepEdits(document, Directory);
+            var project = document;
+            for (var scope = testDirectory; scope != null; scope = scope.Previous)
+                project = scope.PreviousDocument;
+            if (project != null) KeepEdits(project, Directory);
         }
 
         internal static void KeepEdits(ContentDocument source, string directory)
@@ -121,7 +125,7 @@ namespace Hackathon26Win07.EditorTools
         {
             if (Current == null) return;
             // 入れ物はまだ変更前の内容を持っているので、ここで記録してから新しい内容にする
-            Undo.RecordObject(UndoState, UndoLabel);
+            RecordUndo();
             edit(Current);
             Document.MarkEdited();
             SyncUndoState();
@@ -145,7 +149,7 @@ namespace Hackathon26Win07.EditorTools
         public static void RevertChange(PendingChange change)
         {
             if (Current == null) return;
-            Undo.RecordObject(UndoState, UndoLabel);
+            RecordUndo();
             try
             {
                 Document.RevertChange(change);
@@ -203,7 +207,7 @@ namespace Hackathon26Win07.EditorTools
             }
             foreach (var file in targets)
             {
-                if (projectDirectory)
+                if (ProjectDirectory)
                     AssetDatabase.ImportAsset($"{ContentFiles.ResourcesDirectory}/{file}", ImportAssetOptions.ForceUpdate);
                 Debug.Log($"[Content] {file} を保存しました。");
             }
@@ -229,6 +233,12 @@ namespace Hackathon26Win07.EditorTools
                 }
                 return undoState;
             }
+        }
+
+        static void RecordUndo()
+        {
+            // Unity の履歴は Editor 全体で共有する。通常のテストで新規記録すると編集中の Redo が失われる。
+            if (ProjectDirectory || testDirectory.RecordUndo) Undo.RecordObject(UndoState, UndoLabel);
         }
 
         static void SyncUndoState()
@@ -264,15 +274,47 @@ namespace Hackathon26Win07.EditorTools
             Changed?.Invoke();
         }
 
-        // テスト用。読み込み先を差し替え、Undo の入れ物を作り直す
-        internal static void UseDirectoryForTests(string directory)
+        // 本番の編集中データと Undo 対象はそのままにし、テストの間だけ別の組を使う。
+        internal static IDisposable UseDirectoryForTests(string directory, bool recordUndo = false) =>
+            new TestDirectory(new ContentDocument(directory), recordUndo);
+
+        sealed class TestDirectory : IDisposable
         {
-            document = directory == null ? null : new ContentDocument(directory);
-            projectDirectory = directory == null;
-            HasExternalChange = false;
-            if (undoState != null) Undo.ClearUndo(undoState);
-            SyncUndoState();
-            Changed?.Invoke();
+            internal readonly TestDirectory Previous = testDirectory;
+            internal readonly ContentDocument PreviousDocument = document;
+            readonly ContentUndoState previousUndo = undoState;
+            readonly bool previousExternalChange = HasExternalChange;
+            internal readonly bool RecordUndo;
+
+            internal TestDirectory(ContentDocument temporary, bool recordUndo)
+            {
+                RecordUndo = recordUndo;
+                var state = ScriptableObject.CreateInstance<ContentUndoState>();
+                state.hideFlags = HideFlags.HideAndDontSave;
+                if (recordUndo) Undo.IncrementCurrentGroup();
+                testDirectory = this;
+                document = temporary;
+                undoState = state;
+                HasExternalChange = false;
+                SyncUndoState();
+            }
+
+            public void Dispose()
+            {
+                if (testDirectory != this) return;
+                var temporary = undoState;
+                testDirectory = Previous;
+                document = PreviousDocument;
+                undoState = previousUndo;
+                HasExternalChange = previousExternalChange;
+                if (RecordUndo)
+                {
+                    Undo.FlushUndoRecordObjects();
+                    Undo.ClearUndo(temporary);
+                    Undo.IncrementCurrentGroup();
+                }
+                UnityEngine.Object.DestroyImmediate(temporary);
+            }
         }
     }
 }

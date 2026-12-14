@@ -132,7 +132,7 @@ namespace Hackathon26Win07.Tests.EditMode
             foreach (var file in ContentFiles.All)
                 File.Copy(Path.Combine("Assets/Tests/Editor/Resources/W38", file), Path.Combine(contentDirectory, file));
             var before = ContentFiles.All.ToDictionary(file => file, file => File.ReadAllBytes(Path.Combine(contentDirectory, file)));
-            ContentStore.UseDirectoryForTests(contentDirectory);
+            using var store = ContentStore.UseDirectoryForTests(contentDirectory);
             try
             {
                 var layout = Place();
@@ -165,7 +165,6 @@ namespace Hackathon26Win07.Tests.EditMode
             }
             finally
             {
-                ContentStore.UseDirectoryForTests(null);
                 Directory.Delete(contentDirectory, true);
             }
         }
