@@ -20,7 +20,7 @@ namespace Hackathon26Win07.CompositionRoot
         readonly ISceneNavigator navigator;
         readonly EffectPresenter effects;
         readonly ISettingsScreen settings;
-        IDisposable settingsSubscription;
+        readonly CompositeDisposable subscriptions = new();
         bool registered;
         bool exiting;
 
@@ -40,14 +40,14 @@ namespace Hackathon26Win07.CompositionRoot
             sessions.Begin(sessionId);
             registered = true;
             driver.ExitRequested += Exit;
-            settingsSubscription = settings.IsOpen.Subscribe(driver.SetResumeBlocked);
+            settings.IsOpen.Subscribe(driver.SetResumeBlocked).AddTo(subscriptions);
         }
 
         void End()
         {
             if (!registered) return;
             registered = false;
-            settingsSubscription.Dispose();
+            subscriptions.Dispose();
             sessions.End(sessionId);
         }
 
