@@ -61,6 +61,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public void Initialize()
         {
             ShowFixedViews();
+            _subscription?.Dispose();
             _subscription = _handler.Board.Subscribe(Apply);
         }
 

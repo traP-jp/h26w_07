@@ -219,8 +219,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             // 同じ台形の盤面で奥行き 6 の箱を足元 z=0 に置くと、手前の辺は地平線を大きく越え（射影の分母が最小 -2）、
             // 裏返った影は約 1.2×7.9 ユニットと調理台の絵（14×9）より小さく、非有限の検査でも大きさの上限でも消えない。
-            // 盤面の外の点を投影しない判定（CanProject）だけが、この影を消す
+            // 輪郭の点が地平線の手前に無いことを調べる判定（CanProject）だけが、この影を消す。
+            // 通常の位置は (6, 4)。影は約 1.2×3.9 ユニットで、上限（14×9）から十分に離れている
+            // （(6, 3) では輪郭が奥行きいっぱいに広がり、影の高さがちょうど上限の 9 になる）
             UseTrapezoidStage(HitShape.Box(new Vec2(2, 6)));
+            _board.Value = Display(hazards: new[] { Bug(1, 6, 4) });
             yield return null;
 
             var bug = View("hazard.1");
@@ -233,7 +236,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             AssertFinite(bug.transform);
             AssertFinite(Shadow(bug).transform);
 
-            _board.Value = Display(hazards: new[] { Bug(1, 6, 3) });
+            _board.Value = Display(hazards: new[] { Bug(1, 6, 4) });
             yield return null;
             Assert.That(Shadow(bug).enabled, Is.True, "通常の位置に戻ると再び描く");
             AssertFinite(Shadow(bug).transform);
@@ -252,6 +255,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_view.transform.childCount, Is.EqualTo(0), "購読を解除しているので、子の View を作らない");
             Assert.That(_presenter.Keys, Is.Empty, "管理する View も無い");
             Assert.That(() => _presenter.Dispose(), Throws.Nothing);
+        }
+
+        [UnityTest]
+        public IEnumerator Initializeを2回呼んでも購読は1つで_Disposeした後は表示一覧が届いてもViewを作らない()
+        {
+            _presenter.Initialize();
+            _presenter.Dispose();
+            _board.Value = Display(hazards: new[] { Bug(1, 2, 2), Bug(2, 4, 4) });
+            yield return null;
+
+            Assert.That(_view.transform.childCount, Is.EqualTo(0), "前の購読も解除しているので、子の View を作らない");
+            Assert.That(_presenter.Keys, Is.Empty, "管理する View も無い");
         }
 
         [Test]
