@@ -1,0 +1,31 @@
+# 制作データの検証と JSON Schema の更新
+
+リポジトリのルートで .NET SDK を使います。Unity の起動は不要です。
+
+```sh
+dotnet run --project Tools/ContentTool -- schema
+git diff -- Assets/Content/Schema
+dotnet test Tests/Content.Tests
+dotnet run --project Tools/ContentTool -- validate
+```
+
+`schema` は `Assets/Program/Infrastructure/Content/Data` の DTO から
+`Assets/Content/Schema` に balance、visuals、text の3種類の Schema を生成します。
+ファイルは UTF-8、BOM なし、改行 LF です。DTO の変更と生成結果は一緒にコミットしてください。
+`validate` はファイルを書き換えず、エラーがあれば終了コード 1 を返します。
+整形だけを直す場合は3ファイルを揃えてから `dotnet run --project Tools/ContentTool -- format` を使います。
+
+## 検査の分担
+
+- JSON Schema は VS Code の入力補完用です。既存の Newtonsoft.Json のコントラクトを使い、
+  キー名、必須・省略・null の区別、数値の表現範囲、列挙値と標準の Description 属性を反映します。
+  独自属性や追加の Schema ライブラリは使いません。
+- 既存の CI の content ジョブで Content.Tests が3ファイルの生成結果をバイト単位で比較します。
+  validate は DTO の読込、ID の重複、数値の範囲、ファイル間の参照、整形を検査します。
+  温度計の上下端は必須の数値です。上下端の順序と全工程の適温帯の包含は RulesBuilder が検査します。
+- 画像の未割当は情報、未納・大文字小文字の不一致・未使用は警告、未知のスロットや文言はエラーです。
+  #155 の合流前は visuals.json と text.json が両方とも未配置の場合に限り、両方を警告として扱います。
+  片方だけがない場合と balance.json の欠落はエラーです。
+
+仕様書16章の調整値は既存の DTO に従います。18章の未決事項について値や ID を追加しません。
+移動範囲や判定形状は Scene と Prefab の管理対象なので、生成する Schema には含みません。
