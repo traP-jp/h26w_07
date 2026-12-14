@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.Collections.Generic;
+using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using R3;
 using UnityEngine;
@@ -7,6 +9,21 @@ using VContainer.Unity;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
+    // 表情は最新状態から、完成の台詞だけは再生履歴のない事象から受け取る（#123）。
+    public sealed class PotSpeechSource
+    {
+        readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _lines;
+        public Observable<GameEvent> Events { get; }
+
+        public PotSpeechSource(Observable<GameEvent> events, IReadOnlyDictionary<string, IReadOnlyList<string>> lines)
+        {
+            Events = events ?? throw new ArgumentNullException(nameof(events));
+            _lines = lines ?? throw new ArgumentNullException(nameof(lines));
+        }
+
+        public string GetLine(string key) => _lines[key][0];
+    }
+
     // HUD の Presenter（W16）。IHudHandler.Hud（W15 の表示値）を購読し、HudView の部品に写す。
     // 値は Core と W15 の Model が決めたものをそのまま使い、ゲームルールを計算し直さない。
     // ここでするのは、表示の形（文字列・目盛りの上の位置・どの部品を出すか）を決めることだけ。
@@ -17,20 +34,38 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly HudView _view;
         readonly CompositeDisposable _subscriptions = new CompositeDisposable();
 
-        public HudPresenter(IHudHandler handler, HudView view)
+        readonly PotSpeechSource _speech;
+        PotFace? _previousFace;
+        int? _completionFrame;
+
+        public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech)
         {
+            _speech = speech ?? throw new ArgumentNullException(nameof(speech));
             _handler = handler ?? throw new ArgumentNullException(nameof(handler));
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
         }
 
         public void Initialize()
         {
+            _view.ShowSpeech(null);
             _handler.Hud.Subscribe(Apply).AddTo(_subscriptions);
+            _speech.Events.Subscribe(OnEvent).AddTo(_subscriptions);
+        }
+
+        void OnEvent(GameEvent gameEvent)
+        {
+            // 同じ Tick に納品してカードが消えた後も、完成の台詞は残す。警告中は上書きしない。
+            if (gameEvent is DishCompleted && _previousFace != PotFace.NearBurnWarning)
+            {
+                _completionFrame = Time.frameCount;
+                _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotDone));
+            }
         }
 
         public void Dispose()
         {
             _subscriptions.Dispose();
+            if (_view != null) _view.ShowSpeech(null);
         }
 
         void Apply(HudDisplay hud)
@@ -45,8 +80,23 @@ namespace Hackathon26Win07.Game.TypeIII
             ApplyThermometer(hud);
             ApplyPower(hud);
 
-            // 表情が焦げ警告か完成のときに吹き出しを出す。台詞を1回だけ出す仕組みは W17 #57 の範囲
-            _view.ShowFace(hud.Face, hud.Face != PotFace.Normal, hud.Face == PotFace.NearBurnWarning);
+            var warning = hud.Face == PotFace.NearBurnWarning;
+            _view.ShowFace(hud.Face, warning);
+            // 反応が0 Tickでも、同じ描画フレームの次の注文通知で完成台詞を消さない。
+            // 次の皿を受け取った場合と警告への切り替えは即時に反映する。
+            bool keepCompletion = _completionFrame == Time.frameCount && hud.Card?.DishRemainingTicks == null;
+            if (warning && _previousFace.HasValue && _previousFace != hud.Face)
+            {
+                _completionFrame = null;
+                _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotBurnWarning));
+            }
+            else if ((_previousFace == PotFace.NearBurnWarning && !warning) ||
+                     (hud.Face == PotFace.Normal && hud.ReactionId == null && !keepCompletion))
+            {
+                _completionFrame = null;
+                _view.ShowSpeech(null);
+            }
+            _previousFace = hud.Face;
 
             ApplyCard(hud.Card);
 

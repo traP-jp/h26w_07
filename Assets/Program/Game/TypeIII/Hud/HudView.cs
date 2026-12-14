@@ -159,10 +159,43 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
-        public void ShowFace(PotFace face, bool speech, bool warning)
+        Text _speechText;
+
+        public void ShowSpeech(string line)
+        {
+            if (string.IsNullOrEmpty(line))
+            {
+                speechBubble.SetActive(false);
+                if (_speechText != null) _speechText.text = string.Empty;
+                return;
+            }
+            if (_speechText == null)
+            {
+                var label = new GameObject("SpeechText", typeof(RectTransform), typeof(Text));
+                label.layer = speechBubble.layer;
+                _speechText = label.GetComponent<Text>();
+                var rect = _speechText.rectTransform;
+                rect.SetParent(speechBubble.transform, false);
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = new Vector2(12f, 8f);
+                rect.offsetMax = -rect.offsetMin;
+                _speechText.font = scoreText.font;
+                _speechText.fontSize = 32;
+                _speechText.resizeTextForBestFit = true;
+                _speechText.resizeTextMaxSize = 32;
+                _speechText.color = Color.black;
+                _speechText.alignment = TextAnchor.MiddleCenter;
+                _speechText.raycastTarget = false;
+                _speechText.supportRichText = false;
+            }
+            _speechText.text = line;
+            speechBubble.SetActive(true);
+        }
+
+        public void ShowFace(PotFace face, bool warning)
         {
             faceImage.color = FaceColor(face);
-            speechBubble.SetActive(speech);
             warningMark.SetActive(warning);
         }
 

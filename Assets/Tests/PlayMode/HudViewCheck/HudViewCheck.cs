@@ -26,6 +26,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         readonly ReactiveProperty<bool> _menuOpen = new ReactiveProperty<bool>(false);
         readonly ReactiveProperty<bool> _settingsOpen = new ReactiveProperty<bool>(false);
 
+        readonly Subject<GameEvent> _events = new Subject<GameEvent>();
+        internal Observable<GameEvent> Events => _events;
         Phase _phase = Phase.Step1;
         float _setPower = 0.8f;
         bool _iceOnFire;
@@ -74,6 +76,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 return;
             }
             _disposed = true;
+            _events.Dispose();
             _hud.Dispose();
             _menuOpen.Dispose();
             _settingsOpen.Dispose();
@@ -119,6 +122,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             if (GUILayout.Button("次の段階へ"))
             {
                 _phase = (Phase)(((int)_phase + 1) % Enum.GetValues(typeof(Phase)).Length);
+                if (_phase == Phase.Completed || _phase == Phase.NearBurnAndCompleted)
+                {
+                    Publish();
+                    _events.OnNext(new DishCompleted(0, "demo", default));
+                }
                 if (_phase == Phase.Success)
                 {
                     _score += 83;
