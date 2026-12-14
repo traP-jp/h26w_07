@@ -17,6 +17,8 @@
 
   <ItemGroup>
     <Compile Include="../../Assets/Program/Infrastructure/Content/Data/**/*.cs" LinkBase="Data" />
+    <Compile Include="../../Assets/Program/Contracts/Common/CommonPresentationIds.cs" Link="Contracts/CommonPresentationIds.cs" />
+    <Compile Include="../../Assets/Program/Contracts/Game/GamePresentationIds.cs" Link="Contracts/GamePresentationIds.cs" />
     <Compile Include="../../Assets/Program/Game/Core/**/*.cs" LinkBase="Core" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
   </ItemGroup>
