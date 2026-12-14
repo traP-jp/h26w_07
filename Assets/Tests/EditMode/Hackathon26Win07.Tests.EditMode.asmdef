@@ -14,6 +14,7 @@
     "Hackathon26Win07.Infrastructure",
     "Hackathon26Win07.Contracts.Game",
     "Hackathon26Win07.Result",
+    "Hackathon26Win07.Settings",
     "Hackathon26Win07.Game.Core",
     "Hackathon26Win07.Game.TypeIII",
     "VContainer"
