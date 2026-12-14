@@ -2,14 +2,21 @@
   "name": "Hackathon26Win07.Tests.EditMode",
   "rootNamespace": "Hackathon26Win07.Tests.EditMode",
   "references": [
+    "Hackathon26Win07.Game.TypeI",
     "UnityEngine.TestRunner",
+    "UniTask",
     "UnityEditor.TestRunner",
     "Hackathon26Win07.Infrastructure.Content",
+    "Hackathon26Win07.Start",
     "Hackathon26Win07.CompositionRoot",
     "Hackathon26Win07.Game.TypeII",
     "Hackathon26Win07.Contracts.Common",
+    "Hackathon26Win07.Infrastructure",
     "Hackathon26Win07.Contracts.Game",
+    "Hackathon26Win07.Result",
+    "Hackathon26Win07.Settings",
     "Hackathon26Win07.Game.Core",
+    "Hackathon26Win07.Game.Session",
     "Hackathon26Win07.Game.TypeIII",
     "VContainer",
     "Hackathon26Win07.EditorTools"
@@ -21,8 +28,8 @@
   "allowUnsafeCode": false,
   "overrideReferences": true,
   "precompiledReferences": [
-    "nunit.framework.dll",
-    "R3.dll"
+    "R3.dll",
+    "nunit.framework.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [
