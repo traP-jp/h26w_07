@@ -212,7 +212,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             try
             {
                 canvas.worldCamera = measure;
-                foreach (var size in new[] { new Vector2Int(3840, 2160), new Vector2Int(1920, 1080), new Vector2Int(1280, 720) })
+                foreach (var size in new[] { new Vector2Int(3840, 2160), new Vector2Int(1920, 1080), new Vector2Int(1600, 900), new Vector2Int(1280, 720) })
                 {
                     measure.targetTexture = null;
                     if (texture != null)
