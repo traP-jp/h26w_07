@@ -164,12 +164,18 @@ namespace Hackathon26Win07.Tests.EditMode
             var outOfRange = new OrderState("fried_rice", null, 0f, 120f, 160f, 1800, 0, 1,
                 true, 0m, 0, 0f, 2, new[] { new StepState("fry", HeatLevel.High, 1f), new StepState("finish", HeatLevel.Mid, 1f) },
                 false);
+            var negative = new OrderState("fried_rice", null, 0f, 120f, 160f, 1800, 0, 1,
+                true, 0m, 0, 0f, -1, new[] { new StepState("fry", HeatLevel.High, 0f), new StepState("finish", HeatLevel.Mid, 0f) },
+                false);
 
             var emptyHud = useCase.Build(World(pot: Pot(true), order: empty));
             var outOfRangeHud = useCase.Build(World(pot: Pot(true), order: outOfRange));
+            var negativeHud = useCase.Build(World(pot: Pot(true), order: negative));
 
             Assert.That(emptyHud.Card.Rows, Is.Empty);
             Assert.That(outOfRangeHud.Card.Rows.Select(r => r.IsCurrent), Is.EqualTo(new[] { false, false }));
+            Assert.That(negativeHud.Card.Rows.Select(r => r.IsCurrent), Is.EqualTo(new[] { false, false }),
+                "負の工程の番号を範囲に収めて1行目を強調しない");
         }
 
         [Test]
