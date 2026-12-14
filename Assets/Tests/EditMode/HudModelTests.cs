@@ -243,6 +243,31 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void W15_03_設定画面が開いている間は再開と途中退出を受け付けない()
+        {
+            using var output = new FakeGameOutput(World());
+            var control = new FakeGameControl();
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), control, settings))
+            {
+                output.SetStatus(GameStatus.Paused);
+                handler.OpenSettings();
+
+                handler.Resume();
+                handler.ExitToTitle();
+                Assert.That(control.Requests, Is.Empty, "設定画面が開いている間は再開を渡さない");
+                Assert.That(control.ExitCount, Is.EqualTo(0), "設定画面が開いている間は途中退出を渡さない");
+
+                // 設定画面を閉じれば、また受け付ける
+                settings.Close();
+                handler.Resume();
+                handler.ExitToTitle();
+                Assert.That(control.Requests, Is.EqualTo(new[] { ControlRequest.Resume }));
+                Assert.That(control.ExitCount, Is.EqualTo(1));
+            }
+        }
+
+        [Test]
         public void W15_03_営業中のメニュー操作は契約に渡さない()
         {
             using var output = new FakeGameOutput(World());

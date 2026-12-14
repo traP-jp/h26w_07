@@ -58,10 +58,11 @@ namespace Hackathon26Win07.Game.TypeIII
         public ReadOnlyReactiveProperty<bool> MenuOpen => _menuOpen;
         public ReadOnlyReactiveProperty<bool> SettingsOpen => _settings.IsOpen;
 
-        // メニューの操作は、メニューが開いている（停止中）間だけ受け付ける。破棄した後は受け付けない
+        // メニューの操作は、メニューが開いている（停止中）間だけ受け付ける。破棄した後は受け付けない。
+        // 設定画面が開いている間は、再開と途中退出を受け付けない（設定画面を閉じてから操作する）
         public void Resume()
         {
-            if (AcceptsMenuOperation())
+            if (AcceptsMenuOperation() && !_settings.IsOpen.CurrentValue)
             {
                 _control.Request(ControlRequest.Resume);
             }
@@ -79,7 +80,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // 途中退出は Type II に渡す。結果を作らずにタイトルへ戻すのは Type II の責務（D03-7、D04-1）
         public void ExitToTitle()
         {
-            if (AcceptsMenuOperation())
+            if (AcceptsMenuOperation() && !_settings.IsOpen.CurrentValue)
             {
                 _control.Exit();
             }
