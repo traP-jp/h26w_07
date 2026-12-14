@@ -41,10 +41,10 @@
 担当Issue　[#22](https://github.com/traP-jp/h26w_07/issues/22)
 
 - 移動可能範囲を線で、鍋・火の初期位置と受け渡し口を点とラベルで表示する。Gameシーンの `StageLayout` を選択中だけ配置ハンドルを出し、共通の `portShape` はInspectorで編集する。
-- ハンドルの位置を論理座標に逆変換し、調理台の範囲に収めて0.01単位に丸める。配置の不備は `LayoutRule.FindProblems` の結果をInspectorに表示する。
+- ハンドルの位置を論理座標に逆投影し、調理台の範囲に収めて0.01単位に丸める。配置の不備は `LayoutRule.FindProblems` の結果をInspectorに表示する。
 - 配置の変更はUnityのUndoで戻せる。シーンの保存・再読込後に値が一致し、配置だけを編集した場合はJSONに差分が出ない。
-- Fieldの四隅と作画の基準点、Contentウィンドウで編集するJSONは、未保存の変更を一覧で確認して保存・取り消しできる。
-- 重複する作業台ウィンドウを整理し、Editor用アセンブリの追加とNewtonsoftの明示的な導入を統合担当と相談する。合意した構成と操作手順を `docs/content-editor.md` に記す。
+- 調理台の四隅と作画の基準点、Contentウィンドウで編集するJSONは、未保存の変更を一覧で確認して保存・取り消しできる。
+- 重複する調整ウィンドウを整理し、Editor用アセンブリの追加とNewtonsoftの明示的な導入を統合担当と相談する。合意した構成と操作手順を `docs/content-editor.md` に記す。
 
 ## B06　制作データのJSON Schema生成とCI検証を整備する
 

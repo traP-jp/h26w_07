@@ -9,14 +9,33 @@
 
 ## 1〜3. リポジトリの事実
 
-team-development.md の 1〜3章は、リポジトリを `hackathon_26win_07`（統合担当の個人アカウント、private）として書いている。実際は次のとおり。
+実装リポジトリの運用は開発規約 4.2 節に従う。リポジトリとバックアップ先は次のとおり。
 
 | 項目 | 実際 |
 |---|---|
 | GitHub | `traP-jp/h26w_07`。**public** なので、秘密情報（トークン、個人の設定）をコミットしない |
 | Gitea（バックアップ） | `https://git.trap.jp/h26w_07/h26w_07`。転送には Secrets の `GITEA_USERNAME` と `GITEA_TOKEN` を使う |
-| 統合担当の権限 | Maintain。リポジトリの設定（マージ方式の制限、Automatically delete head branches）は変えられない。squash merge とブランチの削除は運用で守る |
+| マージ方法とブランチ | 通常の Merge Commit を使用する。後続 PR が参照中のブランチは残す。設定変更が必要な場合は管理権限のある担当者が行う |
 | .NET SDK | 9 以上。テストのプロジェクトは net9.0 向けだが、.NET 10 の SDK・ランタイムでも実行できる |
+
+## 4.2 PR の統合前に確認すること
+
+- [main の保護ルール](https://github.com/traP-jp/h26w_07/rules/29408548) は main への PR、Approve 1人以上、変更時の古い承認の失効、10章の通常 CI 4 項目を要求し、強制 push と削除を禁止する。許可された方式が複数あっても標準は Merge Commit とする。
+- 作業・統合用ブランチへの PR でも通常 CI を通す。正式な Approve が不要でも、担当範囲・個別承認・セルフレビュー・テスト・依存関係・統合制約の確認は省略しない。
+- 先行 PR の統合後は、後続 PR の base と先端を取得し直す。依存関係は Issues の Dependencies で確認する。ブランチの祖先関係だけで Issue の完了や承認の有効性を判定しない。
+- main に入れるときは、変更全体の独立レビューと、実装者以外の班員による最新の差分への有効な GitHub Approve を開発規約 4.2 節に従って確認する。GitHub のマージ可否表示だけでは判断しない。
+
+### 親 PR の統合後に子 PR を main と比較する
+
+最新の main と親・子の SHA を取得し、以下の順に照合する。過去の Squash Merge では、親の SHA が main の祖先になくても、同じ変更が既に main に入っている場合がある。
+
+| 確認するもの | コマンド |
+|---|---|
+| 親の統合時の head が main の祖先か | `git merge-base --is-ancestor <親SHA> origin/main` |
+| 元の親との差分と、main を base にした PR の表示差分 | `git diff <親SHA>...<子SHA>` と `git diff origin/main...<子SHA>` |
+| main に入る変更（作業ツリーを変更しない） | `git merge-tree --write-tree origin/main <子SHA>` の成功時に限り、出力されたツリーと `git diff origin/main <ツリーSHA>` で照合する |
+
+競合時は実装担当が既存の変更を保って解消し、影響範囲を再検証する。表示差分に既存の変更が含まれる場合は、実際に入る変更との違いとその根拠を PR に記載する。
 
 ---
 
@@ -177,6 +196,7 @@ Root の部品と、主に Inject される側
 | ハイスコアの参照・更新 | Contracts.Common | Start（参照）、Result（更新要求） |
 | 設定の取得・変更・通知 | Contracts.Common | Type I（ホイール感度）、音、Settings |
 | 音 | Contracts.Common | Type III（効果音）、Start |
+| 画像・UI文言 | Contracts.Common | Start・Type III（画像と文言）、Settings（文言）。Infrastructure.Contentが実装しRootで共有 |
 | 制作データ | Contracts.Game | Type II（ゲームルール）、Type III（表示用データ） |
 | 結果の受け渡し・取得 | Contracts.Game | Type II（受け渡し）、Result Presentation（取得） |
 

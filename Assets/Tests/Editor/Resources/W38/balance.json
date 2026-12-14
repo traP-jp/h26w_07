@@ -1,0 +1,101 @@
+{
+  "$schema": "../Schema/balance.schema.json",
+  "core": {
+    "session": {
+      "durationSec": 2
+    },
+    "board": {
+      "width": 12,
+      "depth": 6
+    },
+    "movement": {
+      "potSpeed": 6,
+      "fireSpeed": 3
+    },
+    "heat": {
+      "ambientTemp": 25,
+      "maxTemp": 250,
+      "reachDistance": 4
+    },
+    "heatLevels": {
+      "low": {
+        "minTemp": 70,
+        "maxTemp": 90
+      },
+      "mid": {
+        "minTemp": 120,
+        "maxTemp": 145
+      },
+      "high": {
+        "minTemp": 160,
+        "maxTemp": 185
+      }
+    },
+    "dishes": [
+      {
+        "id": "fried_rice",
+        "baseScore": 100,
+        "timeLimitSec": 8,
+        "steps": [
+          {
+            "id": "fry",
+            "heat": "mid",
+            "requiredSec": 2
+          }
+        ]
+      }
+    ],
+    "flameStages": [
+      {
+        "minPowerPct": 0,
+        "burnsBugs": false
+      },
+      {
+        "minPowerPct": 25,
+        "burnsBugs": false
+      },
+      {
+        "minPowerPct": 50,
+        "burnsBugs": false
+      },
+      {
+        "minPowerPct": 75,
+        "burnsBugs": true
+      }
+    ],
+    "burn": {
+      "limitSec": 1.5,
+      "recoveryRate": 0.5
+    },
+    "overcook": {
+      "limitPct": 125
+    },
+    "quality": {
+      "bugPenaltyPct": 75
+    },
+    "customer": {
+      "reactionSec": 0.025
+    },
+    "bug": {
+      "spawnIntervalSec": 2,
+      "lifetimeSec": 1.5,
+      "speed": 3
+    }
+  },
+  "presentation": {
+    "reactionTiers": {
+      "greatPct": 90,
+      "goodPct": 70
+    },
+    "nearBurnSmokePct": 80,
+    "chill": {
+      "flameScalePct": 50,
+      "flameTint": "#AADDFF"
+    },
+    "falling": {
+      "warningOpacityPct": 65,
+      "dropSec": 0.5,
+      "dropElevation": 1.5
+    }
+  }
+}

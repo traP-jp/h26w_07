@@ -1,0 +1,40 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+
+namespace Hackathon26Win07.Game.Core.Tests
+{
+    public sealed class GameRulesTests
+    {
+        [TestCase(0)]
+        [TestCase(-1)]
+        public void StepRuleRejectsNonPositiveRequiredTicks(long requiredTicks)
+        {
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new StepRule("fry", requiredTicks, 120f, 145f));
+        }
+
+        [Test, Category("W38-02")]
+        public void RuleCollectionsDoNotExposeOrRetainMutableSourceData()
+        {
+            var steps = new[] { new StepRule("fry", 120, 120f, 145f) };
+            var dishes = new List<DishRule> { new DishRule("fried_rice", 100, 480, steps) };
+            var flames = new[] { new FlameStageRule(0f, false), new FlameStageRule(0.75f, true) };
+            var rules = new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f));
+
+            steps[0] = default;
+            dishes.Clear();
+            flames[1] = default;
+
+            var dish = rules.Dishes["fried_rice"];
+            Assert.That(dish.BaseScore, Is.EqualTo(100));
+            Assert.That(dish.Steps[0].Id, Is.EqualTo("fry"));
+            Assert.That(dish.Steps[0].RequiredTicks, Is.EqualTo(120));
+            Assert.That(rules.FlameStages[1].MinPower, Is.EqualTo(0.75f));
+            Assert.That(rules.FlameStages[1].BurnsBugs, Is.True);
+            Assert.That(rules.BugPenalty, Is.EqualTo(0.75m));
+            Assert.That(rules.Dishes, Is.Not.InstanceOf<IDictionary<string, DishRule>>());
+            Assert.That(dish.Steps, Is.Not.InstanceOf<IList<StepRule>>());
+            Assert.That(rules.FlameStages, Is.Not.InstanceOf<IList<FlameStageRule>>());
+        }
+    }
+}
