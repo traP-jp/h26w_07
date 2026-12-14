@@ -10,6 +10,7 @@ namespace Hackathon26Win07.Game.TypeIII
     // HUD の Presenter（W16）。IHudHandler.Hud（W15 の表示値）を購読し、HudView の部品に写す。
     // 値は Core と W15 の Model が決めたものをそのまま使い、ゲームルールを計算し直さない。
     // ここでするのは、表示の形（文字列・目盛りの上の位置・どの部品を出すか）を決めることだけ。
+    // 表示できない数（NaN・無限大）の守りは、View に渡す前にここで1か所にまとめる（Position01・Percent・Round）。
     public sealed class HudPresenter : IInitializable, IDisposable
     {
         readonly IHudHandler _handler;
@@ -65,10 +66,11 @@ namespace Hackathon26Win07.Game.TypeIII
             var min = hud.ThermometerMinTemperature;
             var max = hud.ThermometerMaxTemperature;
             // 範囲外の温度もそのまま渡し、目印を端に止めるのは View（D05-4）
-            _view.ShowTemperature(OnScale(hud.Temperature, min, max), Round(hud.Temperature));
+            _view.ShowTemperature(Position01(OnScale(hud.Temperature, min, max)), Round(hud.Temperature));
             if (hud.HasTargetBand)
             {
-                _view.ShowTargetBand(OnScale(hud.TargetMinTemperature, min, max), OnScale(hud.TargetMaxTemperature, min, max));
+                _view.ShowTargetBand(Position01(OnScale(hud.TargetMinTemperature, min, max)),
+                    Position01(OnScale(hud.TargetMaxTemperature, min, max)));
             }
             else
             {
@@ -79,10 +81,10 @@ namespace Hackathon26Win07.Game.TypeIII
         // 設定と実効は別の部品に出す（W16-01）。弱体は Core の Chilled をそのまま出す
         void ApplyPower(HudDisplay hud)
         {
-            _view.ShowSetPower(hud.SetPower, Percent(hud.SetPower));
-            _view.ShowEffectivePower(hud.EffectivePower, Percent(hud.EffectivePower));
+            _view.ShowSetPower(Position01(hud.SetPower), Percent(hud.SetPower));
+            _view.ShowEffectivePower(Position01(hud.EffectivePower), Percent(hud.EffectivePower));
             _view.ShowFireWeakened(hud.FireWeakened);
-            _view.ShowBurnMark(hud.BurnMark);
+            _view.ShowBurnMark(Position01(hud.BurnMark));
             _view.ShowFlameStage(hud.FlameStage.ToString(CultureInfo.InvariantCulture));
         }
 
@@ -108,7 +110,7 @@ namespace Hackathon26Win07.Game.TypeIII
             for (var i = 0; i < rows.Count; i++)
             {
                 var row = card.Rows[i];
-                rows[i].Show(row.Name, _view.HeatColor(row.Heat), row.Bar, row.IsCurrent);
+                rows[i].Show(row.Name, _view.HeatColor(row.Heat), Position01(row.Bar), row.IsCurrent);
                 // 完成は最後の工程のバーを光らせ、加熱しすぎは最後の工程のバーを振動させて煙を出す（仕様書 12.2）
                 var isLast = i == last;
                 rows[i].SetCookEffects(
@@ -118,17 +120,21 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
-        // 目盛りの幅が0か逆のときは0で割らずに下の端（0）にする。
-        // 値が NaN のときも下の端にする（Core は NaN を出さない前提。来ても NaN の位置を View に渡さない表示の守り）。
-        // 無限大はそのまま渡し、View が端に止める
+        // 目盛りの幅が0か逆のときは0で割らずに下の端（0）にする。NaN と無限大は Position01 で守る
         static float OnScale(float value, float min, float max)
         {
             if (!(max > min))
             {
                 return 0f;
             }
-            var position = (value - min) / (max - min);
-            return float.IsNaN(position) ? 0f : position;
+            return (value - min) / (max - min);
+        }
+
+        // 表示の守り（Core は NaN・無限大を出さない前提）。View に渡す位置（0〜1）は必ずここを通す。
+        // NaN は 0、無限大と範囲外は端に止める。Mathf.Clamp01 は NaN を素通しするので、先に NaN を落とす
+        static float Position01(float value)
+        {
+            return float.IsNaN(value) ? 0f : Mathf.Clamp01(value);
         }
 
         // 端数の秒は切り上げる。0 になるのは残りが本当に 0 のときだけ
@@ -148,17 +154,22 @@ namespace Hackathon26Win07.Game.TypeIII
                 (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
         }
 
+        // 百分率の文字。int に収まらない値は伏せる（Round を参照）
         static string Percent(float value01)
         {
-            return Mathf.RoundToInt(value01 * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+            var text = Round(value01 * 100f);
+            return text == Hidden ? Hidden : text + "%";
         }
 
-        // NaN と無限大は int に丸めると最小値になるので、数を伏せる（Core は出さない前提の表示の守り）
+        const string Hidden = "--";
+
+        // NaN・無限大・int に収まらない数は、int に丸めると最小値（"-2147483648"）になるので、数を伏せる
+        // （Core は出さない前提の表示の守り）。数の文字は、温度も百分率もここを通す
         static string Round(float value)
         {
-            if (float.IsNaN(value) || float.IsInfinity(value))
+            if (float.IsNaN(value) || float.IsInfinity(value) || value >= int.MaxValue || value <= int.MinValue)
             {
-                return "--";
+                return Hidden;
             }
             return Mathf.RoundToInt(value).ToString(CultureInfo.InvariantCulture);
         }
