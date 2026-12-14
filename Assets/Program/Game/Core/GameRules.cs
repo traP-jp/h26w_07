@@ -25,6 +25,7 @@ namespace Hackathon26Win07.Game.Core
         public decimal BugPenalty { get; }
         public long CustomerReactionTicks { get; }
         public BugRule Bug { get; }
+        public DifficultyRule Difficulty { get; }
 
         public GameRules(long durationTicks, string randomEventPolicyId, float boardWidth, float boardDepth)
             : this(durationTicks, randomEventPolicyId, boardWidth, boardDepth, 0, 0, 0, 0, 0,
@@ -36,7 +37,7 @@ namespace Hackathon26Win07.Game.Core
             float potSpeedPerTick, float fireSpeedPerTick, float ambientTemperature, float maximumTemperature,
             float heatingRange, IEnumerable<DishRule> dishes, IEnumerable<FlameStageRule> flameStages,
             long burnLimitTicks, float burnRecoveryRate, float overcookLimit, decimal bugPenalty,
-            long customerReactionTicks, BugRule bug)
+            long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null)
         {
             DurationTicks = durationTicks > 0 ? durationTicks : throw new ArgumentOutOfRangeException(nameof(durationTicks));
             if (!(boardWidth > 0f) || float.IsInfinity(boardWidth)) throw new ArgumentOutOfRangeException(nameof(boardWidth));
@@ -57,6 +58,7 @@ namespace Hackathon26Win07.Game.Core
             BugPenalty = bugPenalty;
             CustomerReactionTicks = customerReactionTicks;
             Bug = bug;
+            Difficulty = difficulty;
         }
     }
 
