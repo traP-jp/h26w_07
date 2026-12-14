@@ -12,9 +12,13 @@ namespace Hackathon26Win07.Game.TypeII
         readonly GameSimulation simulation;
         readonly IInputSessionReader input;
         readonly GameOutput output;
-        readonly Queue<ControlRequest> pending = new Queue<ControlRequest>();
+        readonly Queue<(ControlRequest Request, uint ResumeVersion)> pending = new();
+        uint resumeVersion;
+        bool resumeBlocked;
         double elapsedTicks;
         bool started;
+        int initialFrame;
+        public event Action ExitRequested;
         bool advancing;
         bool stopped;
 
@@ -26,15 +30,32 @@ namespace Hackathon26Win07.Game.TypeII
         }
 
         // 表示側の Initialize / Start で初期状態を購読してから通常更新を許可する。
-        public void PostStart() => started = true;
+        public void PostStart()
+        {
+            initialFrame = Time.frameCount;
+            started = true;
+        }
 
         public void Request(ControlRequest request)
         {
-            if (!stopped) pending.Enqueue(request);
+            if (stopped || (request == ControlRequest.Resume && resumeBlocked)) return;
+            pending.Enqueue((request, resumeVersion));
+        }
+
+        // 設定を開く前の再開要求は、同じフレームで閉じても無効にする。
+        // 配信中に呼ばれてもキューの件数や一時停止要求は変えない。
+        public void SetResumeBlocked(bool blocked)
+        {
+            if (blocked && !resumeBlocked) resumeVersion++;
+            resumeBlocked = blocked;
         }
 
         // 表示の時間倍率から独立させる。非スケール時間には長いフレームの上限を明示的に適用する。
-        void ITickable.Tick() => AdvanceFrame(Time.unscaledDeltaTime, Time.maximumDeltaTime);
+        void ITickable.Tick()
+        {
+            // 初期表示フレームのロード時間は営業に算入しない。
+            if (Time.frameCount != initialFrame) AdvanceFrame(Time.unscaledDeltaTime, Time.maximumDeltaTime);
+        }
 
         internal void AdvanceFrame(float unscaledSeconds, float maximumSeconds) =>
             Advance(Math.Min(unscaledSeconds, maximumSeconds));
@@ -79,7 +100,8 @@ namespace Hackathon26Win07.Game.TypeII
             // 制御の配信からさらに届いた要求は次のフレームで扱う。
             for (int remaining = pending.Count; remaining > 0 && !stopped; remaining--)
             {
-                var request = pending.Dequeue();
+                var (request, version) = pending.Dequeue();
+                if (request == ControlRequest.Resume && (resumeBlocked || version != resumeVersion)) continue;
                 bool pause = request == ControlRequest.Pause;
                 if (pause == (simulation.Current.Status == GameStatus.Paused)) continue;
 
@@ -93,10 +115,16 @@ namespace Hackathon26Win07.Game.TypeII
             return changed;
         }
 
-        public void Exit() => Stop();
+        public void Exit()
+        {
+            if (simulation.Current.Status == GameStatus.Finished) return;
+            Stop();
+            // 遷移失敗後も停止を維持したまま再試行を受け付ける。
+            ExitRequested?.Invoke();
+        }
         public void Dispose() => Stop();
 
-        void Stop()
+        public void Stop()
         {
             if (stopped) return;
             stopped = true;
