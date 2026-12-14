@@ -198,6 +198,14 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(rows.Count, Is.EqualTo(1));
             Assert.That(rows[0].NameText.text, Is.EqualTo("fry"));
             Assert.That(rows[0].Highlight.activeSelf, Is.True);
+            var previousRow = rows[0];
+
+            // 工程の行が0行のカードでは、前に作った行を残さない
+            _handler.HudValue.Value = Display(card: Card(currentRow: 0, dishRemainingTicks: null,
+                rows: new StepRowDisplay[0]));
+            yield return null;
+            Assert.That(_hud.ActiveRows().Count, Is.EqualTo(0));
+            Assert.That(previousRow.gameObject.activeSelf, Is.False, "前の注文の行が残って見えない");
         }
 
         [UnityTest]
@@ -369,6 +377,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(temperature: float.PositiveInfinity);
             yield return null;
             Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(1f), "無限大は上の端に止める");
+            Assert.That(_hud.TemperatureText.text, Is.EqualTo("--"));
+
+            _handler.HudValue.Value = Display(temperature: float.NegativeInfinity);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f), "負の無限大は下の端に止める");
             Assert.That(_hud.TemperatureText.text, Is.EqualTo("--"));
         }
 
