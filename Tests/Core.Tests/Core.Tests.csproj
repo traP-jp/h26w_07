@@ -23,6 +23,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="../../Assets/Content/Resources/balance.json" Link="balance.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Assets/Program/Game/Core/**/*.cs" LinkBase="Core" />
   </ItemGroup>
 
