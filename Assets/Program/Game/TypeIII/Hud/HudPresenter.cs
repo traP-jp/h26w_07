@@ -36,6 +36,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
         readonly PotSpeechSource _speech;
         PotFace? _previousFace;
+        int? _completionFrame;
 
         public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech)
         {
@@ -55,7 +56,10 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             // 同じ Tick に納品してカードが消えた後も、完成の台詞は残す。警告中は上書きしない。
             if (gameEvent is DishCompleted && _previousFace != PotFace.NearBurnWarning)
+            {
+                _completionFrame = Time.frameCount;
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotDone));
+            }
         }
 
         public void Dispose()
@@ -78,11 +82,20 @@ namespace Hackathon26Win07.Game.TypeIII
 
             var warning = hud.Face == PotFace.NearBurnWarning;
             _view.ShowFace(hud.Face, warning);
+            // 反応が0 Tickでも、同じ描画フレームの次の注文通知で完成台詞を消さない。
+            // 次の皿を受け取った場合と警告への切り替えは即時に反映する。
+            bool keepCompletion = _completionFrame == Time.frameCount && hud.Card?.DishRemainingTicks == null;
             if (warning && _previousFace.HasValue && _previousFace != hud.Face)
+            {
+                _completionFrame = null;
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotBurnWarning));
-            else if (_previousFace == PotFace.NearBurnWarning && !warning ||
-                     hud.Face == PotFace.Normal && hud.ReactionId == null)
+            }
+            else if ((_previousFace == PotFace.NearBurnWarning && !warning) ||
+                     (hud.Face == PotFace.Normal && hud.ReactionId == null && !keepCompletion))
+            {
+                _completionFrame = null;
                 _view.ShowSpeech(null);
+            }
             _previousFace = hud.Face;
 
             ApplyCard(hud.Card);

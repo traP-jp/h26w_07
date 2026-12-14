@@ -58,6 +58,38 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W16_04_反応が0Tickでも同一フレームの再通知で完成台詞を消さない()
+        {
+            _handler.HudValue.Value = Display();
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            // 客の反応を挟まず次の注文が届く。受取前のカードには料理の残り時間がない。
+            var next = Card(0, null, new[] { Row("fry", HeatLevel.Mid, 0f, true) });
+            _handler.HudValue.Value = Display(card: next);
+            _handler.HudValue.Value = Display(card: next);
+            yield return null;
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("できた！"));
+
+            _handler.HudValue.Value = Display(card: next);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void W16_04_同じフレームでも次の皿の受取と警告を優先する()
+        {
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.HudValue.Value = Display(card: Card(0, 60, new[] { Row("fry", HeatLevel.Mid, 0f, true) }));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            _handler.Events.OnNext(new DishCompleted(10, "rice", default));
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+            _handler.HudValue.Value = Display();
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [UnityTest]
         public IEnumerator W16_04_警告を優先し_初期表示と同じ状態の再通知では再生しない()
         {
             _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
