@@ -116,7 +116,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W18_02_一時停止と再開で動きと音が同期する()
         {
             Publish(new OilHitFire(1, 3, Point));
-            view.Advance(0.2f);
+            view.Advance(0.25f);
             var beforePause = Active.Single().transform.localScale;
             Assert.That(beforePause.x, Is.GreaterThan(1f));
             source.Heating.Value = true;
@@ -132,7 +132,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.State.Value = GameStatus.Running;
             Assert.That(services.Sounds.Count, Is.EqualTo(3));
             source.Heating.Value = true;
-            // 停止前の 0.2 秒と合わせて終了する（巻き戻ると残る）。
+            // 停止前の 0.25 秒と合わせて終了する（巻き戻ると残る）。
             presenter.Tick();
             if (Active.Length > 0) Assert.That(entity.transform.localScale, Is.Not.EqualTo(beforePause));
             view.Advance(0.26f);

@@ -146,6 +146,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             var writer = Get<IInputSessionWriter>();
             var reader = Get<IInputSessionReader>();
             Assert.That(writer, Is.SameAs(reader));
+            var effects = Get<EffectView>();
+            effects.Play(new EffectRequest(EffectKind.OilHitFire, 0, 1, new Vec2(2, 2), null), new Vec2(2, 2));
+            var flare = Get<BoardView>().GetComponentsInChildren<EntityView>().Single(e => e.name == "Effect.OilHitFire");
             writer.PressInteract();
             writer.AddPowerDelta(0.25f);
             control.Request(ControlRequest.Pause);
@@ -159,6 +162,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             writer.AddPowerDelta(0.5f);
             writer.SetPotMove(new Vector2F(1, 0));
             Assert.That(reader.TryTake(out _), Is.False);
+            var pausedScale = flare.transform.localScale;
             menu.SettingsButton.onClick.Invoke();
             Assert.That(Get<ISettingsScreen>().IsOpen.CurrentValue, Is.True);
             Assert.That(menu.ResumeButton.interactable, Is.False);
@@ -175,6 +179,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 yield return null;
                 Assert.That(Get<ISettingsStore>().Load().BgmVolume, Is.EqualTo(next).Within(0.001f));
                 Assert.That(menu.IsVisible && menu.ResumeButton.interactable, Is.True);
+                Assert.That(flare.gameObject.activeSelf, Is.True);
+                Assert.That(flare.transform.localScale, Is.EqualTo(pausedScale));
                 Assert.That(output.World.CurrentValue.Statistics.PlayedTicks, Is.Zero);
             }
             finally
@@ -219,18 +225,30 @@ namespace Hackathon26Win07.Tests.PlayMode
             old.Exit();
             Assert.That(root.Starts, Is.EqualTo(1));
 
-            // Core を最終 Tick まで直接進め、結果の配信だけを W12 の実経路に通す。
+            // 遅着分だけ別の Core で作る。現在の営業を終わらせる前に旧 ID で送る。
             var simulation = Get<GameSimulation>();
-            var final = simulation.Step(default);
-            while (final.Result == null && final.State.RemainingTicks > 0) final = simulation.Step(default);
-            Assert.That(final.Result, Is.Not.Null);
-            root.Results.Submit(new GameOutcome(first, final.Result));
+            var late = new GameSimulation(Get<IGameRulesProvider>().GetRules(), Get<HitShapeSet>(), Get<LayoutRule>(), 42);
+            var outcome = late.Step(default);
+            for (long i = late.Current.RemainingTicks; i > 0 && outcome.Result == null; --i)
+                outcome = late.Step(default);
+            Assert.That(outcome.Result, Is.Not.Null);
+            root.Results.Submit(new GameOutcome(first, outcome.Result));
             Assert.That(root.Results.TryGetLatest(out _), Is.False);
             Assert.That(root.Records + root.ResultScenes, Is.Zero);
-            Get<GameOutput>().Publish(final);
-            Get<GameOutput>().Publish(final);
+
+            // 中間の描画だけ省略し、終了 Tick は Driver → GameOutput → W21 を通す。
+            for (long i = simulation.Current.RemainingTicks; i > 1; --i) simulation.Step(default);
+            var driver = Get<FixedTickDriver>();
+            for (int i = 0; i < 10 && simulation.Current.Status != GameStatus.Finished; ++i)
+            {
+                yield return null;
+                driver.Advance(1d / GameRules.TicksPerSecond);
+            }
+            Assert.That(Get<IGameOutput>().Status.CurrentValue, Is.EqualTo(GameStatus.Finished));
+            Assert.That(Get<IInputSessionReader>().TryTake(out _), Is.False);
+            driver.Advance(1d / GameRules.TicksPerSecond);
             Assert.That(root.Results.TryGetLatest(out var accepted), Is.True);
-            Assert.That(accepted.Result, Is.SameAs(final.Result));
+            Assert.That(accepted.Result.Statistics.PlayedTicks, Is.EqualTo(simulation.Current.Statistics.PlayedTicks));
             Assert.That(root.Records, Is.EqualTo(1));
             Assert.That(root.ResultScenes, Is.EqualTo(1));
             Get<IGameControl>().Exit();
