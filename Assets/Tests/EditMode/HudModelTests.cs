@@ -127,8 +127,10 @@ namespace Hackathon26Win07.Tests.EditMode
             var reacting = useCase.Build(World(pot: Pot(false),
                 order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, remainingTicks: 120),
                 customer: new CustomerState("c1", ReactionIds.Success, 60, 0.9f)));
+            // 反応が終わった客の Quality が残っていても、反応がなければ出さない
             var next = useCase.Build(World(pot: Pot(false),
-                order: Order("mapo_tofu", 0, new[] { 0f, 0f }, remainingTicks: 2400, arrived: false)));
+                order: Order("mapo_tofu", 0, new[] { 0f, 0f }, remainingTicks: 2400, arrived: false),
+                customer: new CustomerState("c1", null, 0, 0.5f)));
 
             Assert.That(cooking.Card.DishName, Is.EqualTo("炒飯"));
             Assert.That(cooking.Card.DishRemainingTicks, Is.EqualTo(300));
@@ -140,6 +142,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(next.ReactionId, Is.Null);
             Assert.That(next.ReactionQuality, Is.Null);
             Assert.That(next.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 0f, 0f }));
+            Assert.That(next.Card.Rows[0].Name, Is.EqualTo("fry"), "工程名が未登録なら工程IDを出す");
         }
 
         [Test]
@@ -176,6 +179,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(hud.Card, Is.Null);
             Assert.That(hud.PortsHighlighted, Is.False);
             Assert.That(hud.HasTargetBand, Is.False);
+            Assert.That(hud.TargetMinTemperature, Is.EqualTo(0f));
+            Assert.That(hud.TargetMaxTemperature, Is.EqualTo(0f));
             Assert.That(hud.ReactionId, Is.EqualTo(ReactionIds.Angry));
             Assert.That(hud.ReactionQuality, Is.EqualTo(0f));
         }
@@ -275,6 +280,29 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void W15_03_破棄した後はメニューの操作を契約に渡さない()
+        {
+            using var output = new FakeGameOutput(World());
+            var control = new FakeGameControl();
+            using var settings = new FakeSettingsScreen();
+            // 破棄した後の呼び出しをわざと確かめるため、using を使わず2回 Dispose する
+#pragma warning disable IDISP016, IDISP017
+            var handler = new HudHandler(output, UseCase(), control, settings);
+            output.SetStatus(GameStatus.Paused);
+
+            handler.Dispose();
+            handler.Dispose();
+            handler.ExitToTitle();
+            handler.Resume();
+            handler.OpenSettings();
+#pragma warning restore IDISP016, IDISP017
+
+            Assert.That(control.ExitCount, Is.EqualTo(0));
+            Assert.That(control.Requests, Is.Empty);
+            Assert.That(settings.OpenCount, Is.EqualTo(0));
+        }
+
+        [Test]
         public void W15_03_破棄した後は公開状態を受け取らない()
         {
             using var output = new FakeGameOutput(World(score: 1));
@@ -323,6 +351,14 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Assert.That(overheated.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 1f }));
             Assert.That(overheated.Card.CookState, Is.EqualTo(DishCookState.Overheated));
+        }
+
+        [Test]
+        public void W15_04_進捗バーは0未満を0で止める()
+        {
+            var hud = UseCase().Build(World(pot: Pot(true), order: Order("fried_rice", 0, new[] { -0.1f, 0f })));
+
+            Assert.That(hud.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 0f, 0f }));
         }
 
         [Test]
