@@ -25,6 +25,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public Text NameText => nameText;
         public Image HeatImage => heatImage;
         public RectTransform Fill => fill;
+        public RectTransform Bar => bar;
         public GameObject Highlight => highlight;
         public GameObject Glow => glow;
         public GameObject Smoke => smoke;

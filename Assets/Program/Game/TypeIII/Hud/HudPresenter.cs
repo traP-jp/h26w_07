@@ -44,7 +44,7 @@ namespace Hackathon26Win07.Game.TypeIII
             ApplyThermometer(hud);
             ApplyPower(hud);
 
-            // 吹き出しは焦げ警告と完成の間だけ出す。台詞を1回だけ出す仕組みは W17 #57 の範囲
+            // 表情が焦げ警告か完成のときに吹き出しを出す。台詞を1回だけ出す仕組みは W17 #57 の範囲
             _view.ShowFace(hud.Face, hud.Face != PotFace.Normal, hud.Face == PotFace.NearBurnWarning);
 
             ApplyCard(hud.Card);
