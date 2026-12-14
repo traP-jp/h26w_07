@@ -130,25 +130,32 @@ namespace Hackathon26Win07.Infrastructure.Content
 
             static void WriteBinary(JsonWriter writer, float number)
             {
-                if (IsSmallIntegral(number))
+                if (!IsIntegral(number))
+                    writer.WriteValue(number);
+                else if (Math.Abs(number) < LongLimit)
                     writer.WriteRawValue(((long)number).ToString(CultureInfo.InvariantCulture));
                 else
-                    writer.WriteValue(number);
+                    writer.WriteRawValue(number.ToString("R", CultureInfo.InvariantCulture));
             }
 
             static void WriteBinary(JsonWriter writer, double number)
             {
-                if (IsSmallIntegral(number))
+                if (!IsIntegral(number))
+                    writer.WriteValue(number);
+                else if (Math.Abs(number) < LongLimit)
                     writer.WriteRawValue(((long)number).ToString(CultureInfo.InvariantCulture));
                 else
-                    writer.WriteValue(number);
+                    writer.WriteRawValue(number.ToString("R", CultureInfo.InvariantCulture));
             }
 
-            static bool IsSmallIntegral(double number)
+            // long に収まる整数は数字で、収まらない整数は指数表記（1E+20）で書く。どちらも小数点を付けない
+            const double LongLimit = 9.2e18;
+
+            static bool IsIntegral(double number)
             {
                 if (double.IsNaN(number) || double.IsInfinity(number))
                     throw new JsonSerializationException("NaN と無限大は JSON に書けない");
-                return Math.Abs(number) < 1e15 && Math.Floor(number) == number;
+                return Math.Floor(number) == number;
             }
 
             public override object ReadJson(JsonReader reader, Type objectType, object existingValue,

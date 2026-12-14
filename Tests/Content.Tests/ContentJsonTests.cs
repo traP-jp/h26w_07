@@ -53,6 +53,38 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(visuals, Does.Contain("\"shadowOpacity\": 0.35,"));
         }
 
+        // float と double は別の経路で書くので、それぞれ確かめる
+        [TestCase(180d, "180")]
+        [TestCase(-3d, "-3")]
+        [TestCase(1.5d, "1.5")]
+        [TestCase(0.1d, "0.1")]
+        [TestCase(999999999999999d, "999999999999999")]
+        [TestCase(-999999999999999d, "-999999999999999")]
+        [TestCase(1e15, "1000000000000000")]
+        [TestCase(-1e15, "-1000000000000000")]
+        [TestCase(1e20, "1E+20")]
+        public void WritesDoubleIntegralWithoutDecimalPointAndKeepsFraction(double value, string expected)
+        {
+            Assert.That(ContentJson.Format(value), Is.EqualTo(expected + "\n"));
+        }
+
+        [TestCase(180f, "180")]
+        [TestCase(1.5f, "1.5")]
+        [TestCase(0.35f, "0.35")]
+        [TestCase(1e20f, "1E+20")]
+        public void WritesFloatIntegralWithoutDecimalPointAndKeepsFraction(float value, string expected)
+        {
+            Assert.That(ContentJson.Format(value), Is.EqualTo(expected + "\n"));
+        }
+
+        [TestCase(double.NaN)]
+        [TestCase(double.PositiveInfinity)]
+        [TestCase(double.NegativeInfinity)]
+        public void RefusesNaNAndInfinity(double value)
+        {
+            Assert.That(() => ContentJson.Format(value), Throws.InstanceOf<Newtonsoft.Json.JsonSerializationException>());
+        }
+
         [Test]
         public void UsesLfTwoSpaceIndentAndOneTrailingNewline()
         {
