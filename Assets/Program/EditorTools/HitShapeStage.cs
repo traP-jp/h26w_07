@@ -57,7 +57,14 @@ namespace Hackathon26Win07.EditorTools
                 return (float)value;
             }
 
-            Vector2 Pair(string key) => new Vector2(Number(stage, $"stage.{key}[0]"), Number(stage, $"stage.{key}[1]"));
+            Vector2 Pair(string key)
+            {
+                string path = $"stage.{key}";
+                if (stage.SelectToken(path) is not JArray pair || pair.Count != 2)
+                    throw new InvalidDataException($"{path} は2要素の座標で指定してください。");
+                return new Vector2(Number(stage, $"{path}[0]"), Number(stage, $"{path}[1]"));
+            }
+
             var board = new Vector2(Number(rules, "core.board.width"), Number(rules, "core.board.depth"));
             return new StageProjection(board, Pair("corners.frontLeft"), Pair("corners.frontRight"),
                 Pair("corners.backRight"), Pair("corners.backLeft"), Pair("artAnchor"));

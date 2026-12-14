@@ -204,8 +204,16 @@ namespace Hackathon26Win07.Tests.EditMode
 
     public sealed class HitShapeProjectionTests
     {
-        [Test, Description("W40-01")]
-        public void InvalidSavedCornersKeepTheLastValidStage()
+        [TestCase("[4,4]", "[6,-3]")]
+        [TestCase("[6,3]", "[7,3,99]")]
+        [TestCase("[-6,-3]", "[-7,-3,99]")]
+        [TestCase("[6,-3]", "[7,-3,99]")]
+        [TestCase("[4,4]", "[5,4,99]")]
+        [TestCase("[-5,2]", "[-4,2,99]")]
+        [TestCase("[6,3]", "[6]")]
+        [TestCase("[6,3]", "null")]
+        [Description("W40-01")]
+        public void InvalidSavedCoordinatesKeepTheLastValidStage(string original, string invalid)
         {
             const string balance = @"{""core"":{""board"":{""width"":12,""depth"":6}}}";
             const string visuals = @"{""stage"":{""artAnchor"":[6,3],""corners"":{
@@ -214,7 +222,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(good.BackRight, Is.EqualTo(new Vector2(4, 4)));
 
             LogAssert.Expect(LogType.Warning, new Regex("^判定形状の投影に前回の設定を使います。"));
-            var retained = HitShapeStage.ReadStage(balance, visuals.Replace("[4,4]", "[6,-3]"), good);
+            var retained = HitShapeStage.ReadStage(balance, visuals.Replace(original, invalid), good);
             Assert.That(retained, Is.SameAs(good));
             Assert.That((retained.FromWorld(new Vector2(4, 4)) - new Vector2(12, 6)).magnitude, Is.LessThan(1e-5f));
         }
