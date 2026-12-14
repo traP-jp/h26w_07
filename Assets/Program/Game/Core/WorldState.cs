@@ -41,10 +41,22 @@ namespace Hackathon26Win07.Game.Core
         public long RemainingTicks { get; }
         public int PickupPortIndex { get; }
         public int DeliveryPortIndex { get; }
+        public bool Arrived { get; }
+        public decimal BurnPoints { get; }
+        public int Bugs { get; }
 
         public OrderState(string dishId, string stepId, float progress, float minTemperature,
             float maxTemperature, long remainingTicks, int pickupPortIndex, int deliveryPortIndex)
+            : this(dishId, stepId, progress, minTemperature, maxTemperature, remainingTicks,
+                pickupPortIndex, deliveryPortIndex, false, 0, 0) { }
+
+        internal OrderState(string dishId, string stepId, float progress, float minTemperature,
+            float maxTemperature, long remainingTicks, int pickupPortIndex, int deliveryPortIndex,
+            bool arrived, decimal burnPoints, int bugs)
         {
+            Arrived = arrived;
+            BurnPoints = burnPoints;
+            Bugs = bugs;
             DishId = dishId;
             StepId = stepId;
             Progress = progress;
@@ -61,9 +73,14 @@ namespace Hackathon26Win07.Game.Core
         public string CustomerId { get; }
         public string ReactionId { get; }
         public long ReactionRemainingTicks { get; }
+        public float? Quality { get; }
 
         public CustomerState(string customerId, string reactionId, long reactionRemainingTicks)
+            : this(customerId, reactionId, reactionRemainingTicks, null) { }
+
+        internal CustomerState(string customerId, string reactionId, long reactionRemainingTicks, float? quality)
         {
+            Quality = quality;
             CustomerId = customerId;
             ReactionId = reactionId;
             ReactionRemainingTicks = reactionRemainingTicks;
@@ -76,9 +93,14 @@ namespace Hackathon26Win07.Game.Core
         public string Kind { get; }
         public Vec2 Position { get; }
         public string State { get; }
+        public long RemainingTicks { get; }
 
         public HazardState(int id, string kind, Vec2 position, string state)
+            : this(id, kind, position, state, 0) { }
+
+        internal HazardState(int id, string kind, Vec2 position, string state, long remainingTicks)
         {
+            RemainingTicks = remainingTicks;
             Id = id;
             Kind = kind;
             Position = position;

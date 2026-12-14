@@ -29,6 +29,23 @@ namespace Hackathon26Win07.Game.Core
 
         public static HitShape Ellipse(Vec2 size, Vec2 offset = default)
             => new HitShape(HitShapeType.Ellipse, 0, size, offset);
+
+        public string FindProblem()
+        {
+            static bool Positive(float value) => value > 0 && float.IsFinite(value);
+            if (Type == HitShapeType.Circle && !Positive(Radius))
+                return "半径には 0 より大きい有限の値を指定してください。";
+            if (Type != HitShapeType.Circle && (!Positive(Size.X) || !Positive(Size.Z)))
+                return "幅と奥行きには 0 より大きい有限の値を指定してください。";
+            if (!float.IsFinite(Offset.X) || !float.IsFinite(Offset.Z))
+                return "ずれには有限の値を指定してください。";
+            return null;
+        }
+
+        public Vec2[] Outline() => Board.Geometry.Outline(this);
+
+        public static bool Overlaps(HitShape a, Vec2 pa, HitShape b, Vec2 pb)
+            => Board.Geometry.Overlaps(pa, a, pb, b);
     }
 
     public sealed class HitShapeSet
