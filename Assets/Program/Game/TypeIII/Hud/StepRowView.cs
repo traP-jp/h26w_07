@@ -20,6 +20,7 @@ namespace Hackathon26Win07.Game.TypeIII
         [SerializeField] float shakeFrequency = 40f;
 
         Vector2 _barPosition;
+        bool _originCaptured;
         bool _shaking;
 
         public Text NameText => nameText;
@@ -31,13 +32,20 @@ namespace Hackathon26Win07.Game.TypeIII
         public GameObject Smoke => smoke;
         public bool IsShaking => _shaking;
 
-        void Awake()
+        // バーの元の位置は、最初に触る前に一度だけ記録する。
+        // 親が非表示の間に作られた行では Awake が呼ばれないので、Awake では記録しない
+        void CaptureOrigin()
         {
-            _barPosition = bar.anchoredPosition;
+            if (!_originCaptured)
+            {
+                _barPosition = bar.anchoredPosition;
+                _originCaptured = true;
+            }
         }
 
         public void Show(string stepName, Color heat, float bar01, bool current)
         {
+            CaptureOrigin();
             nameText.text = stepName;
             heatImage.color = heat;
             fill.anchorMax = new Vector2(Mathf.Clamp01(bar01), fill.anchorMax.y);
@@ -47,6 +55,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // 完成の光、加熱しすぎの振動と煙（仕様書 12.2）
         public void SetCookEffects(bool glowing, bool shaking, bool smoking)
         {
+            CaptureOrigin();
             glow.SetActive(glowing);
             smoke.SetActive(smoking);
             _shaking = shaking;

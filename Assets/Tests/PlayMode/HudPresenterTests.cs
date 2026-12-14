@@ -327,7 +327,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator 適温帯の下限と上限が逆に来ても_小さいほうを下にして帯を出す()
         {
-            // 制作データの検証では適温帯の大小を確かめていないので、View で並べ替える
+            // 正本では読み込むときにエラーにする（制作データ管理 8.2・15.1）。検査が入るまでの表示の守りとして並べ替える
             _handler.HudValue.Value = Display(band: true, bandMin: 120f, bandMax: 60f);
             yield return null;
             Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0.3f).Within(Tolerance));
@@ -352,6 +352,50 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f), "逆の目盛りも下の端");
             Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0f));
             Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0f));
+        }
+
+        [UnityTest]
+        public IEnumerator 温度が数でないときは_目印と適温帯を下の端に出し_温度の文字を伏せる()
+        {
+            // Core は NaN を出さない前提。来ても NaN の位置や int の最小値を表示しないための表示の守り
+            _handler.HudValue.Value = Display(temperature: float.NaN, band: true, bandMin: float.NaN, bandMax: 120f);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f), "NaN は下の端");
+            Assert.That(_hud.TemperatureMarker.anchorMax.y, Is.EqualTo(0f));
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0f));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0.6f).Within(Tolerance));
+            Assert.That(_hud.TemperatureText.text, Is.EqualTo("--"));
+
+            _handler.HudValue.Value = Display(temperature: float.PositiveInfinity);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(1f), "無限大は上の端に止める");
+            Assert.That(_hud.TemperatureText.text, Is.EqualTo("--"));
+        }
+
+        [UnityTest]
+        public IEnumerator HUDが隠れている間に作った行でも_バーの元の位置は型の位置のまま()
+        {
+            // 画像を割り当てたときにバーの位置を動かしても、振動の後で型の位置に戻ること
+            var template = _hud.GetComponentsInChildren<StepRowView>(true)[0];
+            var origin = new Vector2(30f, 5f);
+            template.Bar.anchoredPosition = origin;
+            var twoRows = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 1f, true) };
+
+            // HUD が隠れている間は、作った行の Awake が呼ばれない
+            _hud.gameObject.SetActive(false);
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Cooking));
+            yield return null;
+            _hud.gameObject.SetActive(true);
+            yield return null;
+            var rows = _hud.ActiveRows();
+            Assert.That(rows[1].Bar.anchoredPosition, Is.EqualTo(origin), "隠れている間に作っても型の位置");
+
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Overheated));
+            yield return null;
+            yield return null;
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Cooking));
+            yield return null;
+            Assert.That(rows[1].Bar.anchoredPosition, Is.EqualTo(origin), "振動をやめると型の位置に戻る");
         }
 
         [UnityTest]
@@ -407,8 +451,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1));
             Assert.That(_handler.SettingsOpenValue.Value, Is.True);
-            // 設定画面を開いている間はメニューの3つのボタンを押せない（この PR で決めた UI の扱い。
-            // Handler は Resume・ExitToTitle を止めないので、守りは View の interactable だけ）
+            // 設定画面を開いている間はメニューの3つのボタンを押せない。再開と途中退出を受け付けないのは
+            // Handler（#144 の 8f85ff9）で、View の interactable は見た目の上での二重の守り
             Assert.That(_menu.ResumeButton.interactable, Is.False);
             Assert.That(_menu.SettingsButton.interactable, Is.False);
             Assert.That(_menu.ExitButton.interactable, Is.False);

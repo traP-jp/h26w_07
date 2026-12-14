@@ -7,8 +7,7 @@ namespace Hackathon26Win07.Game.TypeIII
     // 一時停止メニューの Presenter（W16）。
     // 開閉は IHudHandler.MenuOpen（確定した営業状態）だけで決める。再開を押しただけでは閉じない（W15-03）。
     // 設定画面を開いている間はメニューの3つのボタンを押せなくし、閉じたら停止中のメニューに戻る。
-    // これはこの PR（W16）で決めた UI の扱い。HudHandler の Resume()・ExitToTitle() は設定画面の開閉を見ないので、
-    // その間の守りは View の interactable だけになる（扱いは moppu599 の確認待ち）。
+    // その間の再開・設定・途中退出を受け付けないのは HudHandler（W15）で、View の interactable は見た目の上での二重の守り。
     // ボタンの押下は IHudHandler の3つの操作だけに渡す（View → Presenter → Handler）。
     public sealed class PauseMenuPresenter : IInitializable, IDisposable
     {

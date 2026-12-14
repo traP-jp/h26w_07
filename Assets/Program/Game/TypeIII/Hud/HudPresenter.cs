@@ -118,10 +118,17 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
-        // 目盛りの幅が0か逆のときは0で割らずに下の端（0）にする
+        // 目盛りの幅が0か逆のときは0で割らずに下の端（0）にする。
+        // 値が NaN のときも下の端にする（Core は NaN を出さない前提。来ても NaN の位置を View に渡さない表示の守り）。
+        // 無限大はそのまま渡し、View が端に止める
         static float OnScale(float value, float min, float max)
         {
-            return max > min ? (value - min) / (max - min) : 0f;
+            if (!(max > min))
+            {
+                return 0f;
+            }
+            var position = (value - min) / (max - min);
+            return float.IsNaN(position) ? 0f : position;
         }
 
         // 端数の秒は切り上げる。0 になるのは残りが本当に 0 のときだけ
@@ -146,8 +153,13 @@ namespace Hackathon26Win07.Game.TypeIII
             return Mathf.RoundToInt(value01 * 100f).ToString(CultureInfo.InvariantCulture) + "%";
         }
 
+        // NaN と無限大は int に丸めると最小値になるので、数を伏せる（Core は出さない前提の表示の守り）
         static string Round(float value)
         {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                return "--";
+            }
             return Mathf.RoundToInt(value).ToString(CultureInfo.InvariantCulture);
         }
     }
