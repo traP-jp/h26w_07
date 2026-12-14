@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using Hackathon26Win07.Infrastructure.Content;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Hackathon26Win07.EditorTools
+{
+    // ContentWindow の各タブに置く。変更を Undo に記録して適用するのは呼び出し側。
+    // 再読込・Undo で DTO が入れ替わったら、現在の DTO で作り直す。
+    public sealed class ContentFields
+    {
+        readonly Action<string, Action> edit;
+
+        public ContentFields(Action<string, Action> edit)
+        {
+            this.edit = edit;
+        }
+
+        public VisualElement Cooking(BalanceData data)
+        {
+            var root = new VisualElement();
+            var levels = data.Core.HeatLevels;
+            Range("low", "弱火", levels.Low);
+            Range("mid", "中火", levels.Mid);
+            Range("high", "強火", levels.High);
+
+            for (int i = 0; i < data.Core.Dishes.Length; i++)
+            {
+                var dish = data.Core.Dishes[i];
+                var group = new Foldout { text = dish.Id };
+                root.Add(group);
+                string key = $"core.dishes[{i}]";
+                Add(group, ContentFiles.Balance, key + ".baseScore",
+                    new IntegerField("基本点"), dish.BaseScore, v => dish.BaseScore = v);
+                Seconds(group, key + ".timeLimitSec", "制限時間（秒）", dish.TimeLimitSec, v => dish.TimeLimitSec = v);
+                for (int j = 0; j < dish.Steps.Length; j++)
+                {
+                    var step = dish.Steps[j];
+                    string path = $"{key}.steps[{j}]";
+                    group.Add(new Label(step.Id));
+                    Add<Enum>(group, ContentFiles.Balance, path + ".heat",
+                        new EnumField("火加減", step.Heat), step.Heat, v => step.Heat = (HeatLevel)v);
+                    Seconds(group, path + ".requiredSec", "必要時間（秒）", step.RequiredSec, v => step.RequiredSec = v);
+                }
+            }
+            return root;
+
+            void Range(string key, string label, HeatRangeData range)
+            {
+                string path = $"core.heatLevels.{key}";
+                Add(root, ContentFiles.Balance, path + ".minTemp",
+                    new FloatField(label + "の下限（℃）"), range.MinTemp, v => range.MinTemp = v);
+                Add(root, ContentFiles.Balance, path + ".maxTemp",
+                    new FloatField(label + "の上限（℃）"), range.MaxTemp, v => range.MaxTemp = v);
+            }
+        }
+
+        void Seconds(VisualElement parent, string key, string label, decimal value, Action<decimal> set)
+        {
+            // 秒は decimal のまま編集し、float を経由して Tick 境界をずらさない。
+            var field = new TextField(label) { name = key, isDelayed = true };
+            var error = new HelpBox("秒数を半角数字で入力してください（例 1.25）。元の値に戻しました。",
+                HelpBoxMessageType.Error) { name = key + ".error" };
+            error.style.display = DisplayStyle.None;
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            field.SetValueWithoutNotify(value.ToString(culture));
+            field.RegisterValueChangedCallback(e =>
+            {
+                if (decimal.TryParse(e.newValue, System.Globalization.NumberStyles.AllowDecimalPoint, culture, out var seconds))
+                {
+                    error.style.display = DisplayStyle.None;
+                    edit(ContentFiles.Balance, () => set(seconds));
+                }
+                else
+                {
+                    error.style.display = DisplayStyle.Flex;
+                    field.SetValueWithoutNotify(e.previousValue);
+                }
+            });
+            parent.Add(field);
+            parent.Add(error);
+        }
+
+        public VisualElement Images(VisualsData data)
+        {
+            var root = new VisualElement();
+            Slots("field", data.Field);
+            foreach (var dish in data.Dish) Slots("dish." + dish.Key, dish.Value);
+            Slots("kitchen", data.Kitchen);
+            Slots("hazard", data.Hazard);
+            Slots("effect", data.Effect);
+            Slots("character", data.Character);
+            Slots("customer", data.Customer);
+            Slots("ui", data.Ui);
+            Slots("title", data.Title);
+            return root;
+
+            void Slots(string category, OrdinalMap<SlotData> slots)
+            {
+                foreach (var item in slots)
+                {
+                    var slot = item.Value;
+                    string id = category + "." + item.Key;
+                    var group = new Foldout { text = id, value = false };
+                    root.Add(group);
+                    Add(group, ContentFiles.Visuals, id + ".image",
+                        new TextField("画像（art/ 以下）"), slot.Image ?? "", v => slot.Image = v == "" ? null : v);
+                    Add(group, ContentFiles.Visuals, id + ".scale",
+                        new FloatField("倍率"), slot.Scale, v => slot.Scale = v);
+                    if (slot.Pivot?.Length == 2)
+                        Add(group, ContentFiles.Visuals, id + ".pivot",
+                            new Vector2Field("接地点"), new Vector2(slot.Pivot[0], slot.Pivot[1]),
+                            v => slot.Pivot = new[] { v.x, v.y });
+                    Add(group, ContentFiles.Visuals, id + ".order",
+                        new IntegerField("重なり順"), slot.Order, v => slot.Order = v);
+                    Add(group, ContentFiles.Visuals, id + ".elevation",
+                        new FloatField("高さ"), slot.Elevation, v => slot.Elevation = v);
+                    Add(group, ContentFiles.Visuals, id + ".shadow",
+                        new Toggle("影を落とす"), slot.Shadow, v => slot.Shadow = v);
+                }
+            }
+        }
+
+        public VisualElement Words(TextData data)
+        {
+            var root = new VisualElement();
+            WordsIn("names", "料理・工程名", data.Names);
+            WordsIn("ui", "画面の文言", data.Ui);
+            var group = new Foldout { text = "台詞" };
+            root.Add(group);
+            foreach (var line in data.Lines)
+            {
+                for (int i = 0; i < line.Value.Length; i++)
+                {
+                    int index = i;
+                    string key = $"{line.Key}[{index}]";
+                    Add(group, ContentFiles.Text, "lines." + key,
+                        new TextField(key) { multiline = true }, line.Value[index], v => line.Value[index] = v);
+                }
+            }
+            return root;
+
+            void WordsIn(string prefix, string label, OrdinalMap<string> words)
+            {
+                var section = new Foldout { text = label };
+                root.Add(section);
+                foreach (var item in words)
+                    Add(section, ContentFiles.Text, prefix + "." + item.Key,
+                        new TextField(item.Key) { multiline = true }, item.Value, v => words[item.Key] = v);
+            }
+        }
+
+        void Add<T>(VisualElement parent, string file, string key, BaseField<T> field, T current, Action<T> set)
+        {
+            field.name = key;
+            field.tooltip = key;
+            field.SetValueWithoutNotify(current);
+            field.RegisterValueChangedCallback(e =>
+            {
+                var value = e.newValue;
+                edit(file, () => set(value));
+            });
+            parent.Add(field);
+        }
+
+        public static VisualElement Validation(IEnumerable<ContentIssue> issues)
+        {
+            var root = new VisualElement();
+            foreach (var issue in issues)
+            {
+                var type = issue.Severity switch
+                {
+                    ContentSeverity.Error => HelpBoxMessageType.Error,
+                    ContentSeverity.Warning => HelpBoxMessageType.Warning,
+                    _ => HelpBoxMessageType.Info
+                };
+                string line = issue.Line > 0 ? $":{issue.Line}" : "";
+                string target = $"{issue.File}{line} {issue.Key}".TrimEnd();
+                root.Add(new HelpBox($"{target}\n[{issue.Code}] {issue.Message}", type));
+            }
+            return root;
+        }
+    }
+}
