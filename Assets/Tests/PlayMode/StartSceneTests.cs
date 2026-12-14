@@ -55,14 +55,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 別の Canvas の透明な要素に入力を奪われていないことも確認する。
             Canvas.ForceUpdateCanvases();
             var rect = (RectTransform)button.transform;
-            var camera = button.GetComponentInParent<Canvas>().rootCanvas.worldCamera;
+            var canvas = button.GetComponentInParent<Canvas>();
+            Assert.That(canvas != null, Is.True, $"{name} の親に Canvas がありません");
+            var camera = canvas.rootCanvas.worldCamera;
+            Assert.That(camera != null, Is.True, $"{name} のルート Canvas にカメラが設定されていません");
+            var graphic = button.targetGraphic;
+            Assert.That(graphic != null, Is.True, $"{name} の Button に Target Graphic が設定されていません");
             var center = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center));
             var events = EventSystem.current;
             Assert.That(events, Is.Not.Null, name);
             var pointer = new PointerEventData(events) { position = center };
             var hits = new List<RaycastResult>();
             events.RaycastAll(pointer, hits);
-            Assert.That(hits, Is.Not.Empty, $"{name} center={center}, camera={camera.pixelRect}, depth={button.targetGraphic.depth}");
+            Assert.That(hits, Is.Not.Empty, $"{name} center={center}, camera={camera.pixelRect}, depth={graphic.depth}");
             var target = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
             Assert.That(target, Is.SameAs(button.gameObject), name);
             ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerClickHandler);
