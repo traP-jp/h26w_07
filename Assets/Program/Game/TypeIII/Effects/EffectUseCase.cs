@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 
@@ -23,16 +24,27 @@ namespace Hackathon26Win07.Game.TypeIII
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
 
             // 1匹ごとに、その虫の地点で焼却の演出と SE。同じ Tick の複数匹もそれぞれ出す
-            // 論理座標は Vector2F の Y を Z として読む（D03 §4）。BugBurned.LogicalPosition が入ったらそちらに替える
             Map<BugBurned>(e => One(new EffectRequest(EffectKind.BugBurned, e.Tick, e.BugId,
-                new Vec2(e.Position.X, e.Position.Y), EffectSeIds.BugBurned)));
+                e.LogicalPosition, EffectSeIds.BugBurned)));
             Map<DeliverySucceeded>(e => One(new EffectRequest(EffectKind.DeliverySucceeded, e.Tick, null, null,
                 EffectSeIds.DeliverySucceeded)));
-            // 残り（#123 の対応表。事象型が Core に入ったら足す）
-            // OrderArrived・DishPickedUp・FallingWarned・IceHit・BugMixedIn・StepAdvanced: 各1件の演出と SE
-            // OilHitFire: 命中地点で炎上と炎上音
-            // DishCompleted: 完成の演出と完成音。同じ Tick の DeliverySucceeded は受信順のまま後に続く
-            // DishFailed: 失敗の演出。理由が油なら SE なし（炎上音だけにする）、ほかは失敗音
+            Map<OrderArrived>(e => One(new EffectRequest(EffectKind.OrderArrived, e.Tick, null, null, AudioIds.OrderArrived,
+                dishId: e.DishId, portIndex: e.PickupPortIndex)));
+            Map<DishPickedUp>(e => One(new EffectRequest(EffectKind.DishPickedUp, e.Tick, null, null, AudioIds.DishPickedUp,
+                dishId: e.DishId, portIndex: e.PickupPortIndex)));
+            Map<FallingWarned>(e => One(new EffectRequest(EffectKind.FallingWarned, e.Tick, e.HazardId, e.Position,
+                AudioIds.FallingWarned, hazardKind: e.Kind)));
+            Map<IceHit>(e => One(new EffectRequest(EffectKind.IceHit, e.Tick, e.HazardId, e.Position, AudioIds.IceHit,
+                hitFire: e.HitFire, hitPot: e.HitPot)));
+            Map<OilHitFire>(e => One(new EffectRequest(EffectKind.OilHitFire, e.Tick, e.HazardId, e.Position, AudioIds.OilHitFire)));
+            Map<BugMixedIn>(e => One(new EffectRequest(EffectKind.BugMixedIn, e.Tick, e.BugId, e.Position, AudioIds.BugMixedIn)));
+            Map<StepAdvanced>(e => One(new EffectRequest(EffectKind.StepAdvanced, e.Tick, null, null, AudioIds.StepAdvanced,
+                dishId: e.DishId, stepIndex: e.StepIndex)));
+            Map<DishCompleted>(e => One(new EffectRequest(EffectKind.DishCompleted, e.Tick, null, e.PotPosition,
+                AudioIds.DishCompleted, dishId: e.DishId)));
+            Map<DishFailed>(e => One(new EffectRequest(EffectKind.DishFailed, e.Tick, null, e.PotPosition,
+                e.Reason == DishFailureReason.Oil ? null : AudioIds.DishFailed,
+                dishId: e.DishId, failureReason: e.Reason)));
         }
 
         // 1件の事象を、受け手がそのまま順に再生する要求の列にする。対応表にない事象は要求にしない

@@ -11,8 +11,7 @@ using VContainer;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
-    // W17 Type III・演出 Model（design/package-tests/presentation.md の W17-01〜03、#123 の焦げ警告と調理ループ）
-    // W17-04 は OilHitFire・DishCompleted・DishFailed が Core に入ってから足す。
+    // W17 Type III・演出 Model（design/package-tests/presentation.md の W17-01〜04、#123 の焦げ警告と調理ループ）
     public sealed class EffectModelTests
     {
         const float NearBurn = 0.8f;
@@ -46,6 +45,69 @@ namespace Hackathon26Win07.Tests.EditMode
             GameStatus status = GameStatus.Running, string dishId = "fried_rice")
         {
             return World(true, dishId, progress, burnRatio, heating, status);
+        }
+
+        [Test]
+        public void W17_04_油命中と失敗は受信順に表示し炎上音だけを鳴らす()
+        {
+            using var output = new FakeGameOutput(World());
+            using var handler = new EffectHandler(output, UseCase());
+            var requests = new List<EffectRequest>();
+            using var subscription = handler.Effects.Subscribe(requests.Add);
+            var hit = new Vec2(7, 1);
+            var pot = new Vec2(2, 3);
+            output.Publish(new OilHitFire(5, 17, hit), new DishFailed(5, "rice", pot, DishFailureReason.Oil));
+            output.Republish();
+            Assert.That(requests.Select(r => r.Kind), Is.EqualTo(new[] { EffectKind.OilHitFire, EffectKind.DishFailed }));
+            Assert.That(requests.Select(r => r.SeId), Is.EqualTo(new[] { AudioIds.OilHitFire, null }));
+            Assert.That(requests[0].TargetId, Is.EqualTo(17));
+            Assert.That(requests[0].Position, Is.EqualTo(hit));
+            Assert.That(requests[1].Position, Is.EqualTo(pot));
+            Assert.That(requests[1].DishId, Is.EqualTo("rice"));
+            Assert.That(requests[1].FailureReason, Is.EqualTo(DishFailureReason.Oil));
+        }
+
+        [TestCase(DishFailureReason.Burn)]
+        [TestCase(DishFailureReason.Overcook)]
+        [TestCase(DishFailureReason.ZeroScore)]
+        [TestCase(DishFailureReason.TimeUp)]
+        public void W17_04_油の空振りと通常失敗では炎上を出さない(DishFailureReason reason)
+        {
+            var useCase = UseCase();
+            var warning = useCase.Translate(new FallingWarned(1, 7, HazardKinds.Oil, new Vec2(1, 2))).Single();
+            Assert.That(warning.Kind, Is.EqualTo(EffectKind.FallingWarned));
+            Assert.That(warning.SeId, Is.EqualTo(AudioIds.FallingWarned));
+            Assert.That(warning.HazardKind, Is.EqualTo(HazardKinds.Oil));
+            var failed = useCase.Translate(new DishFailed(5, "rice", default, reason)).Single();
+            Assert.That(failed.Kind, Is.EqualTo(EffectKind.DishFailed));
+            Assert.That(failed.SeId, Is.EqualTo(AudioIds.DishFailed));
+            Assert.That(failed.FailureReason, Is.EqualTo(reason));
+        }
+
+        [Test]
+        public void W17_02_同じTickの完成と納品を取りこぼさず各事象の対象と音を渡す()
+        {
+            using var output = new FakeGameOutput(World());
+            using var handler = new EffectHandler(output, UseCase());
+            var requests = new List<EffectRequest>();
+            using var subscription = handler.Effects.Subscribe(requests.Add);
+            var at = new Vec2(2, 3);
+            output.Publish(new OrderArrived(1, "rice", 2), new DishPickedUp(1, "rice", 2),
+                new IceHit(2, 7, at, true, true), new BugMixedIn(2, 8, at),
+                new StepAdvanced(3, "rice", 1), new DishCompleted(4, "rice", at),
+                new DeliverySucceeded(4, 100, 1f));
+            Assert.That(requests.Select(r => r.SeId), Is.EqualTo(new[] {
+                AudioIds.OrderArrived, AudioIds.DishPickedUp, AudioIds.IceHit, AudioIds.BugMixedIn,
+                AudioIds.StepAdvanced, AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
+            Assert.That(requests[0].PortIndex, Is.EqualTo(2));
+            Assert.That(requests[1].DishId, Is.EqualTo("rice"));
+            Assert.That(requests[2].HitFire && requests[2].HitPot, Is.True);
+            Assert.That(requests[3].TargetId, Is.EqualTo(8));
+            Assert.That(requests[4].StepIndex, Is.EqualTo(1));
+            Assert.That(requests[5].Kind, Is.EqualTo(EffectKind.DishCompleted));
+            Assert.That(requests[5].Position, Is.EqualTo(at));
+            Assert.That(requests[6].Kind, Is.EqualTo(EffectKind.DeliverySucceeded));
+            Assert.That(EffectSeIds.CookingLoop, Is.EqualTo(AudioIds.Cooking));
         }
 
         [Test]
@@ -450,7 +512,6 @@ namespace Hackathon26Win07.Tests.EditMode
 
         [Test]
         // 今ある事象型はすべて対応表にあり、テストから新しい事象型は作れないので、null だけを確かめる。
-        // 対応表にまだ無い事象型（OrderArrived など、#147）が Core に入ったら、その事象で0件になることを足す
         public void 事象がnullなら要求にしない()
         {
             Assert.That(UseCase().Translate(null), Is.Empty);
