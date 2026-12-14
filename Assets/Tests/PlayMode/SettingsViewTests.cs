@@ -12,9 +12,13 @@ using Hackathon26Win07.Settings;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using VContainer;
+using VContainer.Unity;
 using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Tests.PlayMode
@@ -103,10 +107,12 @@ namespace Hackathon26Win07.Tests.PlayMode
         sealed class Storage : ISettingsStore, IHighScoreResetter
         {
             public StoredSettings Saved { get; private set; }
+            public int Saves { get; private set; }
             public StoredSettings Load() => new StoredSettings();
             public bool Reset() => false;
             public bool TrySave(StoredSettings settings)
             {
+                Saves++;
                 Saved = settings;
                 return true;
             }
@@ -295,24 +301,90 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(handler.Changes, Is.Empty);
         }
 
-        [Test, Description("W25-05 / W41")]
-        public void ReadsCatalogTextAndSavesThroughTheSettingsHandler()
+        static LifetimeScope CreateRoot(Storage storage)
         {
             var data = ContentData.Read(file =>
                 Resources.Load<TextAsset>("W38/" + Path.GetFileNameWithoutExtension(file)).bytes);
-            var builder = new ContainerBuilder();
-            builder.RegisterInstance(new GameContent(data, "normal").Catalog);
-            builder.RegisterPresentationServices();
+            return LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance(new GameContent(data, "normal").Catalog);
+                builder.RegisterPresentationServices();
+                builder.RegisterInstance<ISettingsStore>(storage);
+                builder.RegisterInstance<IHighScoreResetter>(storage);
+                builder.Register<SettingsService>(Lifetime.Singleton).As<ISettingsReader, ISettingsWriter>();
+            });
+        }
+
+        [UnityTest, Description("W25-03")]
+        public IEnumerator RegisteredSettingsCloseByPointerWhilePaused()
+        {
+            // 前のテストの Destroy が反映されてからシーン内の共用 Prefab を検索する。
+            yield return null;
             var storage = new Storage();
-            builder.RegisterInstance<ISettingsStore>(storage);
-            builder.RegisterInstance<IHighScoreResetter>(storage);
-            builder.Register<SettingsService>(Lifetime.Singleton).As<ISettingsReader, ISettingsWriter>();
-            builder.RegisterSettingsModel();
-            builder.RegisterInstance(view);
-            builder.Register<SettingsPresenter>(Lifetime.Scoped);
-            using var services = builder.Build();
-            services.Resolve<SettingsPresenter>().Initialize();
-            var screen = services.Resolve<ISettingsScreen>();
+            using var root = CreateRoot(storage);
+            using var scope = root.CreateChild(builder =>
+            {
+                builder.RegisterInstance<IGameControl>(game);
+                builder.RegisterSettingsUI();
+            });
+            Assert.That(scope.Container.Resolve<SettingsView>(), Is.SameAs(view));
+            var screen = scope.Container.Resolve<ISettingsScreen>();
+            using var start = new Caller();
+            using var pause = new Caller();
+            var input = new InputTestFixture();
+            var events = new GameObject("Settings test EventSystem");
+            input.Setup();
+            try
+            {
+                var mouse = InputSystem.AddDevice<Mouse>();
+                events.AddComponent<EventSystem>();
+                var module = events.AddComponent<InputSystemUIInputModule>();
+                start.Open(screen);
+                yield return null;
+                yield return ClickClose(input, mouse, module);
+                Assert.That((start.Closed, pause.Closed, storage.Saves), Is.EqualTo((1, 0, 1)));
+
+                Time.timeScale = 0;
+                pause.Open(screen);
+                yield return null;
+                yield return ClickClose(input, mouse, module);
+                Assert.That((start.Closed, pause.Closed, storage.Saves), Is.EqualTo((1, 1, 2)));
+                Assert.That(screen.IsOpen.CurrentValue, Is.False);
+                Assert.That(game.Resumes, Is.Zero);
+                Assert.That(Time.timeScale, Is.Zero);
+            }
+            finally
+            {
+                events.SetActive(false);
+                Object.Destroy(events);
+                input.TearDown();
+            }
+        }
+
+        IEnumerator ClickClose(InputTestFixture input, Mouse mouse, InputSystemUIInputModule module)
+        {
+            var close = Find<Button>("Close");
+            var rect = (RectTransform)close.transform;
+            var center = RectTransformUtility.WorldToScreenPoint(view.GetComponent<Canvas>().worldCamera,
+                rect.TransformPoint(rect.rect.center));
+            input.Set(mouse.position, center);
+            yield return null;
+            Assert.That(module.GetLastRaycastResult(mouse.deviceId).gameObject, Is.SameAs(close.gameObject));
+            input.Press(mouse.leftButton);
+            yield return null;
+            input.Release(mouse.leftButton);
+            yield return null;
+            Assert.That(close.gameObject.activeInHierarchy, Is.False);
+        }
+
+        [UnityTest, Description("W25-05 / W41")]
+        public IEnumerator ReadsCatalogTextAndSavesThroughTheSettingsHandler()
+        {
+            yield return null;
+            var storage = new Storage();
+            using var root = CreateRoot(storage);
+            using var scope = root.CreateChild(builder => builder.RegisterSettingsUI());
+            var screen = scope.Container.Resolve<ISettingsScreen>();
             screen.Open();
             Assert.That(Label("Title"), Is.EqualTo("設定"));
             Assert.That(Label("WheelLabel"), Is.EqualTo("ホイール感度"));
