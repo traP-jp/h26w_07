@@ -146,6 +146,60 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W20_03_TitleAndButtonsFollowTheCameraViewportAfterResize()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            var canvas = view.GetComponent<Canvas>();
+            Assert.That(canvas.renderMode, Is.EqualTo(RenderMode.ScreenSpaceCamera));
+            Assert.That(canvas.worldCamera, Is.SameAs(Camera.main));
+
+            // 実ウィンドウを変更せず、1600×900・960×1600・2400×900 の黒帯を除いた表示領域を再現する。
+            var display = new GameObject("Resize Test Camera", typeof(Camera)).GetComponent<Camera>();
+            try
+            {
+                canvas.worldCamera = display;
+                // バッチ実行時の画面が検査対象より小さければ、座標を一様に縮小して収める。
+                float scale = Mathf.Min(1f, Screen.width / 2400f, Screen.height / 1600f);
+                var viewports = new[]
+                {
+                    new Rect(0, 0, 1600 * scale, 900 * scale),
+                    new Rect(0, 530 * scale, 960 * scale, 540 * scale),
+                    new Rect(400 * scale, 0, 1600 * scale, 900 * scale)
+                };
+                var corners = new Vector3[4];
+                for (int i = 0; i < viewports.Length; i++)
+                {
+                    display.pixelRect = viewports[i];
+                    yield return null;
+                    Canvas.ForceUpdateCanvases();
+                    Assert.That(Score(), Is.EqualTo("850"));
+                    var graphics = view.GetComponentsInChildren<Graphic>();
+                    foreach (var name in new[] { "Logo", "High Score", "Score", "Play", "Settings" })
+                    {
+                        var item = graphics.Single(g => g.name == name);
+                        item.rectTransform.GetWorldCorners(corners);
+                        foreach (var corner in corners)
+                        {
+                            var point = display.WorldToScreenPoint(corner);
+                            Assert.That(viewports[i].Contains(point), Is.True,
+                                $"{name} の頂点 {point} が表示範囲 {viewports[i]} の外にあります。");
+                        }
+                    }
+                    Click("Play");
+                    Click("Settings");
+                    Assert.That(handler.StartCalls, Is.EqualTo(i + 1));
+                    Assert.That(handler.OpenCalls, Is.EqualTo(i + 1));
+                    handler.Score.ForceNotify();
+                }
+            }
+            finally
+            {
+                Object.Destroy(display.gameObject);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator W20_04_ButtonGlyphsStayAboveTheDummySlotId()
         {
             using var handler = new Handler(850);
