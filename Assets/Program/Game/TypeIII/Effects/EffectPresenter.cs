@@ -76,7 +76,9 @@ namespace Hackathon26Win07.Game.TypeIII
             if (!disposed && game.Status.CurrentValue != GameStatus.Paused) view.Advance(Time.deltaTime);
         }
 
-        public void Dispose()
+        public void Dispose() => Stop();
+
+        public void Stop()
         {
             if (disposed) return;
             disposed = true;

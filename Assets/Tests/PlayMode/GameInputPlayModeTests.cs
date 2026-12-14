@@ -108,6 +108,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             builder.RegisterInstance<IInputSessionWriter>(new NullInputSessionWriter());
             builder.RegisterInstance<ISettingsReader>(new FixedSettings());
             builder.RegisterInstance<IGameStatusReader>(status);
+            builder.RegisterInstance<ISettingsScreen>(status);
             builder.RegisterInstance<IGameControl>(control);
             builder.RegisterTypeI(source);
         }
@@ -125,7 +126,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
-        sealed class StubGameStatus : IGameStatusReader, IDisposable
+        sealed class StubGameStatus : IGameStatusReader, ISettingsScreen, IDisposable
         {
             readonly ReactiveProperty<GameStatus> status;
 
@@ -133,7 +134,15 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             public ReadOnlyReactiveProperty<GameStatus> Status => status;
 
-            public void Dispose() => status.Dispose();
+            readonly ReactiveProperty<bool> open = new ReactiveProperty<bool>(false);
+            public ReadOnlyReactiveProperty<bool> IsOpen => open;
+            public void Open() => open.Value = true;
+
+            public void Dispose()
+            {
+                open.Dispose();
+                status.Dispose();
+            }
         }
 
         sealed class RecordingGameControl : IGameControl

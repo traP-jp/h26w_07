@@ -49,7 +49,7 @@ namespace Hackathon26Win07.CompositionRoot
         {
             if (exiting) return;
             exiting = true;
-            effects.Dispose();
+            effects.Stop();
             End();
             ReturnToStartAsync().Forget();
         }
@@ -65,7 +65,7 @@ namespace Hackathon26Win07.CompositionRoot
         public void Dispose()
         {
             driver.ExitRequested -= Exit;
-            driver.Dispose();
+            driver.Stop();
             End();
         }
     }

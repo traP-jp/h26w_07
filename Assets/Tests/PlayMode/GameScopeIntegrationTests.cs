@@ -9,6 +9,7 @@ using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeI;
 using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
 using Hackathon26Win07.Infrastructure;
@@ -112,7 +113,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             go.SetActive(false);
             var stage = go.AddComponent<StageLayout>();
             stage.SetPort(0, new Vector2(0, 4));
-            var serialized = new SerializedObject(stage);
+            using var serialized = new SerializedObject(stage);
             foreach (string name in new[] { "pot", "fire", "bugPrefab", "fallingPrefab" })
             {
                 var shape = new GameObject(name).AddComponent<HitShapeAuthoring>();
@@ -161,6 +162,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             menu.SettingsButton.onClick.Invoke();
             Assert.That(Get<ISettingsScreen>().IsOpen.CurrentValue, Is.True);
             Assert.That(menu.ResumeButton.interactable, Is.False);
+            Get<IGameInputHandler>().OnTogglePause();
+            driver.Advance(0);
+            Assert.That(output.Status.CurrentValue, Is.EqualTo(GameStatus.Paused));
             var slider = settings.GetComponentsInChildren<Slider>().Single(s => s.name == "Bgm");
             float old = slider.value;
             float next = old < 0.5f ? 0.75f : 0.25f;

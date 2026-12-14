@@ -21,7 +21,7 @@ namespace Hackathon26Win07.Game.TypeI
         static void Begin()
         {
             Current?.Dispose();
-            var action = InputSystem.actions?.FindAction("Fire/Knob");
+            var action = TypeIRegistration.ProjectActions()?.FindAction("Fire/Knob");
             if (action == null) return;
             Current = new KnobReportHistory(action);
             Application.quitting += Current.Dispose;

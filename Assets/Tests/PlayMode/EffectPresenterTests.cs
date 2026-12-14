@@ -77,11 +77,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             };
             board = new GameObject("Board").AddComponent<BoardView>();
             source = new Source();
-            StartPresentation();
-        }
 
-        void StartPresentation()
-        {
             view = new EffectView(board, content.Catalog, services);
             presenter = new EffectPresenter(source, source, source, view, services);
             presenter.Initialize();
@@ -137,6 +133,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(services.Sounds.Count, Is.EqualTo(3));
             source.Heating.Value = true;
             // 停止前の 0.2 秒と合わせて終了する（巻き戻ると残る）。
+            presenter.Tick();
+            if (Active.Length > 0) Assert.That(entity.transform.localScale, Is.Not.EqualTo(beforePause));
             view.Advance(0.26f);
             Assert.That(Active, Is.Empty);
             source.State.Value = GameStatus.Finished;

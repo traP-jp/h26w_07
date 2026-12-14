@@ -1,3 +1,4 @@
+using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 
@@ -19,12 +20,14 @@ namespace Hackathon26Win07.Game.TypeI
         readonly GameInputUseCase input;
         readonly IGameStatusReader status;
         readonly IGameControl control;
+        readonly ISettingsScreen settings;
 
-        public GameInputHandler(GameInputUseCase input, IGameStatusReader status, IGameControl control)
+        public GameInputHandler(GameInputUseCase input, IGameStatusReader status, IGameControl control, ISettingsScreen settings)
         {
             this.input = input;
             this.status = status;
             this.control = control;
+            this.settings = settings;
         }
 
         public void OnPotMove(Vector2F direction) => input.MovePot(direction);
@@ -41,7 +44,7 @@ namespace Hackathon26Win07.Game.TypeI
                 case GameStatus.Running:
                     control.Request(ControlRequest.Pause);
                     break;
-                case GameStatus.Paused:
+                case GameStatus.Paused when !settings.IsOpen.CurrentValue:
                     control.Request(ControlRequest.Resume);
                     break;
             }

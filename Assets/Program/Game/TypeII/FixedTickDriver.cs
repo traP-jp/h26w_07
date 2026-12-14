@@ -112,7 +112,7 @@ namespace Hackathon26Win07.Game.TypeII
         }
         public void Dispose() => Stop();
 
-        void Stop()
+        public void Stop()
         {
             if (stopped) return;
             stopped = true;
