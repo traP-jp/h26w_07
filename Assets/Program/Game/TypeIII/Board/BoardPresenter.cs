@@ -12,7 +12,7 @@ namespace Hackathon26Win07.Game.TypeIII
 {
     // 盤面の表示一覧（W13）を EntityView に反映する（W14）。
     // 表示するものごとにキーを決め、今の一覧のキー集合と管理中の View のキー集合の差分で
-    // 生成・更新・破棄する（architecture.md 8.1）。最新の一覧だけからいつでも組み直せる。
+    // 生成・更新・破棄する（architecture.md 8.1）。Dispose するまでは、最新の一覧だけから組み直せる。
     // 投影・倍率・接地点・重なり順・影はここで決め、画像の取得とダミーは共通サービス（ISpriteResolver）に任せる。
     public sealed class BoardPresenter : IInitializable, IDisposable
     {
@@ -65,7 +65,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _subscription = _handler.Board.Subscribe(Apply);
         }
 
-        // 管理中の View をすべて消し、最新の一覧から作り直す
+        // 管理中の View をすべて消し、最新の一覧から作り直す。Dispose の後は一覧を持たないので、何も作らない
         public void Rebuild()
         {
             ReleaseAll();
