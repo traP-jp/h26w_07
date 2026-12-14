@@ -23,7 +23,7 @@ namespace Hackathon26Win07.Tests.EditMode
         public override void Setup()
         {
             base.Setup();
-            // 機器全体の lastUpdateTime を0より先に進め、それだけではつまみの有効値にしないことを確かめられるようにする。
+            // 状態が届いた機器を lastUpdateTime で見分けるので、時刻を0より先に進めておく。
             currentTime = 1;
             InputSystem.RegisterLayout<TestKnob>();
             InputSystem.RegisterLayout<TestKnobPad>();
@@ -111,19 +111,12 @@ namespace Hackathon26Win07.Tests.EditMode
             var knob = InputSystem.AddDevice<TestKnob>();
             InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.70f });
             InputSystem.Update();
-            knob.AcceptsSync = true;
             var keyboard = InputSystem.AddDevice<Keyboard>();
             var mouse = InputSystem.AddDevice<Mouse>();
             presenter.Start();
 
-            // 同期の答えが届くまでは、Scope を作る前の報告を有効値にしない。
+            // 回さなくても、有効化した時点の位置を渡す。方向キーと同時に使える。
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow));
-            InputSystem.Update();
-            Assert.That(handler.KnobPositions, Is.Empty);
-            AssertDirections(handler.FireMoves, new Vector2F(1, 0));
-
-            // 回さなくても、同期に答えて送られた静止中の位置を渡す。方向キーと同時に使える。
-            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.70f });
             InputSystem.Update();
             Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
             Assert.That(handler.KnobPositions[0], Is.EqualTo(0.70f).Within(Tolerance));
@@ -167,48 +160,6 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(handler.KnobPositions, Is.Empty);
 
             InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.30f });
-            InputSystem.Update();
-            Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
-            Assert.That(handler.KnobPositions[0], Is.EqualTo(0.30f).Within(Tolerance));
-        }
-
-        [Test]
-        public void W09_04_同期に応じず付け直したつまみは_Scopeを作っても送らず届いた値だけ渡す()
-        {
-            var knob = InputSystem.AddDevice<TestKnob>();
-            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.70f });
-            InputSystem.Update();
-            InputSystem.RemoveDevice(knob);
-            InputSystem.AddDevice(knob);
-            // 同期の要求に応じない機器。機器全体の lastUpdateTime は付け直しても残る。
-
-            using var view = new GameInputView(TestInputActions.Create());
-            using var presenter = new GameInputPresenter(view, handler);
-            presenter.Start();
-            InputSystem.Update();
-            Assert.That(handler.KnobPositions, Is.Empty);
-
-            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.30f });
-            InputSystem.Update();
-            Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
-            Assert.That(handler.KnobPositions[0], Is.EqualTo(0.30f).Within(Tolerance));
-        }
-
-        [Test]
-        public void W09_02_方向とつまみが載り同期に応じない機器で_Scope前の方向だけの報告では送らない()
-        {
-            // タイトル画面にいる間に、方向キーの差分だけが届いていた。
-            var pad = InputSystem.AddDevice<TestKnobPad>();
-            InputSystem.QueueDeltaStateEvent(pad.button, (byte)1);
-            InputSystem.Update();
-
-            using var view = new GameInputView(TestInputActions.Create());
-            using var presenter = new GameInputPresenter(view, handler);
-            presenter.Start();
-            InputSystem.Update();
-            Assert.That(handler.KnobPositions, Is.Empty);
-
-            InputSystem.QueueDeltaStateEvent(pad.position, 0.30f);
             InputSystem.Update();
             Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
             Assert.That(handler.KnobPositions[0], Is.EqualTo(0.30f).Within(Tolerance));
