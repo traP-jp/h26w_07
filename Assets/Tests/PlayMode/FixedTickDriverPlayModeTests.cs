@@ -8,6 +8,7 @@ using NUnit.Framework;
 using R3;
 using UnityEngine.TestTools;
 using VContainer;
+using Time = UnityEngine.Time;
 
 namespace Hackathon26Win07.Tests.PlayMode
 {
@@ -76,6 +77,43 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(first, Is.Not.Null, "再開後の最初の通常更新が届きませんでした。");
             Assert.That(first.Status, Is.EqualTo(GameStatus.Running));
             Assert.That(first.Fire.Power, Is.EqualTo(0.75f));
+        }
+
+        [UnityTest]
+        public IEnumerator W11_03_DisplayTimeScaleDoesNotControlBusinessTicks()
+        {
+            var previous = Time.timeScale;
+            try
+            {
+                Time.timeScale = 0f;
+                yield return null;
+                var input = new RecordingReader();
+                using var scope = BuildScope(input);
+                var control = scope.Resolve<IGameControl>();
+                var output = scope.Resolve<IGameOutput>();
+                double deadline = Time.realtimeSinceStartupAsDouble + 3;
+                while (input.Reads == 0 && Time.realtimeSinceStartupAsDouble < deadline)
+                    yield return null;
+
+                Assert.That(input.Reads, Is.Positive);
+                int beforePause = input.Reads;
+                control.Request(ControlRequest.Pause);
+                yield return null;
+                yield return null;
+                Assert.That(output.Status.CurrentValue, Is.EqualTo(GameStatus.Paused));
+                Assert.That(input.Reads, Is.EqualTo(beforePause));
+
+                control.Request(ControlRequest.Resume);
+                deadline = Time.realtimeSinceStartupAsDouble + 3;
+                while (input.Reads == beforePause && Time.realtimeSinceStartupAsDouble < deadline)
+                    yield return null;
+                Assert.That(output.Status.CurrentValue, Is.EqualTo(GameStatus.Running));
+                Assert.That(input.Reads, Is.GreaterThan(beforePause));
+            }
+            finally
+            {
+                Time.timeScale = previous;
+            }
         }
 
         static IObjectResolver BuildScope(RecordingReader input)
