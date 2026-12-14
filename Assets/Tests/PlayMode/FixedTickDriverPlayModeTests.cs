@@ -113,7 +113,8 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         sealed class FixedRules : IGameRulesProvider
         {
-            public GameRules GetRules() => new GameRules(10, "none", 16, 6);
+            // 低速なフレームでも、実時間3秒の観測中に営業を終わらせない。
+            public GameRules GetRules() => new GameRules(10 * GameRules.TicksPerSecond, "none", 16, 6);
         }
 
         sealed class UnexpectedResult : IGameResultSink
