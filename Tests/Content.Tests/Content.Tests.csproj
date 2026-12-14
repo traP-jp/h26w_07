@@ -26,6 +26,7 @@
     <Compile Include="../../Assets/Program/Infrastructure/Content/Data/**/*.cs" LinkBase="Data" />
     <Compile Include="../../Assets/Program/Game/Core/**/*.cs" LinkBase="Core" />
     <None Include="../../Assets/Tests/Editor/Resources/W38/*.json" LinkBase="W38" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/Content/Resources/*.json" LinkBase="Production" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
   </ItemGroup>
 
