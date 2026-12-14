@@ -13,18 +13,20 @@ namespace Hackathon26Win07.Game.Core.Tests
             int bugInterval = 200, int fallInterval = 200, int reaction = 2, int arrival = 1,
             float potRadius = 0.25f, float fireRadius = 0.25f, float bugRadius = 0.25f,
             float fireX = 5, int seed = 0, bool twoSteps = false, int baseScore = 100,
-            bool separatePorts = false)
+            bool separatePorts = false, bool twoDishes = false)
         {
-            var difficulty = new DifficultyRule(new[] { new DishWeight("rice", 1, 1) },
+            var weights = new List<DishWeight> { new DishWeight("rice", 1, 1) };
+            if (twoDishes) weights.Add(new DishWeight("curry", 1, 1));
+            var difficulty = new DifficultyRule(weights,
                 0.75f, 0.25f, 2, 0.3f, bug, bug, fall, fall, oil, 1,
                 fallInterval, warning, arrival, new IceRule(0.5f, 5, 30, 5));
             var steps = twoSteps
                 ? new[] { new StepRule("fry", 1, min, max), new StepRule("finish", 1, 50, 80) }
                 : new[] { new StepRule("fry", required, min, max) };
-            var dish = new DishRule("rice", baseScore, limit, steps);
+            var dishes = weights.Select(w => new DishRule(w.Id, baseScore, limit, steps)).ToArray();
             var stages = new[] { new FlameStageRule(0, false), new FlameStageRule(0.25f, false),
                 new FlameStageRule(0.5f, false), new FlameStageRule(0.75f, true) };
-            var rules = new GameRules(duration, "normal", 10, 10, 1, 1, 20, 220, 5, new[] { dish },
+            var rules = new GameRules(duration, "normal", 10, 10, 1, 1, 20, 220, 5, dishes,
                 stages, burnLimit, 1, overcook, 0.25m, reaction, new BugRule(bugInterval, 25, 1), difficulty);
             var shapes = new HitShapeSet(HitShape.Circle(potRadius), HitShape.Circle(fireRadius),
                 HitShape.Circle(bugRadius), HitShape.Circle(0.1f), HitShape.Circle(separatePorts ? 0.25f : 6));
@@ -39,6 +41,106 @@ namespace Hackathon26Win07.Game.Core.Tests
             float potX = 0, float fireX = 0) =>
             game.Step(new InputFrame(new PotInput(new Vector2F(potX, 0), press),
                 new FireInput(new Vector2F(fireX, 0), power, 0)));
+
+        private static void AssertEvents(TransitionResult result, params System.Type[] types)
+        {
+            Assert.That(result.Events.Select(e => e.GetType()), Is.EqualTo(types));
+            Assert.That(result.Events.Select(e => e.Tick), Is.All.EqualTo(result.State.Statistics.PlayedTicks));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        [Category("SIM-01")]
+        public void ArrivalAndPickupAreReportedOnceEvenWhenSimultaneous(bool immediate)
+        {
+            var game = Create(arrival: 2, required: 1, overcook: 3);
+            Assert.That(Tick(game, true).Events, Is.Empty);
+            var arrival = Tick(game, immediate);
+            var arrived = arrival.Events.OfType<OrderArrived>().Single();
+            Assert.That((arrived.DishId, arrived.PickupPortIndex), Is.EqualTo(("rice", 0)));
+            if (immediate)
+                AssertEvents(arrival, typeof(OrderArrived), typeof(DishPickedUp));
+            else
+            {
+                AssertEvents(arrival, typeof(OrderArrived));
+                Assert.That(Tick(game).Events, Is.Empty);
+            }
+            var pickup = immediate ? arrival : Tick(game, true);
+            if (!immediate) AssertEvents(pickup, typeof(DishPickedUp));
+            var taken = pickup.Events.OfType<DishPickedUp>().Single();
+            Assert.That((taken.DishId, taken.PickupPortIndex), Is.EqualTo(("rice", 0)));
+            AssertEvents(Tick(game), typeof(DishCompleted));
+            Assert.That(Tick(game).Events, Is.Empty);
+        }
+
+        [TestCase(3, null)]
+        [TestCase(4, "rice")]
+        [Category("END-03")]
+        public void OilHitPrecedesFailureAndKeepsTheDishAfterImmediateRemoval(int duration, string nextDish)
+        {
+            var game = Create(duration: duration, required: 5, fall: 1, oil: 1, fireRadius: 20,
+                reaction: 0, twoDishes: true);
+            Assert.That(game.Current.Order.DishId, Is.EqualTo("curry"));
+            Tick(game, true);
+            var warning = Tick(game);
+            AssertEvents(warning, typeof(FallingWarned));
+            var warned = warning.Events.OfType<FallingWarned>().Single();
+            Assert.That((warned.HazardId, warned.Kind), Is.EqualTo((1, "oil")));
+            Assert.That(warned.Position, Is.EqualTo(warning.State.Hazards.Single().Position));
+            var end = Tick(game, true, potX: 1);
+            AssertEvents(end, typeof(OilHitFire), typeof(DishFailed));
+            var hit = end.Events.OfType<OilHitFire>().Single();
+            Assert.That(hit.HazardId, Is.EqualTo(warned.HazardId));
+            Assert.That(hit.Position, Is.EqualTo(warned.Position));
+            Assert.That(end.State.Order.DishId, Is.EqualTo(nextDish));
+            var failed = end.Events.OfType<DishFailed>().Single();
+            Assert.That(failed.Reason, Is.EqualTo(DishFailureReason.Oil));
+            Assert.That(failed.DishId, Is.EqualTo("curry"));
+            Assert.That(failed.PotPosition, Is.EqualTo(new Vec2(6, 5)));
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [Category("C07-01")]
+        public void MissedDropsDoNotReportHits(int oil)
+        {
+            var game = Create(required: 5, fall: 1, oil: oil);
+            Tick(game, true);
+            AssertEvents(Tick(game), typeof(FallingWarned));
+            Assert.That(Tick(game).Events, Is.Empty);
+        }
+
+        [Test, Category("C07-01")]
+        public void IceStrikingBothTargetsKeepsItsOwnWarningIdAndPosition()
+        {
+            var game = Create(required: 5, fall: 1, fallInterval: 1, fireRadius: 20, potRadius: 20);
+            Tick(game, true);
+            var warning = Tick(game).Events.OfType<FallingWarned>().Single();
+            Assert.That(warning.Kind, Is.EqualTo("ice"));
+            var impact = Tick(game);
+            AssertEvents(impact, typeof(FallingWarned), typeof(IceHit));
+            Assert.That(impact.Events.OfType<FallingWarned>().Single().HazardId, Is.EqualTo(2));
+            var ice = impact.Events.OfType<IceHit>().Single();
+            Assert.That(ice.HazardId, Is.EqualTo(1));
+            Assert.That(ice.Position, Is.EqualTo(warning.Position));
+            Assert.That(ice.HitFire && ice.HitPot, Is.True);
+        }
+
+        [Test, Category("C07-04")]
+        public void TwoBugsMixInProcessingOrderAtTheirOwnPositions()
+        {
+            var game = Create(required: 9, bug: 1, bugInterval: 1, potRadius: 2, seed: 87);
+            Tick(game, true, 0.5f);
+            Assert.That(Tick(game).Events, Is.Empty);
+            var result = Tick(game);
+            AssertEvents(result, typeof(BugMixedIn), typeof(BugMixedIn));
+            var bugs = result.Events.OfType<BugMixedIn>().ToArray();
+            Assert.That((bugs[0].BugId, bugs[1].BugId), Is.EqualTo((1, 2)));
+            Assert.That(bugs[0].Position.X, Is.EqualTo(3.2746062f).Within(0.00001f));
+            Assert.That(bugs[0].Position.Z, Is.EqualTo(4.36094f).Within(0.00001f));
+            Assert.That(bugs[1].Position.X, Is.EqualTo(3.1293335f).Within(0.00001f));
+            Assert.That(bugs[1].Position.Z, Is.EqualTo(5.8472023f).Within(0.00001f));
+        }
 
         [Test, Category("SIM-01")]
         public void PickupCookingCompletionHoldingDeliveryAndSingleReaction()
@@ -56,7 +158,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var served = Tick(game, true, 0);
             Assert.That(served.State.Pot.HasOrder, Is.False);
             Assert.That(served.State.Customer.Quality, Is.EqualTo(1f));
-            Assert.That(served.Events.Single(), Is.TypeOf<DeliverySucceeded>());
+            Assert.That(served.Events.OfType<DeliverySucceeded>(), Has.Exactly(1).Items);
             var reacting = Tick(game, true).State;
             Assert.That(reacting.Statistics.SuccessCount, Is.EqualTo(1));
             Assert.That(reacting.Statistics.Score, Is.EqualTo(100));
@@ -128,9 +230,13 @@ namespace Hackathon26Win07.Game.Core.Tests
             var game = Create(twoSteps: true, reaction: 1);
             string old = game.Current.Customer.CustomerId;
             Tick(game, true, 0.5f);
-            Assert.That(Tick(game).State.Order.StepId, Is.EqualTo("finish"));
+            var advanced = Tick(game);
+            Assert.That(advanced.State.Order.StepId, Is.EqualTo("finish"));
+            var step = advanced.Events.OfType<StepAdvanced>().Single();
+            Assert.That((step.Tick, step.DishId, step.StepIndex), Is.EqualTo((2L, "rice", 1)));
             var served = Tick(game, true, 0.25f);
             Assert.That(served.State.Customer.Quality, Is.EqualTo(1f));
+            AssertEvents(served, typeof(DishCompleted), typeof(DeliverySucceeded));
             var next = Tick(game, true, 0.9f, 1, -1).State;
             Assert.That(next.Pot.Position.X, Is.EqualTo(6));
             Assert.That(next.Fire.Position.X, Is.EqualTo(4));
@@ -158,6 +264,10 @@ namespace Hackathon26Win07.Game.Core.Tests
             for (int i = 0; i < 99; i++) Tick(game);
             Assert.That(game.Current.Order.Progress, Is.EqualTo(0.99f));
             var done = Tick(game, true);
+            if (oil)
+                AssertEvents(done, typeof(OilHitFire), typeof(DishCompleted), typeof(DishFailed));
+            else
+                AssertEvents(done, typeof(DishCompleted), typeof(DeliverySucceeded));
             Assert.That(done.Events.OfType<DeliverySucceeded>().Count(), Is.EqualTo(oil ? 0 : 1));
             Assert.That(done.State.Statistics.Score, Is.EqualTo(points));
             Assert.That(done.State.Statistics.SuccessCount, Is.EqualTo(oil ? 0 : 1));
@@ -180,6 +290,8 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(end.Result.Statistics.Score, Is.Zero);
             Assert.That(end.Result.Statistics.FailureCount, Is.EqualTo(1));
             Assert.That(end.Result.Statistics.AverageQuality, Is.EqualTo(0f));
+            AssertEvents(end, typeof(DishCompleted), typeof(DishFailed));
+            Assert.That(end.Events.OfType<DishFailed>().Single().Reason, Is.EqualTo(DishFailureReason.TimeUp));
         }
 
         [TestCase(true)]
@@ -193,6 +305,8 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(game.Current.Order.Progress, Is.EqualTo(burn ? 0.99f : 1.2375f));
             var end = Tick(game, true, burn ? 1f : 0.5f);
             Assert.That(end.Events.OfType<DeliverySucceeded>(), Is.Empty);
+            Assert.That(end.Events.OfType<DishFailed>().Single().Reason,
+                Is.EqualTo(burn ? DishFailureReason.Burn : DishFailureReason.Overcook));
             Assert.That(end.Result.Statistics, Is.SameAs(end.State.Statistics));
             Assert.That(end.Result.Statistics.FailureCount, Is.EqualTo(1));
             Assert.That(end.Result.Statistics.SuccessCount, Is.Zero);
@@ -211,7 +325,8 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(done.Result.Statistics, Is.SameAs(done.State.Statistics));
             Assert.That(done.Result.Statistics.SuccessCount, Is.EqualTo(1));
             Assert.That(done.Result.Statistics.AverageQuality, Is.EqualTo(0.75f));
-            Assert.That(((DeliverySucceeded)done.Events.Single()).Score, Is.EqualTo(75));
+            AssertEvents(done, typeof(BugMixedIn), typeof(DishCompleted), typeof(DeliverySucceeded));
+            Assert.That(done.Events.OfType<DeliverySucceeded>().Single().Score, Is.EqualTo(75));
         }
 
         [Test, Category("C07-01")]
@@ -285,17 +400,17 @@ namespace Hackathon26Win07.Game.Core.Tests
             var first = Tick(game);
             Assert.That(first.State.Order.Bugs, Is.EqualTo(burned ? 0 : 1));
             Assert.That(first.State.Hazards, Is.Empty);
-            Assert.That(first.Events, Has.Count.EqualTo(burned ? 1 : 0));
+            AssertEvents(first, burned ? typeof(BugBurned) : typeof(BugMixedIn));
             if (burned)
             {
-                var e = (BugBurned)first.Events.Single();
+                var e = first.Events.OfType<BugBurned>().Single();
                 Assert.That(e.BugId, Is.EqualTo(1));
                 Assert.That(e.Tick, Is.EqualTo(2));
                 Assert.That(e.Position.X, Is.EqualTo(3.27326f).Within(0.00001f));
                 Assert.That(e.Position.Y, Is.EqualTo(1.738676f).Within(0.00001f));
             }
             var second = Tick(game);
-            Assert.That(second.Events, Is.Empty);
+            AssertEvents(second, typeof(DishCompleted));
             Assert.That(second.State.Order.Bugs, Is.EqualTo(first.State.Order.Bugs));
         }
 
@@ -312,7 +427,11 @@ namespace Hackathon26Win07.Game.Core.Tests
             var hit = Tick(game);
             Assert.That(hit.State.Fire.EffectivePower, Is.EqualTo(hitsFire ? 0.4f : 0.8f));
             Assert.That(hit.State.Order.Bugs, Is.EqualTo(hitsFire ? 1 : 0));
-            Assert.That(hit.Events.OfType<BugBurned>().Count(), Is.EqualTo(hitsFire ? 0 : 1));
+            AssertEvents(hit, typeof(IceHit), hitsFire ? typeof(BugMixedIn) : typeof(BugBurned),
+                typeof(DishCompleted));
+            var ice = hit.Events.OfType<IceHit>().Single();
+            Assert.That(ice.HitFire, Is.EqualTo(hitsFire));
+            Assert.That(ice.HitPot, Is.True);
             Assert.That(hit.State.Hazards, Is.Empty);
             var next = Tick(game);
             Assert.That(next.Events, Is.Empty);
@@ -360,7 +479,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             Tick(game, true, 0.75f);
             var snapshot = Tick(game);
             var warning = snapshot.State.Hazards.Single();
-            var burned = (BugBurned)snapshot.Events.Single();
+            var burned = snapshot.Events.OfType<BugBurned>().Single();
             var point = burned.Position;
             Tick(game, true);
             Tick(game, potX: 1);
@@ -368,13 +487,13 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(snapshot.State.Hazards.Single(), Is.EqualTo(warning));
             Assert.That(snapshot.State.Hazards.Single().RemainingTicks, Is.EqualTo(4));
             Assert.That(snapshot.State.Pot.Position.X, Is.EqualTo(5));
-            Assert.That(((BugBurned)snapshot.Events.Single()).Position, Is.EqualTo(point));
-            Assert.That(snapshot.Events.Single().Tick, Is.EqualTo(2));
+            Assert.That(snapshot.Events.OfType<BugBurned>().Single().Position, Is.EqualTo(point));
+            AssertEvents(snapshot, typeof(FallingWarned), typeof(BugBurned));
             Assert.That(Tick(game).State, Is.SameAs(game.Current));
         }
 
         [Test, Category("C07-07")]
-        public void APreviousTickKeepsBothEventsInTheirOriginalOrder()
+        public void APreviousTickKeepsAllEventsInTheirOriginalOrder()
         {
             var game = Create(required: 1, bug: 1, bugRadius: 20, reaction: 1);
             Tick(game, true, 0.75f);
@@ -382,12 +501,13 @@ namespace Hackathon26Win07.Game.Core.Tests
             Tick(game);
             Tick(game, true);
             Tick(game, true);
-            Assert.That(served.Events, Has.Count.EqualTo(2));
-            Assert.That(served.Events[0], Is.TypeOf<BugBurned>());
-            Assert.That(((BugBurned)served.Events[0]).BugId, Is.EqualTo(1));
-            Assert.That(served.Events[1], Is.TypeOf<DeliverySucceeded>());
-            Assert.That(((DeliverySucceeded)served.Events[1]).Score, Is.EqualTo(100));
-            Assert.That(served.Events.Select(e => e.Tick), Is.EqualTo(new long[] { 2, 2 }));
+            AssertEvents(served, typeof(BugBurned), typeof(DishCompleted), typeof(DeliverySucceeded));
+            Assert.That(served.Events.OfType<BugBurned>().Single().BugId, Is.EqualTo(1));
+            var completed = served.Events.OfType<DishCompleted>().Single();
+            Assert.That(completed.DishId, Is.EqualTo("rice"));
+            Assert.That(completed.PotPosition, Is.EqualTo(new Vec2(5, 5)));
+            var success = served.Events.OfType<DeliverySucceeded>().Single();
+            Assert.That((success.Score, success.Quality), Is.EqualTo((100, 1f)));
         }
 
         [Test, Category("C07-08")]
@@ -438,6 +558,10 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(final.State.Statistics.Score, Is.Zero);
             Assert.That(final.Result.Statistics, Is.SameAs(final.State.Statistics));
             Assert.That(final.Result.Statistics.FailureCount, Is.EqualTo(serve ? 1 : 0));
+            if (serve)
+                Assert.That(final.Events.OfType<DishFailed>().Single().Reason, Is.EqualTo(DishFailureReason.ZeroScore));
+            else
+                Assert.That(final.Events.OfType<DishFailed>(), Is.Empty);
             Assert.That(final.Result.Statistics.AverageQuality, Is.EqualTo(serve ? 0f : (float?)null));
         }
 
