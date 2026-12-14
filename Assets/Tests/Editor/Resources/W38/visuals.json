@@ -1,0 +1,500 @@
+{
+  "$schema": "../Schema/visuals.schema.json",
+  "stage": {
+    "corners": {
+      "frontLeft": [
+        0,
+        0
+      ],
+      "frontRight": [
+        16,
+        0
+      ],
+      "backRight": [
+        13.6,
+        3.6
+      ],
+      "backLeft": [
+        2.4,
+        3.6
+      ]
+    },
+    "artAnchor": [
+      6,
+      3
+    ],
+    "shadowOpacity": 0.35,
+    "shadowFadeElevation": 3
+  },
+  "field": {
+    "backdrop": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "belt.left": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "belt.right": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "board": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "port": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "port_highlight": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    }
+  },
+  "dish": {
+    "fried_rice": {
+      "burnt": {
+        "image": null,
+        "scale": 1,
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "order": 0,
+        "elevation": 0,
+        "shadow": false
+      },
+      "cooking": {
+        "image": "dish/missing.png",
+        "scale": 1.2,
+        "pivot": [
+          0.5,
+          0.3
+        ],
+        "order": 1,
+        "elevation": 0.5,
+        "shadow": false
+      },
+      "done": {
+        "image": null,
+        "scale": 1,
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "order": 0,
+        "elevation": 0,
+        "shadow": false
+      },
+      "ingredients": {
+        "image": null,
+        "scale": 1,
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "order": 0,
+        "elevation": 0,
+        "shadow": false
+      }
+    }
+  },
+  "kitchen": {
+    "fire.0": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "fire.1": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "fire.2": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "fire.3": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "pot": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": true
+    }
+  },
+  "hazard": {
+    "bug": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": true
+    },
+    "ice": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "oil": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "warning": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    }
+  },
+  "effect": {
+    "chill": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "flare": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "smoke": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    }
+  },
+  "character": {
+    "fire.standing": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "pot.calm": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "pot.happy": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "pot.panic": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "pot.standing": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    }
+  },
+  "customer": {
+    "body": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "reaction.angry": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "reaction.good": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "reaction.great": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "reaction.meh": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    }
+  },
+  "ui": {
+    "balloon": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "heat_icon.high": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "heat_icon.low": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "heat_icon.mid": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "knob": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "menu_card": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "thermometer": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    }
+  },
+  "title": {
+    "button": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "logo": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    }
+  }
+}

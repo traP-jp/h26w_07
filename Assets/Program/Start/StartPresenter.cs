@@ -1,0 +1,69 @@
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using Hackathon26Win07.Contracts.Common;
+using R3;
+using VContainer.Unity;
+
+namespace Hackathon26Win07.Start
+{
+    sealed class StartPresenter : IInitializable, IDisposable
+    {
+        readonly StartView view;
+        readonly IStartHandler handler;
+        readonly ISpriteResolver images;
+        readonly IUiTextReader texts;
+        IDisposable scores;
+        CancellationTokenRegistration onDestroy;
+        bool disposed;
+
+        public StartPresenter(StartView view, IStartHandler handler, ISpriteResolver images, IUiTextReader texts)
+        {
+            this.view = view;
+            this.handler = handler;
+            this.images = images;
+            this.texts = texts;
+        }
+
+        public void Initialize()
+        {
+            if (disposed || scores != null) return;
+            view.ShowArtwork(images.GetSprite(CommonSlotIds.TitleLogo), images.GetSprite(CommonSlotIds.PotStanding),
+                images.GetSprite(CommonSlotIds.FireStanding), images.GetSprite(CommonSlotIds.TitleButton));
+            view.ShowLabels(texts.GetText(CommonUiTextKeys.HighScore), texts.GetText(CommonUiTextKeys.Start),
+                texts.GetText(CommonUiTextKeys.Settings));
+            scores = handler.HighScore.Subscribe(view.ShowScore);
+            view.Play.onClick.AddListener(OnPlay);
+            view.Settings.onClick.AddListener(OnSettings);
+            onDestroy = view.destroyCancellationToken.Register(Dispose);
+        }
+
+        void OnSettings()
+        {
+            // 設定を閉じると、変更の有無にかかわらず最新の得点が届く。
+            view.HideMenu();
+            handler.OpenSettings();
+        }
+
+        void OnPlay() => StartGameAsync().Forget();
+
+        async UniTask StartGameAsync()
+        {
+            view.SetInteractable(false);
+            var result = await handler.StartGameAsync(view.destroyCancellationToken);
+            if (!disposed && result != SceneTransitionResult.Success)
+                view.SetInteractable(true);
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            onDestroy.Dispose();
+            scores?.Dispose();
+            if (view == null) return;
+            view.Play.onClick.RemoveListener(OnPlay);
+            view.Settings.onClick.RemoveListener(OnSettings);
+        }
+    }
+}
