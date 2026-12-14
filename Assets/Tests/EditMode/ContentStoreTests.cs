@@ -20,6 +20,7 @@ namespace Hackathon26Win07.Tests.EditMode
         const string Fixture = "Assets/Tests/Editor/Resources/W38";
 
         string directory;
+        IDisposable store;
 
         string Disk(string file) => File.ReadAllText(Path.Combine(directory, file), Encoding.UTF8);
 
@@ -30,13 +31,13 @@ namespace Hackathon26Win07.Tests.EditMode
             Directory.CreateDirectory(directory);
             foreach (var file in ContentFiles.All)
                 File.Copy(Path.Combine(Fixture, file), Path.Combine(directory, file));
-            ContentStore.UseDirectoryForTests(directory);
+            store = ContentStore.UseDirectoryForTests(directory);
         }
 
         [TearDown]
         public void TearDown()
         {
-            ContentStore.UseDirectoryForTests(null);
+            store.Dispose();
             Directory.Delete(directory, true);
         }
 
@@ -180,9 +181,47 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(ContentStore.Current.Visuals.Stage.ArtAnchor, Is.EqualTo(new[] { 5f, 3f }));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TemporaryStorePreservesPendingEditsExternalChangeAndHistory(bool undoBeforeTest)
+        {
+            using var history = ContentStore.UseDirectoryForTests(directory, recordUndo: true);
+            FieldAuthoringEditor.TryMove(Point.ArtAnchor, new Vector2(5f, 2f), out _);
+            Undo.IncrementCurrentGroup();
+            FieldAuthoringEditor.TryMove(Point.ArtAnchor, new Vector2(4f, 1f), out _);
+            Undo.FlushUndoRecordObjects();
+            if (undoBeforeTest) Undo.PerformUndo();
+
+            var path = Path.Combine(directory, ContentFiles.Visuals);
+            File.AppendAllText(path, "\n");
+            LogAssert.Expect(LogType.Warning, new Regex("未保存の変更.*外部で変更"));
+            ContentStore.OnFilesChanged();
+            var before = Disk(ContentFiles.Visuals);
+            var editing = ContentStore.Current;
+            using (ContentStore.UseDirectoryForTests(directory))
+            {
+                Assert.That(ContentStore.HasExternalChange, Is.False);
+                Assert.That(ContentStore.AnyDirty, Is.False);
+                MovingTheArtAnchorBecomesAPendingChangeWithoutWriting();
+            }
+
+            Assert.That(ContentStore.Current, Is.SameAs(editing));
+            Assert.That(ContentStore.HasExternalChange, Is.True);
+            Assert.That(ContentStore.PendingChanges, Has.Count.EqualTo(1));
+            var first = new[] { 5f, 2f };
+            var second = new[] { 4f, 1f };
+            Assert.That(editing.Visuals.Stage.ArtAnchor, Is.EqualTo(undoBeforeTest ? first : second));
+            if (!undoBeforeTest) Undo.PerformUndo();
+            Assert.That(ContentStore.Current.Visuals.Stage.ArtAnchor, Is.EqualTo(first));
+            Undo.PerformRedo();
+            Assert.That(ContentStore.Current.Visuals.Stage.ArtAnchor, Is.EqualTo(second));
+            Assert.That(Disk(ContentFiles.Visuals), Is.EqualTo(before));
+        }
+
         [Test]
         public void UndoAndRedoFollowTheEdits()
         {
+            using var history = ContentStore.UseDirectoryForTests(directory, recordUndo: true);
             FieldAuthoringEditor.TryMove(Point.ArtAnchor, new Vector2(5f, 2f), out _);
             Undo.IncrementCurrentGroup();
             FieldAuthoringEditor.TryMove(Point.ArtAnchor, new Vector2(4f, 1f), out _);
