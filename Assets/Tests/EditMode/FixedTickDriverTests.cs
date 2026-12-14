@@ -57,6 +57,25 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(ticks, Is.EqualTo(new long[] { 0, 1 }));
         }
 
+        [TestCase(0.049f, 2)]
+        [TestCase(0.050f, 3)]
+        [TestCase(0.075f, 3)]
+        public void W11_03_OnlyCarriesTheFractionWithinTheFrameLimit(float seconds, int expectedReads)
+        {
+            // 60Hz で上限は3周期。入力未到着にして、営業終了による取得停止を避ける。
+            const float limit = 0.05f;
+            input.Available = false;
+            driver.PostStart();
+            driver.AdvanceFrame(seconds, limit);
+            Assert.That(input.Reads, Is.EqualTo(expectedReads));
+
+            // 上限直前の端数は残す。超過した1.5周期は次のフレームに回さない。
+            driver.AdvanceFrame((float)(0.75 * Period), limit);
+            Assert.That(input.Reads, Is.EqualTo(3));
+            driver.AdvanceFrame((float)(0.25 * Period), limit);
+            Assert.That(input.Reads, Is.EqualTo(expectedReads + 1));
+        }
+
         [TestCase(double.MaxValue)]
         [TestCase(double.PositiveInfinity)]
         [TestCase(double.NaN)]
