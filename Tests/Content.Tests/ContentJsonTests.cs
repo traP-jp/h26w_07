@@ -155,13 +155,19 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                     File.Copy(Path.Combine(FixtureDirectory, file), Path.Combine(directory, file));
                 var textPath = Path.Combine(directory, ContentFiles.Text);
                 File.WriteAllText(textPath, File.ReadAllText(textPath).Replace("\n", "\r\n"), new UTF8Encoding(true));
-                var visualsBefore = File.GetLastWriteTimeUtc(Path.Combine(directory, ContentFiles.Visuals));
+                // 書き直されたことが時刻の細かさに関係なく分かるように、変わらないファイルの時刻を過去に戻す
+                var past = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+                var balancePath = Path.Combine(directory, ContentFiles.Balance);
+                var visualsPath = Path.Combine(directory, ContentFiles.Visuals);
+                File.SetLastWriteTimeUtc(balancePath, past);
+                File.SetLastWriteTimeUtc(visualsPath, past);
 
                 var changed = ContentJson.FormatDirectory(directory);
 
                 Assert.That(changed, Is.EqualTo(new[] { ContentFiles.Text }));
                 Assert.That(File.ReadAllBytes(textPath), Is.EqualTo(ReadFixture()(ContentFiles.Text)), "BOM と CRLF が消える");
-                Assert.That(File.GetLastWriteTimeUtc(Path.Combine(directory, ContentFiles.Visuals)), Is.EqualTo(visualsBefore));
+                Assert.That(File.GetLastWriteTimeUtc(balancePath), Is.EqualTo(past));
+                Assert.That(File.GetLastWriteTimeUtc(visualsPath), Is.EqualTo(past));
                 Assert.That(ContentJson.FormatDirectory(directory), Is.Empty);
             }
             finally
@@ -179,12 +185,16 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             {
                 foreach (var file in ContentFiles.All)
                     File.Copy(Path.Combine(FixtureDirectory, file), Path.Combine(directory, file));
+                // 先に読む balance は整形で書き換わる状態にし、最後に読む text を壊す
+                var balancePath = Path.Combine(directory, ContentFiles.Balance);
+                File.WriteAllText(balancePath, File.ReadAllText(balancePath).Replace("\n", "\r\n"));
                 var textPath = Path.Combine(directory, ContentFiles.Text);
-                var broken = File.ReadAllText(textPath).Replace("\n}", ",\n}") + "\r\n";
-                File.WriteAllText(textPath, broken);
+                File.WriteAllText(textPath, File.ReadAllText(textPath).Replace("\n}", ",\n}") + "\r\n");
+                var read = ContentFiles.ReadFrom(directory);
+                var before = ContentFiles.All.Select(read).ToArray();
 
                 Assert.Throws<InvalidDataException>(() => ContentJson.FormatDirectory(directory));
-                Assert.That(File.ReadAllText(textPath), Is.EqualTo(broken));
+                Assert.That(ContentFiles.All.Select(read).ToArray(), Is.EqualTo(before));
             }
             finally
             {

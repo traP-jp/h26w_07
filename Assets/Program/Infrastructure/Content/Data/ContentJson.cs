@@ -62,10 +62,12 @@ namespace Hackathon26Win07.Infrastructure.Content
 
         // directory の3ファイルを読み、整形し直す。中身が変わるファイルだけを書き込み、その名前を返す。
         // 読めない・検証でエラーになるときは InvalidDataException を投げ、どのファイルも書き込まない。
+        // 書き込みの途中の IO エラーでは、一部のファイルだけが書き換わることがある（整形だけなので git で戻せる）。
         public static IReadOnlyList<string> FormatDirectory(string directory)
         {
-            var read = ContentFiles.ReadFrom(directory);
-            var data = ContentData.Read(read);
+            // 各ファイルを読むのは1回だけにして、検証するバイト列と比べるバイト列を同じにする
+            var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory), StringComparer.Ordinal);
+            var data = ContentData.Read(file => original[file]);
             var formatted = new Dictionary<string, byte[]>(StringComparer.Ordinal)
             {
                 [ContentFiles.Balance] = ToBytes(data.Balance),
@@ -74,7 +76,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             };
 
             var changed = ContentFiles.All
-                .Where(file => !read(file).AsSpan().SequenceEqual(formatted[file]))
+                .Where(file => !original[file].AsSpan().SequenceEqual(formatted[file]))
                 .ToList();
             foreach (var file in changed)
                 File.WriteAllBytes(Path.Combine(directory, file), formatted[file]);
@@ -148,7 +150,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                     writer.WriteRawValue(number.ToString("R", CultureInfo.InvariantCulture));
             }
 
-            // long に収まる整数は数字で、収まらない整数は指数表記（1E+20）で書く。どちらも小数点を付けない
+            // 絶対値が LongLimit（long の上限 2^63 より少し小さい）未満の整数は、数字だけで書く。
+            // それ以上は "R" の指数表記になり、仮数に小数点が入ることがある（1E+20、1.5E+20）。末尾に「.0」は付かない。
             const double LongLimit = 9.2e18;
 
             static bool IsIntegral(double number)
