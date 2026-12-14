@@ -30,7 +30,7 @@ namespace Hackathon26Win07.Game.TypeI
         readonly Subject<Unit> pauseToggled = new Subject<Unit>();
 
         // 接続後に、押下のボタンをまだすべて確かめていない機器。確かめる前に押されていたボタンを押下にしない。
-        readonly HashSet<InputDevice> awaitingFirstReport = new HashSet<InputDevice>();
+        readonly HashSet<InputDevice> devicesCheckingButtons = new HashSet<InputDevice>();
         // 接続後の報告で、押されているかを確かめたボタン。報告が分かれて届いても、ボタンごとに最初に読めた値で決める。
         readonly HashSet<InputControl> checkedSinceConnect = new HashSet<InputControl>();
         // 接続後につまみの軸を含む報告が届いた機器。ここにある間だけ、つまみの値を有効値として扱う。
@@ -132,7 +132,7 @@ namespace Hackathon26Win07.Game.TypeI
             interact.canceled -= onButtonReleased;
             interact.performed -= onInteract;
 
-            awaitingFirstReport.Clear();
+            devicesCheckingButtons.Clear();
             checkedSinceConnect.Clear();
             reportedKnobDevices.Clear();
             awaitingKnobSync.Clear();
@@ -176,13 +176,13 @@ namespace Hackathon26Win07.Game.TypeI
             {
                 case InputDeviceChange.Added:
                 case InputDeviceChange.Reconnected:
-                    awaitingFirstReport.Add(device);
+                    devicesCheckingButtons.Add(device);
                     checkedSinceConnect.RemoveWhere(control => control.device == device);
                     reportedKnobDevices.Remove(device);
                     break;
                 case InputDeviceChange.Removed:
                 case InputDeviceChange.Disconnected:
-                    awaitingFirstReport.Remove(device);
+                    devicesCheckingButtons.Remove(device);
                     checkedSinceConnect.RemoveWhere(control => control.device == device);
                     reportedKnobDevices.Remove(device);
                     heldSinceConnect.RemoveWhere(control => control.device == device);
@@ -196,14 +196,14 @@ namespace Hackathon26Win07.Game.TypeI
             if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
 
             if (ContainsKnobValue(eventPtr, device)) reportedKnobDevices.Add(device);
-            if (!awaitingFirstReport.Contains(device)) return;
+            if (!devicesCheckingButtons.Contains(device)) return;
 
             // 報告に値が無いボタン（そのバイトを含まない差分など）は、値が届く報告まで待たせる。
             var allChecked = HoldIfPressed(interact, device, eventPtr);
             allChecked &= HoldIfPressed(togglePause, device, eventPtr);
             if (!allChecked) return;
 
-            awaitingFirstReport.Remove(device);
+            devicesCheckingButtons.Remove(device);
             checkedSinceConnect.RemoveWhere(control => control.device == device);
         }
 
