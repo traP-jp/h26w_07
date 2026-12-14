@@ -1,6 +1,7 @@
+using System;
 using Cysharp.Threading.Tasks;
 using Hackathon26Win07.Contracts.Common;
-using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Result;
 using UnityEngine.UIElements;
 using VContainer;
 using VContainer.Unity;
@@ -23,32 +24,38 @@ namespace Hackathon26Win07.CompositionRoot
         }
     }
 
-    sealed class StubResultView : IStartable
+    sealed class StubResultView : IStartable, IDisposable
     {
         readonly StubPanel panel;
-        readonly ISceneNavigator scenes;
-        readonly IResultQuery query;
+        readonly IResultHandler handler;
+        Button back;
 
-        public StubResultView(StubPanel panel, ISceneNavigator scenes, IResultQuery query)
+        public StubResultView(StubPanel panel, IResultHandler handler)
         {
             this.panel = panel;
-            this.scenes = scenes;
-            this.query = query;
+            this.handler = handler;
         }
 
         public void Start()
         {
             panel.Mount();
-            if (query.TryGetLatest(out var latest))
+            if (handler.TryGetLatest(out var display))
             {
-                var stats = latest.Result.Statistics;
-                var quality = stats.AverageQuality?.ToString("0%") ?? "--%";
+                var stats = display.Statistics;
                 panel.Main.Add(StubPanel.Title($"Score   {stats.Score}"));
-                panel.Main.Add(new Label($"Served   {stats.SuccessCount}     Failed   {stats.FailureCount}     Quality   {quality}"));
-                panel.Main.Add(new Label($"Best score   {latest.HighScore.Current}"));
+                panel.Main.Add(new Label($"Served   {stats.SuccessCount}     Failed   {stats.FailureCount}     Quality   {display.AverageQualityText}"));
+                panel.Main.Add(new Label($"Best score   {display.HighScore.Current}"));
             }
             else panel.Main.Add(StubPanel.Title("No result yet"));
-            panel.Main.Add(StubPanel.ActionButton("return-start", "Back to title", () => panel.Navigate(scenes.GoToStartAsync).Forget()));
+            back = StubPanel.ActionButton("return-start", "Back to title", ReturnToStart);
+            panel.Main.Add(back);
+        }
+
+        void ReturnToStart() => panel.Navigate(handler.ReturnToStartAsync).Forget();
+
+        public void Dispose()
+        {
+            if (back != null) back.clicked -= ReturnToStart;
         }
     }
 }
