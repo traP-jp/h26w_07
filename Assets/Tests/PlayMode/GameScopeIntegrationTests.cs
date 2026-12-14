@@ -20,6 +20,7 @@ using NUnit.Framework;
 using R3;
 using UnityEngine.InputSystem;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -102,16 +103,11 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         T Get<T>() => scope.Container.Resolve<T>();
 
-        void Build(GameContent content = null, Action<StageLayout> configure = null)
+        void Build(GameContent content = null, Action<StageLayout> configure = null, IAudioOutput audio = null)
         {
             var scene = SceneManager.CreateScene($"W33-{Guid.NewGuid():N}");
             scenes.Add(scene);
             SceneManager.SetActiveScene(scene);
-            new GameObject("Camera", typeof(Camera)) { tag = "MainCamera" };
-            new GameObject("Board", typeof(BoardView));
-            HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
-            menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
-            settings = Object.Instantiate(Resources.Load<GameObject>("SettingsView")).GetComponent<SettingsView>();
             var go = new GameObject("Game");
             go.SetActive(false);
             var stage = go.AddComponent<StageLayout>();
@@ -124,12 +120,23 @@ namespace Hackathon26Win07.Tests.PlayMode
                 serialized.FindProperty(name).objectReferenceValue = shape;
             }
             serialized.ApplyModifiedPropertiesWithoutUndo();
+            StartScope(go, content, audio);
+        }
+
+        void StartScope(GameObject go, GameContent content, IAudioOutput audio = null)
+        {
+            new GameObject("Camera", typeof(Camera)) { tag = "MainCamera" };
+            new GameObject("Board", typeof(BoardView));
+            HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
+            menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
+            settings = Object.Instantiate(Resources.Load<GameObject>("SettingsView")).GetComponent<SettingsView>();
             scope = go.AddComponent<GameLifetimeScope>();
             using (LifetimeScope.Enqueue(builder =>
             {
                 builder.RegisterInstance<IGameSessionRegistry>(root);
                 builder.RegisterInstance<IGameResultSink>(root.Results);
                 builder.RegisterInstance<ISceneNavigator>(root);
+                if (audio != null) builder.RegisterInstance<IAudioPlayer>(new AudioPlayer(audio));
                 if (content != null)
                 {
                     builder.RegisterInstance<IGameRulesProvider>(content);
@@ -145,6 +152,198 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(root.Begun.Count, Is.EqualTo(scenes.Count));
         }
 
+        // W33-03。納品音が未配置の場合だけ、実 AudioPlayer が読む ID に検証用の仮音を置く。
+        public sealed class SuccessSound : IPrebuildSetup, IPostBuildCleanup
+        {
+            const string Prefix = "Assets/Tests/Editor/W33_Audio_";
+            const string Sample = "Assets/Audio/Resources/Audio/placeholder_se.wav";
+
+            public void Setup()
+            {
+                if (Resources.Load<AudioClip>("Audio/" + AudioIds.DeliverySucceeded) != null) return;
+                var folder = Prefix + Guid.NewGuid().ToString("N");
+                var path = folder + "/Resources/Audio/" + AudioIds.DeliverySucceeded + ".wav";
+                SessionState.SetString(typeof(SuccessSound).FullName, folder);
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                AssetDatabase.Refresh();
+                if (!AssetDatabase.CopyAsset(Sample, path)) throw new InvalidOperationException(path);
+            }
+
+            public void Cleanup()
+            {
+                var key = typeof(SuccessSound).FullName;
+                var folder = SessionState.GetString(key, "");
+                if (!folder.StartsWith(Prefix, StringComparison.Ordinal) ||
+                    !Guid.TryParseExact(folder.Substring(Prefix.Length), "N", out _)) return;
+                if (!AssetDatabase.DeleteAsset(folder)) throw new InvalidOperationException(folder);
+                SessionState.EraseString(key);
+            }
+        }
+
+        sealed class AudioProbe : IAudioOutput
+        {
+            public readonly List<AudioClip> Played = new List<AudioClip>();
+            public void PlaySe(AudioClip clip) => Played.Add(clip);
+            public void PlayBgm(AudioClip clip) { }
+            public void StopBgm() { }
+            public void StartLoopSe(AudioClip clip) { }
+            public void StopLoopSe() { }
+        }
+
+        [UnityTest, PrebuildSetup(typeof(SuccessSound)), PostBuildCleanup(typeof(SuccessSound))]
+        public IEnumerator W33_03_実入力で一皿を納品して一度だけ加点と成功音を受け取り退出する()
+        {
+            var input = new InputTestFixture();
+            input.Setup();
+            try
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                var mouse = InputSystem.AddDevice<Mouse>();
+                var sound = Resources.Load<AudioClip>("Audio/" + AudioIds.DeliverySucceeded);
+                Assert.That(sound, Is.Not.Null);
+                var audio = new AudioProbe();
+                var sample = ContentData.Read(ReadSample);
+                sample.Balance.Core.Session.DurationSec = 15;
+                Build(new GameContent(sample, "normal"), stage =>
+                {
+                    stage.PotSpawn = stage.FireSpawn = new Vector2(0.5f, 4);
+                    stage.SetPort(4, new Vector2(12, 4));
+                }, audio);
+                yield return null;
+
+                var driver = Get<FixedTickDriver>();
+                var output = Get<IGameOutput>();
+                var reader = Get<IInputSessionReader>();
+                var hud = Get<HudView>();
+                int completed = 0, delivered = 0;
+                var scores = new List<int>();
+                using var changes = output.World.Select(w => w.Statistics.Score).DistinctUntilChanged().Subscribe(scores.Add);
+                using var events = output.Events.Subscribe(e =>
+                {
+                    if (e is DishCompleted) completed++;
+                    if (e is DeliverySucceeded) delivered++;
+                });
+
+                // フレームレートによらず、入力を配信した後で実 Driver を1 Tickずつ進める。
+                WorldState World() => output.World.CurrentValue;
+                void Tick() => driver.Advance(1d / GameRules.TicksPerSecond);
+                void Keys(params Key[] keys)
+                {
+                    InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(keys));
+                    InputSystem.Update();
+                    Tick();
+                }
+
+                Tick();
+                Assert.That(World().Order.Arrived, Is.True);
+                Assert.That(World().Pot.HasOrder, Is.False);
+                Assert.That(World().Statistics.Score, Is.Zero);
+                Keys(Key.LeftShift);
+                Assert.That(World().Pot.HasOrder, Is.True);
+                Keys();
+
+                float sensitivity = Get<ISettingsReader>().WheelSensitivity.CurrentValue;
+                float notches = 0.5f / (sensitivity * GameInputPresenter.PowerPerWheelNotch);
+                input.Set(mouse.scroll, new Vector2(0, notches), queueEventOnly: true);
+                InputSystem.Update();
+                Tick();
+                Assert.That(World().Fire.Power, Is.EqualTo(0.5f).Within(0.001f));
+                for (int i = 0; i < 3 * GameRules.TicksPerSecond && completed == 0; i++) Tick();
+                Assert.That(completed, Is.EqualTo(1));
+                Assert.That(World().Pot.HasOrder, Is.True);
+                Assert.That(World().Statistics.Score, Is.Zero);
+
+                Keys(Key.D);
+                for (int i = 0; i < 2 * GameRules.TicksPerSecond && World().Pot.Position.X < 11.45f; i++) Tick();
+                Keys();
+                Assert.That(World().Pot.Position.X, Is.EqualTo(11.5f).Within(0.01f));
+                Assert.That(World().Order.Progress, Is.GreaterThanOrEqualTo(1f));
+                Assert.That(World().Statistics.SuccessCount, Is.Zero);
+                Assert.That(audio.Played, Is.Empty);
+                Keys(Key.LeftShift);
+                Assert.That(World().Pot.HasOrder, Is.False);
+                int score = World().Statistics.Score;
+                Assert.That(score, Is.Positive);
+                Keys();
+                for (int i = 0; i < 10; i++) Tick();
+                Assert.That(World().Statistics.Score, Is.EqualTo(score));
+                Assert.That(World().Statistics.SuccessCount, Is.EqualTo(1));
+                Assert.That(delivered, Is.EqualTo(1));
+                Assert.That(scores, Is.EqualTo(new[] { 0, score }));
+                Assert.That(hud.ScoreText.text, Is.EqualTo(score.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                Assert.That(audio.Played, Is.EqualTo(new[] { sound }));
+                Assert.That(Get<IHudHandler>().Hud.CurrentValue.Score, Is.EqualTo(score));
+
+                driver.Exit();
+                Assert.That(root.Ended, Is.EqualTo(root.Begun));
+                var before = World();
+                string displayed = hud.ScoreText.text;
+                Assert.That(Get<BoardPresenter>().TryGetView("pot", out var pot), Is.True);
+                var position = pot.transform.position;
+                Keys(Key.A, Key.LeftShift);
+                Assert.That(pot.transform.position, Is.EqualTo(position));
+                Assert.That(reader.TryTake(out _), Is.False);
+                Assert.That(World(), Is.SameAs(before));
+                Assert.That(hud.ScoreText.text, Is.EqualTo(displayed));
+                Assert.That(audio.Played.Count, Is.EqualTo(1));
+            }
+            finally
+            {
+                scope?.Dispose();
+                input.TearDown();
+            }
+        }
+
+        const string PortScene = "Hackathon26Win07.Tests.EditMode.PortSceneSetup";
+
+        [UnityTest, PrebuildSetup(PortScene), PostBuildCleanup(PortScene)]
+        public IEnumerator W33_07_保存前の受取口では受け取れない() => CheckSavedPort(false);
+
+        [UnityTest, PrebuildSetup(PortScene), PostBuildCleanup(PortScene)]
+        public IEnumerator W33_07_保存した印の位置で受け取れる() => CheckSavedPort(true);
+
+        IEnumerator CheckSavedPort(bool moveToNewPort)
+        {
+            var path = SessionState.GetString(PortScene, "");
+            Assert.That(path, Is.Not.Empty);
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Additive));
+            var scene = SceneManager.GetSceneByPath(path);
+            scenes.Add(scene);
+            SceneManager.SetActiveScene(scene);
+            var stage = scene.GetRootGameObjects().Single(o => o.GetComponent<StageLayout>() != null);
+            StartScope(stage, new GameContent(ContentData.Read(ReadSample), "normal"));
+            Assert.That(Get<LayoutRule>().Ports[0], Is.EqualTo(new Vec2(0, 4)));
+            Assert.That(Get<HitShapeSet>().Port.Radius, Is.EqualTo(0.35f));
+            yield return null;
+
+            var driver = Get<FixedTickDriver>();
+            var writer = Get<IInputSessionWriter>();
+            var world = Get<IGameOutput>().World;
+            const double period = 1d / GameRules.TicksPerSecond;
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.Order.Arrived, Is.True);
+            Assert.That(world.CurrentValue.Order.PickupPortIndex, Is.Zero);
+            var projection = new StageProjection(Get<PresentationCatalog>().Stage);
+            var expected = projection.ToWorld(new Vector2(0, 4));
+            Assert.That(Get<BoardPresenter>().TryGetView("port.0.highlight", out var mark), Is.True);
+            Assert.That(Vector2.Distance(mark.transform.position, expected), Is.LessThan(0.0001f));
+
+            Assert.That(world.CurrentValue.Pot.Position, Is.EqualTo(new Vec2(0.5f, 5)));
+            if (moveToNewPort)
+            {
+                writer.SetPotMove(new Vector2F(0, -1));
+                for (int i = 0; i < GameRules.TicksPerSecond / 6; i++) driver.Advance(period);
+                writer.SetPotMove(default);
+                Assert.That(world.CurrentValue.Pot.Position.Z, Is.EqualTo(4).Within(0.001f));
+            }
+            writer.PressInteract();
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.EqualTo(moveToNewPort));
+        }
+
+        static byte[] ReadSample(string file) =>
+            Resources.Load<TextAsset>("W38/" + System.IO.Path.GetFileNameWithoutExtension(file)).bytes;
+
         [UnityTest]
         public IEnumerator W33_06_適温帯Aの中では調理が進む() => CheckTargetBand(125, 150, true);
 
@@ -153,15 +352,12 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         IEnumerator CheckTargetBand(float min, float max, bool shouldProgress)
         {
-            byte[] Read(string file) =>
-                Resources.Load<TextAsset>("W38/" + System.IO.Path.GetFileNameWithoutExtension(file)).bytes;
-
             // 難易度設定のない一品の見本は受取口が先頭で固定。起動前に中火の上下限だけ異なる入力を用意する。
-            var balance = ContentData.Read(Read).Balance;
+            var balance = ContentData.Read(ReadSample).Balance;
             balance.Core.HeatLevels.Mid.MinTemp = min;
             balance.Core.HeatLevels.Mid.MaxTemp = max;
             var bytes = ContentJson.ToBytes(balance);
-            var data = ContentData.Read(file => file == ContentFiles.Balance ? bytes : Read(file));
+            var data = ContentData.Read(file => file == ContentFiles.Balance ? bytes : ReadSample(file));
             Build(new GameContent(data, "normal"), stage =>
             {
                 stage.PotSpawn = stage.FireSpawn = new Vector2(0.5f, 4);
