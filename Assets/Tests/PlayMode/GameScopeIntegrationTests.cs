@@ -13,6 +13,7 @@ using Hackathon26Win07.Game.TypeI;
 using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
 using Hackathon26Win07.Infrastructure;
+using Hackathon26Win07.Infrastructure.Content;
 using Hackathon26Win07.Result;
 using Hackathon26Win07.Settings;
 using NUnit.Framework;
@@ -101,7 +102,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         T Get<T>() => scope.Container.Resolve<T>();
 
-        void Build()
+        void Build(GameContent content = null, Action<StageLayout> configure = null)
         {
             var scene = SceneManager.CreateScene($"W33-{Guid.NewGuid():N}");
             scenes.Add(scene);
@@ -115,6 +116,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             go.SetActive(false);
             var stage = go.AddComponent<StageLayout>();
             stage.SetPort(0, new Vector2(0, 4));
+            configure?.Invoke(stage);
             using var serialized = new SerializedObject(stage);
             foreach (string name in new[] { "pot", "fire", "bugPrefab", "fallingPrefab" })
             {
@@ -128,6 +130,11 @@ namespace Hackathon26Win07.Tests.PlayMode
                 builder.RegisterInstance<IGameSessionRegistry>(root);
                 builder.RegisterInstance<IGameResultSink>(root.Results);
                 builder.RegisterInstance<ISceneNavigator>(root);
+                if (content != null)
+                {
+                    builder.RegisterInstance<IGameRulesProvider>(content);
+                    builder.RegisterInstance(content.Catalog);
+                }
             }))
                 go.SetActive(true);
             Assert.That(Get<IGameOutput>(), Is.SameAs(Get<IGameStatusReader>()));
@@ -136,6 +143,62 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Get<LayoutRule>().Ports[0].Z, Is.EqualTo(4));
             Assert.That(Get<IBoardHandler>().Board.CurrentValue.Ports[0].Position.Z, Is.EqualTo(4));
             Assert.That(root.Begun.Count, Is.EqualTo(scenes.Count));
+        }
+
+        [UnityTest]
+        public IEnumerator W33_06_適温帯Aの中では調理が進む() => CheckTargetBand(125, 150, true);
+
+        [UnityTest]
+        public IEnumerator W33_06_適温帯Bより低いと調理が進まない() => CheckTargetBand(145, 155, false);
+
+        IEnumerator CheckTargetBand(float min, float max, bool shouldProgress)
+        {
+            byte[] Read(string file) =>
+                Resources.Load<TextAsset>("W38/" + System.IO.Path.GetFileNameWithoutExtension(file)).bytes;
+
+            // 難易度設定のない一品の見本は受取口が先頭で固定。起動前に中火の上下限だけ異なる入力を用意する。
+            var balance = ContentData.Read(Read).Balance;
+            balance.Core.HeatLevels.Mid.MinTemp = min;
+            balance.Core.HeatLevels.Mid.MaxTemp = max;
+            var bytes = ContentJson.ToBytes(balance);
+            var data = ContentData.Read(file => file == ContentFiles.Balance ? bytes : Read(file));
+            Build(new GameContent(data, "normal"), stage =>
+            {
+                stage.PotSpawn = stage.FireSpawn = new Vector2(0.5f, 4);
+            });
+            yield return null;
+
+            var writer = Get<IInputSessionWriter>();
+            var driver = Get<FixedTickDriver>();
+            var world = Get<IGameOutput>().World;
+            const double period = 1d / GameRules.TicksPerSecond;
+            writer.SetPowerTarget(0.5f);
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.Order.Arrived, Is.True);
+            writer.PressInteract();
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.True);
+            Assert.That(world.CurrentValue.Order.Progress, Is.Zero);
+
+            driver.Advance(period);
+            var state = world.CurrentValue;
+            Assert.That(state.Order.DishId, Is.EqualTo("fried_rice"));
+            Assert.That(state.Order.StepId, Is.EqualTo("fry"));
+            Assert.That(state.Pot.Position, Is.EqualTo(new Vec2(0.5f, 4)));
+            Assert.That(state.Fire.Position, Is.EqualTo(state.Pot.Position));
+            Assert.That(state.Fire.Power, Is.EqualTo(0.5f));
+            Assert.That(state.Pot.Temperature, Is.EqualTo(137.5f));
+            if (shouldProgress) Assert.That(state.Order.Progress, Is.Positive);
+            else Assert.That(state.Order.Progress, Is.Zero);
+
+            var hud = Get<IHudHandler>().Hud.CurrentValue;
+            Assert.That(hud.HasTargetBand, Is.True);
+            Assert.That(hud.TargetMinTemperature, Is.EqualTo(min));
+            Assert.That(hud.TargetMaxTemperature, Is.EqualTo(max));
+            var band = Get<HudView>().TargetBand;
+            Assert.That(band.gameObject.activeSelf, Is.True);
+            Assert.That(band.anchorMin.y, Is.EqualTo(min / 250f).Within(0.0001f));
+            Assert.That(band.anchorMax.y, Is.EqualTo(max / 250f).Within(0.0001f));
         }
 
         [UnityTest]
