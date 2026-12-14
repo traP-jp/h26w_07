@@ -75,8 +75,8 @@ namespace Hackathon26Win07.Game.Core
             // 受取Tickにはまだ皿がない。妨害・効果・調理は次の通常Tickから始める。
             if (held && rules.Difficulty != null && rules.RandomEventPolicyId != "none")
             {
-                DrawHazards(tick);
-                (hitFire, hitPot, oil) = DropWarnings(board, tick);
+                DrawHazards(tick, events);
+                (hitFire, hitPot, oil) = DropWarnings(board, tick, events);
             }
             HeatResult Heat(IceEffects previous, bool fire, bool pot) => CookingDispatcher.Heat(
                 new HeatInput(board.PotPosition, board.FirePosition, setting, previous, fire, pot),
@@ -90,6 +90,10 @@ namespace Hackathon26Win07.Game.Core
                 int mixed = MoveBugs(tick, board, heat.EffectivePower, events);
                 var cooked = CookingDispatcher.Advance(recipe, plate.HeatedTicks, plate.BurnPoints,
                     heat.Temperature, rules);
+                if (step != cooked.StepIndex)
+                    events.Add(new StepAdvanced(tick, recipe.Id, cooked.StepIndex));
+                if (plate.HeatedTicks < requiredTicks && cooked.HeatedTicks >= requiredTicks)
+                    events.Add(new DishCompleted(tick, recipe.Id, board.PotPosition));
                 step = cooked.StepIndex;
                 var reason = oil ? DishFailure.Oil : cooked.Failure switch
                 {
@@ -103,19 +107,28 @@ namespace Hackathon26Win07.Game.Core
             var inputOrder = new OrderInput(order, totals, board.TouchesSpecifiedPort, input.Pot.Interact, update);
             var result = OrderDispatcher.Step(inputOrder, recipe.TimeLimitTicks, requiredTicks,
                 recipe.BaseScore, rules.BugPenalty, rules.CustomerReactionTicks);
-            order = result.Order;
-            totals = result.Totals;
-            if (!held && order.Dish.HasValue)
+            // 同じTickで受け取っても、到着を先に一度だけ記録する。
+            if (order.UntilArrival > 0 && result.Order.UntilArrival == 0)
+                events.Add(new OrderArrived(tick, recipe.Id, pickup));
+            if (!held && result.Order.Dish.HasValue)
+            {
+                events.Add(new DishPickedUp(tick, recipe.Id, pickup));
                 nextBug = nextFall = tick + 1;
+            }
             if (result.Completed is DishResult completed)
             {
                 history = history.Record(completed.Quality, completed.Score > 0);
                 if (completed.Score > 0)
                     events.Add(new DeliverySucceeded(tick, completed.Score, (float)completed.Quality));
+                else
+                    events.Add(new DishFailed(tick, recipe.Id, board.PotPosition, FailureReason(completed.Failure)));
                 ClearHazards();
                 heat = Heat(default, false, false);
             }
 
+            // 反応が0Tickの場合も、元の皿の事象をすべて記録してから注文を切り替える。
+            order = result.Order;
+            totals = result.Totals;
             bool finished = tick == rules.DurationTicks;
             if (result.NeedsNextOrder)
             {
@@ -130,6 +143,16 @@ namespace Hackathon26Win07.Game.Core
                 new FireState(board.FirePosition, setting, heat.EffectivePower));
             return new TransitionResult(Current, events, finished ? new GameResult(stats) : null);
         }
+
+        static DishFailureReason FailureReason(DishFailure failure) => failure switch
+        {
+            DishFailure.Oil => DishFailureReason.Oil,
+            DishFailure.Burn => DishFailureReason.Burn,
+            DishFailure.Overcook => DishFailureReason.Overcook,
+            DishFailure.ZeroScore => DishFailureReason.ZeroScore,
+            DishFailure.Timeout => DishFailureReason.TimeUp,
+            _ => throw new ArgumentOutOfRangeException(nameof(failure))
+        };
 
         // 公開得点は int。極端な長時間・高得点設定で営業の途中に加算があふれるのを防ぐ。
         static void CheckScoreRange(GameRules rules)

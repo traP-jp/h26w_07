@@ -15,7 +15,7 @@ namespace Hackathon26Win07.Game.Core
         long? lastBug;
         int hazardId;
 
-        void DrawHazards(long tick)
+        void DrawHazards(long tick, List<GameEvent> events)
         {
             bool tryBug = tick == nextBug;
             bool tryFall = tick == nextFall;
@@ -41,11 +41,13 @@ namespace Hackathon26Win07.Game.Core
             {
                 var point = BoardDispatcher.ChoosePosition(rules, random);
                 random = point.Next;
-                warnings.Add(BoardDispatcher.Warn(++hazardId, kind, point.Position, tick, rule.WarningTicks));
+                var warning = BoardDispatcher.Warn(++hazardId, kind, point.Position, tick, rule.WarningTicks);
+                warnings.Add(warning);
+                events.Add(new FallingWarned(tick, warning.Id, FallName(kind), warning.Position));
             }
         }
 
-        (bool Fire, bool Pot, bool Oil) DropWarnings(BoardResult board, long tick)
+        (bool Fire, bool Pot, bool Oil) DropWarnings(BoardResult board, long tick, List<GameEvent> events)
         {
             bool fire = false, pot = false, oil = false;
             for (int i = warnings.Count - 1; i >= 0; --i)
@@ -56,10 +58,16 @@ namespace Hackathon26Win07.Game.Core
                 warnings.RemoveAt(i);
                 if (warning.Kind == FallingKind.Ice)
                 {
+                    if (fall.HitFire || fall.HitPot)
+                        events.Add(new IceHit(tick, warning.Id, warning.Position, fall.HitFire, fall.HitPot));
                     fire |= fall.HitFire;
                     pot |= fall.HitPot;
                 }
-                oil |= CookingDispatcher.IgnitesOil(warning.Kind, fall.HitFire);
+                else if (CookingDispatcher.IgnitesOil(warning.Kind, fall.HitFire))
+                {
+                    events.Add(new OilHitFire(tick, warning.Id, warning.Position));
+                    oil = true;
+                }
             }
             return (fire, pot, oil);
         }
@@ -82,6 +90,8 @@ namespace Hackathon26Win07.Game.Core
                     var point = contact.Bug.Position;
                     events.Add(new BugBurned(tick, bug.Id, new Vector2F(point.X, point.Z)));
                 }
+                else if (outcome.MixedCount > 0)
+                    events.Add(new BugMixedIn(tick, bug.Id, contact.Bug.Position));
                 mixed += outcome.MixedCount;
                 if (outcome.RemovedId != bug.Id) bugs[retained++] = contact.Bug;
             }
@@ -98,12 +108,14 @@ namespace Hackathon26Win07.Game.Core
             warnings.Clear();
         }
 
+        static string FallName(FallingKind kind) => kind == FallingKind.Ice ? "ice" : "oil";
+
         IEnumerable<HazardState> PublishHazards(long tick)
         {
             foreach (var bug in bugs)
                 yield return new HazardState(bug.Id, "bug", bug.Position, "moving", bug.ExitTick - tick);
             foreach (var item in warnings)
-                yield return new HazardState(item.Id, item.Kind == FallingKind.Ice ? "ice" : "oil",
+                yield return new HazardState(item.Id, FallName(item.Kind),
                     item.Position, "warning", item.ImpactTick - tick);
         }
     }
