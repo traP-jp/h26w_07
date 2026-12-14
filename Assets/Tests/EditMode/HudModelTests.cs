@@ -127,8 +127,10 @@ namespace Hackathon26Win07.Tests.EditMode
             var reacting = useCase.Build(World(pot: Pot(false),
                 order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, remainingTicks: 120),
                 customer: new CustomerState("c1", ReactionIds.Success, 60, 0.9f)));
+            // 反応が終わった客の Quality が残っていても、反応がなければ出さない
             var next = useCase.Build(World(pot: Pot(false),
-                order: Order("mapo_tofu", 0, new[] { 0f, 0f }, remainingTicks: 2400, arrived: false)));
+                order: Order("mapo_tofu", 0, new[] { 0f, 0f }, remainingTicks: 2400, arrived: false),
+                customer: new CustomerState("c1", null, 0, 0.5f)));
 
             Assert.That(cooking.Card.DishName, Is.EqualTo("炒飯"));
             Assert.That(cooking.Card.DishRemainingTicks, Is.EqualTo(300));
@@ -140,6 +142,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(next.ReactionId, Is.Null);
             Assert.That(next.ReactionQuality, Is.Null);
             Assert.That(next.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 0f, 0f }));
+            Assert.That(next.Card.Rows[0].Name, Is.EqualTo("fry"), "工程名が未登録なら工程IDを出す");
         }
 
         [Test]
@@ -176,6 +179,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(hud.Card, Is.Null);
             Assert.That(hud.PortsHighlighted, Is.False);
             Assert.That(hud.HasTargetBand, Is.False);
+            Assert.That(hud.TargetMinTemperature, Is.EqualTo(0f));
+            Assert.That(hud.TargetMaxTemperature, Is.EqualTo(0f));
             Assert.That(hud.ReactionId, Is.EqualTo(ReactionIds.Angry));
             Assert.That(hud.ReactionQuality, Is.EqualTo(0f));
         }
@@ -238,6 +243,31 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void W15_03_設定画面が開いている間は再開と途中退出を受け付けない()
+        {
+            using var output = new FakeGameOutput(World());
+            var control = new FakeGameControl();
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), control, settings))
+            {
+                output.SetStatus(GameStatus.Paused);
+                handler.OpenSettings();
+
+                handler.Resume();
+                handler.ExitToTitle();
+                Assert.That(control.Requests, Is.Empty, "設定画面が開いている間は再開を渡さない");
+                Assert.That(control.ExitCount, Is.EqualTo(0), "設定画面が開いている間は途中退出を渡さない");
+
+                // 設定画面を閉じれば、また受け付ける
+                settings.Close();
+                handler.Resume();
+                handler.ExitToTitle();
+                Assert.That(control.Requests, Is.EqualTo(new[] { ControlRequest.Resume }));
+                Assert.That(control.ExitCount, Is.EqualTo(1));
+            }
+        }
+
+        [Test]
         public void W15_03_営業中のメニュー操作は契約に渡さない()
         {
             using var output = new FakeGameOutput(World());
@@ -272,6 +302,29 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(control.Requests, Is.Empty);
                 Assert.That(settings.OpenCount, Is.EqualTo(0));
             }
+        }
+
+        [Test]
+        public void W15_03_破棄した後はメニューの操作を契約に渡さない()
+        {
+            using var output = new FakeGameOutput(World());
+            var control = new FakeGameControl();
+            using var settings = new FakeSettingsScreen();
+            // 破棄した後の呼び出しをわざと確かめるため、using を使わず2回 Dispose する
+#pragma warning disable IDISP016, IDISP017
+            var handler = new HudHandler(output, UseCase(), control, settings);
+            output.SetStatus(GameStatus.Paused);
+
+            handler.Dispose();
+            handler.Dispose();
+            handler.ExitToTitle();
+            handler.Resume();
+            handler.OpenSettings();
+#pragma warning restore IDISP016, IDISP017
+
+            Assert.That(control.ExitCount, Is.EqualTo(0));
+            Assert.That(control.Requests, Is.Empty);
+            Assert.That(settings.OpenCount, Is.EqualTo(0));
         }
 
         [Test]
@@ -323,6 +376,14 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Assert.That(overheated.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 1f }));
             Assert.That(overheated.Card.CookState, Is.EqualTo(DishCookState.Overheated));
+        }
+
+        [Test]
+        public void W15_04_進捗バーは0未満を0で止める()
+        {
+            var hud = UseCase().Build(World(pot: Pot(true), order: Order("fried_rice", 0, new[] { -0.1f, 0f })));
+
+            Assert.That(hud.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 0f, 0f }));
         }
 
         [Test]
@@ -411,11 +472,15 @@ namespace Hackathon26Win07.Tests.EditMode
             var overheated = useCase.Build(World(pot: Pot(true),
                 order: Order("fried_rice", 1, new[] { 1f, 1.1f }, 1.07f, burnRatio: 0.3f)));
             var cooking = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 0, new[] { 0.5f, 0f })));
+            // 1 のすぐ下はまだ完成ではない（ほぼ 1 を完成とみなさない）
+            var almostDone = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 0.998f }, 0.999f)));
             var empty = useCase.Build(World(pot: Pot(false)));
 
             Assert.That(completed.Face, Is.EqualTo(PotFace.Completed));
             Assert.That(overheated.Face, Is.EqualTo(PotFace.Completed));
             Assert.That(cooking.Face, Is.EqualTo(PotFace.Normal));
+            Assert.That(almostDone.Face, Is.EqualTo(PotFace.Normal));
+            Assert.That(almostDone.Card.CookState, Is.EqualTo(DishCookState.Cooking));
             Assert.That(empty.Face, Is.EqualTo(PotFace.Normal));
         }
 
@@ -491,6 +556,9 @@ namespace Hackathon26Win07.Tests.EditMode
 
             public void Dispose()
             {
+                // 包みは中身を持たないが、持ち主として閉じておく（中身はこの後で閉じる）
+                world.Dispose();
+                countedStatus.Dispose();
                 WorldProperty.Dispose();
                 status.Dispose();
                 events.Dispose();
@@ -528,10 +596,13 @@ namespace Hackathon26Win07.Tests.EditMode
                 });
             }
 
-            // 中の Property は FakeGameOutput が閉じる
+            // 中の Property は FakeGameOutput が閉じる。
+            // 基底（R3 の ReadOnlyReactiveProperty）の Dispose は abstract で、呼べる base.Dispose がない
+#pragma warning disable IDISP010
             public override void Dispose()
             {
             }
+#pragma warning restore IDISP010
         }
 
         sealed class FakeGameControl : IGameControl
