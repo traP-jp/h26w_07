@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Hackathon26Win07.Contracts.Game
+{
+    public static class GameSlotIds
+    {
+        public const string Board = "field.board";
+        public const string LeftBelt = "field.belt.left";
+        public const string RightBelt = "field.belt.right";
+        public const string Port = "field.port";
+        public const string PortHighlight = "field.port_highlight";
+        public const string Backdrop = "field.backdrop";
+        public const string Pot = "kitchen.pot";
+        public const string Bug = "hazard.bug";
+        public const string Ice = "hazard.ice";
+        public const string Oil = "hazard.oil";
+        public const string Warning = "hazard.warning";
+        public const string Smoke = "effect.smoke";
+        public const string Flare = "effect.flare";
+        public const string Chill = "effect.chill";
+        public const string PotCalm = "character.pot.calm";
+        public const string PotHappy = "character.pot.happy";
+        public const string PotPanic = "character.pot.panic";
+        public const string ReactionGreat = "customer.reaction.great";
+        public const string ReactionGood = "customer.reaction.good";
+        public const string ReactionMeh = "customer.reaction.meh";
+        public const string ReactionAngry = "customer.reaction.angry";
+        public const string CustomerBody = "customer.body";
+        public const string Thermometer = "ui.thermometer";
+        public const string Knob = "ui.knob";
+        public const string HeatLow = "ui.heat_icon.low";
+        public const string HeatMid = "ui.heat_icon.mid";
+        public const string HeatHigh = "ui.heat_icon.high";
+        public const string MenuCard = "ui.menu_card";
+        public const string Balloon = "ui.balloon";
+
+        public static string Fire(int stage) => "kitchen.fire." + stage.ToString(CultureInfo.InvariantCulture);
+        public static string DishIngredients(string dishId) => $"dish.{dishId}.ingredients";
+        public static string DishCooking(string dishId) => $"dish.{dishId}.cooking";
+        public static string DishDone(string dishId) => $"dish.{dishId}.done";
+        public static string DishBurnt(string dishId) => $"dish.{dishId}.burnt";
+    }
+
+    public static class GameUiTextKeys
+    {
+        public const string TimeLeft = "ui.time_left";
+        public const string Score = "ui.score";
+        public const string Pause = "ui.pause";
+        public const string Resume = "ui.resume";
+        public const string ReturnToTitle = "ui.return_to_title";
+
+        public static IReadOnlyList<string> Required { get; } =
+            Array.AsReadOnly(new[] { TimeLeft, Score, Pause, Resume, ReturnToTitle });
+    }
+
+    public static class GameLineKeys
+    {
+        public const string PotDone = "line.pot.done";
+        public const string PotBurnWarning = "line.pot.burn_warning";
+
+        public static IReadOnlyList<string> Required { get; } = Array.AsReadOnly(new[] { PotDone, PotBurnWarning });
+    }
+}
