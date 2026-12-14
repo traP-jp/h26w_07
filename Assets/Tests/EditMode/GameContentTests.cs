@@ -4,6 +4,7 @@ using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Infrastructure.Content;
 using NUnit.Framework;
 using UnityEngine;
+using HeatLevel = Hackathon26Win07.Infrastructure.Content.HeatLevel;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
