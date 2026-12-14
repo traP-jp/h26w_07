@@ -9,6 +9,59 @@ using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Game.TypeI
 {
+    // Game Scope の外で届く、同期要求に応じない機器の初回報告も記録する。
+    // 値は保持せず、現在の接続で実際に報告された軸だけを覚える。
+    public sealed class KnobReportHistory : IDisposable
+    {
+        readonly InputAction knob;
+        readonly HashSet<InputControl> reported = new HashSet<InputControl>();
+        internal static KnobReportHistory Current { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Begin()
+        {
+            Current?.Dispose();
+            var action = InputSystem.actions?.FindAction("Fire/Knob");
+            if (action == null) return;
+            Current = new KnobReportHistory(action);
+            Application.quitting += Current.Dispose;
+        }
+
+        public KnobReportHistory(InputAction knob)
+        {
+            this.knob = knob ?? throw new ArgumentNullException(nameof(knob));
+            InputSystem.onEvent += Observe;
+            InputSystem.onDeviceChange += Forget;
+        }
+
+        void Observe(InputEventPtr input, InputDevice device)
+        {
+            if (!input.IsA<StateEvent>() && !input.IsA<DeltaStateEvent>()) return;
+            foreach (var control in knob.controls)
+                if (control.device == device && control is InputControl<float> axis &&
+                    !reported.Contains(control) && axis.ReadValueFromEvent(input, out _))
+                    reported.Add(control);
+        }
+
+        void Forget(InputDevice device, InputDeviceChange change)
+        {
+            if (change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
+                change == InputDeviceChange.Added || change == InputDeviceChange.Reconnected)
+                reported.RemoveWhere(control => control.device == device);
+        }
+
+        internal bool Contains(InputControl axis) => reported.Contains(axis);
+
+        public void Dispose()
+        {
+            InputSystem.onDeviceChange -= Forget;
+            InputSystem.onEvent -= Observe;
+            Application.quitting -= Dispose;
+            reported.Clear();
+            if (Current == this) Current = null;
+        }
+    }
+
     // Input System の Action と機器の接続を見張り、生の値を Presenter へ流す。
     // 受け取った InputActionAsset は、この View が破棄する。そのため Object.Instantiate で作った複製を渡す。
     // 元のアセット（InputSystem.actions など）を渡してはいけない（Edit モードではアセットを破棄できず例外になる）。
@@ -53,8 +106,13 @@ namespace Hackathon26Win07.Game.TypeI
         bool enabled;
         bool disposed;
 
-        public GameInputView(InputActionAsset actions)
+        readonly KnobReportHistory history;
+
+        public GameInputView(InputActionAsset actions) : this(actions, KnobReportHistory.Current) { }
+
+        public GameInputView(InputActionAsset actions, KnobReportHistory history)
         {
+            this.history = history;
             this.actions = actions ? actions : throw new ArgumentNullException(nameof(actions));
             // Map や Action が見つからず作れないときも、受け取った入力設定はこの View が破棄する。
             // 作れなければ Dispose が呼ばれず、RegisterTypeI で複製した入力設定が残るため。
@@ -115,16 +173,15 @@ namespace Hackathon26Win07.Game.TypeI
             foreach (var map in maps) map.Enable();
 
             // 有効化の前から繋がっているつまみの機器は、今の位置を送るよう頼み、届くまで指定なしとする。
-            // lastUpdateTime は付け直しても戻らず、付け直した直後の既定値0を有効値と取り違えるため。
-            // 同期に応じない機器だけは、状態が届いたことがあれば今の位置を有効値とする
-            // （H01 #81 で見直す。PR #141 の「残り」を参照）。
-            // 1つの機器に軸が複数割り当てられていても、同期を頼むのは1回だけにする。
+            // 同期に応じない場合だけ、接続後にその軸を受信していれば現在値を採用する。
+            var unsynced = new HashSet<InputDevice>();
             var visited = new HashSet<InputDevice>();
             foreach (var control in knob.controls)
             {
                 var device = control.device;
-                if (reportedKnobDevices.Contains(device) || !visited.Add(device)) continue;
-                if (!InputSystem.TrySyncDevice(device) && device.lastUpdateTime > 0) reportedKnobDevices.Add(device);
+                if (visited.Add(device) && !InputSystem.TrySyncDevice(device)) unsynced.Add(device);
+                if (unsynced.Contains(device) && history?.Contains(control) == true)
+                    reportedKnobDevices.Add(device);
             }
         }
 

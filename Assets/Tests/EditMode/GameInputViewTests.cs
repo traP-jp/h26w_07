@@ -23,7 +23,6 @@ namespace Hackathon26Win07.Tests.EditMode
         public override void Setup()
         {
             base.Setup();
-            // 状態が届いた機器を lastUpdateTime で見分けるので、時刻を0より先に進めておく。
             currentTime = 1;
             InputSystem.RegisterLayout<TestKnob>();
             InputSystem.RegisterLayout<TestKnobPad>();
@@ -208,21 +207,60 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        public void 未決_同期に応じないつまみは_Scope前に届いた位置を渡す()
+        public void W09_04_同期に応じないつまみは_Scope前に届いた位置を渡す()
         {
-            // 同期に応じない機器で、Scope を作る前に 0.70 の報告が届いていた。
-            // 今の動きを固定しているだけで、完了条件ではない。扱いは H01 #81 で決める（PR #141 の「残り」）。
-            // (a) にするときは、GameInputView.Enable の lastUpdateTime の分岐を消し、期待を「送らない」に変える。
+            var actions = TestInputActions.Create();
+            using var history = new KnobReportHistory(actions.FindAction("Fire/Knob", true));
             var knob = InputSystem.AddDevice<TestKnob>();
             InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.70f });
             InputSystem.Update();
 
-            using var view = new GameInputView(TestInputActions.Create());
+            using var view = new GameInputView(actions, history);
             using var presenter = new GameInputPresenter(view, handler);
             presenter.Start();
             InputSystem.Update();
             Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
             Assert.That(handler.KnobPositions[0], Is.EqualTo(0.70f).Within(Tolerance));
+        }
+
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void W09_02_入場前の方向だけの報告と軸の0を区別する(bool axis, bool reconnect)
+        {
+            var actions = TestInputActions.Create();
+            using var source = new GameInputView(actions);
+            using var history = new KnobReportHistory(actions.FindAction("Fire/Knob", true));
+            var pad = InputSystem.AddDevice<TestKnobPad>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            if (axis) InputSystem.QueueDeltaStateEvent(pad.position, 0f);
+            else InputSystem.QueueDeltaStateEvent(pad.button, (byte)1);
+            InputSystem.Update();
+            if (reconnect)
+            {
+                InputSystem.RemoveDevice(pad);
+                InputSystem.AddDevice(pad);
+                InputSystem.QueueDeltaStateEvent(pad.button, (byte)1);
+                InputSystem.Update();
+            }
+
+            using var game = new GameInputHandlerTests.RecordingGame();
+            using var view = new GameInputView(Object.Instantiate(actions), history);
+            using var presenter = new GameInputPresenter(view, game.Handler);
+            presenter.Start();
+            InputSystem.Update();
+            InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0, 1) });
+            InputSystem.Update();
+            if (axis && !reconnect)
+            {
+                Assert.That(game.Targets, Is.EqualTo(new float?[] { 0f }));
+                Assert.That(game.Deltas, Is.Empty);
+            }
+            else
+            {
+                Assert.That(game.Targets, Is.Empty);
+                Assert.That(game.Deltas, Is.EqualTo(new[] { GameInputPresenter.PowerPerWheelNotch }));
+            }
         }
 
         [Test]
