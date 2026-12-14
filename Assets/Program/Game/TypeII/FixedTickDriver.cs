@@ -15,6 +15,8 @@ namespace Hackathon26Win07.Game.TypeII
         readonly Queue<ControlRequest> pending = new Queue<ControlRequest>();
         double elapsedTicks;
         bool started;
+        int initialFrame;
+        public event Action ExitRequested;
         bool advancing;
         bool stopped;
 
@@ -26,7 +28,11 @@ namespace Hackathon26Win07.Game.TypeII
         }
 
         // 表示側の Initialize / Start で初期状態を購読してから通常更新を許可する。
-        public void PostStart() => started = true;
+        public void PostStart()
+        {
+            initialFrame = Time.frameCount;
+            started = true;
+        }
 
         public void Request(ControlRequest request)
         {
@@ -34,7 +40,11 @@ namespace Hackathon26Win07.Game.TypeII
         }
 
         // 表示の時間倍率から独立させる。非スケール時間には長いフレームの上限を明示的に適用する。
-        void ITickable.Tick() => AdvanceFrame(Time.unscaledDeltaTime, Time.maximumDeltaTime);
+        void ITickable.Tick()
+        {
+            // 初期表示フレームのロード時間は営業に算入しない。
+            if (Time.frameCount != initialFrame) AdvanceFrame(Time.unscaledDeltaTime, Time.maximumDeltaTime);
+        }
 
         internal void AdvanceFrame(float unscaledSeconds, float maximumSeconds) =>
             Advance(Math.Min(unscaledSeconds, maximumSeconds));
@@ -93,7 +103,13 @@ namespace Hackathon26Win07.Game.TypeII
             return changed;
         }
 
-        public void Exit() => Stop();
+        public void Exit()
+        {
+            if (simulation.Current.Status == GameStatus.Finished) return;
+            Stop();
+            // 遷移失敗後も停止を維持したまま再試行を受け付ける。
+            ExitRequested?.Invoke();
+        }
         public void Dispose() => Stop();
 
         void Stop()
