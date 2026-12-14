@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace Hackathon26Win07.Infrastructure.Content
@@ -10,6 +12,35 @@ namespace Hackathon26Win07.Infrastructure.Content
     {
         // 不正なバイト列を置換文字に変えずに、例外にする
         static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+        // 温度計は balance.json 単独で検査し、素材と文言は3ファイルが揃ってから照合する。
+        public static IReadOnlyList<ContentIssue> ValidateCatalog(Func<string, byte[]> readFile)
+        {
+            var bytes = ContentFiles.All.ToDictionary(file => file, readFile, StringComparer.Ordinal);
+            var issues = Validate(file => bytes[file]);
+            if (issues.Any(issue => issue.File == ContentFiles.Balance)) return issues;
+
+            string file = ContentFiles.Balance;
+            try
+            {
+                var balance = ContentData.Parse<BalanceData>(file, bytes[file]);
+                var rules = RulesBuilder.Build(balance.Core, "normal");
+                RulesBuilder.ValidateThermometer(balance.Presentation.Thermometer, rules);
+                if (issues.Count != 0) return issues;
+
+                var dishes = balance.Core.Dishes;
+                file = ContentFiles.Visuals;
+                SlotCatalog.GetSlots(dishes.Select(dish => dish.Id), ContentData.Parse<VisualsData>(file, bytes[file]));
+                file = ContentFiles.Text;
+                TextCatalog.Validate(dishes, ContentData.Parse<TextData>(file, bytes[file]));
+                return issues;
+            }
+            catch (InvalidDataException ex)
+            {
+                var error = new ContentIssue(ContentSeverity.Error, "catalog", file, 0, null, ex.Message);
+                return issues.Concat(new[] { error }).ToArray();
+            }
+        }
 
         // readFile はファイル名（balance.json など）を受け取り、中身をバイト列のまま返す。ファイルがなければ null を返す。
         // ファイルから読むときは ContentFiles.ReadFrom を使う。文字列で読むと、UTF-8 の誤りが置換文字に変わって見逃す

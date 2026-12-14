@@ -1,0 +1,36 @@
+{
+  "$schema": "../Schema/text.schema.json",
+  "names": {
+    "fried_rice": "チャーハン",
+    "fried_rice.fry": "炒める"
+  },
+  "ui": {
+    "ui.bgm_volume": "BGM音量",
+    "ui.cancel": "キャンセル",
+    "ui.close": "閉じる",
+    "ui.confirm": "決定",
+    "ui.confirm_reset": "最高得点をリセットしますか？",
+    "ui.high_score": "最高得点",
+    "ui.pause": "一時停止",
+    "ui.reset_failed": "最高得点をリセットできませんでした",
+    "ui.reset_high_score": "最高得点をリセット",
+    "ui.resume": "再開",
+    "ui.return_to_title": "タイトルへ戻る",
+    "ui.save_failed": "設定を保存できませんでした",
+    "ui.score": "得点",
+    "ui.se_volume": "SE音量",
+    "ui.settings": "設定",
+    "ui.start": "開始",
+    "ui.time_left": "残り時間",
+    "ui.wheel_sensitivity": "ホイール感度"
+  },
+  "lines": {
+    "line.pot.burn_warning": [
+      "焦げそう！"
+    ],
+    "line.pot.done": [
+      "できた！",
+      "完成！"
+    ]
+  }
+}

@@ -1,0 +1,114 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
+
+namespace Hackathon26Win07.Infrastructure.Content
+{
+    // 検証と変換は同じバイト列を使う。ファイルごとに Resources を読み直さない。
+    public sealed class ContentData
+    {
+        public BalanceData Balance { get; }
+        public VisualsData Visuals { get; }
+        public TextData Text { get; }
+
+        ContentData(BalanceData balance, VisualsData visuals, TextData text)
+        {
+            Balance = balance;
+            Visuals = visuals;
+            Text = text;
+        }
+
+        public static ContentData Read(Func<string, byte[]> readFile)
+        {
+            var bytes = ContentFiles.All.ToDictionary(file => file, readFile, StringComparer.Ordinal);
+            foreach (var issue in ContentValidator.Validate(file => bytes[file]))
+            {
+                // 準備中の CI が警告としているファイル欠落も、実行時は読み込みエラーにする。
+                if (issue.Severity == ContentSeverity.Error || issue.Code == "missing-file")
+                    throw new InvalidDataException($"{issue.File}:{issue.Line} {issue.Message}");
+            }
+
+            return new ContentData(
+                Parse<BalanceData>(ContentFiles.Balance, bytes[ContentFiles.Balance]),
+                Parse<VisualsData>(ContentFiles.Visuals, bytes[ContentFiles.Visuals]),
+                Parse<TextData>(ContentFiles.Text, bytes[ContentFiles.Text]));
+        }
+
+        internal static T Parse<T>(string file, byte[] bytes)
+        {
+            try
+            {
+                using var text = new StreamReader(new MemoryStream(bytes), Encoding.UTF8);
+                using var reader = new JsonTextReader(text)
+                {
+                    DateParseHandling = DateParseHandling.None,
+                    FloatParseHandling = FloatParseHandling.Decimal
+                };
+                var json = JObject.Load(reader, new JsonLoadSettings
+                {
+                    DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
+                });
+                var names = new CamelCaseNamingStrategy();
+                var resolver = new DefaultContractResolver { NamingStrategy = names };
+                var serializer = new JsonSerializer
+                {
+                    ContractResolver = resolver,
+                    MissingMemberHandling = MissingMemberHandling.Error,
+                    MetadataPropertyHandling = MetadataPropertyHandling.Ignore,
+                    ObjectCreationHandling = ObjectCreationHandling.Replace,
+                    Converters = { new StringEnumConverter(names, allowIntegerValues: false) }
+                };
+                CheckTypes(json, typeof(T), resolver);
+                return json.ToObject<T>(serializer);
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidDataException($"{file}: {ex.Message}", ex);
+            }
+        }
+
+        // Newtonsoft は数値に見える文字列や、小数から整数への丸めも受け入れる。
+        // DTO の宣言から読み取り時の型と正確なキー名を確認し、誤変換を防ぐ。
+        static void CheckTypes(JToken token, Type type, DefaultContractResolver resolver)
+        {
+            switch (resolver.ResolveContract(type))
+            {
+                case JsonObjectContract obj when token is JObject fields:
+                    foreach (var field in fields.Properties())
+                    {
+                        var property = obj.Properties.GetProperty(field.Name, StringComparison.Ordinal);
+                        if (property == null)
+                            throw new JsonSerializationException($"{field.Path} は未定義のキーです");
+                        if (field.Value.Type == JTokenType.Null && property.Required == Required.AllowNull)
+                            continue;
+                        CheckTypes(field.Value, property.PropertyType, resolver);
+                    }
+                    return;
+                case JsonDictionaryContract map when token is JObject entries:
+                    foreach (var entry in entries.Properties())
+                        CheckTypes(entry.Value, map.DictionaryValueType, resolver);
+                    return;
+                case JsonArrayContract list when token is JArray items:
+                    foreach (var item in items)
+                        CheckTypes(item, list.CollectionItemType, resolver);
+                    return;
+            }
+
+            bool valid = token.Type switch
+            {
+                JTokenType.Integer => type == typeof(int) || type == typeof(float) || type == typeof(decimal),
+                JTokenType.Float => type == typeof(float) || type == typeof(decimal),
+                JTokenType.Boolean => type == typeof(bool),
+                JTokenType.String => type == typeof(string) || (type.IsEnum &&
+                    Enum.GetNames(type).Any(name => resolver.GetResolvedPropertyName(name) == (string)token)),
+                _ => false
+            };
+            if (!valid) throw new JsonSerializationException($"{token.Path} は {type.Name} の値で指定します");
+        }
+    }
+}
