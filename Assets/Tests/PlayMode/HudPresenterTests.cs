@@ -365,7 +365,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator 温度が数でないときは_目印と適温帯を下の端に出し_温度の文字を伏せる()
         {
-            // Core は NaN を出さない前提。来ても NaN の位置や int の最小値を表示しないための表示の守り
+            // Core は NaN を出さない前提。来ても NaN の位置や化けた数（int に丸めた結果は環境で変わる）を表示しないための表示の守り
             _handler.HudValue.Value = Display(temperature: float.NaN, band: true, bandMin: float.NaN, bandMax: 120f);
             yield return null;
             Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f), "NaN は下の端");
