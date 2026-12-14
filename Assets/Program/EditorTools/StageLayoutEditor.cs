@@ -186,9 +186,12 @@ namespace Hackathon26Win07.EditorTools
                 logical = default;
                 return false;
             }
-            logical = new Vector2(
-                EditorStage.Round(Mathf.Clamp(raw.x, 0f, projection.Board.x)),
-                EditorStage.Round(Mathf.Clamp(raw.y, 0f, projection.Board.y)));
+            static float Snap(float value, float limit)
+            {
+                var rounded = EditorStage.Round(Mathf.Clamp(value, 0f, limit));
+                return rounded <= limit ? rounded : (float)(System.Math.Floor((double)limit * 100) / 100);
+            }
+            logical = new Vector2(Snap(raw.x, projection.Board.x), Snap(raw.y, projection.Board.y));
             return true;
         }
 

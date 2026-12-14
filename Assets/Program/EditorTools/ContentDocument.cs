@@ -51,6 +51,8 @@ namespace Hackathon26Win07.EditorTools
         readonly string directory;
         // 最後に読んだ、または保存したファイルの内容
         readonly Dictionary<string, string> loaded = new Dictionary<string, string>(StringComparer.Ordinal);
+        // 差分用は DTO を通した表記、競合検知用の loaded はディスク原文を保持する。
+        readonly Dictionary<string, string> baseline = new Dictionary<string, string>(StringComparer.Ordinal);
         readonly HashSet<string> dirty = new HashSet<string>(StringComparer.Ordinal);
         List<PendingChange> pending;
         // ReadSaved の結果。loaded が変わったら捨てる
@@ -86,6 +88,7 @@ namespace Hackathon26Win07.EditorTools
             try
             {
                 Current = Parse(loaded);
+                RememberBaseline(Current);
                 LoadError = null;
             }
             catch (InvalidDataException e)
@@ -93,6 +96,26 @@ namespace Hackathon26Win07.EditorTools
                 Current = null;
                 LoadError = e.Message;
             }
+        }
+
+        void RememberBaseline(ContentData data)
+        {
+            foreach (var file in ContentFiles.All)
+                baseline[file] = ContentJson.Format(Select(data, file));
+        }
+
+        internal string Original(string file) => loaded[file];
+
+        internal void ResumeEdits(IReadOnlyDictionary<string, string> originals, IReadOnlyDictionary<string, string> edits)
+        {
+            var source = Parse(originals);
+            var draft = Parse(edits);
+            foreach (var file in ContentFiles.All) loaded[file] = originals[file];
+            RememberBaseline(source);
+            savedRead = false;
+            Current = draft;
+            LoadError = null;
+            RecomputeDirty();
         }
 
         // ファイルにある内容（未保存の編集を含まない）。読めなければ null
@@ -141,8 +164,10 @@ namespace Hackathon26Win07.EditorTools
         {
             if (Current == null || files.Count == 0) return;
             ThrowIfConflict(files);
-            foreach (var file in files)
-                Write(file, Format(file));
+            var candidate = new Dictionary<string, string>(loaded, StringComparer.Ordinal);
+            foreach (var file in files) candidate[file] = Format(file);
+            ValidateProjection(Parse(candidate));
+            foreach (var file in files) Write(file, candidate[file]);
             RecomputeDirty();
         }
 
@@ -151,14 +176,15 @@ namespace Hackathon26Win07.EditorTools
         {
             if (Current == null) return;
             ThrowIfConflict(new[] { change.File });
-            var saved = JObject.Parse(loaded[change.File]);
-            CopyToken(JObject.Parse(Format(change.File)), saved, change.TokenPath);
+            var saved = ReadObject(baseline[change.File]);
+            CopyToken(ReadObject(Format(change.File)), saved, change.TokenPath);
             var texts = new Dictionary<string, string>(loaded, StringComparer.Ordinal)
             {
                 [change.File] = saved.ToString()
             };
             // DTO を通して整形する（キーの順も DTO の宣言順にそろう）
             var data = Parse(texts);
+            ValidateProjection(data);
             Write(change.File, ContentJson.Format(Select(data, change.File)));
             RecomputeDirty();
         }
@@ -167,11 +193,30 @@ namespace Hackathon26Win07.EditorTools
         public void RevertChange(PendingChange change)
         {
             if (Current == null) return;
-            var current = JObject.Parse(Format(change.File));
-            CopyToken(JObject.Parse(loaded[change.File]), current, change.TokenPath);
+            var current = ReadObject(Format(change.File));
+            CopyToken(ReadObject(baseline[change.File]), current, change.TokenPath);
             var texts = ContentFiles.All.ToDictionary(file => file,
                 file => file == change.File ? current.ToString() : Format(file), StringComparer.Ordinal);
-            Restore(texts);
+            var data = Parse(texts);
+            ValidateProjection(data);
+            Current = data;
+            RecomputeDirty();
+        }
+
+        static void ValidateProjection(ContentData data)
+        {
+            if (!EditorStage.TryCreate(data.Balance.Core.Board, data.Visuals.Stage, out _, out var error))
+                throw new InvalidDataException($"調理台を投影できません。関連する四隅をまとめて変更してください。{error}");
+        }
+
+        static JObject ReadObject(string text)
+        {
+            using var reader = new JsonTextReader(new StringReader(text))
+            {
+                FloatParseHandling = FloatParseHandling.Decimal,
+                DateParseHandling = DateParseHandling.None
+            };
+            return JObject.Load(reader);
         }
 
         string Format(string file) => ContentJson.Format(Select(Current, file));
@@ -214,6 +259,7 @@ namespace Hackathon26Win07.EditorTools
         {
             File.WriteAllText(Path.Combine(directory, file), text, new UTF8Encoding(false));
             loaded[file] = text;
+            baseline[file] = text;
             savedRead = false;
         }
 
@@ -224,7 +270,7 @@ namespace Hackathon26Win07.EditorTools
             if (Current == null) return;
             foreach (var file in ContentFiles.All)
             {
-                if (NormalizeNewlines(Format(file)) != NormalizeNewlines(loaded[file]))
+                if (Format(file) != baseline[file])
                     dirty.Add(file);
             }
         }
@@ -258,16 +304,7 @@ namespace Hackathon26Win07.EditorTools
             if (Current == null) return changes;
             foreach (var file in ContentFiles.All.Where(dirty.Contains))
             {
-                JToken before;
-                try
-                {
-                    before = loaded[file] == null ? null : JToken.Parse(loaded[file]);
-                }
-                catch (JsonException)
-                {
-                    before = null;
-                }
-                Diff(file, before, JToken.Parse(Format(file)), changes);
+                Diff(file, ReadObject(baseline[file]), ReadObject(Format(file)), changes);
             }
             return changes;
         }
@@ -287,7 +324,8 @@ namespace Hackathon26Win07.EditorTools
                 return;
             }
             if (before is JArray beforeArray && after is JArray afterArray &&
-                beforeArray.Count == afterArray.Count && !afterArray.All(token => token is JValue))
+                beforeArray.Count == afterArray.Count && !afterArray.All(token =>
+                    token.Type == JTokenType.Integer || token.Type == JTokenType.Float))
             {
                 for (int i = 0; i < afterArray.Count; i++)
                     Diff(file, beforeArray[i], afterArray[i], changes);
