@@ -111,6 +111,9 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(deliveries.Count, Is.EqualTo(1));
             Assert.That(deliveries[0].Tick, Is.EqualTo(100));
             Assert.That(deliveries[0].SeId, Is.EqualTo(EffectSeIds.DeliverySucceeded));
+            // 納品成功は対象も地点も持たない
+            Assert.That(deliveries[0].TargetId, Is.Null);
+            Assert.That(deliveries[0].Position, Is.Null);
             Assert.That(received.Count(r => r.SeId == EffectSeIds.DeliverySucceeded), Is.EqualTo(1));
         }
 
@@ -201,6 +204,9 @@ namespace Hackathon26Win07.Tests.EditMode
             var warnings = received.Where(r => r.Kind == EffectKind.NearBurnWarning).ToList();
             Assert.That(warnings.Count, Is.EqualTo(1));
             Assert.That(warnings[0].SeId, Is.EqualTo(EffectSeIds.NearBurnWarning));
+            // 公開状態から作る要求なので Tick を持たず、対象も持たない。地点は鍋
+            Assert.That(warnings[0].Tick, Is.Null);
+            Assert.That(warnings[0].TargetId, Is.Null);
             Assert.That(warnings[0].Position.Value.X, Is.EqualTo(6f));
             Assert.That(warnings[0].Position.Value.Z, Is.EqualTo(3f));
         }
@@ -276,14 +282,27 @@ namespace Hackathon26Win07.Tests.EditMode
                 output.WorldProperty.Value = World(false, "fried_rice", 0.6f, 0.9f);
                 Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(1));
 
-                output.WorldProperty.Value = Cooking(burnRatio: 0f, dishId: "mapo_tofu");
-                output.WorldProperty.Value = Cooking(burnRatio: 0.3f, dishId: "mapo_tofu");
-                Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(1));
+                // 空の鍋で超えていない状態に戻るので、すぐ次の皿が超えた状態で届いても改めて出る
+                output.WorldProperty.Value = Cooking(burnRatio: 0.9f, dishId: "mapo_tofu");
+                Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(2));
 
-                output.WorldProperty.Value = Cooking(burnRatio: 0.95f, dishId: "mapo_tofu");
+                // 次の皿が超えていない状態から始まる場合は、超えたときに出る
+                output.WorldProperty.Value = World(false, "mapo_tofu", 0.6f, 0.9f);
+                output.WorldProperty.Value = Cooking(burnRatio: 0f, dishId: "fried_rice");
+                output.WorldProperty.Value = Cooking(burnRatio: 0.3f, dishId: "fried_rice");
+                Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(2));
+
+                output.WorldProperty.Value = Cooking(burnRatio: 0.95f, dishId: "fried_rice");
             }
 
-            Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(2));
+            Assert.That(received.Count(r => r.Kind == EffectKind.NearBurnWarning), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void 焦げ警告は鍋に皿がなければ焦げ割合が残っていても出さない()
+        {
+            // 失敗の直後など、HasOrder=false で古い注文の焦げ割合が残っている公開状態
+            Assert.That(UseCase().IsNearBurn(World(false, "fried_rice", 0.5f, 0.9f)), Is.False);
         }
 
         [Test]
@@ -388,10 +407,19 @@ namespace Hackathon26Win07.Tests.EditMode
                 // 同じ Scope の中では同じインスタンスを返す（Transient ではない）
                 Assert.That(container.Resolve<IEffectHandler>(), Is.SameAs(root));
                 // Game Scope ごとに作り直す（Scoped）。子の Scope では別のインスタンスになる
+                var childCompleted = false;
+                IDisposable childSubscription;
                 using (var child = container.CreateScope(_ => { }))
                 {
-                    Assert.That(child.Resolve<IEffectHandler>(), Is.Not.SameAs(root));
+                    var handler = child.Resolve<IEffectHandler>();
+                    Assert.That(handler, Is.Not.SameAs(root));
+                    // W18 は OnCompleted を合図に調理音を止める。Scope の破棄で Handler が破棄されることを確かめる
+                    // 子の Scope より長く持ち、Scope の破棄で OnCompleted が届くのを待つ
+                    childSubscription = handler.CookingLoop.Subscribe(_ => { }, _ => childCompleted = true);
+                    Assert.That(childCompleted, Is.False);
                 }
+                Assert.That(childCompleted, Is.True, "子の Scope を破棄しても EffectHandler が破棄されなかった");
+                childSubscription.Dispose();
             }
         }
 

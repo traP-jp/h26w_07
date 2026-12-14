@@ -6,6 +6,8 @@ using R3;
 namespace Hackathon26Win07.Game.TypeIII
 {
     // 演出・SE の要求と調理ループの状態を、演出の Presenter（W18）へ渡す口。
+    // 購読者は演出の Presenter 1人を想定する。通知を受けた中で、同期に IGameOutput を再配信しない。
+    // 購読者が2人以上いて入れ子で値が変わると、後の購読者に古い値が最後に届く（R3 の Subject・ReactiveProperty の性質）
     public interface IEffectHandler
     {
         // 一度だけ出す演出と SE の要求。購読した後に起きた分だけ届き、過去の要求は保持も再送もしない
