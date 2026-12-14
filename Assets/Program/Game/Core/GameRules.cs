@@ -19,6 +19,7 @@ namespace Hackathon26Win07.Game.Core
         public float HeatingRange { get; }
         public IReadOnlyDictionary<string, DishRule> Dishes { get; }
         public IReadOnlyList<FlameStageRule> FlameStages { get; }
+        public float BugBurnThreshold => FlameStages.Count == 0 ? 0f : FlameStages[FlameStages.Count - 1].MinPower;
         public long BurnLimitTicks { get; }
         public float BurnRecoveryRate { get; }
         public float OvercookLimit { get; }
@@ -58,6 +59,14 @@ namespace Hackathon26Win07.Game.Core
             BugPenalty = bugPenalty;
             CustomerReactionTicks = customerReactionTicks;
             Bug = bug;
+            if (difficulty != null)
+            {
+                foreach (var candidate in difficulty.Dishes)
+                {
+                    if (!Dishes.ContainsKey(candidate.Id))
+                        throw new ArgumentException($"抽選候補の料理IDが未定義です（{candidate.Id}）。", nameof(difficulty));
+                }
+            }
             Difficulty = difficulty;
         }
     }

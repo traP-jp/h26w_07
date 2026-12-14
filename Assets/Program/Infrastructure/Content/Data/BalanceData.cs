@@ -139,9 +139,9 @@ namespace Hackathon26Win07.Infrastructure.Content
     [JsonObject(ItemRequired = Required.Always)]
     public sealed class HeatRangeData
     {
-        [Description("適温の下限（℃、境界を含む）")]
+        [Description("温度の下限（℃、境界を含む）")]
         public float MinTemp { get; set; }
-        [Description("適温の上限（℃、境界を含む）")]
+        [Description("温度の上限（℃、境界を含む）")]
         public float MaxTemp { get; set; }
     }
 
@@ -222,6 +222,8 @@ namespace Hackathon26Win07.Infrastructure.Content
     [JsonObject(ItemRequired = Required.Always)]
     public sealed class PresentationData
     {
+        [Description("表示専用の温度計の上下端（℃、全工程の適温帯を含む）")]
+        public HeatRangeData Thermometer { get; set; }
         public ReactionTiersData ReactionTiers { get; set; }
         [Description("煙を出す焦げの割合（%）")]
         public float NearBurnSmokePct { get; set; }

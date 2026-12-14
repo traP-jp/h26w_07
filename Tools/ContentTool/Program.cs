@@ -4,15 +4,16 @@ using System.Linq;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tool
 {
-    // 使い方: dotnet run --project Tools/ContentTool -- validate [リポジトリのルート]
-    // エラーがあれば終了コード 1。GitHub Actions の中では、結果を PR の注釈の形で出す。
+    // 使い方: dotnet run --project Tools/ContentTool -- validate|format [リポジトリのルート]
+    // validate: エラーがあれば終了コード 1。GitHub Actions の中では、結果を PR の注釈の形で出す。
+    // format: 3ファイルを決まった整形（制作データ管理設計書 8.3）で書き直す。読めなければ終了コード 1。
     public static class Program
     {
         public static int Main(string[] args)
         {
             if (args.Length == 0)
             {
-                Console.Error.WriteLine("使い方: validate [リポジトリのルート]");
+                Console.Error.WriteLine("使い方: validate|format [リポジトリのルート]");
                 return 2;
             }
             switch (args[0])
@@ -20,6 +21,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
                 case "validate":
                     return Validate(args.Length > 1 ? args[1] : ".");
                 case "format":
+                    return Format(args.Length > 1 ? args[1] : ".");
                 case "fix":
                 case "prune":
                 case "schema":
@@ -46,6 +48,25 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
             var warnings = issues.Count(i => i.Severity == ContentSeverity.Warning);
             Console.WriteLine($"content: エラー {errors} 件、警告 {warnings} 件");
             return errors > 0 ? 1 : 0;
+        }
+
+        static int Format(string root)
+        {
+            var directory = Path.Combine(root, ContentFiles.ResourcesDirectory);
+            try
+            {
+                var changed = ContentJson.FormatDirectory(directory);
+                foreach (var file in changed)
+                    Console.WriteLine($"整形した: {ContentFiles.ResourcesDirectory}/{file}");
+                Console.WriteLine(changed.Count == 0 ? "format: 変更なし" : $"format: {changed.Count} ファイルを整形した");
+                return 0;
+            }
+            catch (InvalidDataException e)
+            {
+                // 壊れたファイルは整形しない。validate で場所を確かめて直す
+                Console.Error.WriteLine($"format: 読めないので整形しなかった: {e.Message}");
+                return 1;
+            }
         }
 
         static string RepoPath(ContentIssue issue)
