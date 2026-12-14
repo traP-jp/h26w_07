@@ -192,6 +192,25 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest, Description("W23-03")]
+        public IEnumerator LateFailureAfterViewDestructionDoesNotAccessTheDestroyedButton()
+        {
+            var handler = new Handler { Latest = First(), Pending = new UniTaskCompletionSource<SceneTransitionResult>() };
+            using var scope = Mount(handler);
+            yield return null;
+            ClickBack();
+            Object.Destroy(view.gameObject);
+            yield return null;
+            Assert.That(view == null, Is.True);
+            Assert.That(handler.LastToken.IsCancellationRequested, Is.True);
+
+            // Scene の破棄後に遷移結果が届いても、残っている Scope から旧ボタンを操作しない。
+            Assert.That(handler.Pending.TrySetResult(SceneTransitionResult.Failed), Is.True);
+            yield return null;
+            LogAssert.NoUnexpectedReceived();
+            Assert.That(handler.Calls, Is.EqualTo(1));
+        }
+
+        [UnityTest, Description("W23-03")]
         public IEnumerator LateFailureCannotReactivateTheButtonOfADisposedScope()
         {
             var handler = new Handler { Latest = First(), Pending = new UniTaskCompletionSource<SceneTransitionResult>() };
