@@ -258,7 +258,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Initializeを2回呼んでも購読は1つで_Disposeした後は表示一覧が届いてもViewを作らない()
+        public IEnumerator Initializeを2回呼んでからDisposeしても前の購読は残らず_表示一覧が届いてもViewを作らない()
         {
             _presenter.Initialize();
             _presenter.Dispose();
