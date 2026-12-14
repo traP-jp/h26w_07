@@ -79,6 +79,8 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             _subscription?.Dispose();
             _subscription = null;
+            // 最新の一覧も手放し、Dispose の後に Rebuild されても管理から外れた View や影の画像を作らない
+            _current = null;
             ReleaseAll();
             _shadowSprites.Dispose();
         }
@@ -211,7 +213,7 @@ namespace Hackathon26Win07.Game.TypeIII
         }
 
         // 判定の輪郭（形状のずれを含む）を1点ずつ投影し、囲む四角に影を描く（12.3・12.5）。
-        // 輪郭の点は、地平線の上に出ると無限大に、越えると裏返った点になり、地平線のすぐ手前でも巨大になる。
+        // 輪郭の点は、地平線にちょうど乗る（射影の分母が 0）と無限大に、越えると裏返った点になり、地平線のすぐ手前でも巨大になる。
         // 輪郭の点が1つでも地平線の手前に無いとき、または影が調理台の絵全体より大きくなるときは、影を出さない
         void ShowShadow(EntityView view, HitShape shape, SlotVisual slot, Vector2 logical, Vector2 foot, float elevation)
         {

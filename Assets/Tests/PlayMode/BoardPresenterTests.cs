@@ -269,6 +269,21 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_presenter.Keys, Is.Empty, "管理する View も無い");
         }
 
+        [UnityTest]
+        public IEnumerator Disposeした後にRebuildを呼んでも_Viewを作らず管理もしない()
+        {
+            _board.Value = Display(hazards: new[] { Bug(1, 2, 2) });
+            Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.1" }));
+
+            _presenter.Dispose();
+            yield return null;
+            _presenter.Rebuild();
+            yield return null;
+
+            Assert.That(_view.transform.childCount, Is.EqualTo(0), "Dispose で最新の一覧も手放すので、作り直す View が無い");
+            Assert.That(_presenter.Keys, Is.Empty, "管理する View も無い");
+        }
+
         [Test]
         public void 指定口の強調は強調する口にだけ重ねる()
         {
