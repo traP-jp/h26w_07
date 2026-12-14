@@ -15,6 +15,65 @@ namespace Hackathon26Win07.Tests.EditMode
 {
     public sealed class GameInputViewTests : InputTestFixture
     {
+        [Test]
+        public void W09_05_再接続の分割報告中に受付を再開しても押しっぱなしを通知しない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            presenter.Start();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow, Key.LeftShift));
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+            InputSystem.RemoveDevice(keyboard);
+            InputSystem.Update();
+            InputSystem.AddDevice(keyboard);
+            QueueKeyByteDelta(keyboard, Key.RightArrow);
+            InputSystem.Update();
+            Assert.That(keyboard.leftShiftKey.CheckStateIsAtDefault(), Is.True);
+            view.Disable();
+            view.Enable();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow, Key.LeftShift));
+            InputSystem.Update();
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1), "Reconnected held Shift must not trigger a second interaction");
+            Release(keyboard.leftShiftKey);
+            Press(keyboard.leftShiftKey);
+            Assert.That(handler.Interacts, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void W09_05_分割報告の途中でScopeを作り直しても最初の押下を区別する()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var original = TestInputActions.Create();
+            using var source = new GameInputView(original, null);
+            using var history = new KnobReportHistory(original.FindAction("Fire/Knob", true));
+            using (var first = new GameInputView(Object.Instantiate(original), history))
+            using (var presenter = new GameInputPresenter(first, handler))
+            {
+                presenter.Start();
+                Press(keyboard.leftShiftKey);
+                Assert.That(handler.Interacts, Is.EqualTo(1));
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.Update();
+            }
+            InputSystem.AddDevice(keyboard);
+            QueueKeyByteDelta(keyboard, Key.RightArrow);
+            InputSystem.Update();
+            using var next = new GameInputView(Object.Instantiate(original), history);
+            using var again = new GameInputPresenter(next, handler);
+            again.Start();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+            next.Disable();
+            Release(keyboard.leftShiftKey);
+            next.Enable();
+            Press(keyboard.leftShiftKey);
+            Assert.That(handler.Interacts, Is.EqualTo(2));
+        }
+
         const float Tolerance = 1e-6f;
 
         RecordingInputHandler handler;
