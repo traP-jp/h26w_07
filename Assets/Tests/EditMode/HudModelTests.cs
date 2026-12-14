@@ -254,6 +254,27 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void W15_03_営業が終わった後はメニューを開かず操作も渡さない()
+        {
+            using var output = new FakeGameOutput(World());
+            var control = new FakeGameControl();
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), control, settings))
+            {
+                output.SetStatus(GameStatus.Finished);
+                Assert.That(handler.MenuOpen.CurrentValue, Is.False, "メニューは Paused の間だけ開く");
+
+                handler.ExitToTitle();
+                handler.Resume();
+                handler.OpenSettings();
+
+                Assert.That(control.ExitCount, Is.EqualTo(0));
+                Assert.That(control.Requests, Is.Empty);
+                Assert.That(settings.OpenCount, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
         public void W15_03_破棄した後は公開状態を受け取らない()
         {
             using var output = new FakeGameOutput(World(score: 1));
@@ -323,6 +344,22 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(hud.EffectivePower, Is.EqualTo(0.6f));
             Assert.That(hud.FireWeakened, Is.True);
             Assert.That(hud.FlameStage, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void W15_05_火の弱体はChilledをそのまま渡し火力の差から判定し直さない()
+        {
+            var useCase = UseCase();
+
+            // 設定火力 0 でも火に氷が当たれば Chilled は true（W42-B-01）
+            var zeroChilled = useCase.Build(World(fire: Fire(0f, 0f, 0, true)));
+            // 実効が設定より小さくても Chilled が false なら弱体を示さない
+            var lowerNotChilled = useCase.Build(World(fire: Fire(1f, 0.6f, 2, false)));
+
+            Assert.That(zeroChilled.FireWeakened, Is.True);
+            Assert.That(zeroChilled.SetPower, Is.EqualTo(0f));
+            Assert.That(zeroChilled.EffectivePower, Is.EqualTo(0f));
+            Assert.That(lowerNotChilled.FireWeakened, Is.False);
         }
 
         [Test]
