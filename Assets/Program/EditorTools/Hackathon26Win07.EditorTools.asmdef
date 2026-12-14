@@ -1,0 +1,11 @@
+{
+    "name": "Hackathon26Win07.EditorTools",
+    "rootNamespace": "Hackathon26Win07.EditorTools",
+    "references": [
+        "Hackathon26Win07.Game.Core",
+        "Hackathon26Win07.Game.TypeII",
+        "Hackathon26Win07.Infrastructure.Content"
+    ],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}
