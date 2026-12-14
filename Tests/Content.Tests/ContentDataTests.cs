@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -42,9 +43,22 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(rules.Dishes["hamburg_steak"].Steps[0].Heat, Is.EqualTo(CoreHeat.High));
             Assert.That(rules.Dishes["hamburg_steak"].Steps[1].Heat, Is.EqualTo(CoreHeat.Low));
             Assert.That(rules.BugBurnThreshold, Is.EqualTo(rules.FlameStages[3].MinPower));
-            scale.MinTemp = 71;
-            var error = Assert.Throws<InvalidDataException>(() => RulesBuilder.ValidateThermometer(scale, rules));
-            Assert.That(error.Message, Does.Contain("presentation.thermometer").And.Contain("keema_curry"));
+        }
+
+        [Test, Category("W42-B-03")]
+        public void ChecksTheSecondStepEvenWhenVisualsAndTextAreMissing()
+        {
+            var read = ReadFixture();
+            var json = JObject.Parse(Encoding.UTF8.GetString(read(ContentFiles.Balance)));
+            var steps = (JArray)json["core"]["dishes"][0]["steps"];
+            steps.Add(new JObject { ["id"] = "steam", ["heat"] = "low", ["requiredSec"] = 1 });
+            json["presentation"]["thermometer"]["minTemp"] = 71;
+            var issues = ContentValidator.ValidateCatalog(file =>
+                file == ContentFiles.Balance ? Encoding.UTF8.GetBytes(json.ToString()) : null);
+            Assert.That(issues.Count(i => i.Code == "missing-file"), Is.EqualTo(2));
+            var error = issues.Single(i => i.Severity == ContentSeverity.Error);
+            Assert.That(error.File, Is.EqualTo(ContentFiles.Balance));
+            Assert.That(error.Message, Does.Contain("presentation.thermometer").And.Contain("fried_rice.steam"));
         }
 
         [TestCase(150, 100)]

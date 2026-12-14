@@ -13,18 +13,21 @@ namespace Hackathon26Win07.Infrastructure.Content
         // 不正なバイト列を置換文字に変えずに、例外にする
         static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
-        // W41。構文検査が通り、3ファイルが揃ったときだけ実行時と同じ定義で照合する。
+        // 温度計は balance.json 単独で検査し、素材と文言は3ファイルが揃ってから照合する。
         public static IReadOnlyList<ContentIssue> ValidateCatalog(Func<string, byte[]> readFile)
         {
             var bytes = ContentFiles.All.ToDictionary(file => file, readFile, StringComparer.Ordinal);
             var issues = Validate(file => bytes[file]);
-            if (issues.Count != 0) return issues;
+            if (issues.Any(issue => issue.File == ContentFiles.Balance)) return issues;
 
             string file = ContentFiles.Balance;
             try
             {
                 var balance = ContentData.Parse<BalanceData>(file, bytes[file]);
-                RulesBuilder.ValidateThermometer(balance.Presentation.Thermometer, RulesBuilder.Build(balance.Core, "normal"));
+                var rules = RulesBuilder.Build(balance.Core, "normal");
+                RulesBuilder.ValidateThermometer(balance.Presentation.Thermometer, rules);
+                if (issues.Count != 0) return issues;
+
                 var dishes = balance.Core.Dishes;
                 file = ContentFiles.Visuals;
                 SlotCatalog.GetSlots(dishes.Select(dish => dish.Id), ContentData.Parse<VisualsData>(file, bytes[file]));
@@ -34,7 +37,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             }
             catch (InvalidDataException ex)
             {
-                return new[] { new ContentIssue(ContentSeverity.Error, "catalog", file, 0, null, ex.Message) };
+                var error = new ContentIssue(ContentSeverity.Error, "catalog", file, 0, null, ex.Message);
+                return issues.Concat(new[] { error }).ToArray();
             }
         }
 
