@@ -378,7 +378,7 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        public void つまみの範囲外の値は1に収める()
+        public void つまみの範囲外の値は0から1に収める()
         {
             using var view = new GameInputView(TestInputActions.Create());
             using var presenter = new GameInputPresenter(view, handler);
@@ -392,6 +392,11 @@ namespace Hackathon26Win07.Tests.EditMode
             InputSystem.QueueStateEvent(knob, new TestKnobState { position = 1f });
             InputSystem.Update();
             Assert.That(handler.KnobPositions, Is.EqualTo(new float?[] { 1f, 1f }));
+
+            // Fire/Knob の Axis は既定で値を収めないので、0未満は Presenter の Clamp01 だけが下限で止める。
+            InputSystem.QueueStateEvent(knob, new TestKnobState { position = -0.2f });
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Is.EqualTo(new float?[] { 1f, 1f, 0f }));
 
             // NaN は Action が動いていない扱いにして0を返すので、機器からは Presenter の NaN の弾きまで届かない。ここでは見ない。
         }

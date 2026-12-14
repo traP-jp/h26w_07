@@ -10,7 +10,8 @@ using Object = UnityEngine.Object;
 namespace Hackathon26Win07.Game.TypeI
 {
     // Input System の Action と機器の接続を見張り、生の値を Presenter へ流す。
-    // 受け取った InputActionAsset は、この View が破棄する。
+    // 受け取った InputActionAsset は、この View が破棄する。そのため Object.Instantiate で作った複製を渡す。
+    // 元のアセット（InputSystem.actions など）を渡してはいけない（Edit モードではアセットを破棄できず例外になる）。
     public sealed class GameInputView : IDisposable
     {
         readonly InputActionAsset actions;
@@ -35,8 +36,6 @@ namespace Hackathon26Win07.Game.TypeI
         readonly HashSet<InputControl> checkedSinceConnect = new HashSet<InputControl>();
         // 接続後につまみの軸を含む報告が届いた機器。ここにある間だけ、つまみの値を有効値として扱う。
         readonly HashSet<InputDevice> reportedKnobDevices = new HashSet<InputDevice>();
-        // 有効化のときに同期を頼んだ、つまみの機器。同じ機器に二度頼まないために使う。
-        readonly HashSet<InputDevice> awaitingKnobSync = new HashSet<InputDevice>();
         // 接続した時点で押されていたボタン。一度離されるまで押下にしない。
         readonly HashSet<InputControl> heldSinceConnect = new HashSet<InputControl>();
 
@@ -119,12 +118,13 @@ namespace Hackathon26Win07.Game.TypeI
             // lastUpdateTime は付け直しても戻らず、付け直した直後の既定値0を有効値と取り違えるため。
             // 同期に応じない機器だけは、状態が届いたことがあれば今の位置を有効値とする
             // （H01 #81 で見直す。PR #141 の「残り」を参照）。
+            // 1つの機器に軸が複数割り当てられていても、同期を頼むのは1回だけにする。
+            var visited = new HashSet<InputDevice>();
             foreach (var control in knob.controls)
             {
                 var device = control.device;
-                if (reportedKnobDevices.Contains(device) || awaitingKnobSync.Contains(device)) continue;
-                if (InputSystem.TrySyncDevice(device)) awaitingKnobSync.Add(device);
-                else if (device.lastUpdateTime > 0) reportedKnobDevices.Add(device);
+                if (reportedKnobDevices.Contains(device) || !visited.Add(device)) continue;
+                if (!InputSystem.TrySyncDevice(device) && device.lastUpdateTime > 0) reportedKnobDevices.Add(device);
             }
         }
 
@@ -146,7 +146,6 @@ namespace Hackathon26Win07.Game.TypeI
             devicesCheckingButtons.Clear();
             checkedSinceConnect.Clear();
             reportedKnobDevices.Clear();
-            awaitingKnobSync.Clear();
             heldSinceConnect.Clear();
             // 前回の値は Handler に最後に送った値のまま残す。止めている間に離した方向や外したつまみは、
             // 有効化し直した後の最初の更新で、今の値との差として送る。
