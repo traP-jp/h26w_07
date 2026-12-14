@@ -3,6 +3,8 @@
     "rootNamespace": "Hackathon26Win07.Start",
     "references": [
         "Hackathon26Win07.Contracts.Common",
+        "UnityEngine.UI",
+        "Unity.InputSystem",
         "VContainer",
         "UniTask",
         "R3.Unity"

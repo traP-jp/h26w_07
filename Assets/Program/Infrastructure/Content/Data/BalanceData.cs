@@ -30,6 +30,66 @@ namespace Hackathon26Win07.Infrastructure.Content
         public QualityData Quality { get; set; }
         public CustomerData Customer { get; set; }
         public BugData Bug { get; set; }
+
+        // W38 の単品見本では省略できる。指定時は抽選と妨害の調整値を一式で読む。
+        [JsonProperty(Required = Required.DisallowNull, NullValueHandling = NullValueHandling.Ignore)]
+        public DifficultyData Difficulty { get; set; }
+    }
+
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class DifficultyData
+    {
+        [Description("料理IDごとの序盤・終盤の抽選重み")]
+        public OrdinalMap<DishWeightData> Dishes { get; set; }
+        [Description("経過時間の重み（%）")]
+        public decimal TimeWeightPct { get; set; }
+        [Description("直近の品質の重み（%）")]
+        public decimal QualityWeightPct { get; set; }
+        [Description("難易度を下げる連続失敗回数")]
+        public int FailureThreshold { get; set; }
+        [Description("連続失敗時の難易度の減少量（%）")]
+        public decimal FailurePenaltyPct { get; set; }
+        [Description("序盤に虫が出現する確率（%）")]
+        public decimal EarlyBugChancePct { get; set; }
+        [Description("終盤に虫が出現する確率（%）")]
+        public decimal LateBugChancePct { get; set; }
+        [Description("序盤に落下物が出現する確率（%）")]
+        public decimal EarlyFallChancePct { get; set; }
+        [Description("終盤に落下物が出現する確率（%）")]
+        public decimal LateFallChancePct { get; set; }
+        [Description("落下物が油になる確率（%）")]
+        public decimal OilChancePct { get; set; }
+        [Description("虫が鍋を追う強さ（%）")]
+        public decimal BugTrackingPct { get; set; }
+        [Description("落下物の抽選間隔（秒）")]
+        public decimal FallIntervalSec { get; set; }
+        [Description("落下地点の予告時間（秒）")]
+        public decimal WarningSec { get; set; }
+        [Description("食材が受け取り口に到着するまでの時間（秒）")]
+        public decimal ArrivalSec { get; set; }
+        public IceData Ice { get; set; }
+    }
+
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class DishWeightData
+    {
+        [Description("序盤の重み")]
+        public int Early { get; set; }
+        [Description("終盤の重み")]
+        public int Late { get; set; }
+    }
+
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class IceData
+    {
+        [Description("弱体化中の実効火力の倍率（%）")]
+        public decimal PowerMultiplierPct { get; set; }
+        [Description("火力低下の持続時間（秒）")]
+        public decimal FireSec { get; set; }
+        [Description("鍋の冷却量（℃）")]
+        public float Cooling { get; set; }
+        [Description("冷却の持続時間（秒）")]
+        public decimal PotSec { get; set; }
     }
 
     [JsonObject(ItemRequired = Required.Always)]
