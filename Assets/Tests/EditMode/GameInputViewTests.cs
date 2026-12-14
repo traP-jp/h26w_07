@@ -104,6 +104,38 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void W09_02_再接続後の報告が分かれて届いても_押したままの左Shiftを押下にしない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            presenter.Start();
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow, Key.LeftShift));
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+
+            InputSystem.RemoveDevice(keyboard);
+            InputSystem.Update();
+
+            // 押したまま付け直す。最初の報告は右矢印のバイトだけを含む差分で、左Shift を含まない。
+            InputSystem.AddDevice(keyboard);
+            QueueKeyByteDelta(keyboard, Key.RightArrow);
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+
+            // 次の報告で、押したままの左Shift が届く。古い押下なので押下にしない。
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow, Key.LeftShift));
+            InputSystem.Update();
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+
+            Release(keyboard.leftShiftKey);
+            Press(keyboard.leftShiftKey);
+            Assert.That(handler.Interacts, Is.EqualTo(2));
+        }
+
+        [Test]
         public void W09_04_静止したつまみの値を取り_切断でnull_再接続後は届いた値だけ渡す()
         {
             using var view = new GameInputView(TestInputActions.Create());
@@ -327,6 +359,28 @@ namespace Hackathon26Win07.Tests.EditMode
             var parts = new List<string>();
             foreach (var move in moves) parts.Add($"({move.X}, {move.Y})");
             return "実際: " + string.Join(" ", parts);
+        }
+
+        // key を含む1バイトだけを書き換える差分の報告を送る。そのバイトでは key だけを押した状態にする。
+        // InputSystem.QueueDeltaStateEvent はビットのコントロールを受け付けず、
+        // DeltaStateEvent.From はバイト0から作るので、ほかのキーのバイトを含まないよう手で組む。
+        static unsafe void QueueKeyByteDelta(Keyboard keyboard, Key key)
+        {
+            var block = keyboard[key].stateBlock;
+            var byteOffset = block.byteOffset - keyboard.stateBlock.byteOffset + block.bitOffset / 8;
+            Assert.That(byteOffset, Is.Not.EqualTo(
+                keyboard.leftShiftKey.stateBlock.byteOffset - keyboard.stateBlock.byteOffset
+                + keyboard.leftShiftKey.stateBlock.bitOffset / 8), "左Shift と同じバイトでは差分から外せない");
+
+            var payloadOffset = sizeof(InputEvent) + 8;
+            var eventSize = payloadOffset + 1;
+            var buffer = stackalloc byte[(eventSize + 3) / 4 * 4];
+            var deltaEvent = (DeltaStateEvent*)buffer;
+            deltaEvent->baseEvent = new InputEvent(DeltaStateEvent.Type, eventSize, keyboard.deviceId);
+            deltaEvent->stateFormat = keyboard.stateBlock.format;
+            deltaEvent->stateOffset = byteOffset;
+            buffer[payloadOffset] = (byte)(1 << (int)(block.bitOffset % 8));
+            InputSystem.QueueEvent(new InputEventPtr((InputEvent*)buffer));
         }
 
         static class TestInputActions
