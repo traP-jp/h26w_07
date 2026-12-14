@@ -7,7 +7,7 @@ namespace Hackathon26Win07.Game.TypeIII
     // 呼ぶのは Game の配線（W33 #73）。GameLifetimeScope の Configure で、RegisterTypeIII() の後に
     // builder.RegisterHudView() を呼ぶ（W14 の RegisterBoard() と同じ）。呼び忘れても、コンパイルでも
     // コンテナの組み立てでもエラーにならず、HUD が出ないだけになるので注意する。
-    // IHudHandler は RegisterTypeIII()（W15）で登録されている前提。
+    // IHudHandler は RegisterTypeIII()（W15）、IUiTextReader は Root で登録されている前提。
     // HudView・PauseMenuView は Game のシーンに1つだけ置く Prefab のインスタンスなので、Scope と同じシーンから探す（補足 8.4）。
     // シーンから探すには LifetimeScope が要るので、Scope なしで組み立てる RegisterTypeIII() には入れない
     public static class HudViewRegistration

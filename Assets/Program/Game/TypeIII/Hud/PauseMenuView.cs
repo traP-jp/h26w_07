@@ -6,7 +6,6 @@ namespace Hackathon26Win07.Game.TypeIII
 {
     // 一時停止メニューの View（W16）。Game の上に重ねる共有 Prefab（Assets/Prefabs/Game/PauseMenu.prefab）。
     // ボタン3つ（再開・設定を開く・タイトルへ戻る）の押下を PauseMenuPresenter へ渡し、表示の出し入れだけをする。
-    // ボタンの文言は制作データから割り当てる（#132 の後）。今は空のまま、色と位置で見分ける。
     // uGUI のボタンは拡大縮小されない時間で動くので、timeScale 0 の間も押せる（architecture.md 8.2）。
     public sealed class PauseMenuView : MonoBehaviour
     {
@@ -38,6 +37,13 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 canvas.worldCamera = Camera.main;
             }
+        }
+
+        public void SetLabels(string resume, string settings, string exit)
+        {
+            resumeButton.GetComponentInChildren<Text>(true).text = resume;
+            settingsButton.GetComponentInChildren<Text>(true).text = settings;
+            exitButton.GetComponentInChildren<Text>(true).text = exit;
         }
 
         public void SetVisible(bool visible) => panel.SetActive(visible);

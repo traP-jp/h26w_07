@@ -1,6 +1,8 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Linq;
+using Hackathon26Win07.Contracts.Common;
 using System.Collections.Generic;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeIII;
@@ -44,7 +46,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _menu = Instantiate<PauseMenuView>(PauseMenuPrefabPath);
             _eventSystem = new GameObject("EventSystem", typeof(EventSystem));
             _hudPresenter = new HudPresenter(_handler, _hud);
-            _menuPresenter = new PauseMenuPresenter(_handler, _menu);
+            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts());
             _hudPresenter.Initialize();
             _menuPresenter.Initialize();
         }
@@ -521,8 +523,17 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Assert.That(_menu.IsVisible, Is.True, "停止中はメニューを出す");
 
-            // 設定を開いて戻る
-            Click(_menu.SettingsButton);
+            Button ByLabel(string label) => _menu.GetComponentsInChildren<Button>()
+                .Single(button => button.GetComponentInChildren<Text>().text == label);
+            void CheckLabels()
+            {
+                Assert.That(ByLabel("再開"), Is.SameAs(_menu.ResumeButton));
+                Assert.That(ByLabel("設定"), Is.SameAs(_menu.SettingsButton));
+                Assert.That(ByLabel("タイトルへ戻る"), Is.SameAs(_menu.ExitButton));
+            }
+
+            CheckLabels();
+            Click(ByLabel("設定"));
             yield return null;
             Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1));
             Assert.That(_handler.SettingsOpenValue.Value, Is.True);
@@ -547,13 +558,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1));
 
             // 再開。メニューを閉じるのは確定した営業状態（MenuOpen）だけ
-            Click(_menu.ResumeButton);
+            CheckLabels();
+            Click(ByLabel("再開"));
             yield return null;
+            Assert.That(_handler.ExitCount, Is.Zero);
             Assert.That(_handler.ResumeCount, Is.EqualTo(1));
             Assert.That(_menu.IsVisible, Is.True, "再開を要求しただけでは閉じない");
 
             // タイトルへ戻る
-            Click(_menu.ExitButton);
+            Click(ByLabel("タイトルへ戻る"));
             yield return null;
             Assert.That(_handler.ExitCount, Is.EqualTo(1));
 
@@ -760,6 +773,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _scopeObject = LifetimeScope.Create(builder =>
             {
                 builder.RegisterInstance<IHudHandler>(handler);
+                builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
                 builder.RegisterHudView();
             }).gameObject;
             yield return null;

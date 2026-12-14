@@ -1,4 +1,6 @@
 using System;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
 using R3;
 using VContainer.Unity;
 
@@ -13,16 +15,20 @@ namespace Hackathon26Win07.Game.TypeIII
     {
         readonly IHudHandler _handler;
         readonly PauseMenuView _view;
+        readonly IUiTextReader _texts;
         readonly CompositeDisposable _subscriptions = new CompositeDisposable();
 
-        public PauseMenuPresenter(IHudHandler handler, PauseMenuView view)
+        public PauseMenuPresenter(IHudHandler handler, PauseMenuView view, IUiTextReader texts)
         {
+            _texts = texts ?? throw new ArgumentNullException(nameof(texts));
             _handler = handler ?? throw new ArgumentNullException(nameof(handler));
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
         }
 
         public void Initialize()
         {
+            _view.SetLabels(_texts.GetText(GameUiTextKeys.Resume), _texts.GetText(CommonUiTextKeys.Settings),
+                _texts.GetText(GameUiTextKeys.ReturnToTitle));
             _handler.MenuOpen.Subscribe(open => _view.SetVisible(open)).AddTo(_subscriptions);
             _handler.SettingsOpen.Subscribe(open => _view.SetInteractable(!open)).AddTo(_subscriptions);
             _view.BindResume(_handler.Resume).AddTo(_subscriptions);
