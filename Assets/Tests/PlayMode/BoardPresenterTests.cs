@@ -56,8 +56,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W14_02_妨害のViewはIDの集合の差分で作り直し_同じIDのViewは同じものを使う()
         {
             _board.Value = Display(hazards: new[] { Bug(1, 2, 2), Bug(2, 4, 4) });
-            _presenter.TryGetView("hazard.1", out var first);
-            _presenter.TryGetView("hazard.2", out var second);
+            var first = View("hazard.1");
+            var second = View("hazard.2");
 
             _board.Value = Display(hazards: new[] { Bug(2, 5, 4), Bug(3, 9, 1) });
             yield return null;
