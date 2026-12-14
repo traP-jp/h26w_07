@@ -397,6 +397,24 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void 調理ループは一時停止中に加熱が始まっていれば再開で1回始める()
+        {
+            // 加熱していない Running から、一時停止の遷移で加熱あり・未完成の皿になる。
+            // 再開の遷移で条件を見直して開始を1回だけ要求し、同じ状態の再通知では開始し直さない
+            using var output = new FakeGameOutput(Cooking(0.5f, heating: false));
+            using var handler = new EffectHandler(output, UseCase());
+            var loop = new List<bool>();
+            using (handler.CookingLoop.Subscribe(loop.Add))
+            {
+                output.PublishState(Cooking(0.5f, heating: true, status: GameStatus.Paused));
+                output.PublishState(Cooking(0.5f, heating: true, status: GameStatus.Running));
+                output.Republish();
+            }
+
+            Assert.That(loop, Is.EqualTo(new[] { false, true }));
+        }
+
+        [Test]
         // 今ある事象型はすべて対応表にあり、テストから新しい事象型は作れないので、null だけを確かめる。
         // 対応表にまだ無い事象型（OrderArrived など、#147）が Core に入ったら、その事象で0件になることを足す
         public void 事象がnullなら要求にしない()
@@ -456,6 +474,9 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         // テスト用の IGameOutput。本物と同じく World → Status → Events の順で配信する。
+        // EffectHandler は Status の流れを購読しない（営業状態は World.Status で見る）が、
+        // 本物と同じ World → Status の順を保つために、PublishState・SetStatus では Status も流している。
+        // WorldProperty に直接入れるテストでは、この Status は World.Status とずれたままになる
         sealed class FakeGameOutput : IGameOutput, IDisposable
         {
             public readonly ReactiveProperty<WorldState> WorldProperty;
