@@ -16,8 +16,12 @@ namespace Hackathon26Win07.Game.TypeIII
         // 設定画面が開いているか（ISettingsScreen.IsOpen をそのまま渡す）
         ReadOnlyReactiveProperty<bool> SettingsOpen { get; }
 
+        // 次の3つは、破棄する前で MenuOpen が true の間だけ受け付ける。受け付けないときは何もしない
+        // MenuOpen が true で SettingsOpen が false の間だけ、再開を要求する（閉じるのは Status が Running になってから）
         void Resume();
+        // MenuOpen が true で SettingsOpen が false の間だけ、設定画面を開く（開いている間は重ねて開かない）
         void OpenSettings();
+        // MenuOpen が true で SettingsOpen が false の間だけ、途中退出を要求する
         void ExitToTitle();
     }
 
@@ -30,6 +34,8 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly ReactiveProperty<HudDisplay> _hud;
         readonly ReactiveProperty<bool> _menuOpen;
         readonly CompositeDisposable _subscriptions = new CompositeDisposable();
+        // Dispose 後も _menuOpen は最後の値を保つため、操作の受付はこれで止める
+        bool _disposed;
 
         public HudHandler(IGameOutput output, HudUseCase useCase, IGameControl control, ISettingsScreen settings)
         {
@@ -56,10 +62,11 @@ namespace Hackathon26Win07.Game.TypeIII
         public ReadOnlyReactiveProperty<bool> MenuOpen => _menuOpen;
         public ReadOnlyReactiveProperty<bool> SettingsOpen => _settings.IsOpen;
 
-        // メニューの操作は、メニューが開いている（停止中）間だけ受け付ける
+        // メニューの操作は、メニューが開いている（停止中）間だけ受け付ける。破棄した後は受け付けない。
+        // 設定画面が開いている間は、再開と途中退出を受け付けない（設定画面を閉じてから操作する）
         public void Resume()
         {
-            if (_menuOpen.Value)
+            if (AcceptsMenuOperation() && !_settings.IsOpen.CurrentValue)
             {
                 _control.Request(ControlRequest.Resume);
             }
@@ -68,7 +75,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // 設定画面は Settings の実装が開く（D04-4）。開いている間は重ねて開かない
         public void OpenSettings()
         {
-            if (_menuOpen.Value && !_settings.IsOpen.CurrentValue)
+            if (AcceptsMenuOperation() && !_settings.IsOpen.CurrentValue)
             {
                 _settings.Open();
             }
@@ -77,7 +84,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // 途中退出は Type II に渡す。結果を作らずにタイトルへ戻すのは Type II の責務（D03-7、D04-1）
         public void ExitToTitle()
         {
-            if (_menuOpen.Value)
+            if (AcceptsMenuOperation() && !_settings.IsOpen.CurrentValue)
             {
                 _control.Exit();
             }
@@ -85,10 +92,20 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Dispose()
         {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
             // 先に購読を解除してから、Presenter へ渡している値を閉じる
             _subscriptions.Dispose();
             _hud.Dispose();
             _menuOpen.Dispose();
+        }
+
+        bool AcceptsMenuOperation()
+        {
+            return !_disposed && _menuOpen.Value;
         }
 
         static bool IsPaused(GameStatus status)

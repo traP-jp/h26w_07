@@ -1,3 +1,4 @@
+using Hackathon26Win07.Contracts.Common;
 using VContainer;
 using VContainer.Unity;
 
@@ -9,6 +10,8 @@ namespace Hackathon26Win07.Infrastructure
         public static void RegisterInfrastructure(this IContainerBuilder builder)
         {
             builder.RegisterEntryPoint<Letterbox>();
+            builder.Register<UnitySceneLoader>(Lifetime.Singleton).As<ISceneLoader>();
+            builder.Register<SceneNavigator>(Lifetime.Singleton).As<ISceneNavigator>();
         }
     }
 }
