@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -9,6 +10,7 @@ using Hackathon26Win07.Settings;
 using Hackathon26Win07.Start;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -46,11 +48,45 @@ namespace Hackathon26Win07.Tests.PlayMode
             button.onClick.Invoke();
         }
 
+        static void ClickAtCenter<TView>(string name) where TView : Component
+        {
+            var button = Control<TView, Button>(name);
+            Assert.That(button.IsInteractable(), Is.True, name);
+            // 別の Canvas の透明な要素に入力を奪われていないことも確認する。
+            Canvas.ForceUpdateCanvases();
+            var rect = (RectTransform)button.transform;
+            var camera = button.GetComponentInParent<Canvas>().rootCanvas.worldCamera;
+            var center = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center));
+            var events = EventSystem.current;
+            Assert.That(events, Is.Not.Null, name);
+            var pointer = new PointerEventData(events) { position = center };
+            var hits = new List<RaycastResult>();
+            events.RaycastAll(pointer, hits);
+            Assert.That(hits, Is.Not.Empty, $"{name} center={center}, camera={camera.pixelRect}, depth={button.targetGraphic.depth}");
+            var target = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
+            Assert.That(target, Is.SameAs(button.gameObject), name);
+            ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerClickHandler);
+        }
+
         static IEnumerator LoadTitle(Navigation navigation)
         {
             using (LifetimeScope.Enqueue(builder => builder.RegisterInstance<ISceneNavigator>(navigation)))
                 yield return SceneManager.LoadSceneAsync("Start");
             yield return null;
+        }
+
+        [UnityTest, Description("W32-03")]
+        public IEnumerator PointerCanOpenSettingsCloseAndStartOnce()
+        {
+            var navigation = new Navigation();
+            yield return LoadTitle(navigation);
+            ClickAtCenter<StartView>("Settings");
+            yield return null;
+            ClickAtCenter<SettingsView>("Close");
+            yield return null;
+            Assert.That(navigation.Requests, Is.Zero);
+            ClickAtCenter<StartView>("Play");
+            Assert.That(navigation.Requests, Is.EqualTo(1));
         }
 
         [UnityTest, Description("W32-02")]
