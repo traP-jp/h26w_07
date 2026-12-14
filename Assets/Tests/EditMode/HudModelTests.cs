@@ -84,7 +84,8 @@ namespace Hackathon26Win07.Tests.EditMode
         public void W15_01_Handlerは公開状態が届くたびに表示値を置き換える()
         {
             using var output = new FakeGameOutput(World(fire: Fire(0.8f, 0.4f, 1, true)));
-            using (var handler = new HudHandler(output, UseCase(), new FakeGameControl(), new FakeSettingsScreen()))
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), new FakeGameControl(), settings))
             {
                 Assert.That(handler.Hud.CurrentValue.EffectivePower, Is.EqualTo(0.4f));
 
@@ -143,6 +144,45 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(next.ReactionQuality, Is.Null);
             Assert.That(next.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 0f, 0f }));
             Assert.That(next.Card.Rows[0].Name, Is.EqualTo("fry"), "工程名が未登録なら工程IDを出す");
+        }
+
+        [Test]
+        public void W15_02_料理名が未登録なら料理IDを出す()
+        {
+            var hud = UseCase().Build(World(pot: Pot(true), order: Order("unknown_dish", 0, new[] { 0f, 0f })));
+
+            Assert.That(hud.Card.DishId, Is.EqualTo("unknown_dish"));
+            Assert.That(hud.Card.DishName, Is.EqualTo("unknown_dish"));
+        }
+
+        [Test]
+        public void W15_02_工程が空か工程の番号が範囲外でもどの行も強調しない()
+        {
+            var useCase = UseCase();
+            var empty = new OrderState("fried_rice", null, 0f, 120f, 160f, 1800, 0, 1,
+                true, 0m, 0, 0f, 0, Array.Empty<StepState>(), false);
+            var outOfRange = new OrderState("fried_rice", null, 0f, 120f, 160f, 1800, 0, 1,
+                true, 0m, 0, 0f, 2, new[] { new StepState("fry", HeatLevel.High, 1f), new StepState("finish", HeatLevel.Mid, 1f) },
+                false);
+            var negative = new OrderState("fried_rice", null, 0f, 120f, 160f, 1800, 0, 1,
+                true, 0m, 0, 0f, -1, new[] { new StepState("fry", HeatLevel.High, 0f), new StepState("finish", HeatLevel.Mid, 0f) },
+                false);
+
+            var emptyHud = useCase.Build(World(pot: Pot(true), order: empty));
+            var outOfRangeHud = useCase.Build(World(pot: Pot(true), order: outOfRange));
+            var negativeHud = useCase.Build(World(pot: Pot(true), order: negative));
+
+            Assert.That(emptyHud.Card.Rows, Is.Empty);
+            Assert.That(outOfRangeHud.Card.Rows.Select(r => r.IsCurrent), Is.EqualTo(new[] { false, false }));
+            Assert.That(negativeHud.Card.Rows.Select(r => r.IsCurrent), Is.EqualTo(new[] { false, false }),
+                "負の工程の番号を範囲に収めて1行目を強調しない");
+        }
+
+        [Test]
+        public void HudUseCaseはnullのカタログと公開状態を受け付けない()
+        {
+            Assert.Throws<ArgumentNullException>(() => new HudUseCase(null));
+            Assert.Throws<ArgumentNullException>(() => UseCase().Build(null));
         }
 
         [Test]
@@ -229,7 +269,8 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             using var output = new FakeGameOutput(World());
             var control = new FakeGameControl();
-            using (var handler = new HudHandler(output, UseCase(), control, new FakeSettingsScreen()))
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), control, settings))
             {
                 handler.ExitToTitle();
                 Assert.That(control.ExitCount, Is.EqualTo(0), "営業中はメニューの操作を受け付けない");
@@ -333,7 +374,8 @@ namespace Hackathon26Win07.Tests.EditMode
             using var output = new FakeGameOutput(World(score: 1));
             var scores = new List<int>();
             var menu = new List<bool>();
-            using (var handler = new HudHandler(output, UseCase(), new FakeGameControl(), new FakeSettingsScreen()))
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), new FakeGameControl(), settings))
             using (handler.Hud.Subscribe(h => scores.Add(h.Score)))
             using (handler.MenuOpen.Subscribe(menu.Add))
             {
@@ -506,7 +548,8 @@ namespace Hackathon26Win07.Tests.EditMode
             using var output = new FakeGameOutput(World(score: 7));
             builder.RegisterInstance<IGameOutput>(output);
             builder.RegisterInstance<IGameControl>(new FakeGameControl());
-            builder.RegisterInstance<ISettingsScreen>(new FakeSettingsScreen());
+            using var settings = new FakeSettingsScreen();
+            builder.RegisterInstance<ISettingsScreen>(settings);
             builder.RegisterTypeIII();
 
             using (var container = builder.Build())
