@@ -108,14 +108,16 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             using var view = new GameInputView(TestInputActions.Create());
             using var presenter = new GameInputPresenter(view, handler);
+            // 0.70 で静止したつまみ。同期を頼まれたときだけ今の位置を送る。
             var knob = InputSystem.AddDevice<TestKnob>();
-            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.70f });
-            InputSystem.Update();
+            knob.AcceptsSync = true;
+            knob.SyncPosition = 0.70f;
             var keyboard = InputSystem.AddDevice<Keyboard>();
             var mouse = InputSystem.AddDevice<Mouse>();
             presenter.Start();
+            Assert.That(knob.SyncRequests, Is.EqualTo(1));
 
-            // 回さなくても、有効化した時点の位置を渡す。方向キーと同時に使える。
+            // 回さなくても、同期に答えて送られた静止中の位置を渡す。方向キーと同時に使える。
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow));
             InputSystem.Update();
             Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
@@ -132,14 +134,30 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(handler.Wheels, Has.Count.EqualTo(1));
             Assert.That(handler.Wheels[0], Is.EqualTo(GameInputPresenter.PowerPerWheelNotch).Within(Tolerance));
 
+            // 0.30 で静止したまま付け直す。接続の通知だけでは送らず、同期に答えて届いた位置を渡す。
+            knob.SyncPosition = 0.30f;
             InputSystem.AddDevice(knob);
-            InputSystem.Update();
             Assert.That(handler.KnobPositions, Has.Count.EqualTo(2));
 
-            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.30f });
             InputSystem.Update();
             Assert.That(handler.KnobPositions, Has.Count.EqualTo(3));
             Assert.That(handler.KnobPositions[2], Is.EqualTo(0.30f).Within(Tolerance));
+        }
+
+        [Test]
+        public void W09_04_同期に応じないつまみは_Scope前に届いた位置を渡す()
+        {
+            // 同期に応じない機器で、Scope を作る前に 0.70 の報告が届いていた（同期に応じない機器の扱いは H01 #81 で決める）。
+            var knob = InputSystem.AddDevice<TestKnob>();
+            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.70f });
+            InputSystem.Update();
+
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(0.70f).Within(Tolerance));
         }
 
         [Test]
@@ -236,6 +254,49 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void 受付を止めている間に離した方向は_再開後に解除を渡す()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            presenter.Start();
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            InputSystem.Update();
+            AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+
+            view.Disable();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            InputSystem.Update();
+            view.Enable();
+            InputSystem.Update();
+            AssertDirections(handler.PotMoves, new Vector2F(0, 1), new Vector2F(0, 0));
+        }
+
+        [Test]
+        public void 受付を止めている間に外したつまみは_再開後にnullを渡す()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            var knob = InputSystem.AddDevice<TestKnob>();
+            InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.70f });
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(0.70f).Within(Tolerance));
+
+            // 止めている間に外して、報告の無いまま付け直す（同期には応じるが、まだ位置を送らない）。
+            view.Disable();
+            InputSystem.RemoveDevice(knob);
+            knob.AcceptsSync = true;
+            InputSystem.AddDevice(knob);
+            view.Enable();
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(2));
+            Assert.That(handler.KnobPositions[1], Is.Null);
+        }
+
+        [Test]
         public void ホイール1目盛りを仮の量に換算する()
         {
             using var view = new GameInputView(TestInputActions.Create());
@@ -314,12 +375,22 @@ namespace Hackathon26Win07.Tests.EditMode
     [InputControlLayout(stateType = typeof(TestKnobState))]
     public sealed class TestKnob : InputDevice
     {
-        // 同期の要求に応じる機器として振る舞う。応じても、今の位置はテストが送るまで届かない。
+        // 同期の要求に応じる機器として振る舞う。
         public bool AcceptsSync { get; set; }
+        // 同期に応じたときに送る、静止中の位置。null なら応じても位置を送らない。
+        public float? SyncPosition { get; set; }
+        // 応じた同期の要求の数。
+        public int SyncRequests { get; set; }
 
         protected override unsafe long ExecuteCommand(InputDeviceCommand* commandPtr)
         {
-            if (AcceptsSync && commandPtr->type == RequestSyncCommand.Type) return InputDeviceCommand.GenericSuccess;
+            if (AcceptsSync && commandPtr->type == RequestSyncCommand.Type)
+            {
+                SyncRequests++;
+                if (SyncPosition.HasValue)
+                    InputSystem.QueueStateEvent(this, new TestKnobState { position = SyncPosition.Value });
+                return InputDeviceCommand.GenericSuccess;
+            }
             return base.ExecuteCommand(commandPtr);
         }
     }

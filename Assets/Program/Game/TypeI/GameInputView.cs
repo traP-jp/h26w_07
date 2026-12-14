@@ -134,9 +134,8 @@ namespace Hackathon26Win07.Game.TypeI
             reportedKnobDevices.Clear();
             awaitingKnobSync.Clear();
             heldSinceConnect.Clear();
-            lastPotMove = Vector2.zero;
-            lastFireMove = Vector2.zero;
-            lastKnob = null;
+            // 前回の値は Handler に最後に送った値のまま残す。止めている間に離した方向や外したつまみは、
+            // 有効化し直した後の最初の更新で、今の値との差として送る。
         }
 
         public void Dispose()
