@@ -7,7 +7,8 @@
         "Hackathon26Win07.Contracts.Common",
         "VContainer",
         "UniTask",
-        "R3.Unity"
+        "R3.Unity",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
