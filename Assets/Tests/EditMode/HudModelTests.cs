@@ -84,7 +84,8 @@ namespace Hackathon26Win07.Tests.EditMode
         public void W15_01_Handlerは公開状態が届くたびに表示値を置き換える()
         {
             using var output = new FakeGameOutput(World(fire: Fire(0.8f, 0.4f, 1, true)));
-            using (var handler = new HudHandler(output, UseCase(), new FakeGameControl(), new FakeSettingsScreen()))
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), new FakeGameControl(), settings))
             {
                 Assert.That(handler.Hud.CurrentValue.EffectivePower, Is.EqualTo(0.4f));
 
@@ -229,7 +230,8 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             using var output = new FakeGameOutput(World());
             var control = new FakeGameControl();
-            using (var handler = new HudHandler(output, UseCase(), control, new FakeSettingsScreen()))
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), control, settings))
             {
                 handler.ExitToTitle();
                 Assert.That(control.ExitCount, Is.EqualTo(0), "営業中はメニューの操作を受け付けない");
@@ -333,7 +335,8 @@ namespace Hackathon26Win07.Tests.EditMode
             using var output = new FakeGameOutput(World(score: 1));
             var scores = new List<int>();
             var menu = new List<bool>();
-            using (var handler = new HudHandler(output, UseCase(), new FakeGameControl(), new FakeSettingsScreen()))
+            using var settings = new FakeSettingsScreen();
+            using (var handler = new HudHandler(output, UseCase(), new FakeGameControl(), settings))
             using (handler.Hud.Subscribe(h => scores.Add(h.Score)))
             using (handler.MenuOpen.Subscribe(menu.Add))
             {
@@ -506,7 +509,8 @@ namespace Hackathon26Win07.Tests.EditMode
             using var output = new FakeGameOutput(World(score: 7));
             builder.RegisterInstance<IGameOutput>(output);
             builder.RegisterInstance<IGameControl>(new FakeGameControl());
-            builder.RegisterInstance<ISettingsScreen>(new FakeSettingsScreen());
+            using var settings = new FakeSettingsScreen();
+            builder.RegisterInstance<ISettingsScreen>(settings);
             builder.RegisterTypeIII();
 
             using (var container = builder.Build())
