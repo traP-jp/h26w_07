@@ -65,7 +65,7 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             var min = hud.ThermometerMinTemperature;
             var max = hud.ThermometerMaxTemperature;
-            // 範囲外の温度もそのまま渡し、目印を端に止めるのは View（D05-4）
+            // 範囲外の温度の目印は Position01 で端に止める（D05-4）
             _view.ShowTemperature(Position01(OnScale(hud.Temperature, min, max)), Round(hud.Temperature));
             if (hud.HasTargetBand)
             {

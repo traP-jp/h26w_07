@@ -389,14 +389,15 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator 表示できない数が来ても_位置はNaNにならず_百分率の文字は伏せる()
         {
             // Core は NaN や無限大を出さない前提。来ても NaN の位置や "-2147483648%" を出さないための表示の守り（B2）。
-            // 位置は NaN なら 0、無限大なら端。文字は「--」
+            // 位置は NaN なら 0、無限大なら端。文字は「--」。
+            // View の Clamp01 は無限大を端に止めるが NaN は通すので、Presenter の守りは NaN を入れて確かめる
             var rows = new[] { Row("A", HeatLevel.Mid, float.NaN, true), Row("B", HeatLevel.Low, float.PositiveInfinity, false) };
-            _handler.HudValue.Value = Display(setPower: float.NaN, effectivePower: float.PositiveInfinity, burnMark: float.NaN,
+            _handler.HudValue.Value = Display(setPower: float.NaN, effectivePower: float.NaN, burnMark: float.NaN,
                 card: Card(0, 60, rows), reactionId: ReactionIds.Success, reactionQuality: float.NaN);
             yield return null;
             Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0f), "設定の NaN は 0");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("--"));
-            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(1f), "実効の無限大は端");
+            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(0f), "実効の NaN は 0");
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("--"));
             Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0f), "焼却目盛りの NaN は 0");
             Assert.That(_hud.BurnMark.anchorMax.x, Is.EqualTo(0f));
@@ -405,13 +406,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(active[1].Fill.anchorMax.x, Is.EqualTo(1f), "行のバーの無限大は端");
             Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("--"), "品質の NaN は伏せる");
 
-            _handler.HudValue.Value = Display(setPower: float.NegativeInfinity, effectivePower: 1e30f, burnMark: float.NegativeInfinity,
-                reactionId: ReactionIds.Success, reactionQuality: float.PositiveInfinity);
+            _handler.HudValue.Value = Display(setPower: float.NegativeInfinity, effectivePower: float.PositiveInfinity,
+                burnMark: float.NegativeInfinity, reactionId: ReactionIds.Success, reactionQuality: float.PositiveInfinity);
             yield return null;
             Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0f), "負の無限大は下の端");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("--"));
-            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(1f));
-            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("--"), "int に収まらない百分率も伏せる");
+            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(1f), "実効の無限大は端");
+            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("--"));
             Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0f));
             Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("--"));
 
@@ -422,6 +423,28 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("40%"));
             Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0.75f).Within(Tolerance));
             Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("85%"));
+        }
+
+        [UnityTest]
+        public IEnumerator intに収まらない百分率は_正でも負でも文字を伏せる()
+        {
+            // int に丸めると最小値（"-2147483648%"）になる数を伏せる守り。正の側も負の側も確かめる（B2）
+            _handler.HudValue.Value = Display(setPower: -1e30f, effectivePower: 1e30f);
+            yield return null;
+            Assert.That(_hud.SetPowerText.text, Is.EqualTo("--"), "負の側に溢れる百分率も伏せる");
+            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0f));
+            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("--"), "正の側に溢れる百分率も伏せる");
+            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator 適温帯の上限が数でないときも_帯の端はNaNにならない()
+        {
+            // 上限の NaN は Presenter の Position01 で 0 になり、View が小さいほうを下にして 0〜下限の帯になる
+            _handler.HudValue.Value = Display(band: true, bandMin: 60f, bandMax: float.NaN);
+            yield return null;
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0f), "NaN の上限は 0 として扱う");
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0.3f).Within(Tolerance));
         }
 
         [UnityTest]
