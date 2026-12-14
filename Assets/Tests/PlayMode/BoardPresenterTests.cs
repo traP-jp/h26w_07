@@ -191,13 +191,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 奥ほど狭い台形の盤面（調理台の絵は 14×9 ユニットに収まる）。奥行き 3 の箱の手前の辺は、
             // 足元 z=0.5 でちょうど地平線（射影の分母が 0）に、z=0.45・0.4 では地平線の向こうに出る。
             // z=0.6 では地平線の手前だが、影は約 23×102 ユニットになり調理台の絵より大きい
-            _presenter.Dispose();
-            Object.Destroy(_view.gameObject);
-            var corners = new[] { new Vector2F(0, 0), new Vector2F(14, 0), new Vector2F(8, 9), new Vector2F(6, 9) };
-            _board.Value = Display(hazards: new[] { Bug(1, 6, 3) });
-            _view = new GameObject("BoardView").AddComponent<BoardView>();
-            _presenter = new BoardPresenter(_handler, _view, Catalog(corners), _sprites, Shapes(bug: HitShape.Box(new Vec2(2, 3))));
-            _presenter.Initialize();
+            UseTrapezoidStage(HitShape.Box(new Vec2(2, 3)));
             yield return null;
 
             var bug = View("hazard.1");
@@ -220,6 +214,46 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator 判定の輪郭が地平線を大きく越えて裏返った影が小さく収まる位置でも影を消し_戻ると再び描く()
+        {
+            // 同じ台形の盤面で奥行き 6 の箱を足元 z=0 に置くと、手前の辺は地平線を大きく越え（射影の分母が最小 -2）、
+            // 裏返った影は約 1.2×7.9 ユニットと調理台の絵（14×9）より小さく、非有限の検査でも大きさの上限でも消えない。
+            // 盤面の外の点を投影しない判定（CanProject）だけが、この影を消す
+            UseTrapezoidStage(HitShape.Box(new Vec2(2, 6)));
+            yield return null;
+
+            var bug = View("hazard.1");
+            Assert.That(Shadow(bug).enabled, Is.True, "通常の位置では影を描く");
+
+            _board.Value = Display(hazards: new[] { Bug(1, 6, 0) });
+            yield return null;
+            Assert.That(View("hazard.1"), Is.SameAs(bug));
+            Assert.That(Shadow(bug).enabled, Is.False, "地平線の向こうで裏返った輪郭では影を出さない");
+            AssertFinite(bug.transform);
+            AssertFinite(Shadow(bug).transform);
+
+            _board.Value = Display(hazards: new[] { Bug(1, 6, 3) });
+            yield return null;
+            Assert.That(Shadow(bug).enabled, Is.True, "通常の位置に戻ると再び描く");
+            AssertFinite(Shadow(bug).transform);
+        }
+
+        [UnityTest]
+        public IEnumerator Disposeした後は表示一覧が届いても_Viewを作らず管理もしない_2回呼んでも例外にならない()
+        {
+            _board.Value = Display(hazards: new[] { Bug(1, 2, 2) });
+            Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.1" }));
+
+            _presenter.Dispose();
+            _board.Value = Display(hazards: new[] { Bug(1, 2, 2), Bug(2, 4, 4) });
+            yield return null;
+
+            Assert.That(_view.transform.childCount, Is.EqualTo(0), "購読を解除しているので、子の View を作らない");
+            Assert.That(_presenter.Keys, Is.Empty, "管理する View も無い");
+            Assert.That(() => _presenter.Dispose(), Throws.Nothing);
+        }
+
         [Test]
         public void 指定口の強調は強調する口にだけ重ねる()
         {
@@ -233,6 +267,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_presenter.Keys.Where(k => k.StartsWith("port.", StringComparison.Ordinal) && k.EndsWith(".highlight", StringComparison.Ordinal)),
                 Is.EquivalentTo(new[] { "port.1.highlight", "port.2.highlight" }));
             Assert.That(View("port.0").SlotId, Is.EqualTo("field.port"));
+        }
+
+        // 奥ほど狭い台形の盤面（調理台の絵は 14×9 ユニット）で、虫の判定を bug にした Presenter に差し替える。
+        // 足元 (6, 3) の虫を1体置いた一覧から始める
+        void UseTrapezoidStage(HitShape bug)
+        {
+            _presenter.Dispose();
+            Object.Destroy(_view.gameObject);
+            var corners = new[] { new Vector2F(0, 0), new Vector2F(14, 0), new Vector2F(8, 9), new Vector2F(6, 9) };
+            _board.Value = Display(hazards: new[] { Bug(1, 6, 3) });
+            _view = new GameObject("BoardView").AddComponent<BoardView>();
+            _presenter = new BoardPresenter(_handler, _view, Catalog(corners), _sprites, Shapes(bug: bug));
+            _presenter.Initialize();
         }
 
         EntityView View(string key)
