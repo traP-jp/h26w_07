@@ -101,6 +101,12 @@ namespace Hackathon26Win07.Game.Core
             : this(dishId, stepId, progress, minTemperature, maxTemperature, remainingTicks,
                 pickupPortIndex, deliveryPortIndex, false, 0, 0, 0, 0, null, false) { }
 
+        internal OrderState(string dishId, string stepId, float progress, float minTemperature,
+            float maxTemperature, long remainingTicks, int pickupPortIndex, int deliveryPortIndex,
+            bool arrived, decimal burnPoints, int bugs)
+            : this(dishId, stepId, progress, minTemperature, maxTemperature, remainingTicks,
+                pickupPortIndex, deliveryPortIndex, arrived, burnPoints, bugs, 0, 0, null, false) { }
+
         public OrderState(string dishId, string stepId, float progress, float minTemperature,
             float maxTemperature, long remainingTicks, int pickupPortIndex, int deliveryPortIndex,
             bool arrived, decimal burnPoints, int bugs, float burnRatio, int stepIndex,
