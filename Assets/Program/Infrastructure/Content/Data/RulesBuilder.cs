@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Hackathon26Win07.Game.Core;
+using CoreHeat = Hackathon26Win07.Game.Core.HeatLevel;
 
 namespace Hackathon26Win07.Infrastructure.Content
 {
@@ -44,15 +45,15 @@ namespace Hackathon26Win07.Infrastructure.Content
                 {
                     Require(step != null && !string.IsNullOrWhiteSpace(step.Id) &&
                         !steps.Any(s => s.Id == step.Id), $"{dish.Id}.steps.id");
-                    var range = step.Heat switch
+                    var (range, level) = step.Heat switch
                     {
-                        HeatLevel.Low => heat.Low,
-                        HeatLevel.Mid => heat.Mid,
-                        HeatLevel.High => heat.High,
+                        HeatLevel.Low => (heat.Low, CoreHeat.Low),
+                        HeatLevel.Mid => (heat.Mid, CoreHeat.Mid),
+                        HeatLevel.High => (heat.High, CoreHeat.High),
                         _ => throw new InvalidDataException($"balance.json: {dish.Id}.{step.Id}.heat")
                     };
                     steps.Add(new StepRule(step.Id, Ticks(step.RequiredSec, 600, $"{dish.Id}.{step.Id}.requiredSec"),
-                        range.MinTemp, range.MaxTemp));
+                        range.MinTemp, range.MaxTemp, level));
                 }
                 dishes.Add(dish.Id, new DishRule(dish.Id, dish.BaseScore,
                     Ticks(dish.TimeLimitSec, 3600, $"{dish.Id}.timeLimitSec"), steps));
@@ -137,6 +138,21 @@ namespace Hackathon26Win07.Infrastructure.Content
                         Ticks(ice.FireSec, maxSeconds, "difficulty.ice.fireSec"),
                         InRange(ice.Cooling, 0, float.MaxValue, "difficulty.ice.cooling"),
                         Ticks(ice.PotSec, maxSeconds, "difficulty.ice.potSec")));
+            }
+        }
+
+        internal static void ValidateThermometer(HeatRangeData scale, GameRules rules)
+        {
+            if (scale == null || !(scale.MinTemp < scale.MaxTemp) ||
+                float.IsInfinity(scale.MinTemp) || float.IsInfinity(scale.MaxTemp))
+                throw new InvalidDataException("balance.json: presentation.thermometer は有限の minTemp < maxTemp で指定します");
+
+            foreach (var dish in rules.Dishes.Values)
+            foreach (var step in dish.Steps)
+            {
+                if (step.MinTemperature < scale.MinTemp || step.MaxTemperature > scale.MaxTemp)
+                    throw new InvalidDataException(
+                        $"balance.json: presentation.thermometer に {dish.Id}.{step.Id} の適温帯が収まりません");
             }
         }
 

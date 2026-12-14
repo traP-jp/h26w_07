@@ -194,6 +194,10 @@
     }
   },
   "presentation": {
+    "thermometer": {
+      "minTemp": 0,
+      "maxTemp": 250
+    },
     "reactionTiers": {
       "greatPct": 90,
       "goodPct": 70

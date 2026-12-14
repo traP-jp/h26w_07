@@ -16,6 +16,7 @@ namespace Hackathon26Win07.Infrastructure.Content
         public GameContent(ContentData data, string randomEventPolicyId, Action<string> warn = null)
         {
             rules = RulesBuilder.Build(data.Balance.Core, randomEventPolicyId, warn);
+            RulesBuilder.ValidateThermometer(data.Balance.Presentation.Thermometer, rules);
             var text = data.Text;
             TextCatalog.Validate(data.Balance.Core.Dishes, text);
             Catalog = new PresentationCatalog(
@@ -23,7 +24,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 BuildPresentation(data.Balance.Presentation),
                 BuildSlots(rules, data.Visuals),
                 text.Names, text.Ui, text.Lines.ToDictionary(pair => pair.Key,
-                    pair => (IReadOnlyList<string>)pair.Value, StringComparer.Ordinal));
+                    pair => (IReadOnlyList<string>)pair.Value, StringComparer.Ordinal),
+                rules.BugBurnThreshold);
         }
 
         public GameRules GetRules() => rules;
@@ -47,7 +49,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             // 演出時間は秒のまま。Core の Tick に換算しない。
             return new PresentationRules(tiers.GreatPct / 100f, tiers.GoodPct / 100f, data.NearBurnSmokePct / 100f,
                 chill.FlameScalePct / 100f, chill.FlameTint, falling.WarningOpacityPct / 100f,
-                falling.DropSec, falling.DropElevation);
+                falling.DropSec, falling.DropElevation, data.Thermometer.MinTemp, data.Thermometer.MaxTemp);
         }
 
         static StageVisualRule BuildStage(GameRules rules, StageData stage)
