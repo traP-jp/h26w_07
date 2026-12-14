@@ -91,7 +91,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator LoopStopsIndependentlyAndReusesItsSourceOnReentry()
+        public IEnumerator CookingLoopStopsIndependentlyAndReusesItsSourceOnReentry()
         {
             yield return SceneManager.LoadSceneAsync("Start");
             var root = Object.FindFirstObjectByType<RootLifetimeScope>();
@@ -99,37 +99,37 @@ namespace Hackathon26Win07.Tests.PlayMode
             try
             {
                 player.PlayBgm("placeholder_bgm");
-                player.StartLoopSe("placeholder_se");
+                player.StartLoopSe(AudioIds.Cooking);
                 var sources = root.GetComponentsInChildren<AudioSource>();
-                var loopSe = sources.Single(source => source.loop && source.clip != null && source.clip.name == "placeholder_se");
+                var loopSe = sources.Single(source => source.loop && source.clip != null && source.clip.name == "cooking");
                 var bgm = sources.Single(source => source.loop && source != loopSe);
                 var se = sources.Single(source => !source.loop);
-                player.StartLoopSe("placeholder_se");
+                player.StartLoopSe(AudioIds.Cooking);
                 player.StopLoopSe("placeholder_bgm");
                 Assert.That(loopSe.isPlaying, Is.True);
                 player.PlaySe("placeholder_se");
-                player.StopLoopSe("placeholder_se");
-                player.StopLoopSe("placeholder_se");
+                player.StopLoopSe(AudioIds.Cooking);
+                player.StopLoopSe(AudioIds.Cooking);
                 Assert.That(loopSe.isPlaying, Is.False);
                 Assert.That(loopSe.timeSamples, Is.Zero);
                 Assert.That(bgm.isPlaying, Is.True);
                 Assert.That(se.isPlaying, Is.True);
 
-                player.StartLoopSe("placeholder_se");
+                player.StartLoopSe(AudioIds.Cooking);
                 player.StopBgm();
                 Assert.That(loopSe.isPlaying, Is.True);
-                player.StopLoopSe("placeholder_se");
+                player.StopLoopSe(AudioIds.Cooking);
                 yield return SceneManager.LoadSceneAsync("Result");
                 yield return SceneManager.LoadSceneAsync("Start");
                 Assert.That(loopSe.isPlaying, Is.False);
                 var start = Object.FindFirstObjectByType<StartLifetimeScope>();
-                start.Container.Resolve<IAudioPlayer>().StartLoopSe("placeholder_se");
+                start.Container.Resolve<IAudioPlayer>().StartLoopSe(AudioIds.Cooking);
                 Assert.That(loopSe.isPlaying, Is.True);
                 Assert.That(root.GetComponentsInChildren<AudioSource>(), Is.EquivalentTo(sources));
             }
             finally
             {
-                player.StopLoopSe("placeholder_se");
+                player.StopLoopSe(AudioIds.Cooking);
                 player.StopBgm();
             }
         }
