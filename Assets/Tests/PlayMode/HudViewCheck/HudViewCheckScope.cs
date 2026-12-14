@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using Hackathon26Win07.Game.Core;
+using R3;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.TypeIII;
@@ -30,7 +33,16 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             builder.RegisterInstance<IHudHandler>(check);
             builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
-            builder.RegisterHudView();
+            builder.RegisterHudView(Speech(check.Events));
+        }
+
+        internal static PotSpeechSource Speech(Observable<GameEvent> events)
+        {
+            return new PotSpeechSource(events, new Dictionary<string, IReadOnlyList<string>>
+            {
+                [GameLineKeys.PotDone] = new[] { "できた！" },
+                [GameLineKeys.PotBurnWarning] = new[] { "焦げそう！" }
+            });
         }
     }
 }
