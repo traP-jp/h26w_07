@@ -83,14 +83,16 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest, Description("W14-05")]
         public IEnumerator W14_05_加熱しすぎと焦げ間近では料理の位置に煙が出て_戻すと消え_再通知で増えない()
         {
-            var potFoot = Projection().ToWorld(new Vector2(PotAt.X, PotAt.Z));
+            // 鍋と異なる座標で、煙が料理の位置を使うことを区別する。
+            var dishAt = new Vec2(PotAt.X + 1f, PotAt.Z);
+            var dishFoot = Projection().ToWorld(new Vector2(dishAt.X, dishAt.Z));
 
             // 加熱しすぎ（W13 が完成の絵に煙を重ねた一覧）
-            _board.Value = Display(dish: Dish("dish.fried_rice.done", smoking: true));
+            _board.Value = Display(dish: new BoardItem(dishAt, "dish.fried_rice.done", GameSlotIds.Smoke));
             yield return null;
             Assert.That(Children("pot.overlay"), Is.EqualTo(1));
             Assert.That(View("pot.overlay").SlotId, Is.EqualTo("effect.smoke"));
-            Assert.That(Vector2.Distance(View("pot.overlay").transform.position, potFoot), Is.LessThan(Tolerance));
+            Assert.That(Vector2.Distance(View("pot.overlay").transform.position, dishFoot), Is.LessThan(Tolerance));
 
             // 通常に戻す
             _board.Value = Display(dish: Dish("dish.fried_rice.cooking", smoking: false));
@@ -142,10 +144,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
-        public void 弱体中の炎は縮小して色を掛け_弱体の絵を重ねる()
+        public void 弱体中の炎は縮小して色と絵を重ね_解除すると元に戻る()
         {
             _board.Value = Display();
             var normalScale = Art(View("fire")).transform.localScale.x;
+            var normalColor = Art(View("fire")).color;
             Assert.That(_presenter.Keys, Has.No.Member("fire.overlay"));
 
             _board.Value = Display(chilled: true);
@@ -153,6 +156,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Art(View("fire")).transform.localScale.x, Is.EqualTo(normalScale * ChillFlameScale).Within(Tolerance));
             Assert.That(Art(View("fire")).color, Is.EqualTo(new Color(0f, 0.5f, 1f, 1f)).Using(ColorComparer));
             Assert.That(View("fire.overlay").SlotId, Is.EqualTo("effect.chill"));
+
+            _board.Value = Display();
+            Assert.That(Art(View("fire")).transform.localScale.x, Is.EqualTo(normalScale).Within(Tolerance));
+            Assert.That(Art(View("fire")).color, Is.EqualTo(normalColor).Using(ColorComparer));
+            Assert.That(_presenter.Keys, Has.No.Member("fire.overlay"));
         }
 
         [Test]
@@ -305,15 +313,41 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         // 奥ほど狭い台形の盤面（調理台の絵は 14×9 ユニット）で、虫の判定を bug にした Presenter に差し替える。
         // 足元 (6, 3) の虫を1体置いた一覧から始める
-        void UseTrapezoidStage(HitShape bug)
+        [UnityTest]
+        public IEnumerator 地平線の手前でも投影結果が非有限なら影を消す()
+        {
+            // 有限のずれを拡大して float の範囲を超えさせる。全頂点が同じ無限大だと
+            // 幅は NaN になり、投影可能性と影の大きさの上限だけでは検出できない。
+            var shape = HitShape.Box(new Vec2(1, 0.25f), new Vec2(float.MaxValue, -0.5f));
+            var projection = UseTrapezoidStage(shape);
+            var logical = new Vector2(6, 0);
+            var foot = projection.ToWorld(logical);
+            foreach (var point in shape.Outline())
+            {
+                var offset = new Vector2(point.X, point.Z);
+                Assert.That(projection.CanProject(logical + offset), Is.True);
+                Assert.That(float.IsInfinity(projection.LocalToWorld(offset, foot, false).x), Is.True);
+            }
+
+            _board.Value = Display(hazards: new[] { Bug(1, logical.x, logical.y) });
+            yield return null;
+            var bug = View("hazard.1");
+            Assert.That(Shadow(bug).enabled, Is.False);
+            AssertFinite(bug.transform);
+            AssertFinite(Shadow(bug).transform);
+        }
+
+        StageProjection UseTrapezoidStage(HitShape bug)
         {
             _presenter.Dispose();
             Object.Destroy(_view.gameObject);
             var corners = new[] { new Vector2F(0, 0), new Vector2F(14, 0), new Vector2F(8, 9), new Vector2F(6, 9) };
             _board.Value = Display(hazards: new[] { Bug(1, 6, 3) });
             _view = new GameObject("BoardView").AddComponent<BoardView>();
-            _presenter = new BoardPresenter(_handler, _view, Catalog(corners), _sprites, Shapes(bug: bug));
+            var catalog = Catalog(corners);
+            _presenter = new BoardPresenter(_handler, _view, catalog, _sprites, Shapes(bug: bug));
             _presenter.Initialize();
+            return new StageProjection(catalog.Stage);
         }
 
         EntityView View(string key)
