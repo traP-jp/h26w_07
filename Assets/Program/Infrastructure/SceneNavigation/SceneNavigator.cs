@@ -5,11 +5,34 @@ using Hackathon26Win07.Contracts.Common;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace Hackathon26Win07.CompositionRoot
+namespace Hackathon26Win07.Infrastructure
 {
-    sealed class StubSceneNavigator : ISceneNavigator
+    public interface ISceneLoader
     {
+        UniTask<bool> LoadAsync(string sceneName);
+    }
+
+    internal sealed class UnitySceneLoader : ISceneLoader
+    {
+        public async UniTask<bool> LoadAsync(string sceneName)
+        {
+            if (!Application.isPlaying || !Application.CanStreamedLevelBeLoaded(sceneName))
+                return false;
+
+            var operation = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
+            if (operation == null) return false;
+            await operation.ToUniTask();
+            var active = SceneManager.GetActiveScene();
+            return active.isLoaded && active.name == sceneName;
+        }
+    }
+
+    public sealed class SceneNavigator : ISceneNavigator
+    {
+        readonly ISceneLoader loader;
         bool loading;
+
+        public SceneNavigator(ISceneLoader loader) => this.loader = loader;
 
         public UniTask<SceneTransitionResult> GoToStartAsync(CancellationToken ct) => LoadAsync("Start", ct);
         public UniTask<SceneTransitionResult> GoToGameAsync(CancellationToken ct) => LoadAsync("Game", ct);
@@ -18,23 +41,23 @@ namespace Hackathon26Win07.CompositionRoot
         async UniTask<SceneTransitionResult> LoadAsync(string sceneName, CancellationToken ct)
         {
             if (ct.IsCancellationRequested) return SceneTransitionResult.Canceled;
-            if (loading || !Application.isPlaying || !Application.CanStreamedLevelBeLoaded(sceneName))
-                return SceneTransitionResult.Failed;
+            if (loading) return SceneTransitionResult.Failed;
 
             loading = true;
             try
             {
                 // Single ロードが始まると呼び出し元の Scene は破棄される。完了までは Root が見届ける。
-                var operation = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
-                if (operation == null) return SceneTransitionResult.Failed;
-                await operation.ToUniTask();
-                return SceneManager.GetActiveScene().name == sceneName
+                return await loader.LoadAsync(sceneName)
                     ? SceneTransitionResult.Success
                     : SceneTransitionResult.Failed;
             }
+            catch (OperationCanceledException)
+            {
+                return SceneTransitionResult.Canceled;
+            }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[B10] {sceneName} のロードに失敗しました。{ex.Message}");
+                Debug.LogWarning($"{sceneName} のロードに失敗しました。{ex.Message}");
                 return SceneTransitionResult.Failed;
             }
             finally
