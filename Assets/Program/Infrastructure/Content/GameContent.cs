@@ -16,14 +16,16 @@ namespace Hackathon26Win07.Infrastructure.Content
         public GameContent(ContentData data, string randomEventPolicyId, Action<string> warn = null)
         {
             rules = RulesBuilder.Build(data.Balance.Core, randomEventPolicyId, warn);
+            RulesBuilder.ValidateThermometer(data.Balance.Presentation.Thermometer, rules);
             var text = data.Text;
-            CheckText(rules, text);
+            TextCatalog.Validate(data.Balance.Core.Dishes, text);
             Catalog = new PresentationCatalog(
                 BuildStage(rules, data.Visuals.Stage),
                 BuildPresentation(data.Balance.Presentation),
                 BuildSlots(rules, data.Visuals),
                 text.Names, text.Ui, text.Lines.ToDictionary(pair => pair.Key,
-                    pair => (IReadOnlyList<string>)pair.Value, StringComparer.Ordinal));
+                    pair => (IReadOnlyList<string>)pair.Value, StringComparer.Ordinal),
+                rules.BugBurnThreshold);
         }
 
         public GameRules GetRules() => rules;
@@ -47,7 +49,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             // 演出時間は秒のまま。Core の Tick に換算しない。
             return new PresentationRules(tiers.GreatPct / 100f, tiers.GoodPct / 100f, data.NearBurnSmokePct / 100f,
                 chill.FlameScalePct / 100f, chill.FlameTint, falling.WarningOpacityPct / 100f,
-                falling.DropSec, falling.DropElevation);
+                falling.DropSec, falling.DropElevation, data.Thermometer.MinTemp, data.Thermometer.MaxTemp);
         }
 
         static StageVisualRule BuildStage(GameRules rules, StageData stage)
@@ -83,67 +85,20 @@ namespace Hackathon26Win07.Infrastructure.Content
 
         static Dictionary<string, SlotVisual> BuildSlots(GameRules rules, VisualsData data)
         {
-            var sizes = SlotCatalog.GetDummySizes(rules.Dishes.Keys);
             var slots = new Dictionary<string, SlotVisual>(StringComparer.Ordinal);
-            void Add(string category, OrdinalMap<SlotData> group)
+            foreach (var pair in SlotCatalog.GetSlots(rules.Dishes.Keys, data))
             {
-                foreach (var pair in group)
-                {
-                    var id = $"{category}.{pair.Key}";
-                    var slot = pair.Value;
-                    if (!sizes.TryGetValue(id, out var size) || slot == null)
-                        throw new InvalidDataException($"visuals.json: スロット {id} が不正です");
-                    var pivot = Pair(slot.Pivot, $"{id}.pivot");
-                    if (!(slot.Scale > 0 && slot.Scale <= 20 && slot.Order >= -1000 && slot.Order <= 1000 &&
-                        slot.Elevation >= -10 && slot.Elevation <= 10 && pivot.X >= 0 && pivot.X <= 1 &&
-                        pivot.Y >= 0 && pivot.Y <= 1))
-                        throw new InvalidDataException($"visuals.json: {id} の表示設定が範囲外です");
-                    slots.Add(id, new SlotVisual(slot.Image, slot.Scale, pivot, slot.Order, slot.Elevation, slot.Shadow,
-                        size.Width, size.Height));
-                }
+                var id = pair.Key;
+                var (slot, width, height) = pair.Value;
+                var pivot = Pair(slot.Pivot, $"{id}.pivot");
+                if (!(slot.Scale > 0 && slot.Scale <= 20 && slot.Order >= -1000 && slot.Order <= 1000 &&
+                    slot.Elevation >= -10 && slot.Elevation <= 10 && pivot.X >= 0 && pivot.X <= 1 &&
+                    pivot.Y >= 0 && pivot.Y <= 1))
+                    throw new InvalidDataException($"visuals.json: {id} の表示設定が範囲外です");
+                slots.Add(id, new SlotVisual(slot.Image, slot.Scale, pivot, slot.Order, slot.Elevation, slot.Shadow,
+                    width, height));
             }
-
-            Add("field", data.Field);
-            Add("kitchen", data.Kitchen);
-            Add("hazard", data.Hazard);
-            Add("effect", data.Effect);
-            Add("character", data.Character);
-            Add("customer", data.Customer);
-            Add("ui", data.Ui);
-            Add("title", data.Title);
-            foreach (var dish in data.Dish)
-            {
-                if (!rules.Dishes.ContainsKey(dish.Key) || dish.Value == null)
-                    throw new InvalidDataException($"visuals.json: dish.{dish.Key} の料理が不正です");
-                Add($"dish.{dish.Key}", dish.Value);
-            }
-            foreach (var id in sizes.Keys)
-                if (!slots.ContainsKey(id))
-                    throw new InvalidDataException($"visuals.json: スロット {id} がありません");
             return slots;
-        }
-
-        static void CheckText(GameRules rules, TextData text)
-        {
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var dish in rules.Dishes.Values)
-            {
-                names.Add(dish.Id);
-                foreach (var step in dish.Steps)
-                    names.Add($"{dish.Id}.{step.Id}");
-            }
-            foreach (var id in names)
-                if (!text.Names.TryGetValue(id, out var name) || string.IsNullOrWhiteSpace(name))
-                    throw new InvalidDataException($"text.json: names.{id} がありません");
-            foreach (var id in text.Names.Keys)
-                if (!names.Contains(id))
-                    throw new InvalidDataException($"text.json: names.{id} に対応する料理や工程がありません");
-            if (text.Ui.Count == 0 || text.Ui.Any(p =>
-                !p.Key.StartsWith("ui.", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(p.Value)))
-                throw new InvalidDataException("text.json: ui のキーまたは文言が不正です");
-            if (text.Lines.Count == 0 || text.Lines.Any(p => !p.Key.StartsWith("line.", StringComparison.Ordinal) ||
-                p.Value == null || p.Value.Length == 0 || p.Value.Any(string.IsNullOrWhiteSpace)))
-                throw new InvalidDataException("text.json: lines のキーまたは台詞が不正です");
         }
     }
 }

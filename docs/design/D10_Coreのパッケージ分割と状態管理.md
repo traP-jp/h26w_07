@@ -41,7 +41,7 @@ flowchart TB
 GameSimulation
 ├── GameRules / HitShapeSet / LayoutRule    営業中は不変
 └── SimulationState
-    ├── BusinessState    Tick・営業状態・成績・難易度・RandomState・直前の納品列
+    ├── BusinessState    Tick・営業状態・成績・難易度・RandomState・直前の注文の納品列
     ├── BoardState       鍋と火の位置・設定火力
     └── OrderState       料理ID・食材の到着・指定口・客の反応残り時間
         ├── DishState?   注文の残り時間・工程・進捗・焦げ・混入数
