@@ -34,7 +34,10 @@ namespace Hackathon26Win07.Game.TypeII
         }
 
         // 表示の時間倍率から独立させる。非スケール時間には長いフレームの上限を明示的に適用する。
-        void ITickable.Tick() => Advance(Math.Min(Time.unscaledDeltaTime, Time.maximumDeltaTime));
+        void ITickable.Tick() => AdvanceFrame(Time.unscaledDeltaTime, Time.maximumDeltaTime);
+
+        internal void AdvanceFrame(float unscaledSeconds, float maximumSeconds) =>
+            Advance(Math.Min(unscaledSeconds, maximumSeconds));
 
         public void Advance(double elapsedSeconds)
         {
