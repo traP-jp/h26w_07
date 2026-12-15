@@ -354,8 +354,9 @@ namespace Hackathon26Win07.EditorTools
         {
             var logical = shown.Layout.Ports[shown.PortIndex];
             // 置いた後の実際の位置と比べる。StageLayout を動かすと子も動くので、元の位置に直す。
-            // 口の座標は Equals で比べる。== は、非有限の値どうしだと同じ値でも偽になり、描き直しが止まらない
-            if (shown.Placed && shown.Catalog == catalog && shown.Port.Equals(logical) &&
+            // 口の座標は成分ごとに float.Equals で比べる。Vector2 の == と Equals は、NaN どうしを違う値とみなし、描き直しが止まらない
+            if (shown.Placed && shown.Catalog == catalog &&
+                shown.Port.x.Equals(logical.x) && shown.Port.y.Equals(logical.y) &&
                 shown.Position == view.transform.position) return false;
             var slot = catalog.Slots[shown.SlotId];
             var world = projection.ToWorld(logical);

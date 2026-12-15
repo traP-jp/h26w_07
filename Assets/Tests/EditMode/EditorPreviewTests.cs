@@ -704,7 +704,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Shadow(pot).enabled, Is.False);
         }
 
-        // 非有限の値は == だと同じ値でも偽なので、== で比べると毎回「変わった」になり、Scene ビューの描き直しが止まらない
+        // Vector2 の == は非有限の値どうし、Equals は NaN どうしを違う値とみなすので、
+        // それで比べると毎回「変わった」になり、Scene ビューの描き直しが止まらない
         [TestCase(float.NaN, 0f)]
         [TestCase(float.PositiveInfinity, 0f)]
         [TestCase(0f, float.NegativeInfinity)]
