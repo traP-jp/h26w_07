@@ -25,6 +25,10 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         static readonly Vec2 PotAt = new Vec2(4, 2);
         static readonly Vec2 FireAt = new Vec2(6, 3);
+        static readonly Vector2F DefaultPivot = new Vector2F(0.5f, 0f);
+
+        // 左右対称でない接地点。反転の軸が画像の中心か接地点かを区別できる
+        static readonly Vector2F PortPivot = new Vector2F(0.3f, 0.1f);
 
         ReactiveProperty<BoardDisplay> _board;
         StubHandler _handler;
@@ -311,6 +315,51 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(View("port.0").SlotId, Is.EqualTo("field.port"));
         }
 
+        [Test, Description("W48")]
+        public void 左の受け取り口の絵と強調だけが接地点を軸に左右反転する()
+        {
+            var positions = new[]
+            {
+                new Vec2(0, 5), new Vec2(0, 3), new Vec2(0, 1), new Vec2(12, 5), new Vec2(12, 3), new Vec2(12, 1)
+            };
+            _board.Value = Display(ports: positions.Select(position => new PortDisplay(position, true)),
+                hazards: new[] { Bug(1, 0.5f, 3) });
+
+            for (var i = 0; i < positions.Length; i++)
+            {
+                foreach (var key in new[] { $"port.{i}", $"port.{i}.highlight" })
+                {
+                    AssertArt(key, positions[i], PortPivot, mirrored: i < 3);
+                }
+            }
+            // 鍋・火・虫は、左半分にあっても反転しない
+            AssertArt("pot", PotAt, DefaultPivot, mirrored: false, elevation: 0.5f);
+            AssertArt("fire", FireAt, DefaultPivot, mirrored: false);
+            AssertArt("hazard.1", new Vec2(0.5f, 3), DefaultPivot, mirrored: false);
+        }
+
+        // 100×100 px（1×1 ユニット）の絵の接地点と四隅が、足元を基準に「裏返し → 歪み M」をかけた位置にあること。
+        // 接地点は中央から外してあるので、画像の中心を軸に反転したときは足元からずれて落ちる
+        void AssertArt(string key, Vec2 at, Vector2F pivot, bool mirrored, float elevation = 0f)
+        {
+            var projection = Projection();
+            var logical = new Vector2(at.X, at.Z);
+            var foot = projection.ToWorld(logical);
+            var distortion = projection.Distortion(logical);
+            var art = Art(View(key)).transform;
+            Assert.That(Vector2.Distance(View(key).transform.position, foot), Is.LessThan(Tolerance), key + " の足元");
+            foreach (var point in new[]
+            {
+                new Vector2(pivot.X, pivot.Y), Vector2.zero, Vector2.right, Vector2.one, Vector2.up
+            })
+            {
+                var fromPivot = new Vector2(point.x - pivot.X, point.y - pivot.Y + elevation);
+                var expected = foot + distortion.Apply(new Vector2(mirrored ? -fromPivot.x : fromPivot.x, fromPivot.y));
+                var actual = art.TransformPoint(point - new Vector2(0.5f, 0.5f)); // 取り込みの接地点は中央
+                Assert.That(Vector2.Distance(actual, expected), Is.LessThan(1e-3f), $"{key} の絵の {point}");
+            }
+        }
+
         [UnityTest]
         public IEnumerator 地平線の手前でも投影結果が非有限なら影を消す()
         {
@@ -429,8 +478,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 ["dish.fried_rice.cooking"] = Slot(),
                 ["dish.fried_rice.done"] = Slot(),
                 ["dish.mapo_tofu.cooking"] = Slot(),
-                [GameSlotIds.Port] = Slot(),
-                [GameSlotIds.PortHighlight] = Slot(order: 1),
+                [GameSlotIds.Port] = Slot(pivot: PortPivot),
+                [GameSlotIds.PortHighlight] = Slot(order: 1, pivot: PortPivot),
                 [GameSlotIds.Bug] = Slot(shadow: true),
                 [GameSlotIds.Ice] = Slot(),
                 [GameSlotIds.Warning] = Slot(),
@@ -443,9 +492,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                 slots, empty, empty, new Dictionary<string, IReadOnlyList<string>>());
         }
 
-        static SlotVisual Slot(bool shadow = false, float elevation = 0f, int order = 0)
+        static SlotVisual Slot(bool shadow = false, float elevation = 0f, int order = 0, Vector2F? pivot = null)
         {
-            return new SlotVisual(null, 1f, new Vector2F(0.5f, 0f), order, elevation, shadow, 100, 100);
+            return new SlotVisual(null, 1f, pivot ?? DefaultPivot, order, elevation, shadow, 100, 100);
         }
 
         static HitShapeSet Shapes(HitShape bug = null)

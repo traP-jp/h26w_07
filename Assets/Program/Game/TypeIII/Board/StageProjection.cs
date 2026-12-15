@@ -216,6 +216,14 @@ namespace Hackathon26Win07.Game.TypeIII
             return Jacobian(logical) * _anchorJacobianInverse;
         }
 
+        // 受け渡し口の絵と強調にかける歪み。絵は1種類で、右の納品口の向きに描いてある（D07 5章）。
+        // 左半分に置いた口では、接地点を軸に横だけ裏返してから、その位置の歪みをかける（M × diag(−1, 1)）
+        public Linear2 PortDistortion(Vector2 logical)
+        {
+            var distortion = Distortion(logical);
+            return logical.x < Board.x / 2f ? distortion * Linear2.Scale(-1f, 1f) : distortion;
+        }
+
         void Project(double x, double z, out double worldX, out double worldY)
         {
             var u = x / _width;

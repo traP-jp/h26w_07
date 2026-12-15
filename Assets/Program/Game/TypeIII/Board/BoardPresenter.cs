@@ -197,7 +197,9 @@ namespace Hackathon26Win07.Game.TypeIII
             var logical = new Vector2(item.Position.X, item.Position.Z);
             var foot = _projection.ToWorld(logical);
             view.transform.position = new Vector3(foot.x, foot.y, _view.transform.position.z);
-            view.SetDistortion(_projection.Distortion(logical));
+            view.SetDistortion(item.SlotId == GameSlotIds.Port || item.SlotId == GameSlotIds.PortHighlight
+                ? _projection.PortDistortion(logical)
+                : _projection.Distortion(logical));
             view.SetSortingOrder(SortingLayers.OrderFor(layer, item.Position.Z, elevation, slot.Order));
 
             if (entry.ContentSlotId != null)
