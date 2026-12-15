@@ -114,6 +114,12 @@ namespace Hackathon26Win07.Game.TypeI
                     checkedSinceConnect.RemoveWhere(control => control.device == device);
                     heldSinceConnect.RemoveWhere(control => control.device == device);
                     break;
+                case InputDeviceChange.SoftReset:
+                case InputDeviceChange.HardReset:
+                    // リセットは状態を既定値に戻すが、この書き込みは onEvent を通らず、離したことが報告で届かない。
+                    // 印を残すと、その後の本当の押下が1回捨てられる。確かめ中のボタンはそのまま確かめを続ける。
+                    heldSinceConnect.RemoveWhere(control => control.device == device);
+                    break;
             }
         }
 

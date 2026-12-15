@@ -9,6 +9,7 @@ using NUnit.Framework;
 using R3;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using VContainer;
 using VContainer.Unity;
@@ -68,12 +69,17 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator W09_05_停止中に押したまま再開しても押下は増えず_再押下で1回()
         {
+            // KnobReportHistory.Current は InputTestFixture が入力を作り直す前に作られ、このテストの機器の通知を受け取らない。
+            // 押したままの追跡が働くことを確かめるため、テスト用の入力設定から履歴を作って View に渡す。
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob", true));
             var keyboard = InputSystem.AddDevice<Keyboard>();
             var handler = new RecordingInputHandler();
-            using var view = new GameInputView(Object.Instantiate(source));
+            using var view = new GameInputView(Object.Instantiate(source), history);
             using var presenter = new GameInputPresenter(view, handler);
             presenter.Start();
 
+            // 実機のキーボードは接続後に全体の状態を報告する。Press が送る差分では、押下のボタンの確かめが終わらない。
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Time.timeScale = 0;
             yield return null;
 
@@ -101,6 +107,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             Press(keyboard.leftShiftKey);
             yield return null;
             Assert.That(handler.Interacts, Is.EqualTo(2));
+
+            // 左Shift を押したまま機器を付け直す。付け直した後の最初の報告で押されている左Shift は押したままの扱いで、
+            // 押下にしない。共有した履歴が働かないと、ここで押下が増える。
+            InputSystem.RemoveDevice(keyboard);
+            yield return null;
+            InputSystem.AddDevice(keyboard);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+            yield return null;
+            yield return null;
+            Assert.That(handler.Interacts, Is.EqualTo(2));
+
+            Release(keyboard.leftShiftKey);
+            yield return null;
+            Press(keyboard.leftShiftKey);
+            yield return null;
+            Assert.That(handler.Interacts, Is.EqualTo(3));
         }
 
         void Configure(IContainerBuilder builder, StubGameStatus status, RecordingGameControl control)

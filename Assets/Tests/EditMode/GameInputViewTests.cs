@@ -235,6 +235,35 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void W09_02_機器をリセットしたら_押したままの印を外し_続く左Shiftの押下は1回届く()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            presenter.Start();
+
+            Press(keyboard.leftShiftKey);
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+
+            // 左Shift を押したまま付け直す。付け直した後の最初の報告で押されているので、押したままの印が付く。
+            InputSystem.RemoveDevice(keyboard);
+            InputSystem.Update();
+            InputSystem.AddDevice(keyboard);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow, Key.LeftShift));
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1), "付け直した後に押したままの左Shiftは押下にしない");
+
+            // 機器のリセット（キーボードは HardReset）は状態を既定値に戻す。この書き込みは onEvent を通らず、
+            // 離したことが報告で届かない。
+            InputSystem.ResetDevice(keyboard);
+            InputSystem.Update();
+            Assert.That(keyboard.leftShiftKey.CheckStateIsAtDefault(), Is.True);
+
+            Press(keyboard.leftShiftKey);
+            Assert.That(handler.Interacts, Is.EqualTo(2), "リセットの後の本当の押下は捨てない");
+        }
+
+        [Test]
         public void W09_04_静止したつまみの値を取り_切断でnull_再接続後は届いた値だけ渡す()
         {
             using var view = new GameInputView(TestInputActions.Create());
@@ -521,7 +550,7 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        public void ホイールの量は次の更新に持ち越さず_受付を止めたときも捨てる()
+        public void ホイールの量は次の更新に持ち越さず_受付を止めている間の分は再開後に渡さない()
         {
             using var view = new GameInputView(TestInputActions.Create());
             using var presenter = new GameInputPresenter(view, handler);
@@ -544,6 +573,42 @@ namespace Hackathon26Win07.Tests.EditMode
             view.Enable();
             InputSystem.Update();
             Assert.That(Sum(handler.Wheels), Is.EqualTo(GameInputPresenter.PowerPerWheelNotch * 2).Within(Tolerance));
+        }
+
+        [Test]
+        public void 更新の途中で受付を止めると_まだ渡していないホイールの量を捨てる()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var mouse = InputSystem.AddDevice<Mouse>();
+            // View より先に登録した onAfterUpdate は、View の onAfterUpdate より先に呼ばれる。
+            // ホイールを読んだ後、View が量を渡す前に受付を止める（View の呼び出しの解除は更新の後に反映されるため、
+            // 止めた更新でも View の onAfterUpdate は呼ばれる。止めたときに量を捨てていなければ、ここで渡してしまう）。
+            var stopped = false;
+            System.Action stopOnce = () =>
+            {
+                if (stopped) return;
+                stopped = true;
+                view.Disable();
+            };
+            InputSystem.onAfterUpdate += stopOnce;
+            try
+            {
+                presenter.Start();
+
+                QueueScroll(mouse, 1);
+                InputSystem.Update();
+                Assert.That(stopped, Is.True);
+                Assert.That(handler.Wheels, Is.Empty);
+
+                view.Enable();
+                InputSystem.Update();
+                Assert.That(handler.Wheels, Is.Empty);
+            }
+            finally
+            {
+                InputSystem.onAfterUpdate -= stopOnce;
+            }
         }
 
         [Test]
