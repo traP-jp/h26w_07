@@ -241,6 +241,9 @@ namespace Hackathon26Win07.EditorTools
 
         void ThrowIfConflict(IEnumerable<string> files)
         {
+            // 投影は調理台の寸法と作画の基準点を組み合わせる。片方だけの保存でも両方を照合する。
+            if (files.Contains(ContentFiles.Balance) || files.Contains(ContentFiles.Visuals))
+                files = files.Union(new[] { ContentFiles.Balance, ContentFiles.Visuals });
             var conflicts = files.Where(ChangedOnDisk).ToList();
             if (conflicts.Count > 0) throw new ContentConflictException(conflicts);
         }
