@@ -10,6 +10,7 @@
     "Hackathon26Win07.Start",
     "UnityEngine.UI",
     "Hackathon26Win07.CompositionRoot",
+    "Hackathon26Win07.Game.TypeI",
     "Hackathon26Win07.Game.TypeII",
     "Hackathon26Win07.Result",
     "Hackathon26Win07.Game.TypeIII",
