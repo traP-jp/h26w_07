@@ -13,16 +13,16 @@ namespace Hackathon26Win07.Game.Core.Tests
             int bugInterval = 200, int fallInterval = 200, int reaction = 2, int arrival = 1,
             float potRadius = 0.25f, float fireRadius = 0.25f, float bugRadius = 0.25f,
             float fireX = 5, int seed = 0, bool twoSteps = false, int baseScore = 100,
-            bool separatePorts = false, bool twoDishes = false)
+            bool separatePorts = false, bool twoDishes = false, StepRule[] recipe = null)
         {
             var weights = new List<DishWeight> { new DishWeight("rice", 1, 1) };
             if (twoDishes) weights.Add(new DishWeight("curry", 1, 1));
             var difficulty = new DifficultyRule(weights,
                 0.75f, 0.25f, 2, 0.3f, bug, bug, fall, fall, oil, 1,
                 fallInterval, warning, arrival, new IceRule(0.5f, 5, 30, 5));
-            var steps = twoSteps
+            var steps = recipe ?? (twoSteps
                 ? new[] { new StepRule("fry", 1, min, max), new StepRule("finish", 1, 50, 80) }
-                : new[] { new StepRule("fry", required, min, max) };
+                : new[] { new StepRule("fry", required, min, max) });
             var dishes = weights.Select(w => new DishRule(w.Id, baseScore, limit, steps)).ToArray();
             var stages = new[] { new FlameStageRule(0, false), new FlameStageRule(0.25f, false),
                 new FlameStageRule(0.5f, false), new FlameStageRule(0.75f, true) };
@@ -41,6 +41,105 @@ namespace Hackathon26Win07.Game.Core.Tests
             float potX = 0, float fireX = 0) =>
             game.Step(new InputFrame(new PotInput(new Vector2F(potX, 0), press),
                 new FireInput(new Vector2F(fireX, 0), power, 0)));
+
+        [TestCase(0f, 0)]
+        [TestCase(0.25f, 1)]
+        [TestCase(0.5f, 2)]
+        [TestCase(0.75f, 3)]
+        [Category("W42-B-01")]
+        public void FireStageAndBurnedBugsUseTheSameInclusiveBoundary(float threshold, int stage)
+        {
+            float before = System.MathF.BitDecrement(threshold);
+            if (stage == 0)
+                Assert.Throws<System.ArgumentOutOfRangeException>(() => new FireInput(default, before, 0));
+            else
+                Check(before, stage - 1);
+            Check(threshold, stage);
+
+            static void Check(float power, int expected)
+            {
+                var game = Create(bug: 1, bugRadius: 20);
+                Tick(game, true, power);
+                var result = Tick(game);
+                Assert.That(result.State.Fire.FlameStage, Is.EqualTo(expected));
+                Assert.That(result.Events.OfType<BugBurned>().Any(), Is.EqualTo(expected == 3));
+                Assert.That(result.Events.OfType<BugMixedIn>().Any(), Is.EqualTo(expected != 3));
+            }
+        }
+
+        [TestCase(true, 0f, 0)]
+        [TestCase(true, 1f, 2)]
+        [TestCase(false, 1f, 3)]
+        [Category("W42-B-01")]
+        public void OnlyFireIceChangesTheFlameAndChilledFlag(bool fire, float power, int stage)
+        {
+            var game = Create(required: 20, limit: 20, fall: 1, fireRadius: fire ? 20 : 0.25f,
+                potRadius: fire ? 0.25f : 20);
+            Tick(game, true, power);
+            Tick(game);
+            var impact = Tick(game);
+            var ice = impact.Events.OfType<IceHit>().Single();
+            Assert.That((ice.HitFire, ice.HitPot), Is.EqualTo((fire, !fire)));
+            Assert.That(impact.State.Fire.Chilled, Is.EqualTo(fire));
+            Assert.That(impact.State.Fire.FlameStage, Is.EqualTo(stage));
+            for (int i = 1; i < 5; i++)
+                Assert.That(Tick(game).State.Fire.Chilled, Is.EqualTo(fire));
+            Assert.That(Tick(game).State.Fire.Chilled, Is.False);
+        }
+
+        [Test, Category("W42-B-02")]
+        public void PublishesElapsedTimePerStepWithoutClippingTheLastStepOrMutatingOldOrders()
+        {
+            var game = Create(duration: 720, limit: 700, reaction: 0, recipe: new[]
+            {
+                new StepRule("fry", 3 * GameRules.TicksPerSecond, 110, 130, HeatLevel.Mid),
+                new StepRule("finish", 7 * GameRules.TicksPerSecond, 160, 180, HeatLevel.High)
+            });
+            Assert.That(game.Current.Order.Heating, Is.False);
+            var pickup = Tick(game, true, 0.5f).State.Order;
+            Assert.That(pickup.Heating, Is.False);
+            for (int i = 0; i < 180; i++) Tick(game);
+            var boundary = game.Current.Order;
+            Assert.That(boundary.Heating, Is.True);
+            Assert.That(boundary.Progress, Is.EqualTo(0.3f));
+            Assert.That((boundary.StepIndex, boundary.StepId, boundary.MinTemperature), Is.EqualTo((1, "finish", 160f)));
+            Assert.That((boundary.Steps[0].StepId, boundary.Steps[1].StepId), Is.EqualTo(("fry", "finish")));
+            Assert.That(boundary.Steps.Select(s => s.Heat), Is.EqualTo(new[] { HeatLevel.Mid, HeatLevel.High }));
+            Assert.That((boundary.Steps[0].Progress, boundary.Steps[1].Progress), Is.EqualTo((1f, 0f)));
+            Assert.That(Tick(game).State.Order.Heating, Is.False, "次の工程の適温を下回る");
+            for (int i = 0; i < 421; i++) Tick(game, power: 0.75f);
+            var extra = game.Current.Order;
+            Assert.That(extra.Heating, Is.True);
+            Assert.That(extra.Progress, Is.EqualTo(601f / 600));
+            Assert.That(extra.Steps.Select(s => s.Progress), Is.EqualTo(new[] { 1f, 421f / 420 }));
+            var next = Tick(game, true).State;
+            Assert.That(next.Pot.HasOrder, Is.False);
+            Assert.That(next.Order.Heating, Is.False);
+            Assert.That(next.Order.StepIndex, Is.Zero);
+            Assert.That(next.Order.Progress, Is.Zero);
+            Assert.That(next.Order.Steps.Select(s => s.Progress), Is.All.Zero);
+            Assert.That((boundary.Steps[0].Progress, boundary.Steps[1].Progress), Is.EqualTo((1f, 0f)));
+            Assert.That(pickup.Steps.Select(s => s.Progress), Is.All.Zero);
+        }
+
+        [Test, Category("W42-B-02")]
+        public void BurnsRecoverAndResetOnFailureEvenWhenTheNextRecipeIsTheSame()
+        {
+            var game = Create(burnLimit: 2, reaction: 0);
+            Tick(game, true, 1);
+            var hot = Tick(game).State.Order;
+            Assert.That(hot.Heating, Is.False);
+            Assert.That(hot.BurnRatio, Is.EqualTo(0.5f));
+            Assert.That(Tick(game, power: 0.5f).State.Order.BurnRatio, Is.Zero);
+            Tick(game, power: 1);
+            var next = Tick(game).State;
+            Assert.That(next.Statistics.FailureCount, Is.EqualTo(1));
+            Assert.That(next.Order.BurnRatio, Is.Zero);
+            Assert.That(next.Order.BurnPoints, Is.Zero);
+            Assert.That(next.Order.Heating, Is.False);
+            Assert.That(next.Order.Steps.Single().Progress, Is.Zero);
+            Assert.That(hot.BurnPoints, Is.EqualTo(1m));
+        }
 
         private static void AssertEvents(TransitionResult result, params System.Type[] types)
         {

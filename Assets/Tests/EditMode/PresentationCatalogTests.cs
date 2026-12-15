@@ -7,6 +7,55 @@ namespace Hackathon26Win07.Tests.EditMode
 {
     public sealed class PresentationCatalogTests
     {
+        [Test, Description("W42-A-03")]
+        public void PublicStateConstructorsSupplyTheDisplayWithoutRunningTheSimulation()
+        {
+            var steps = new[]
+            {
+                new StepState("fry", HeatLevel.Mid, 1),
+                new StepState("simmer", HeatLevel.Low, 0)
+            };
+            var world = new WorldState(GameStatus.Running, new GameStatistics(0, 0, 1, 0, 180), 720,
+                new PotState(new Vec2(1, 2), true, 80),
+                new FireState(new Vec2(1, 2), 0.9f, 0.45f, flameStage: 2, chilled: true),
+                new OrderState("keema_curry", "simmer", 0.3f, 70, 90, 360, 1, 4,
+                    arrived: true, burnPoints: 2.5m, bugs: 1, burnRatio: 0.25f,
+                    stepIndex: 1, steps: steps, heating: true),
+                new CustomerState("regular", ReactionIds.Angry, 12, quality: 0f),
+                new[] { new HazardState(3, HazardKinds.Ice, new Vec2(4, 5), HazardStates.Warning, remainingTicks: 60) });
+
+            Assert.That(world.Fire.FlameStage, Is.EqualTo(2));
+            Assert.That(world.Fire.Chilled, Is.True);
+            Assert.That(world.Order.Arrived, Is.True);
+            Assert.That(world.Order.BurnPoints, Is.EqualTo(2.5m));
+            Assert.That(world.Order.Bugs, Is.EqualTo(1));
+            Assert.That(world.Order.BurnRatio, Is.EqualTo(0.25f));
+            Assert.That(world.Order.StepIndex, Is.EqualTo(1));
+            Assert.That(world.Order.Steps, Is.EqualTo(steps));
+            Assert.That(world.Order.Progress, Is.EqualTo(0.3f));
+            Assert.That(world.Order.Heating, Is.True);
+            Assert.That(world.Customer.Quality, Is.EqualTo(0f));
+            Assert.That(world.Hazards[0].Kind, Is.EqualTo("ice"));
+            Assert.That(world.Hazards[0].State, Is.EqualTo("warning"));
+            Assert.That(world.Hazards[0].RemainingTicks, Is.EqualTo(60));
+        }
+
+        [Test, Description("W42-A-03")]
+        public void DisplayScalesCanBeSuppliedWithoutLoadingProductionRules()
+        {
+            var stage = new StageVisualRule(new GameRules(1, "none", 16, 6), default, new Vector2F(16, 0),
+                new Vector2F(16, 6), new Vector2F(0, 6), new Vec2(8, 3), 0.35f, 3);
+            var rules = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2,
+                thermometerMinTemp: -10, thermometerMaxTemp: 230);
+            var catalog = new PresentationCatalog(stage, rules, new Dictionary<string, SlotVisual>(),
+                new Dictionary<string, string>(), new Dictionary<string, string>(),
+                new Dictionary<string, IReadOnlyList<string>>(), bugBurnThreshold: 0.85f);
+
+            Assert.That(catalog.Rules.ThermometerMinTemp, Is.EqualTo(-10));
+            Assert.That(catalog.Rules.ThermometerMaxTemp, Is.EqualTo(230));
+            Assert.That(catalog.BugBurnThreshold, Is.EqualTo(0.85f));
+        }
+
         [TestCase(12f, 6f)]
         [TestCase(24f, 7.5f)]
         public void StageUsesLogicalDimensionsIndependentlyOfProjectionCorners(float width, float depth)
@@ -62,6 +111,9 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(catalog.Names["pot"], Is.EqualTo("鍋"));
             Assert.That(catalog.UiTexts["pot"], Is.EqualTo("鍋"));
             Assert.That(catalog.Lines["customer"][0], Is.EqualTo("注文"));
+            Assert.That(catalog.Rules.ThermometerMinTemp, Is.Zero);
+            Assert.That(catalog.Rules.ThermometerMaxTemp, Is.Zero);
+            Assert.That(catalog.BugBurnThreshold, Is.Zero);
             Assert.That(catalog.Lines["customer"], Is.Not.InstanceOf<System.Collections.ICollection>());
             Assert.That(catalog.Names, Is.Not.InstanceOf<System.Collections.ICollection>());
         }
