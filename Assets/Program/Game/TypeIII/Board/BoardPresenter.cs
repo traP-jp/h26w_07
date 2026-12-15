@@ -17,6 +17,7 @@ namespace Hackathon26Win07.Game.TypeIII
     public sealed class BoardPresenter : IInitializable, ITickable, IDisposable
     {
         readonly IBoardHandler _handler;
+        readonly IGameStatusReader _game;
         readonly BoardView _view;
         readonly PresentationCatalog _catalog;
         readonly ISpriteResolver _sprites;
@@ -40,12 +41,14 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public BoardPresenter(
             IBoardHandler handler,
+            IGameStatusReader game,
             BoardView view,
             PresentationCatalog catalog,
             ISpriteResolver sprites,
             HitShapeSet shapes)
         {
             _handler = handler ?? throw new ArgumentNullException(nameof(handler));
+            _game = game ?? throw new ArgumentNullException(nameof(game));
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             _sprites = sprites ?? throw new ArgumentNullException(nameof(sprites));
@@ -68,8 +71,14 @@ namespace Hackathon26Win07.Game.TypeIII
             _subscription = _handler.Board.Subscribe(Apply);
         }
 
-        // 拡大縮小される時間で動かすので、一時停止（timeScale 0）の間は進まない（architecture.md 8.2）
-        public void Tick() => Advance(Time.deltaTime);
+        // 一時停止は Core の確定した状態（Paused）で判断し、その間は進めない（architecture.md 8.2、EffectPresenter と同じ）
+        public void Tick()
+        {
+            if (_game.Status.CurrentValue != GameStatus.Paused)
+            {
+                Advance(Time.deltaTime);
+            }
+        }
 
         // 指定口の▼のパンチの動きを seconds だけ進めて描き直す。強調（光る線と星）は動かさない
         public void Advance(float seconds)

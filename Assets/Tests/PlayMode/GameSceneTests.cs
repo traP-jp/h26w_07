@@ -188,6 +188,45 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
+        // テストからは Tick も Advance も呼ばず、VContainer の更新と、実際の停止・再開の経路だけで確かめる
+        [UnityTest]
+        public IEnumerator W48_指定口の矢印は本番の更新で動き_停止メニューの間は止まり_再開すると動く()
+        {
+            yield return LoadGame();
+            var presenter = Get<BoardPresenter>();
+            string key = null;
+            yield return GameSceneSteps.WaitUntil(
+                () => (key = presenter.Keys.FirstOrDefault(k => k.EndsWith(".marker", System.StringComparison.Ordinal))) != null,
+                "注文が届いても、指定口に▼が出ません。");
+
+            (Vector3 position, Vector3 scale) Pose()
+            {
+                Assert.That(presenter.TryGetView(key, out var view), Is.True, key);
+                var art = view.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
+                return (art.position, art.lossyScale);
+            }
+            bool Moved((Vector3 position, Vector3 scale) from)
+            {
+                var now = Pose();
+                return Vector3.Distance(now.position, from.position) > 0.01f || Vector3.Distance(now.scale, from.scale) > 0.01f;
+            }
+
+            var start = Pose();
+            yield return GameSceneSteps.WaitUntil(() => Moved(start), $"{key} が動きません。");
+
+            yield return GameSceneSteps.OpenPauseMenu(_scope.Container);
+            var paused = Pose();
+            // ▼は周期 0.9 秒のうち 0.576 秒は元の姿勢で止まっているので、1周期より長く見る
+            for (float waited = 0; waited < 1.2f; waited += Time.unscaledDeltaTime)
+            {
+                yield return null;
+                Assert.That(Moved(paused), Is.False, $"停止メニューを開いて {waited} 秒後に {key} が動いた");
+            }
+
+            GameSceneSteps.ClickAtCenter(Get<PauseMenuView>().ResumeButton);
+            yield return GameSceneSteps.WaitUntil(() => Moved(paused), $"再開しても {key} が動きません。");
+        }
+
         // 受け取り口に寄せた鍋は、絵の上の端がカードの裏に入ることを許しているので、納品口だけを確かめる
         [UnityTest]
         public IEnumerator W45_07_注文カードは納品口に触れた鍋を隠さない()

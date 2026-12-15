@@ -19,7 +19,8 @@ namespace Hackathon26Win07.Game.TypeIII
         const float DipScaleY = 1.04f;
 
         // ▼の絵の大きさと、拡大の軸（▼の枠の下の中央）。軸は絵の左上からの px。
-        // 絵の pivot は口の接地点なので、軸にはならない。右の納品口の絵は (218, 156)、左の受け取り口の絵は初めから左向きで (132, 156)
+        // 絵の pivot は口の接地点なので、軸にはならない。右の納品口の絵は (218, 156)、左の受け取り口の絵は初めから左向きで (132, 156)。
+        // ▼の絵を差し替えて余白や▼の位置が変わったら、visuals.json の接地点だけでなく、ここの大きさと軸も直す
         public const float ImageWidthPx = 350f;
         public const float ImageHeightPx = 384f;
         static readonly Vector2 RightAxisPx = new Vector2(218f, 156f);

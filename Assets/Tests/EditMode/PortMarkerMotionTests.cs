@@ -65,6 +65,15 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(overscale, Is.GreaterThan(1.001f), "元の大きさより大きくなる");
         }
 
+        // 途中の値で緩急を見分ける。期待値は cubic-bezier を別の解き方（ニュートン法）で計算した。
+        // 0.063 秒は、制御点を入れ替えると 21.25、二次曲線だと 19.20。0.16 秒は、一般的な OutBack だと -3.53 になる
+        [TestCase(0.063f, 22.98f)]
+        [TestCase(0.16f, -3.42f)]
+        public void W48_緩急はKURABEのcubic_bezierの値に合う(float seconds, float lift)
+        {
+            Assert.That(PortMarkerMotion.Evaluate(seconds).LiftPx, Is.EqualTo(lift).Within(0.05f));
+        }
+
         [Test]
         public void W48_拡大の軸は右の絵で_218_156_左の絵で_132_156_pxの位置()
         {
