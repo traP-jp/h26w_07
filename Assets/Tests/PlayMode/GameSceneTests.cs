@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
@@ -15,6 +16,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 using UnityEngine.UIElements;
 using VContainer;
 
@@ -25,6 +27,8 @@ namespace Hackathon26Win07.Tests.PlayMode
     public sealed class GameSceneTests
     {
         GameLifetimeScope _scope;
+        Camera _measure;
+        RenderTexture _screen;
 
         IEnumerator LoadGame()
         {
@@ -43,6 +47,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             var game = SceneManager.GetSceneByName("Game");
             SceneManager.SetActiveScene(empty);
             if (game.IsValid() && game.isLoaded) yield return SceneManager.UnloadSceneAsync(game);
+            if (_screen == null) yield break;
+            _screen.Release();
+            Object.Destroy(_screen);
+            _screen = null;
         }
 
         [UnityTest]
@@ -123,6 +131,136 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return GameSceneSteps.WaitUntil(() => output.Status.CurrentValue == GameStatus.Running &&
                 output.World.CurrentValue.Statistics.PlayedTicks > ticks, "営業が再開しません。");
             Assert.That(menu.IsVisible, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator W45_07_注文カードは6か所の受け渡し口の強調を隠さない()
+        {
+            yield return LoadGameAt4K();
+            var card = ScreenRect((RectTransform)Get<HudView>().Card.transform);
+            var board = Get<BoardView>();
+            var presenter = Get<BoardPresenter>();
+            var slot = Get<PresentationCatalog>().Slots[GameSlotIds.PortHighlight];
+            var projection = new StageProjection(Get<PresentationCatalog>().Stage);
+            var ports = Get<LayoutRule>().Ports;
+            Assert.That(ports, Has.Count.EqualTo(6));
+
+            // 強調が出るのは注文の口だけなので、6か所とも BoardPresenter と同じ手順で強調の絵を置いて測る
+            var hidden = new List<string>();
+            for (int i = 0; i < ports.Count; i++)
+            {
+                Assert.That(presenter.TryGetView("port." + i, out var port), Is.True, $"口{i}");
+                var highlight = board.CreateEntity("W45_07." + i);
+                highlight.Show(new EntityVisual(Get<ISpriteResolver>().GetSprite(GameSlotIds.PortHighlight), slot.Scale,
+                    new Vector2(slot.Pivot.X, slot.Pivot.Y), slot.Elevation, SortingLayers.Field, Color.white));
+                highlight.transform.position = port.transform.position;
+                highlight.SetDistortion(projection.Distortion(new Vector2(ports[i].X, ports[i].Z)));
+                var bounds = highlight.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}")
+                    .GetComponent<SpriteRenderer>().bounds;
+                var area = ScreenRect(bounds.min, bounds.max);
+                Assert.That(area.width * area.height, Is.Positive, $"口{i}の強調の大きさ");
+                if (area.Overlaps(card)) hidden.Add($"口{i} {area}");
+                board.Release(highlight);
+            }
+            Assert.That(hidden, Is.Empty, $"注文カード {card} に隠れる口");
+        }
+
+        [UnityTest]
+        public IEnumerator W45_07_注文カードは画面に収まり他のHUDの部品と重ならない()
+        {
+            yield return LoadGameAt4K();
+            var hud = Get<HudView>();
+            var cardTransform = hud.Card.transform;
+            var card = ScreenRect((RectTransform)cardTransform);
+            Assert.That(Contains(new Rect(0, 0, _screen.width, _screen.height), card), Is.True, $"画面の外に出ている: {card}");
+
+            // 吹き出し・警告・客の反応のように、今は隠れている部品も含める
+            var others = hud.Canvas.GetComponentsInChildren<Graphic>(true)
+                .Where(graphic => !graphic.transform.IsChildOf(cardTransform)).ToArray();
+            foreach (var part in new Component[]
+            {
+                hud.RemainingTimeText, hud.ScoreText, hud.TemperatureText, hud.SetPowerText, hud.FaceImage, hud.ReactionImage
+            })
+                Assert.That(others, Does.Contain(part), part.name);
+            Assert.That(others.Where(graphic => ScreenRect(graphic.rectTransform).Overlaps(card))
+                .Select(graphic => $"{graphic.name} {ScreenRect(graphic.rectTransform)}"), Is.Empty, $"注文カード {card} と重なる部品");
+        }
+
+        [UnityTest]
+        public IEnumerator W45_07_どの料理の名前と工程と残り時間も注文カードに収まる()
+        {
+            yield return LoadGameAt4K();
+            var hud = Get<HudView>();
+            var names = Get<PresentationCatalog>().Names;
+            var cardTransform = hud.Card.transform;
+            var problems = new List<string>();
+            // HudPresenter が次のフレームで書き換えるので、1フレームの中で全部の料理を測る
+            foreach (var dish in Get<IGameRulesProvider>().GetRules().Dishes.Values)
+            {
+                hud.ShowCard(names[dish.Id]);
+                hud.ShowDishRemaining((dish.TimeLimitTicks / GameRules.TicksPerSecond).ToString());
+                var rows = hud.SetRowCount(dish.Steps.Count);
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    rows[i].Show(names[$"{dish.Id}.{dish.Steps[i].Id}"], Color.white, 1f, true);
+                    rows[i].SetCookEffects(i == rows.Count - 1, false, i == rows.Count - 1); // 光と煙は最後の工程だけ
+                }
+                Canvas.ForceUpdateCanvases();
+
+                var card = ScreenRect((RectTransform)cardTransform);
+                foreach (var graphic in hud.Card.GetComponentsInChildren<Graphic>())
+                {
+                    var rect = ScreenRect(graphic.rectTransform);
+                    if (!Contains(card, rect)) problems.Add($"{dish.Id}: {graphic.name} {rect} がカード {card} の外");
+                    if (graphic is Text text && (text.preferredWidth > text.rectTransform.rect.width ||
+                                                 text.preferredHeight > text.rectTransform.rect.height))
+                        problems.Add($"{dish.Id}: 「{text.text}」が {text.name} の枠に入らない");
+                }
+                var areas = rows.SelectMany(row => new[] { row.NameText.rectTransform, row.Bar })
+                    .Append(hud.DishNameText.rectTransform).Append(hud.DishRemainingText.rectTransform).ToArray();
+                for (int i = 0; i < areas.Length; i++)
+                for (int j = i + 1; j < areas.Length; j++)
+                    if (ScreenRect(areas[i]).Overlaps(ScreenRect(areas[j])))
+                        problems.Add($"{dish.Id}: {areas[i].name} と {areas[j].name} が重なる");
+            }
+            Assert.That(problems, Is.Empty);
+        }
+
+        // バッチ実行時の画面は 16:9 と限らないので、HUD の基準解像度と同じ大きさの描画先で配置する。
+        // -nographics では描画先付きのカメラで描くと Unity が落ちるため、本番のカメラを写した、描画しないカメラで測る
+        IEnumerator LoadGameAt4K()
+        {
+            yield return LoadGame();
+            _screen = new RenderTexture(3840, 2160, 0);
+            _measure = new GameObject("W45_07.Measure", typeof(Camera)).GetComponent<Camera>();
+            _measure.CopyFrom(Camera.main);
+            _measure.enabled = false;
+            _measure.targetTexture = _screen;
+            _measure.rect = new Rect(0, 0, 1, 1); // 写した元の画面の黒帯を除く
+            Get<HudView>().Canvas.worldCamera = _measure;
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            Assert.That(Get<HudView>().Canvas.scaleFactor, Is.EqualTo(1f).Within(0.001f), "HUD が 3840×2160 で配置されている");
+        }
+
+        Rect ScreenRect(RectTransform rect)
+        {
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            return ScreenRect(corners[0], corners[2]);
+        }
+
+        Rect ScreenRect(Vector3 min, Vector3 max)
+        {
+            Vector2 a = _measure.WorldToScreenPoint(min), b = _measure.WorldToScreenPoint(max);
+            return Rect.MinMaxRect(a.x, a.y, b.x, b.y);
+        }
+
+        static bool Contains(Rect outer, Rect inner)
+        {
+            const float tolerance = 0.5f; // 座標の変換の丸め
+            return inner.xMin >= outer.xMin - tolerance && inner.yMin >= outer.yMin - tolerance &&
+                   inner.xMax <= outer.xMax + tolerance && inner.yMax <= outer.yMax + tolerance;
         }
 
         static void AssertSameShape(HitShape actual, HitShape expected, string label)
