@@ -232,6 +232,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 0.5f, weakened: true, flameStage: 3, burnMark: 0.75f);
             yield return null;
             Assert.That(_hud.WeakenedMark.activeSelf, Is.True);
+            Assert.That(_hud.EffectivePowerText.gameObject.activeInHierarchy, Is.True, "弱体中は実効の％が見える");
             Assert.That(_hud.Knob.BurnMarkAngle, Is.EqualTo(67.5f).Within(0.01f));
             Assert.That(_hud.Knob.BurnMarkLit, Is.False, "実効 50% は境目に届かない");
             Assert.That(_hud.FlameStageText.text, Is.EqualTo("3"));
@@ -239,6 +240,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 1f, weakened: false, flameStage: 4, burnMark: 0.75f);
             yield return null;
             Assert.That(_hud.WeakenedMark.activeSelf, Is.False, "解除すると弱体の表示が消える");
+            Assert.That(_hud.EffectivePowerText.gameObject.activeInHierarchy, Is.False, "解除すると実効の％も隠れる");
             Assert.That(_hud.Knob.BurnMarkLit, Is.True, "実効 100% は境目に届く");
             Assert.That(_hud.FlameStageText.text, Is.EqualTo("4"));
         }
