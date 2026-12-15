@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Hackathon26Win07.Infrastructure.Content;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -101,8 +102,8 @@ namespace Hackathon26Win07.EditorTools
                 foreach (var item in slots)
                 {
                     var slot = item.Value;
-                    string id = category + "." + item.Key;
-                    var group = new Foldout { text = id, value = false };
+                    string id = MapPath(category, item.Key);
+                    var group = new Foldout { name = id, text = category + "." + item.Key, value = false };
                     root.Add(group);
                     Add(group, ContentFiles.Visuals, id + ".image",
                         new TextField("画像（art/ 以下）"), slot.Image ?? "", v => slot.Image = v == "" ? null : v);
@@ -131,12 +132,14 @@ namespace Hackathon26Win07.EditorTools
             root.Add(group);
             foreach (var line in data.Lines)
             {
+                // 空の台詞の検証結果は配列全体を指す。要素ごとの編集欄も同じパスの下に置く。
+                var entries = new VisualElement { name = MapPath("lines", line.Key) };
+                group.Add(entries);
                 for (int i = 0; i < line.Value.Length; i++)
                 {
                     int index = i;
-                    string key = $"{line.Key}[{index}]";
-                    Add(group, ContentFiles.Text, "lines." + key,
-                        new TextField(key) { multiline = true }, line.Value[index], v => line.Value[index] = v);
+                    Add(entries, ContentFiles.Text, $"{entries.name}[{index}]",
+                        new TextField($"{line.Key}[{index}]") { multiline = true }, line.Value[index], v => line.Value[index] = v);
                 }
             }
             return root;
@@ -146,9 +149,17 @@ namespace Hackathon26Win07.EditorTools
                 var section = new Foldout { text = label };
                 root.Add(section);
                 foreach (var item in words)
-                    Add(section, ContentFiles.Text, prefix + "." + item.Key,
+                    Add(section, ContentFiles.Text, MapPath(prefix, item.Key),
                         new TextField(item.Key) { multiline = true }, item.Value, v => words[item.Key] = v);
             }
+        }
+
+        // 検証側と同じ JToken.Path を使い、辞書キー内のドットを階層の区切りと区別する。
+        static string MapPath(string prefix, string key)
+        {
+            if (key.Length == 0) return prefix + "['']";
+            var member = new JObject { [key] = null }.First.Path;
+            return member[0] == '[' ? prefix + member : prefix + "." + member;
         }
 
         void Add<T>(VisualElement parent, string file, string key, BaseField<T> field, T current, Action<T> set)

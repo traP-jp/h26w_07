@@ -1,9 +1,11 @@
 using System;
 using System.IO;
+using System.Linq;
 using Hackathon26Win07.EditorTools;
 using Hackathon26Win07.Infrastructure.Content;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
+using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
 using NUnit.Framework;
 using UnityEngine;
@@ -108,11 +110,65 @@ namespace Hackathon26Win07.Tests.ContentFields
             Root.Clear();
             Root.Add(fields.Words(data.Text));
             Root.Q<TextField>(NameKey).value = "五目炒飯";
-            Root.Q<TextField>("lines.line.pot.done[1]").value = "できあがり！";
+            Root.Q<TextField>("lines['line.pot.done'][1]").value = "できあがり！";
             Assert.That(data.Text.Names["fried_rice"], Is.EqualTo("チャーハン"));
             pending();
             Assert.That(data.Text.Names["fried_rice"], Is.EqualTo("五目炒飯"));
             Assert.That(data.Text.Lines["line.pot.done"][1], Is.EqualTo("できあがり！"));
+        }
+
+        [TestCase("ui['ui.start']", "開始")]
+        [TestCase("names['fried_rice.fry']", "炒める")]
+        [Description("W39-02")]
+        public void TextValidationLocatesTheExactField(string path, string expected)
+        {
+            var json = JObject.Parse(originalText);
+            json.SelectToken(path).Replace(new JValue(""));
+            var issue = ValidateChange(ContentFiles.Text, json);
+            Assert.That(issue.Key, Is.EqualTo(path));
+            var field = Root.Q<TextField>(issue.Key);
+            Assert.That(field, Is.Not.Null);
+            Assert.That(field.tooltip, Is.EqualTo(issue.Key));
+            Assert.That(field.value, Is.EqualTo(expected));
+        }
+
+        [Test, Description("W39-02")]
+        public void DialogueValidationLocatesTheGroupAndBothLines()
+        {
+            var json = JObject.Parse(originalText);
+            json["lines"]["line.pot.done"][1] = "";
+            var issue = ValidateChange(ContentFiles.Text, json);
+            Assert.That(issue.Key, Is.EqualTo("lines['line.pot.done']"));
+            var group = Root.Q(issue.Key);
+            Assert.That(group, Is.Not.Null);
+            for (int i = 0; i < 2; i++)
+            {
+                var field = group.Q<TextField>($"{issue.Key}[{i}]");
+                Assert.That(field, Is.Not.Null);
+                Assert.That(field.value, Is.EqualTo(data.Text.Lines["line.pot.done"][i]));
+            }
+        }
+
+        [Test, Description("W39-02")]
+        public void ImageValidationPreservesTheDotInsideTheSlotName()
+        {
+            var json = JObject.Parse(File.ReadAllText(Copy(ContentFiles.Visuals)));
+            json["field"]["belt.left"]["image"] = "../outside.png";
+            var issue = ValidateChange(ContentFiles.Visuals, json);
+            Assert.That(issue.Key, Is.EqualTo("field['belt.left'].image"));
+            var field = Root.Q<TextField>(issue.Key);
+            Assert.That(field, Is.Not.Null);
+            Assert.That(field.tooltip, Is.EqualTo(issue.Key));
+        }
+
+        ContentIssue ValidateChange(string file, JObject json)
+        {
+            var read = ContentFiles.ReadFrom(directory);
+            var bytes = System.Text.Encoding.UTF8.GetBytes(json.ToString());
+            var issue = ContentValidator.ValidateCatalog(name => name == file ? bytes : read(name))
+                .Single(i => i.Severity == ContentSeverity.Error);
+            Assert.That(issue.File, Is.EqualTo(file));
+            return issue;
         }
 
         [Test]
