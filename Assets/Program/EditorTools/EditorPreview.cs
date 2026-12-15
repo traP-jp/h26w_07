@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.TypeII;
+using Hackathon26Win07.Game.TypeIII;
+using Hackathon26Win07.Infrastructure.Content;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+namespace Hackathon26Win07.EditorTools
+{
+    // 再生しなくても、Scene ビューで盤面の画像（未納ならダミー）と受け渡し口の絵を見せる（制作データ管理設計書 12.4・12.5・13.2）。
+    // 開いているシーンと Prefab Mode の EntityView に、編集中の制作データ（未保存の変更を含む）の見た目を渡す。
+    // 作った子は保存されず、シーンも変更済みにしない。
+    //
+    //   通知 → Schedule() → 次の更新で Refresh() → UpdatePlacements()
+    //   Refresh            まだ表示していない View にだけ Show を呼び、受け渡し口の絵を数に合わせる
+    //   UpdatePlacements   位置・重なり順・歪み・影を、入力が変わったものだけ計算し直す
+    //
+    // 子を作るとまた階層の変更が通知される。次の更新まで遅らせることと、表示済みの View を飛ばすことで、繰り返しを止める
+    [InitializeOnLoad]
+    static class EditorPreview
+    {
+        internal const string PortPrefix = "__port";
+        internal const HideFlags PreviewFlags = HideFlags.DontSave | HideFlags.NotEditable;
+
+        static readonly SpriteResolver Sprites = new SpriteResolver();
+        static readonly ShadowSprites Shadows = new ShadowSprites();
+        static readonly Dictionary<EntityView, Shown> ShownViews = new Dictionary<EntityView, Shown>();
+        static readonly Dictionary<StageLayout, EntityView[]> Ports = new Dictionary<StageLayout, EntityView[]>();
+        static readonly HashSet<string> Warned = new HashSet<string>(StringComparer.Ordinal);
+
+        // 最後にエラーなく読めた内容。読めないあいだも、これで描き続ける
+        static PresentationCatalog catalog;
+        static StageProjection projection;
+
+        // 次の Refresh で内容を読み直し、表示済みの View にも Show を呼び直す
+        static bool showAll = true;
+        static bool scheduled;
+
+        static EditorPreview()
+        {
+            EditorApplication.hierarchyChanged += Schedule;
+            EditorApplication.projectChanged += ScheduleAll;
+            ContentStore.Changed += ScheduleAll;
+            EditorSceneManager.sceneOpened += (scene, mode) => Schedule();
+            EditorSceneManager.newSceneCreated += (scene, setup, mode) => Schedule();
+            PrefabStage.prefabStageOpened += stage => Schedule();
+            // DontSave の物はシーンを閉じても残るので、閉じる前に消す。閉じられずに残ったシーンは、次の更新で描き直す
+            EditorSceneManager.sceneClosing += (scene, removing) => ClearScene(scene);
+            PrefabStage.prefabStageClosing += stage => ClearScene(stage.scene);
+            AssemblyReloadEvents.beforeAssemblyReload += Clear;
+            EditorApplication.playModeStateChanged += OnPlayModeChanged;
+            SceneView.duringSceneGui += OnSceneGUI;
+            Schedule();
+        }
+
+        static bool Suspended => EditorApplication.isPlayingOrWillChangePlaymode || BuildPipeline.isBuildingPlayer;
+
+        // 次の Editor の更新で Refresh を1回だけ呼ぶ
+        internal static void Schedule()
+        {
+            if (scheduled) return;
+            scheduled = true;
+            EditorApplication.delayCall += () =>
+            {
+                scheduled = false;
+                Refresh();
+            };
+        }
+
+        static void ScheduleAll()
+        {
+            showAll = true;
+            Schedule();
+        }
+
+        internal static void Refresh()
+        {
+            if (Suspended) return;
+            bool changed = Prune();
+            var views = CollectViews();
+            var layouts = CollectLayouts();
+            if (views.Count == 0 && layouts.Count == 0) return;
+
+            bool all = showAll;
+            if (all) ReadCatalog();
+            if (catalog == null) return;
+
+            foreach (var view in views)
+            {
+                if (!all && !NeedsShow(view)) continue;
+                if (string.IsNullOrEmpty(view.SlotId))
+                {
+                    if (!ShownViews.Remove(view)) continue;
+                    RemoveChildren(view);
+                }
+                else
+                {
+                    Show(view, new Shown());
+                }
+                changed = true;
+            }
+            foreach (var layout in layouts)
+            {
+                if (!HasAllPorts(layout)) CreatePorts(layout);
+                else if (all)
+                    foreach (var port in Ports[layout]) Show(port, ShownViews[port]);
+                else continue;
+                changed = true;
+            }
+            if (UpdatePlacements() || changed) SceneView.RepaintAll();
+        }
+
+        // 表示済みの View の位置・重なり順・歪み・影を、入力が変わったものだけ計算し直す。1つでも変えたら true
+        internal static bool UpdatePlacements()
+        {
+            if (Suspended || catalog == null) return false;
+            bool changed = false;
+            foreach (var pair in ShownViews)
+            {
+                var (view, shown) = (pair.Key, pair.Value);
+                if (view == null) continue;
+                if (!shown.IsPort) changed |= PlaceView(view, shown);
+                else if (shown.Layout != null && shown.PortIndex < shown.Layout.Ports.Count) changed |= PlacePort(view, shown);
+            }
+            return changed;
+        }
+
+        // プレビューの子・受け渡し口の絵・作った画像をすべて破棄する。最後に読めた内容は残す
+        internal static void Clear()
+        {
+            ClearViews(view => true);
+            Sprites.Dispose();
+            Shadows.Dispose();
+            showAll = true;
+        }
+
+        internal static void ResetForTests()
+        {
+            Clear();
+            catalog = null;
+            projection = null;
+            Warned.Clear();
+        }
+
+        internal static IReadOnlyList<EntityView> PortsOf(StageLayout layout) =>
+            Ports.TryGetValue(layout, out var ports) ? ports : Array.Empty<EntityView>();
+
+        static void OnPlayModeChanged(PlayModeStateChange change)
+        {
+            if (change == PlayModeStateChange.ExitingEditMode) Clear();
+            else if (change == PlayModeStateChange.EnteredEditMode) Schedule();
+        }
+
+        static void OnSceneGUI(SceneView sceneView)
+        {
+            if (Event.current.type != EventType.Repaint || Suspended) return;
+            // Inspector でスロット ID や口の数を変えても、階層の変更は通知されないことがある。
+            // 一度も読めていないあいだは、Refresh しても表示できず予約を繰り返すので、調べない
+            if (catalog != null && IsStale()) Schedule();
+            if (UpdatePlacements()) sceneView.Repaint();
+        }
+
+        static bool IsStale() =>
+            ShownViews.Any(pair => pair.Key == null) || Ports.Any(pair => pair.Key == null) ||
+            CollectViews().Any(NeedsShow) || CollectLayouts().Any(layout => !HasAllPorts(layout));
+
+        // Edit モードには DI のコンテナが無いので、開いているシーンから集める（13.1）。Prefab Mode の中は別に集める
+        static List<EntityView> CollectViews()
+        {
+            var views = Object.FindObjectsByType<EntityView>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Where(view => !EditorSceneManager.IsPreviewScene(view.gameObject.scene));
+            var stage = PrefabStageUtility.GetCurrentPrefabStage();
+            if (stage != null && stage.prefabContentsRoot != null)
+                views = views.Concat(stage.prefabContentsRoot.GetComponentsInChildren<EntityView>(true));
+            return views.Where(view => !view.name.StartsWith(PortPrefix, StringComparison.Ordinal)).ToList();
+        }
+
+        // Prefab Mode の中の StageLayout には、受け渡し口の絵を作らない
+        static List<StageLayout> CollectLayouts() =>
+            Object.FindObjectsByType<StageLayout>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Where(layout => !EditorSceneManager.IsPreviewScene(layout.gameObject.scene)).ToList();
+
+        static bool NeedsShow(EntityView view)
+        {
+            bool known = ShownViews.TryGetValue(view, out var shown);
+            if (string.IsNullOrEmpty(view.SlotId)) return known;
+            return !known || shown.SlotId != view.SlotId || !HasChildren(view);
+        }
+
+        static bool HasChildren(EntityView view) =>
+            view.transform.Find(EntityView.VisualName) != null && view.transform.Find(EntityView.ShadowName) != null;
+
+        static bool HasAllPorts(StageLayout layout) =>
+            Ports.TryGetValue(layout, out var ports) && ports.Length == layout.Ports.Count &&
+            ports.All(port => port != null && HasChildren(port));
+
+        // 編集中の内容を、実行時と同じ検証と変換に通す。読めなければ、最後に読めた内容を使い続ける
+        static void ReadCatalog()
+        {
+            showAll = false;
+            var data = ContentStore.Current;
+            if (data == null)
+            {
+                WarnUnreadable(ContentStore.LoadError);
+                return;
+            }
+            try
+            {
+                var next = new GameContent(data, "normal").Catalog;
+                projection = new StageProjection(next.Stage);
+                catalog = next;
+                Sprites.Catalog = next;
+            }
+            catch (Exception e) when (e is InvalidDataException || e is ArgumentException)
+            {
+                WarnUnreadable(e.Message);
+            }
+        }
+
+        static void WarnUnreadable(string reason) => Warn(catalog == null
+            ? $"制作データを読めないので、画像を表示できません: {reason}"
+            : $"制作データを読めないので、最後に読めた内容で表示しています: {reason}");
+
+        static void Warn(string message)
+        {
+            if (Warned.Add(message)) Debug.LogWarning("[Preview] " + message);
+        }
+
+        static void Show(EntityView view, Shown shown)
+        {
+            // 片方だけ残っていると EntityView が作り直せないので、そろえて作り直させる
+            if (!HasChildren(view)) RemoveChildren(view);
+            var slotId = view.SlotId;
+            var layer = SortingLayers.ForSlot(slotId);
+            if (catalog.Slots.TryGetValue(slotId, out var slot))
+            {
+                view.Show(new EntityVisual(Sprites.GetSprite(slotId), slot.Scale,
+                    new Vector2(slot.Pivot.X, slot.Pivot.Y), slot.Elevation, layer));
+            }
+            else
+            {
+                Warn($"{view.name}: visuals.json にスロット {slotId} がありません");
+                view.Show(new EntityVisual(null, 1f, Vector2.zero, 0f, layer));
+            }
+            foreach (var child in view.GetComponentsInChildren<Transform>(true))
+                if (IsPreviewChild(child.name)) KeepUnsaved(child.gameObject);
+            shown.SlotId = slotId;
+            shown.Placed = false;
+            ShownViews[view] = shown;
+        }
+
+        static bool IsPreviewChild(string name) => name == EntityView.VisualName || name == EntityView.ArtName ||
+            name == EntityView.ContentName || name == EntityView.ShadowName;
+
+        // GameObject の複製などで目印が落ちた子が、シーンに保存されるのを防ぐ
+        static void KeepUnsaved(GameObject target)
+        {
+            if ((target.hideFlags & PreviewFlags) != PreviewFlags) target.hideFlags |= PreviewFlags;
+        }
+
+        // 受け渡し口の絵を、今の数で作り直す。複製などで残った管理外の絵もここで消す
+        static void CreatePorts(StageLayout layout)
+        {
+            RemovePorts(layout);
+            foreach (var child in layout.transform.Cast<Transform>().ToList())
+                if (child.name.StartsWith(PortPrefix, StringComparison.Ordinal)) Object.DestroyImmediate(child.gameObject);
+
+            var ports = new EntityView[layout.Ports.Count];
+            for (int i = 0; i < ports.Length; i++)
+            {
+                var instance = EditorUtility.CreateGameObjectWithHideFlags(PortPrefix + i, PreviewFlags, typeof(EntityView));
+                instance.transform.SetParent(layout.transform, false);
+                ports[i] = instance.GetComponent<EntityView>();
+                ports[i].SlotId = GameSlotIds.Port;
+                Show(ports[i], new Shown { Layout = layout, PortIndex = i });
+                // 子を作ってから呼ぶ。中で Undo に記録されるので、作ったときの1回だけにする
+                SceneVisibilityManager.instance.DisablePicking(instance, true);
+            }
+            Ports[layout] = ports;
+        }
+
+        static void RemovePorts(StageLayout layout)
+        {
+            if (!Ports.TryGetValue(layout, out var ports)) return;
+            Ports.Remove(layout);
+            foreach (var port in ports)
+            {
+                ShownViews.Remove(port);
+                if (port != null) Object.DestroyImmediate(port.gameObject);
+            }
+        }
+
+        // シーンに置いた View。GameObject の位置は変えない
+        static bool PlaceView(EntityView view, Shown shown)
+        {
+            var position = view.transform.position;
+            var shape = view.TryGetComponent<HitShapeAuthoring>(out var authoring) ? authoring.Shape : (HitShapeData?)null;
+            bool prefab = EditorSceneManager.IsPreviewScene(view.gameObject.scene);
+            if (shown.Placed && shown.Catalog == catalog && shown.Position == position && shown.Prefab == prefab &&
+                Nullable.Equals(shown.Shape, shape)) return false;
+            shown.Placed = true;
+            shown.Catalog = catalog;
+            shown.Position = position;
+            shown.Prefab = prefab;
+            shown.Shape = shape;
+
+            if (!catalog.Slots.TryGetValue(shown.SlotId, out var slot))
+            {
+                view.HideShadow();
+                return true;
+            }
+            var layer = SortingLayers.ForSlot(shown.SlotId);
+            // 調理台などの固定の絵と UI は歪めず、影も落とさない（12.2、BoardPresenter の固定の絵と同じ）。
+            // Prefab Mode では、作画の基準点に置いた見え方にする
+            var logical = prefab ? projection.ArtAnchor : projection.FromWorld(position);
+            bool onBoard = layer != SortingLayers.Field && layer != SortingLayers.UI &&
+                float.IsFinite(logical.x) && float.IsFinite(logical.y) && projection.CanProject(logical);
+
+            view.SetDistortion(onBoard && !prefab ? projection.Distortion(logical) : Linear2.Identity);
+            view.SetSortingOrder(SortingLayers.OrderFor(layer, onBoard ? logical.y : 0f, slot.Elevation, slot.Order));
+            var hitShape = onBoard && slot.Shadow ? shape?.ToShape() : null;
+            if (hitShape?.FindProblem() != null) hitShape = null;
+            BoardShadow.Draw(view, Shadows, catalog.Stage, projection, hitShape, logical, position, slot.Elevation, prefab);
+            return true;
+        }
+
+        // 受け渡し口の絵。実行時の Presenter と同じく、論理座標の位置を投影して歪みをかける。StageLayout の位置は使わない
+        static bool PlacePort(EntityView view, Shown shown)
+        {
+            var logical = shown.Layout.Ports[shown.PortIndex];
+            // 置いた後の実際の位置と比べる。StageLayout を動かすと子も動くので、元の位置に直す
+            if (shown.Placed && shown.Catalog == catalog && shown.Port == logical &&
+                shown.Position == view.transform.position) return false;
+            var slot = catalog.Slots[shown.SlotId];
+            var world = projection.ToWorld(logical);
+            if (float.IsFinite(world.x) && float.IsFinite(world.y))
+            {
+                view.transform.SetPositionAndRotation(
+                    new Vector3(world.x, world.y, shown.Layout.transform.position.z), Quaternion.identity);
+                view.SetDistortion(projection.Distortion(logical));
+            }
+            view.SetSortingOrder(SortingLayers.OrderFor(SortingLayers.ForSlot(shown.SlotId), logical.y, slot.Elevation, slot.Order));
+            shown.Placed = true;
+            shown.Catalog = catalog;
+            shown.Port = logical;
+            shown.Position = view.transform.position;
+            return true;
+        }
+
+        // 消えた View と StageLayout の分を片付ける。StageLayout の部品だけが消えたときは、絵が残っている
+        static bool Prune()
+        {
+            var layouts = Ports.Keys.Where(layout => layout == null).ToList();
+            foreach (var layout in layouts) RemovePorts(layout);
+            foreach (var view in ShownViews.Keys.Where(view => view == null).ToList()) ShownViews.Remove(view);
+            return layouts.Count > 0;
+        }
+
+        static void ClearScene(Scene scene)
+        {
+            ClearViews(target => target.gameObject.scene == scene);
+            Schedule();
+        }
+
+        static void ClearViews(Predicate<Component> match)
+        {
+            foreach (var layout in Ports.Keys.Where(layout => layout == null || match(layout)).ToList()) RemovePorts(layout);
+            foreach (var view in ShownViews.Keys.Where(view => view == null || match(view)).ToList())
+            {
+                ShownViews.Remove(view);
+                if (view != null) RemoveChildren(view);
+            }
+        }
+
+        static void RemoveChildren(EntityView view)
+        {
+            foreach (var name in new[] { EntityView.VisualName, EntityView.ShadowName })
+            {
+                var child = view.transform.Find(name);
+                if (child != null) Object.DestroyImmediate(child.gameObject);
+            }
+        }
+
+        // 表示済みの View と、前回の配置の計算に使った入力
+        sealed class Shown
+        {
+            public string SlotId;
+            // 受け渡し口の絵のときだけ入る。StageLayout が先に消えても、口の絵だったことは変わらない
+            public StageLayout Layout;
+            public int PortIndex;
+            public bool IsPort => !ReferenceEquals(Layout, null);
+
+            public bool Placed;
+            public PresentationCatalog Catalog;
+            public Vector3 Position;
+            public HitShapeData? Shape;
+            public bool Prefab;
+            public Vector2 Port;
+        }
+    }
+}
