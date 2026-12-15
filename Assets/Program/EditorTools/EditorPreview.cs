@@ -51,7 +51,8 @@ namespace Hackathon26Win07.EditorTools
             EditorSceneManager.sceneOpened += (scene, mode) => Schedule();
             EditorSceneManager.newSceneCreated += (scene, setup, mode) => Schedule();
             PrefabStage.prefabStageOpened += stage => Schedule();
-            // DontSave の物はシーンを閉じても残るので、閉じる前に消す。閉じられずに残ったシーンは、次の更新で描き直す
+            // 絵は親の GameObject と一緒に消えるが、記録ごと確実に片付けるため、閉じる前に消す。
+            // 閉じるのを取りやめたシーンは、次の更新で描き直す
             EditorSceneManager.sceneClosing += (scene, removing) => ClearScene(scene);
             PrefabStage.prefabStageClosing += stage => ClearScene(stage.scene);
             AssemblyReloadEvents.beforeAssemblyReload += Clear;
