@@ -33,13 +33,14 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             // 鍋と火を重ねて右へ移動し、各工程の適温の中央を狙う。完成する Tick に納品する。
             long required = dish.Steps.Sum(step => step.RequiredTicks);
             Assert.That(required, Is.LessThanOrEqualTo(dish.TimeLimitTicks), id);
-            float speed = System.Math.Min(rules.PotSpeedPerTick, rules.FireSpeedPerTick);
-            var pot = new Vector2F(speed / rules.PotSpeedPerTick, 0);
-            var fire = new Vector2F(speed / rules.FireSpeedPerTick, 0);
+            // Movement.Step は方向を正規化するため、同じ入力で重ね続けられるのは同速の場合だけ。
+            Assert.That(rules.FireSpeedPerTick, Is.EqualTo(rules.PotSpeedPerTick),
+                "W35-02 の比較用操作は鍋と火が同速であることを前提とします。");
+            var right = new Vector2F(1, 0);
             for (long tick = 1; tick <= required; tick++)
             {
                 float power = TargetPower(rules, game.Current.Order);
-                game.Step(new InputFrame(new PotInput(pot, tick == required), new FireInput(fire, power, 0)));
+                game.Step(new InputFrame(new PotInput(right, tick == required), new FireInput(right, power, 0)));
             }
 
             var stats = game.Current.Statistics;
