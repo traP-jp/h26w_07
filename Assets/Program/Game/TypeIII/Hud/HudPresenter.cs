@@ -41,6 +41,8 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly ReactionSlots _reactions;
         PotFace? _previousFace;
         int? _completionFrame;
+        // 客の反応が失敗（成功以外）の間は、完成の台詞を出さない（moppu599 の決定。残すのは納品に成功したときだけ）
+        bool _failureReaction;
 
         public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech,
             ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions)
@@ -65,7 +67,8 @@ namespace Hackathon26Win07.Game.TypeIII
         void OnEvent(GameEvent gameEvent)
         {
             // 同じ Tick に納品してカードが消えた後も、完成の台詞は残す。警告中は上書きしない。
-            if (gameEvent is DishCompleted && _previousFace != PotFace.NearBurnWarning)
+            // 失敗の反応が出ている間は出さない（公開状態の配信の後に完成の事象が届く順でも同じ）
+            if (gameEvent is DishCompleted && _previousFace != PotFace.NearBurnWarning && !_failureReaction)
             {
                 _completionFrame = Time.frameCount;
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotDone));
@@ -91,6 +94,7 @@ namespace Hackathon26Win07.Game.TypeIII
             ApplyPower(hud);
 
             var warning = hud.Face == PotFace.NearBurnWarning;
+            _failureReaction = hud.ReactionId != null && hud.ReactionId != ReactionIds.Success;
             _view.ShowFace(_images.GetSprite(FaceSlot(hud.Face)), warning);
             // 反応が0 Tickでも、同じ描画フレームの次の注文通知で完成台詞を消さない。
             // 次の皿を受け取った場合と警告への切り替えは即時に反映する。
@@ -101,6 +105,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotBurnWarning));
             }
             else if ((_previousFace == PotFace.NearBurnWarning && !warning) ||
+                     (_failureReaction && !warning) ||
                      (hud.Face == PotFace.Normal && hud.ReactionId == null && !keepCompletion))
             {
                 _completionFrame = null;

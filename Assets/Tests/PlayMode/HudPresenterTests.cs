@@ -75,6 +75,70 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W16_04_客の反応が失敗なら完成台詞を消し_反応中も出さない()
+        {
+            _handler.HudValue.Value = Display(face: PotFace.Completed);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            // 出ていた台詞が消えたことを言うために、まず出たことを確かめる
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            // 虫が混ざった納品は、得点があっても客の反応は怒りになる。同じフレームでも台詞を残さない
+            _handler.HudValue.Value = Display(remainingTicks: 12, reactionId: ReactionIds.Angry);
+            _handler.Events.OnNext(new DeliverySucceeded(8, 50, 0.5f));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            // 前のフレームから出ている台詞も、失敗の反応が始まれば消す
+            _handler.HudValue.Value = Display(face: PotFace.Completed);
+            _handler.Events.OnNext(new DishCompleted(20, "rice", default));
+            yield return null;
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            _handler.HudValue.Value = Display(remainingTicks: 11, reactionId: ReactionIds.Angry);
+            _handler.Events.OnNext(new DishFailed(22, "rice", default, DishFailureReason.Oil));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator W16_04_失敗の表示の後に完成の事象が届いても台詞を出さず_次の皿では出す()
+        {
+            // Type II は公開状態を配信してから事象を流すので、完成と失敗が同じ Tick のときはこの順になる
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Angry);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.Events.OnNext(new DishFailed(8, "rice", default, DishFailureReason.Oil));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            yield return null;
+            _handler.HudValue.Value = Display(remainingTicks: 11, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            _handler.HudValue.Value = Display(remainingTicks: 10);
+            _handler.Events.OnNext(new DishCompleted(20, "rice", default));
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("できた！"));
+        }
+
+        [Test]
+        public void W16_04_焦げて失敗すると鍋が空になり表情が通常に戻るので警告の台詞も消える()
+        {
+            // Core は失敗が確定すると鍋の皿を空にし、HudUseCase.Face は通常の表情を返す。
+            // 実際の流れは「警告 → 通常の表情＋怒りの反応」の順になる
+            _handler.HudValue.Value = Display(face: PotFace.Normal);
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            _handler.HudValue.Value = Display(remainingTicks: 11, face: PotFace.Normal,
+                reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void W16_04_客の反応が失敗でも焦げ警告の台詞は消さない()
+        {
+            // 表示値の組が警告の表情＋失敗の反応になったときの念のための守り（実際の Core からは出ない）
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            _handler.HudValue.Value = Display(remainingTicks: 11, face: PotFace.NearBurnWarning,
+                reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+        }
+
+        [UnityTest]
         public IEnumerator W16_04_反応が0Tickでも同一フレームの再通知で完成台詞を消さない()
         {
             _handler.HudValue.Value = Display();
