@@ -1,0 +1,217 @@
+using UnityEngine;
+
+namespace Hackathon26Win07.Game.TypeIII
+{
+    // 盤面の上の1つのもの（鍋・炎・虫・落下物など）の View（制作データ管理設計書 12.4）。
+    // GameObject の位置は足元（論理座標の位置を投影した点）。見た目はすべて外から渡され、ファイルは読まない。
+    //
+    // 子の構成:
+    //   __visual   歪み M の外側（回転 φ と拡大 (sx, sy)）
+    //     __art    回転 θ と倍率 scale。SpriteRenderer を持つ
+    //       __content  鍋の中の料理。鍋と同じ範囲に重ね、重なり順は鍋の1つ手前
+    //   __shadow   影（Field の Layer）。歪みはかけない
+    [SelectionBase]
+    public sealed class EntityView : MonoBehaviour
+    {
+        public const string VisualName = "__visual";
+        public const string ArtName = "__art";
+        public const string ContentName = "__content";
+        public const string ShadowName = "__shadow";
+
+        [SerializeField] string slotId;
+        [SerializeField] Material spriteMaterial;
+
+        Transform _visual;
+        Transform _art;
+        SpriteRenderer _renderer;
+        SpriteRenderer _content;
+        SpriteRenderer _shadow;
+
+        Linear2 _distortion = Linear2.Identity;
+        EntityVisual _visualValue;
+        bool _hasVisual;
+
+        // 表示しているスロット。Edit モードのツールはこの値から画像を選ぶ
+        public string SlotId
+        {
+            get => slotId;
+            set => slotId = value;
+        }
+
+        // 子を作る前に呼ぶ。null なら SpriteRenderer の既定のマテリアル
+        public Material SpriteMaterial
+        {
+            get => spriteMaterial;
+            set => spriteMaterial = value;
+        }
+
+        public void Show(EntityVisual visual)
+        {
+            EnsureChildren();
+            _visualValue = visual;
+            _hasVisual = true;
+            _renderer.sprite = visual.Sprite;
+            _renderer.color = visual.Color;
+            _renderer.sortingLayerName = visual.SortingLayer;
+            _renderer.enabled = visual.Sprite != null;
+            _content.sortingLayerName = visual.SortingLayer;
+            ApplyTransforms();
+        }
+
+        // 鍋の中の料理を、鍋の画像と同じ範囲（左下をそろえる）に重ねる（12.4、D07 2章）。
+        // 料理のスロットの pivot・scale・elevation は使わない
+        public void ShowContent(Sprite sprite)
+        {
+            EnsureChildren();
+            _content.sprite = sprite;
+            _content.enabled = sprite != null;
+            AlignContent();
+        }
+
+        public void HideContent()
+        {
+            if (_content != null)
+            {
+                _content.sprite = null;
+                _content.enabled = false;
+            }
+        }
+
+        // 12.2 の M。位置ごとに Presenter が StageProjection.Distortion で求めて渡す
+        public void SetDistortion(Linear2 distortion)
+        {
+            _distortion = distortion;
+            if (_hasVisual)
+            {
+                ApplyTransforms();
+            }
+        }
+
+        public void SetSortingOrder(int order)
+        {
+            EnsureChildren();
+            _renderer.sortingOrder = order;
+            _content.sortingOrder = order + 1;
+        }
+
+        // 影を足元の近くに描く。localCenter と size は、投影した判定の輪郭を囲む四角から求めた値（12.5）
+        public void ShowShadow(Sprite sprite, float alpha, Vector3 localCenter, Vector2 size)
+        {
+            EnsureChildren();
+            _shadow.sprite = sprite;
+            _shadow.color = new Color(0f, 0f, 0f, alpha);
+            _shadow.enabled = sprite != null && alpha > 0f;
+            var t = _shadow.transform;
+            t.localPosition = localCenter;
+            var bounds = sprite != null ? sprite.bounds.size : Vector3.one;
+            t.localScale = new Vector3(
+                bounds.x > 0f ? size.x / bounds.x : 0f,
+                bounds.y > 0f ? size.y / bounds.y : 0f,
+                1f);
+        }
+
+        public void HideShadow()
+        {
+            if (_shadow != null)
+            {
+                _shadow.enabled = false;
+            }
+        }
+
+        // 画像のずれ v = (取り込みの接地点 − pivot) × 画像の大きさ × scale + 上向き × elevation。
+        // __art の位置は Rθ × v、回転 θ、拡大 scale。__visual の回転は φ、拡大は (sx, sy)。
+        // こうすると v と画像の両方に M = Rφ × S × Rθ がかかる
+        void ApplyTransforms()
+        {
+            var visual = _visualValue;
+            var decomposition = _distortion.Decompose();
+
+            var offset = Vector2.zero;
+            var sprite = visual.Sprite;
+            if (sprite != null)
+            {
+                offset = Vector2.Scale(ImportPivot(sprite) - visual.Pivot, Size(sprite)) * visual.Scale;
+            }
+            offset += Vector2.up * visual.Elevation;
+
+            _visual.localRotation = Quaternion.Euler(0f, 0f, decomposition.Phi * Mathf.Rad2Deg);
+            _visual.localScale = new Vector3(decomposition.ScaleX, decomposition.ScaleY, 1f);
+
+            _art.localPosition = Linear2.Rotation(decomposition.Theta).Apply(offset);
+            _art.localRotation = Quaternion.Euler(0f, 0f, decomposition.Theta * Mathf.Rad2Deg);
+            _art.localScale = new Vector3(visual.Scale, visual.Scale, 1f);
+            AlignContent();
+        }
+
+        // 料理の画像の左下を鍋の画像の左下にそろえる。どちらも __art の中では倍率 1
+        void AlignContent()
+        {
+            var owner = _renderer.sprite;
+            var content = _content.sprite;
+            if (owner == null || content == null)
+            {
+                _content.transform.localPosition = Vector3.zero;
+                return;
+            }
+            var ownerBottomLeft = -Vector2.Scale(ImportPivot(owner), Size(owner));
+            var contentBottomLeft = -Vector2.Scale(ImportPivot(content), Size(content));
+            _content.transform.localPosition = ownerBottomLeft - contentBottomLeft;
+        }
+
+        static Vector2 Size(Sprite sprite) => sprite.rect.size / sprite.pixelsPerUnit;
+
+        static Vector2 ImportPivot(Sprite sprite)
+        {
+            return new Vector2(sprite.pivot.x / sprite.rect.width, sprite.pivot.y / sprite.rect.height);
+        }
+
+        void EnsureChildren()
+        {
+            if (_renderer != null)
+            {
+                return;
+            }
+            _visual = FindOrCreateChild(transform, VisualName);
+            _art = FindOrCreateChild(_visual, ArtName);
+            _renderer = AddRenderer(_art.gameObject);
+            _content = AddRenderer(FindOrCreateChild(_art, ContentName).gameObject);
+            _content.enabled = false;
+
+            _shadow = AddRenderer(FindOrCreateChild(transform, ShadowName).gameObject);
+            _shadow.sortingLayerName = SortingLayers.Field;
+            _shadow.sortingOrder = SortingLayers.ShadowOrder;
+            _shadow.enabled = false;
+        }
+
+        SpriteRenderer AddRenderer(GameObject target)
+        {
+            var renderer = target.GetComponent<SpriteRenderer>();
+            if (renderer == null)
+            {
+                renderer = target.AddComponent<SpriteRenderer>();
+            }
+            if (spriteMaterial != null)
+            {
+                renderer.sharedMaterial = spriteMaterial;
+            }
+            return renderer;
+        }
+
+        // Edit モードで作った子はシーンに保存しない（制作データ管理設計書 12.4）
+        static Transform FindOrCreateChild(Transform parent, string childName)
+        {
+            var existing = parent.Find(childName);
+            if (existing != null)
+            {
+                return existing;
+            }
+            var child = new GameObject(childName);
+            if (!Application.isPlaying)
+            {
+                child.hideFlags = HideFlags.DontSave | HideFlags.NotEditable;
+            }
+            child.transform.SetParent(parent, false);
+            return child.transform;
+        }
+    }
+}

@@ -233,6 +233,31 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.Throws<ArgumentNullException>(() => new StageProjection(null));
         }
 
+        [TestCase(-1.1f, false)]  // 地平線の向こう（分母が負）
+        [TestCase(-1f, false)]    // 地平線の上（分母が 0）
+        [TestCase(-0.9f, true)]   // 地平線のすぐ手前
+        [TestCase(0f, true)]
+        [TestCase(6f, true)]
+        public void 地平線の手前にある論理座標だけを投影できるとする(float z, bool expected)
+        {
+            // 奥ほど狭い台形。x=6 の列では、論理座標 z=-1 が地平線になる
+            var projection = new StageProjection(Board, new Vector2(0f, 0f), new Vector2(14f, 0f),
+                new Vector2(8f, 9f), new Vector2(6f, 9f), Center);
+
+            Assert.That(projection.CanProject(new Vector2(6f, z)), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void 調理台の中の点はすべて投影できる()
+        {
+            var projection = Asymmetric();
+            foreach (var point in new[] { Vector2.zero, new Vector2(12f, 0f), new Vector2(12f, 6f), new Vector2(0f, 6f), Center })
+            {
+                Assert.That(projection.CanProject(point), Is.True, point.ToString());
+            }
+            Assert.That(projection.CanProject(new Vector2(float.NaN, 0f)), Is.False);
+        }
+
         [TestCase(1.2f, 0.3f, -0.2f, 0.8f)]
         [TestCase(0.9f, -0.15f, 0f, 0.7f)]
         [TestCase(1f, 0f, 0f, 1f)]
