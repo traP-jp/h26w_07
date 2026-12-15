@@ -293,9 +293,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             view.Show(new EntityVisual(Get<ISpriteResolver>().GetSprite(slotId), slot.Scale,
                 new Vector2(slot.Pivot.X, slot.Pivot.Y), slot.Elevation, SortingLayers.ForSlot(slotId), Color.white));
             view.transform.position = foot;
-            view.SetDistortion(slotId == GameSlotIds.Port || slotId == GameSlotIds.PortHighlight
-                ? projection.PortDistortion(logical) // 左の口は左右反転する
-                : projection.Distortion(logical));
+            view.SetDistortion(projection.Distortion(slotId, logical)); // 左の口は左右反転する
             var bounds = view.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}")
                 .GetComponent<SpriteRenderer>().bounds;
             var area = ScreenRect(bounds.min, bounds.max);

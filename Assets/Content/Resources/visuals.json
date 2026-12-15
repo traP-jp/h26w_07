@@ -73,7 +73,7 @@
     },
     "port": {
       "image": "field/belt_box_right.png",
-      "scale": 0.6,
+      "scale": 0.48,
       "pivot": [
         0.4329,
         0.1319
@@ -84,7 +84,7 @@
     },
     "port_highlight": {
       "image": "field/port_highlight_mock.png",
-      "scale": 1,
+      "scale": 0.8,
       "pivot": [
         0.4189,
         0.0495

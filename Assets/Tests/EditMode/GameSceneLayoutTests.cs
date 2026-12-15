@@ -250,6 +250,89 @@ namespace Hackathon26Win07.Tests.EditMode
             }
         }
 
+        // 強調が隣の箱の上に出ると、どの口が指定されたのか分からなくなる。絵の不透明な画素どうしで確かめる
+        [Test]
+        public void W48_口の強調は隣の受け渡し口の箱に重ならない()
+        {
+            var catalog = Catalog();
+            var projection = new StageProjection(catalog.Stage);
+            SlotVisual highlight = catalog.Slots[GameSlotIds.PortHighlight], box = catalog.Slots[GameSlotIds.Port];
+            var highlightArt = ReadArt(highlight.Image);
+            var boxArt = ReadArt(box.Image);
+            var ports = Only<StageLayout>().Ports;
+            var overlaps = new List<string>();
+            for (int i = 0; i < ports.Count; i++)
+            for (int j = 0; j < ports.Count; j++)
+            {
+                if (i == j) continue;
+                // 強調の画素 → ワールド座標 → 隣の箱の画素
+                Vector2 from = projection.ToWorld(ports[i]), to = projection.ToWorld(ports[j]);
+                var draw = projection.Distortion(GameSlotIds.PortHighlight, ports[i]);
+                var undraw = projection.Distortion(GameSlotIds.Port, ports[j]).Inverse();
+                int count = 0;
+                for (int y = 0; y < highlightArt.Height; y++)
+                for (int x = 0; x < highlightArt.Width; x++)
+                {
+                    if (!highlightArt.IsOpaque(x, y)) continue;
+                    var offset = new Vector2(x + 0.5f - highlight.Pivot.X * highlightArt.Width,
+                        y + 0.5f - highlight.Pivot.Y * highlightArt.Height) * highlight.Scale / 100f;
+                    var pixel = undraw.Apply(from + draw.Apply(offset) - to) * 100f / box.Scale;
+                    if (boxArt.IsOpaque(Mathf.FloorToInt(pixel.x + box.Pivot.X * boxArt.Width),
+                            Mathf.FloorToInt(pixel.y + box.Pivot.Y * boxArt.Height))) count++;
+                }
+                if (count > 0) overlaps.Add($"口{i} の強調が口{j} の箱に {count} 画素重なる");
+            }
+            Assert.That(overlaps, Is.Empty);
+        }
+
+        // 寸法は W36（#76）で調整するので固定せず、予告の絵と判定の輪郭の対応だけを確かめる（W36-03）
+        [Test]
+        public void W48_落下物の判定の輪郭は予告の絵の幅と高さに合う()
+        {
+            var catalog = Catalog();
+            var warning = catalog.Slots[GameSlotIds.Warning];
+            var art = ReadArt(warning.Image);
+            var projection = new StageProjection(catalog.Stage);
+            var foot = projection.ToWorld(projection.ArtAnchor); // 絵が歪まない位置
+            var outline = Only<StageLayout>().ToShapeSet().Falling.Outline()
+                .Select(point => projection.LocalToWorld(new Vector2(point.X, point.Z), foot, true)).ToArray();
+
+            float width = art.Width * warning.Scale / 100f, height = art.Height * warning.Scale / 100f;
+            Assert.That(outline.Max(point => point.x) - outline.Min(point => point.x), Is.EqualTo(width).Within(5).Percent, "幅");
+            Assert.That(outline.Max(point => point.y) - outline.Min(point => point.y), Is.EqualTo(height).Within(5).Percent, "高さ");
+        }
+
+        // この位置は Core に渡らないが、Edit モードで判定の輪郭を見る場所になる（content-editor.md 11.4）
+        [Test]
+        public void W48_シーンの鍋と火は初期位置を投影した場所にある()
+        {
+            var stage = Only<StageLayout>();
+            var projection = new StageProjection(Catalog().Stage);
+            foreach (var (name, spawn) in new[] { ("Pot", stage.PotSpawn), ("Fire", stage.FireSpawn) })
+            {
+                var authoring = All<HitShapeAuthoring>().Single(shape => shape.name == name);
+                Assert.That(Vector2.Distance(authoring.transform.position, projection.ToWorld(spawn)),
+                    Is.LessThan(0.01f), $"{name} の位置 {authoring.transform.position}");
+            }
+        }
+
+        // 取り込み後の画像は画素を読めないので、元のファイルを読む。原点は左下
+        static (int Width, int Height, System.Func<int, int, bool> IsOpaque) ReadArt(string image)
+        {
+            var texture = new Texture2D(2, 2);
+            try
+            {
+                Assert.That(texture.LoadImage(File.ReadAllBytes($"{ContentFiles.ResourcesDirectory}/art/{image}")), Is.True, image);
+                int width = texture.width, height = texture.height;
+                var pixels = texture.GetPixels32();
+                return (width, height, (x, y) => x >= 0 && x < width && y >= 0 && y < height && pixels[y * width + x].a >= 128);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+        }
+
         static PresentationCatalog Catalog() => new GameContent(ContentData.Read(file =>
             Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes), "normal").Catalog;
 

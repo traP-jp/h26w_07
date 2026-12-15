@@ -322,8 +322,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 new Vec2(0, 5), new Vec2(0, 3), new Vec2(0, 1), new Vec2(12, 5), new Vec2(12, 3), new Vec2(12, 1)
             };
+            var fire = new Vec2(3, 3); // 既定の位置は盤面の中央で、左半分に入らない
             _board.Value = Display(ports: positions.Select(position => new PortDisplay(position, true)),
-                hazards: new[] { Bug(1, 0.5f, 3) });
+                hazards: new[] { Bug(1, 0.5f, 3) }, fire: fire);
 
             for (var i = 0; i < positions.Length; i++)
             {
@@ -334,7 +335,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
             // 鍋・火・虫は、左半分にあっても反転しない
             AssertArt("pot", PotAt, DefaultPivot, mirrored: false, elevation: 0.5f);
-            AssertArt("fire", FireAt, DefaultPivot, mirrored: false);
+            AssertArt("fire", fire, DefaultPivot, mirrored: false);
             AssertArt("hazard.1", new Vec2(0.5f, 3), DefaultPivot, mirrored: false);
         }
 
@@ -447,12 +448,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             BoardItem? dish = null,
             bool chilled = false,
             IEnumerable<PortDisplay> ports = null,
-            IEnumerable<HazardDisplay> hazards = null)
+            IEnumerable<HazardDisplay> hazards = null,
+            Vec2? fire = null)
         {
             return new BoardDisplay(
                 new BoardItem(PotAt, GameSlotIds.Pot),
                 dish,
-                new BoardItem(FireAt, GameSlotIds.Fire(1), chilled ? GameSlotIds.Chill : null),
+                new BoardItem(fire ?? FireAt, GameSlotIds.Fire(1), chilled ? GameSlotIds.Chill : null),
                 chilled,
                 null,
                 ports ?? Array.Empty<PortDisplay>(),
