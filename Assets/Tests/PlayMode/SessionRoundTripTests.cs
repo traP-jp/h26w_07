@@ -166,6 +166,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return GameSceneSteps.WaitForGame();
             var first = Object.FindFirstObjectByType<GameLifetimeScope>();
             var game = first.Container;
+            Assert.That(game.Resolve<IGameResultSink>(), Is.SameAs(sink), "結果の送信を数える差し替えが営業に届いていません。");
             GameSceneSteps.DeliverOneDish(game);
             var player = new GamePlayer(game);
             Assert.That(player.World.Statistics.Score, Is.GreaterThan(initialBest));
