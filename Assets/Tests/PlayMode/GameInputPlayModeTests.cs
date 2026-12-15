@@ -25,6 +25,12 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         public override void Setup()
         {
+            // base.Setup は、今の入力に結び付いた共通の入力設定の古い状態を残したまま、入力を入れ替える。
+            // 残った状態は、テストの後に UI の入力モジュールが有効になったり機器が足されたりすると元の機器に結び付き直し、
+            // 後の InputTestFixture（W25-03 など）で例外になる。入れ替える側のここで、先に捨てておく。
+            // 捨てた状態は、base.Setup が共通の入力設定を有効にするときに作り直される。
+            if (InputSystem.actions != null)
+                foreach (var map in InputSystem.actions.actionMaps) map.Dispose();
             base.Setup();
             source = TestInputActions.Load();
         }
