@@ -62,12 +62,19 @@ namespace Hackathon26Win07.Tests.EditMode
         [TearDown]
         public void TearDown()
         {
-            EditorPreview.ResetForTests();
-            if (scene.IsValid() && scene.isLoaded) CloseScene();
-            if (folder != null && folder.StartsWith(FolderPrefix, StringComparison.Ordinal))
-                AssetDatabase.DeleteAsset(folder);
-            store.Dispose();
-            Directory.Delete(contentDirectory, true);
+            try
+            {
+                EditorPreview.ResetForTests();
+                if (scene.IsValid() && scene.isLoaded) CloseScene();
+                if (folder != null && folder.StartsWith(FolderPrefix, StringComparison.Ordinal))
+                    AssetDatabase.DeleteAsset(folder);
+            }
+            finally
+            {
+                // 途中で失敗しても、ContentStore が一時フォルダを指したままにしない
+                store?.Dispose();
+                Directory.Delete(contentDirectory, true);
+            }
         }
 
         void CloseScene()
@@ -133,6 +140,21 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Quaternion.Angle(Visual(view).localRotation, Quaternion.identity), Is.LessThan(0.01f));
             Assert.That(Visual(view).localScale.x, Is.EqualTo(1f).Within(Tolerance));
             Assert.That(Visual(view).localScale.y, Is.EqualTo(1f).Within(Tolerance));
+        }
+
+        // 影は、足元 foot に置いた半径 radius の円の輪郭を投影し、囲む四角に描く（12.3・12.5）
+        static void AssertShadow(EntityView view, float radius, Vector2 foot, bool prefab = false)
+        {
+            var outline = HitShape.Circle(radius, new Vec2(0f, 0f)).Outline()
+                .Select(point => Sample.LocalToWorld(new Vector2(point.X, point.Z), foot, prefab)).ToList();
+            var min = new Vector2(outline.Min(p => p.x), outline.Min(p => p.y));
+            var max = new Vector2(outline.Max(p => p.x), outline.Max(p => p.y));
+            Assert.That(Shadow(view).enabled, Is.True);
+            var bounds = Shadow(view).bounds;
+            Assert.That(bounds.size.x, Is.EqualTo(max.x - min.x).Within(1e-3f));
+            Assert.That(bounds.size.y, Is.EqualTo(max.y - min.y).Within(1e-3f));
+            Assert.That(bounds.center.x, Is.EqualTo((min.x + max.x) / 2f).Within(1e-3f));
+            Assert.That(bounds.center.y, Is.EqualTo((min.y + max.y) / 2f).Within(1e-3f));
         }
 
         static void AssertAt(EntityView view, Vector2 expected)
@@ -256,7 +278,8 @@ namespace Hackathon26Win07.Tests.EditMode
                 AssertNoDistortion(view);
                 // 作画の基準点 (6, 3) の奥行き 3 → −300
                 Assert.That(Art(view).sortingOrder, Is.EqualTo(-300));
-                Assert.That(Shadow(view).enabled, Is.True);
+                // 影も、根元の (0, 0) ではなく作画の基準点に置いたときの形にする
+                AssertShadow(view, 0.5f, Vector2.zero, prefab: true);
                 Assert.That(stage.scene.isDirty, Is.False, "Prefab を変更済みにしない");
             }
             finally
@@ -514,9 +537,138 @@ namespace Hackathon26Win07.Tests.EditMode
 
             CloseScene();
 
+            Assert.That(EditorPreview.PortsOf(layout), Is.Empty, "閉じるときに記録も片付ける");
             Assert.That(ports.All(p => p == null), Is.True);
             Assert.That(Resources.FindObjectsOfTypeAll<EntityView>()
                 .Where(v => v.name.StartsWith("__port", StringComparison.Ordinal)), Is.Empty);
+        }
+
+        [Test, Description("B14-20")]
+        public void EntityViewの部品だけを外しても画像と影が残らない()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var bug = Place(GameSlotIds.Bug, new Vector2(5f, 3f));
+            var (potObject, bugObject) = (pot.transform, bug.transform);
+            EditorPreview.Refresh();
+            Assert.That(Children(potObject, "__").Count, Is.EqualTo(2));
+            Assert.That(Children(bugObject, "__").Count, Is.EqualTo(2));
+
+            Object.DestroyImmediate(pot);
+            EditorPreview.Refresh();
+            Assert.That(Children(potObject, "__"), Is.Empty);
+            Assert.That(Children(bugObject, "__").Count, Is.EqualTo(2), "ほかの View の絵は残す");
+
+            // 次の更新の前に後始末が来ても残さない
+            Object.DestroyImmediate(bug);
+            EditorPreview.Clear();
+            Assert.That(Children(bugObject, "__"), Is.Empty);
+        }
+
+        [Test, Description("B14-21")]
+        public void Viewを動かすと重なり順と歪みと影が付いてくる()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+            AssertShadow(pot, 0.5f, pot.transform.position);
+
+            pot.transform.position = Sample.ToWorld(new Vector2(1f, 5f));
+            Assert.That(EditorPreview.UpdatePlacements(), Is.True);
+
+            Assert.That(Art(pot).sortingOrder, Is.EqualTo(-500));
+            AssertDistortion(pot, Sample.Distortion(new Vector2(1f, 5f)));
+            AssertShadow(pot, 0.5f, pot.transform.position);
+            Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
+        }
+
+        [Test, Description("B14-22")]
+        public void 判定形状を変えると影が付いてくる()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var authoring = pot.GetComponent<HitShapeAuthoring>();
+            EditorPreview.Refresh();
+
+            authoring.Shape = new HitShapeData { type = HitShapeType.Circle, radius = 1f };
+            Assert.That(EditorPreview.UpdatePlacements(), Is.True);
+            AssertShadow(pot, 1f, pot.transform.position);
+            Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
+
+            Object.DestroyImmediate(authoring);
+            Assert.That(EditorPreview.UpdatePlacements(), Is.True);
+            Assert.That(Shadow(pot).enabled, Is.False);
+        }
+
+        // Scene ビューの描画は、IsStale が真のあいだ Refresh を予約し続ける。1回の Refresh で必ず偽に戻す
+        [Test, Description("B14-23")]
+        public void 一度更新すれば描画からの作り直しが続かない()
+        {
+            void AssertSettles(string change)
+            {
+                Assert.That(EditorPreview.IsStale(), Is.True, change);
+                EditorPreview.Refresh();
+                Assert.That(EditorPreview.IsStale(), Is.False, change);
+            }
+
+            var view = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            AssertSettles("新しい View");
+            view.SlotId = "kitchen.unknown";
+            AssertSettles("visuals.json に無いスロット");
+            view.SlotId = "";
+            AssertSettles("空のスロット ID");
+            Place(GameSlotIds.Bug, new Vector2(5f, 3f)).gameObject.SetActive(false);
+            AssertSettles("非アクティブな View");
+            var layout = PlaceLayout();
+            AssertSettles("新しい StageLayout");
+            SetPortCount(layout, 4);
+            AssertSettles("口の数");
+            Object.DestroyImmediate(view);
+            Object.DestroyImmediate(layout);
+            EditorPreview.Refresh();
+            Assert.That(EditorPreview.IsStale(), Is.False, "部品を外した");
+        }
+
+        [Test, Description("B14-24")]
+        public void 検証に通らない編集中は最後に読めた内容で描き壊れるたびに警告する()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+            var dish = ContentStore.Current.Text.Names["fried_rice"];
+
+            int warnings = 0;
+            void Count(string message, string stackTrace, LogType type)
+            {
+                if (type == LogType.Warning && message.StartsWith("[Preview]", StringComparison.Ordinal)) warnings++;
+            }
+            Application.logMessageReceived += Count;
+            try
+            {
+                // 四隅とは関係のない誤りがあると、四隅を動かしても絵は動かない。輪郭は編集中の四隅で描く
+                ContentStore.Edit(data =>
+                {
+                    data.Text.Names.Remove("fried_rice");
+                    data.Visuals.Stage.Corners.BackRight = new[] { 14f, 3.2f };
+                });
+                EditorPreview.Refresh();
+                Assert.That(EditorStage.Current(out _).BackRight, Is.EqualTo(new Vector2(14f, 3.2f)));
+                AssertDistortion(pot, Sample.Distortion(new Vector2(3f, 2f)));
+                Assert.That(warnings, Is.EqualTo(1));
+
+                ContentStore.Edit(data => data.Visuals.Kitchen["pot"].Scale = 2f);
+                EditorPreview.Refresh();
+                Assert.That(warnings, Is.EqualTo(1), "読めないあいだは同じ警告を繰り返さない");
+
+                ContentStore.Edit(data => data.Text.Names["fried_rice"] = dish);
+                EditorPreview.Refresh();
+                Assert.That(Art(pot).transform.localScale.x, Is.EqualTo(2f).Within(Tolerance));
+                Assert.That(warnings, Is.EqualTo(1));
+
+                ContentStore.Edit(data => data.Text.Names.Remove("fried_rice"));
+                EditorPreview.Refresh();
+                Assert.That(warnings, Is.EqualTo(2), "直した後にまた壊れたら、もう一度知らせる");
+            }
+            finally
+            {
+                Application.logMessageReceived -= Count;
+            }
         }
     }
 }
