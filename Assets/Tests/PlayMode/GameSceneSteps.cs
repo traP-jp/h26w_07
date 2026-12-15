@@ -25,13 +25,28 @@ namespace Hackathon26Win07.Tests.PlayMode
     // 本番の Game シーンを操作する、テスト用の共通の手順（W45）。
     internal static class GameSceneSteps
     {
-        // W38 の見本（一品・妨害なし・受取口は固定）の営業の長さだけを変える
+        // W38 の見本（一品・妨害なし・受取口は固定）。毎回読み込むので、呼び出し側で値を変えてよい
+        internal static ContentData SampleData() => ContentData.Read(file =>
+            Resources.Load<TextAsset>("W38/" + System.IO.Path.GetFileNameWithoutExtension(file)).bytes);
+
+        // W38 の見本の営業の長さだけを変える
         internal static GameContent SampleContent(decimal durationSec)
         {
-            var data = ContentData.Read(file =>
-                Resources.Load<TextAsset>("W38/" + System.IO.Path.GetFileNameWithoutExtension(file)).bytes);
+            var data = SampleData();
             data.Balance.Core.Session.DurationSec = durationSec;
             return new GameContent(data, "normal");
+        }
+
+        // 後片付け。失敗したテストの後でも呼ばれるので、待ちきれなくても Assert しない。
+        // 代わりに作る空のシーンは、次のテストが Single でシーンを読み込むときに消える
+        internal static IEnumerator CloseScenes()
+        {
+            IEnumerable<Scene> Scenes() => Enumerable.Range(0, SceneManager.sceneCount).Select(i => SceneManager.GetSceneAt(i));
+            float deadline = Time.realtimeSinceStartup + 10;
+            while (Scenes().Any(scene => !scene.isLoaded) && Time.realtimeSinceStartup < deadline) yield return null;
+            SceneManager.SetActiveScene(SceneManager.CreateScene($"GameSceneSteps.Empty-{Guid.NewGuid():N}"));
+            foreach (var scene in Scenes().Where(s => s.isLoaded && (s.name is "Start" or "Game" or "Result")).ToArray())
+                yield return SceneManager.UnloadSceneAsync(scene);
         }
 
         internal static IEnumerator WaitUntil(Func<bool> condition, string message)
