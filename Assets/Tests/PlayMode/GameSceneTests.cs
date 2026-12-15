@@ -101,6 +101,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             var module = events[0].GetComponent<InputSystemUIInputModule>();
             Assert.That(module != null, Is.True);
             Assert.That(module.actionsAsset != null, Is.True);
+            // 下の操作はクリックの処理を直接呼ぶので、実際のマウスに必要な設定はここで確かめる
+            Assert.That(module.point != null, Is.True, "マウスの位置のアクションが未設定");
+            Assert.That(module.leftClick != null, Is.True, "左クリックのアクションが未設定");
 
             var output = Get<IGameOutput>();
             var menu = Get<PauseMenuView>();

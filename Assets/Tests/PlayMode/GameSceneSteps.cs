@@ -94,7 +94,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             var driver = game.Resolve<FixedTickDriver>();
             var writer = game.Resolve<IInputSessionWriter>();
             var output = game.Resolve<IGameOutput>();
-            var ports = game.Resolve<LayoutRule>().Ports;
+            var layout = game.Resolve<LayoutRule>();
+            var ports = layout.Ports;
+            // 口には移動可能範囲の左右の端で触れる。範囲は #76 で調整するので、値は配置から取る
+            float leftEnd = layout.MovableArea.Min(vertex => vertex.X);
+            float rightEnd = layout.MovableArea.Max(vertex => vertex.X);
             WorldState World() => output.World.CurrentValue;
 
             void Advance(Func<bool> done, int limit, string message)
@@ -125,7 +129,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var events = output.Events.Subscribe(e => completed |= e is DishCompleted);
 
             Advance(() => World().Order.Arrived, 60, "注文が届きません。");
-            MovePot(0.5f, ports[World().Order.PickupPortIndex].Z);
+            MovePot(leftEnd, ports[World().Order.PickupPortIndex].Z);
             writer.PressInteract();
             Advance(() => World().Pot.HasOrder, 3, "料理を受け取れません。");
 
@@ -135,7 +139,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Advance(() => completed, 5 * GameRules.TicksPerSecond, "料理が完成しません。");
             writer.SetPowerTarget(0f);
 
-            MovePot(11.5f, ports[World().Order.DeliveryPortIndex].Z);
+            MovePot(rightEnd, ports[World().Order.DeliveryPortIndex].Z);
             writer.PressInteract();
             Advance(() => World().Statistics.SuccessCount == 1, 3, "料理を納品できません。");
         }

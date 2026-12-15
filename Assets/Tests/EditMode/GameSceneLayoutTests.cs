@@ -24,10 +24,10 @@ namespace Hackathon26Win07.Tests.EditMode
         const string BugPath = "Assets/Prefabs/Game/Bug.prefab";
         const string FallingPath = "Assets/Prefabs/Game/Falling.prefab";
 
-        // シーン所有者が上書きしてよい項目（team-development.md 6.1）。倍率はルートの Canvas が自動で動かす
-        static readonly string[] AllowedOverrides =
+        // シーン所有者がルートの Transform に上書きしてよい項目（team-development.md 6.1）。倍率はルートの Canvas が自動で動かす
+        static readonly string[] AllowedRootTransformOverrides =
         {
-            "m_Name", "m_LocalPosition", "m_LocalRotation", "m_LocalEulerAnglesHint", "m_LocalScale", "m_Pivot",
+            "m_LocalPosition", "m_LocalRotation", "m_LocalEulerAnglesHint", "m_LocalScale", "m_Pivot",
             "m_AnchorMin", "m_AnchorMax", "m_AnchoredPosition", "m_SizeDelta"
         };
 
@@ -51,10 +51,18 @@ namespace Hackathon26Win07.Tests.EditMode
             var rules = new GameContent(data, "normal").GetRules();
             var layout = stage.ToRule();
             Assert.That(layout.FindProblems(rules.BoardWidth, rules.BoardDepth), Is.Empty);
-            Assert.That(layout.Ports.Select(port => port.X), Is.EqualTo(new[]
+
+            // 口番号はこの一覧の添字。前半が左の受け取り口、後半が右の納品口で、各側は奥・中央・手前の順（D09 1章）
+            Assert.That(layout.Ports, Has.Count.EqualTo(6));
+            var left = layout.Ports.Take(3).ToArray();
+            var right = layout.Ports.Skip(3).ToArray();
+            Assert.That(left.Select(port => port.X), Is.All.LessThan(rules.BoardWidth / 2), "前半は左の受け取り口");
+            Assert.That(right.Select(port => port.X), Is.All.GreaterThan(rules.BoardWidth / 2), "後半は右の納品口");
+            foreach (var (side, ports) in new[] { ("左", left), ("右", right) })
             {
-                0f, 0f, 0f, rules.BoardWidth, rules.BoardWidth, rules.BoardWidth
-            }), "前半が左の受け取り口、後半が右の納品口");
+                Assert.That(ports.Select(port => port.Z), Is.Ordered.Descending, $"{side}は奥・中央・手前の順");
+                Assert.That(ports.Select(port => port.Z), Is.Unique, $"{side}の口の列が重なっていない");
+            }
         }
 
         [Test]
@@ -93,7 +101,49 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(actual.Size, Is.EqualTo(expected.Size), path);
                 Assert.That(actual.Offset, Is.EqualTo(expected.Offset), path);
             }
-            Assert.That(shapes.Bug.Radius, Is.Not.EqualTo(shapes.Falling.Radius), "取り違えを見つけるために形を変える");
+        }
+
+        // 本番の大きさは W36 で同じになってもよいので、入れ替わりは大きさを変えたテスト用の配置で確かめる
+        [Test]
+        public void W45_02_配置が渡す判定形状は部品どうしで入れ替わらない()
+        {
+            var created = new List<GameObject>();
+            T Create<T>(string name) where T : Component
+            {
+                var go = EditorUtility.CreateGameObjectWithHideFlags(name, HideFlags.HideAndDontSave, typeof(T));
+                created.Add(go);
+                return go.GetComponent<T>();
+            }
+
+            try
+            {
+                var stage = Create<StageLayout>("StageLayout");
+                stage.PortShape = new HitShapeData { radius = 0.5f };
+                using (var serialized = new SerializedObject(stage))
+                {
+                    foreach (var (field, radius) in new[]
+                    {
+                        ("pot", 0.1f), ("fire", 0.2f), ("bugPrefab", 0.3f), ("fallingPrefab", 0.4f)
+                    })
+                    {
+                        var shape = Create<HitShapeAuthoring>(field);
+                        shape.Shape = new HitShapeData { radius = radius };
+                        serialized.FindProperty(field).objectReferenceValue = shape;
+                    }
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                var shapes = stage.ToShapeSet();
+                Assert.That(shapes.Pot.Radius, Is.EqualTo(0.1f), "鍋");
+                Assert.That(shapes.Fire.Radius, Is.EqualTo(0.2f), "火");
+                Assert.That(shapes.Bug.Radius, Is.EqualTo(0.3f), "虫");
+                Assert.That(shapes.Falling.Radius, Is.EqualTo(0.4f), "落下物");
+                Assert.That(shapes.Port.Radius, Is.EqualTo(0.5f), "受け渡し口");
+            }
+            finally
+            {
+                foreach (var go in created) UnityEngine.Object.DestroyImmediate(go);
+            }
         }
 
         [Test]
@@ -114,8 +164,9 @@ namespace Hackathon26Win07.Tests.EditMode
                 var instance = PrefabUtility.GetOutermostPrefabInstanceRoot(view.gameObject);
                 Assert.That(instance != null, Is.True, $"{path} のインスタンスを置く");
                 Assert.That(PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(instance), Is.EqualTo(path));
-                var changed = PrefabUtility.GetPropertyModifications(instance).Select(m => m.propertyPath)
-                    .Where(p => !AllowedOverrides.Any(allowed => p.StartsWith(allowed, System.StringComparison.Ordinal)));
+                var root = PrefabUtility.GetCorrespondingObjectFromSource(instance);
+                var changed = PrefabUtility.GetPropertyModifications(instance).Where(m => !IsAllowed(m, root))
+                    .Select(m => $"{(m.target != null ? m.target.name : "（参照なし）")}: {m.propertyPath}");
                 Assert.That(changed, Is.Empty, path);
                 Assert.That(PrefabUtility.GetAddedComponents(instance), Is.Empty, path);
                 Assert.That(PrefabUtility.GetRemovedComponents(instance), Is.Empty, path);
@@ -153,6 +204,14 @@ namespace Hackathon26Win07.Tests.EditMode
                 EntityView.VisualName, EntityView.ArtName, EntityView.ContentName, EntityView.ShadowName
             })
                 Assert.That(yaml, Does.Not.Contain(generated), "実行時に作る子をシーンに保存しない");
+        }
+
+        // 子の位置や大きさの上書きは、プレハブの担当の変更が届かなくなるので許可しない
+        static bool IsAllowed(PropertyModification modification, GameObject root)
+        {
+            if (modification.target == root) return modification.propertyPath == "m_Name";
+            return modification.target == root.transform && AllowedRootTransformOverrides.Any(allowed =>
+                modification.propertyPath.StartsWith(allowed, System.StringComparison.Ordinal));
         }
 
         T Only<T>() where T : Component

@@ -4,6 +4,7 @@ using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeII;
+using Hackathon26Win07.Game.TypeIII;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
@@ -22,9 +23,12 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator StartGameResultStartGame()
         {
-            // Game の Scope が組み上がった時点で購読し、最初の Tick より前に配信された状態から記録する。
+            // Game の Scope が組み上がった時点で購読し、公開状態の初期値から記録する。
+            // 画面は、最初の Tick が配信された時点で表示されているかを記録する。
             var playedTicks = new List<long>();
             var statuses = new List<GameStatus>();
+            bool potShown = false;
+            string remainingTime = null;
             using var subscriptions = new CompositeDisposable();
             using var recorder = LifetimeScope.Enqueue(builder =>
             {
@@ -32,7 +36,15 @@ namespace Hackathon26Win07.Tests.PlayMode
                 builder.RegisterBuildCallback(container =>
                 {
                     var output = container.Resolve<IGameOutput>();
-                    output.World.Subscribe(world => playedTicks.Add(world.Statistics.PlayedTicks)).AddTo(subscriptions);
+                    var board = container.Resolve<BoardPresenter>();
+                    var hud = container.Resolve<HudView>();
+                    output.World.Subscribe(world =>
+                    {
+                        playedTicks.Add(world.Statistics.PlayedTicks);
+                        if (world.Statistics.PlayedTicks != 1 || remainingTime != null) return;
+                        potShown = board.TryGetView("pot", out _);
+                        remainingTime = hud.RemainingTimeText.text;
+                    }).AddTo(subscriptions);
                     output.Status.Subscribe(statuses.Add).AddTo(subscriptions);
                 });
             });
@@ -41,6 +53,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 playedTicks.Clear();
                 statuses.Clear();
+                potShown = false;
+                remainingTime = null;
                 yield return SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
                 yield return null; // 読み込んだシーンの Start などを1フレーム進める
 
@@ -56,7 +70,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 {
                     Assert.That(sceneScope.Container.Resolve<FixedTickDriver>(), Is.Not.Null);
                     Assert.That(playedTicks, Is.Not.Empty);
-                    Assert.That(playedTicks[0], Is.Zero, "最初の Tick より前に初期状態が届く");
+                    Assert.That(playedTicks[0], Is.Zero, "公開状態の初期値は Tick 0");
                     Assert.That(statuses, Is.Not.Empty);
                     Assert.That(statuses[0], Is.EqualTo(GameStatus.Running));
                     // 初期配信後の状態は Root が読み込んだ本番ルールと照合する。
@@ -71,6 +85,11 @@ namespace Hackathon26Win07.Tests.PlayMode
                     var world = output.World.CurrentValue;
                     Assert.That(rules.Dishes.ContainsKey(world.Order.DishId), Is.True);
                     Assert.That(world.RemainingTicks + world.Statistics.PlayedTicks, Is.EqualTo(rules.DurationTicks));
+                    // 1 Tick 目の残り時間は、秒に切り上げると営業の長さと同じ
+                    long seconds = rules.DurationTicks / GameRules.TicksPerSecond;
+                    Assert.That(potShown, Is.True, "最初の Tick の時点で盤面に鍋が表示されている");
+                    Assert.That(remainingTime, Is.EqualTo($"{seconds / 60}:{seconds % 60:00}"),
+                        "最初の Tick の時点で HUD に残り時間が表示されている");
                 }
             }
 

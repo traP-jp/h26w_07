@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
@@ -10,6 +11,7 @@ using Hackathon26Win07.Start;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -129,6 +131,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                 yield return null;
             }
             yield return null;
+            // StartView は EventSystem が無いときだけ作る。Game から戻った後も、ボタンを押せる状態であること
+            Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Count(e => e.isActiveAndEnabled),
+                Is.EqualTo(1), "タイトル画面で有効な EventSystem は1つ");
         }
 
         static Button FindButton(string name)
