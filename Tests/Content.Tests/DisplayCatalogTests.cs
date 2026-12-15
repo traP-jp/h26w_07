@@ -113,7 +113,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 "ui.start", "ui.settings", "ui.high_score", "ui.bgm_volume", "ui.se_volume",
                 "ui.wheel_sensitivity", "ui.reset_high_score", "ui.confirm_reset", "ui.reset_failed",
                 "ui.save_failed", "ui.confirm", "ui.cancel", "ui.close", "ui.time_left", "ui.score",
-                "ui.pause", "ui.resume", "ui.return_to_title"
+                "ui.pause", "ui.resume", "ui.return_to_title",
+                "ui.result_title", "ui.success_count", "ui.failure_count", "ui.average_quality",
+                "ui.high_score_save_failed"
             };
             foreach (var key in keys) CheckText(key, data.Text.Ui[key]);
             foreach (var key in new[] { "line.pot.done", "line.pot.burn_warning" })
