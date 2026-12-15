@@ -20,12 +20,20 @@
     -->
     <AnalysisLevel>latest</AnalysisLevel>
     <AnalysisMode>Recommended</AnalysisMode>
+    <!--
+      CA1512 は .NET 8 以降の ArgumentOutOfRangeException.ThrowIfNegativeOrZero を勧める。
+      取り込んだ PresentationCatalog.cs は Unity 6000.3 でもコンパイルするので、この API は使えない。
+    -->
+    <NoWarn>$(NoWarn);CA1512</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="../../Assets/Program/Infrastructure/Content/Data/**/*.cs" LinkBase="Data" />
     <Compile Include="../../Assets/Program/Contracts/Common/CommonPresentationIds.cs" Link="Contracts/CommonPresentationIds.cs" />
     <Compile Include="../../Assets/Program/Contracts/Game/GamePresentationIds.cs" Link="Contracts/GamePresentationIds.cs" />
+    <Compile Include="../../Assets/Program/Contracts/Game/PresentationCatalog.cs" Link="Contracts/PresentationCatalog.cs" />
+    <Compile Include="../../Assets/Program/Contracts/Game/IGameRulesProvider.cs" Link="Contracts/IGameRulesProvider.cs" />
+    <Compile Include="../../Assets/Program/Infrastructure/Content/GameContent.cs" Link="Content/GameContent.cs" />
     <Compile Include="../../Assets/Program/Game/Core/**/*.cs" LinkBase="Core" />
     <None Include="../../Assets/Tests/Editor/Resources/W38/*.json" LinkBase="W38" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Assets/Content/Resources/balance.json" Link="C06/balance.json" CopyToOutputDirectory="PreserveNewest" />

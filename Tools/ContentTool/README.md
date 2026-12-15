@@ -24,6 +24,7 @@ dotnet run --project Tools/ContentTool -- validate
   validate は DTO の読込、ID の重複、数値の範囲、ファイル間の参照、整形を検査します。
   温度計の上下端は必須の数値です。上下端の順序と全工程の適温帯の包含は RulesBuilder が検査します。
 - 画像の未割当は情報、未納・大文字小文字の不一致・未使用は警告、未知のスロットや文言はエラーです。
+- UI の飾り用スロット（`SlotCatalog` の `OptionalSizes`）は `visuals.json` に無くてもエラーにせず、既定値で補って未割当と同じ情報を出します。ほかのスロットの欠落はエラーです。
 - 本番データの検証では `balance.json`、`visuals.json`、`text.json` の3ファイルが必須です。
   複数が同時に欠けていても、ファイルごとに `missing-file` エラーを報告します。
 
