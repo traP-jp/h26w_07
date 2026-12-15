@@ -15,7 +15,9 @@ namespace Hackathon26Win07.EditorTools
             bool changed = imported.Concat(deleted).Concat(moved).Concat(movedFrom)
                 .Any(path => path.StartsWith(prefix, StringComparison.Ordinal) &&
                     path.EndsWith(".json", StringComparison.Ordinal));
-            if (changed) ContentStore.OnFilesChanged();
+            if (!changed) return;
+            HitShapeStage.Invalidate();
+            ContentStore.OnFilesChanged();
         }
     }
 }
