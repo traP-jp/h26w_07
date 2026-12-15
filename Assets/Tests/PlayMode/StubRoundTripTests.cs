@@ -4,6 +4,7 @@ using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeIII;
 using Hackathon26Win07.Settings;
 using Hackathon26Win07.Start;
 using NUnit.Framework;
@@ -17,17 +18,20 @@ using VContainer.Unity;
 
 namespace Hackathon26Win07.Tests.PlayMode
 {
-    // Startは実画面。Game・ResultはB10の仮画面と固定入力を使う。
+    // Start・Game は実画面、Result は B10 の仮画面。
     public sealed class StubRoundTripTests
     {
         [UnityTest]
         public IEnumerator ExitThenFinishAndStartAnotherSession()
         {
-            // 固定入力で10秒の仮営業を行うこのテストの Game だけに B10 のルールを渡す。
+            // Game だけに W38 の見本を渡す。実際に一皿を納品してから終了まで進むよう、営業は15秒にする。
+            const int durationSec = 15;
+            var content = GameSceneSteps.SampleContent(durationSec);
             using var fixedRules = LifetimeScope.Enqueue(builder =>
             {
-                if (builder.Exists(typeof(GameSimulation), false))
-                    builder.RegisterInstance<IGameRulesProvider>(new RoundTripRules());
+                if (!builder.Exists(typeof(GameSimulation), false)) return;
+                builder.RegisterInstance<IGameRulesProvider>(content);
+                builder.RegisterInstance(content.Catalog);
             });
 
             yield return SceneManager.LoadSceneAsync("Start", LoadSceneMode.Single);
@@ -43,7 +47,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             StartSceneTests.Click<SettingsView>("Close");
             Assert.That(options.IsOpen.CurrentValue, Is.False);
             StartSceneTests.Click<StartView>("Play");
-            yield return WaitForButton("pause");
+            yield return GameSceneSteps.WaitForGame();
             var first = Object.FindFirstObjectByType<GameLifetimeScope>();
             var oldOutput = first.Container.Resolve<IGameOutput>();
             bool streamClosed = false;
@@ -51,51 +55,54 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(first.Container.Resolve<IGameStatusReader>(), Is.SameAs(oldOutput));
             Assert.That(first.Container.Resolve<IInputSessionReader>(),
                 Is.SameAs(first.Container.Resolve<IInputSessionWriter>()));
-            Click("pause");
-            yield return WaitForButton("resume");
+            yield return GameSceneSteps.OpenPauseMenu(first.Container);
             var paused = oldOutput.World.CurrentValue;
             Assert.That(paused.Status, Is.EqualTo(GameStatus.Paused));
-            Click("open-settings");
-            yield return WaitForButton("close-settings");
-            Click("close-settings");
+            var firstMenu = first.Container.Resolve<PauseMenuView>();
+            var gameSettings = first.Container.Resolve<ISettingsScreen>();
+            GameSceneSteps.ClickAtCenter(firstMenu.SettingsButton);
+            Assert.That(gameSettings.IsOpen.CurrentValue, Is.True);
+            yield return null;
+            GameSceneSteps.ClickAtCenter(GameSceneSteps.SettingsButton(first.Container, "Close"));
+            Assert.That(gameSettings.IsOpen.CurrentValue, Is.False);
+            yield return null;
             Assert.That(oldOutput.World.CurrentValue, Is.SameAs(paused));
-            Click("exit");
+            GameSceneSteps.ClickAtCenter(firstMenu.ExitButton);
             yield return WaitForTitle();
             Assert.That(first == null, Is.True);
             Assert.That(streamClosed, Is.True, "退出後に旧 Game の配信が完了していません。");
             Assert.That(query.TryGetLatest(out _), Is.False);
             Assert.That(score.Get(), Is.EqualTo(initialBest));
-            LogAssert.Expect(LogType.Log, "[B10] DeliverySucceeded @ 1");
 
             StartSceneTests.Click<StartView>("Play");
-            yield return WaitForButton("pause");
+            yield return GameSceneSteps.WaitForGame();
             var second = Object.FindFirstObjectByType<GameLifetimeScope>();
             var output = second.Container.Resolve<IGameOutput>();
             Assert.That(output, Is.Not.SameAs(oldOutput));
-            // 停止時は未消費の押下を捨てる。描画フレーム数に依存せず初回 Tick の消費を待つ。
-            float deadline = Time.realtimeSinceStartup + 5;
-            while (output.World.CurrentValue.Statistics.PlayedTicks == 0)
-            {
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline));
-                yield return null;
-            }
-            Assert.That(output.World.CurrentValue.Statistics.Score, Is.EqualTo(100));
-            Click("pause");
-            yield return WaitForButton("resume");
-            Click("resume");
-            LogAssert.Expect(LogType.Log, "[B10] Status Finished");
+            int delivered = 0;
+            WorldState last = null;
+            using var deliveries = output.Events.Subscribe(e => { if (e is DeliverySucceeded) delivered++; });
+            using var worlds = output.World.Subscribe(world => last = world);
+            GameSceneSteps.DeliverOneDish(second.Container);
+            Assert.That(output.World.CurrentValue.Statistics.SuccessCount, Is.EqualTo(1));
+            Assert.That(output.World.CurrentValue.Statistics.Score, Is.Positive);
+            Assert.That(delivered, Is.EqualTo(1));
+            yield return GameSceneSteps.OpenPauseMenu(second.Container);
+            GameSceneSteps.ClickAtCenter(second.Container.Resolve<PauseMenuView>().ResumeButton);
             yield return WaitForButton("return-start");
             Assert.That(second == null, Is.True);
             Assert.That(query.TryGetLatest(out var result), Is.True);
-            Assert.That(result.Result.Statistics.PlayedTicks, Is.EqualTo(10 * GameRules.TicksPerSecond));
-            Assert.That(result.Result.Statistics.Score, Is.EqualTo(100));
+            Assert.That(result.Result.Statistics.PlayedTicks, Is.EqualTo(durationSec * GameRules.TicksPerSecond));
+            Assert.That(last.Status, Is.EqualTo(GameStatus.Finished));
+            Assert.That(result.Result.Statistics.Score, Is.EqualTo(last.Statistics.Score));
+            Assert.That(result.Result.Statistics.Score, Is.Positive);
             Assert.That(result.HighScore.Previous, Is.EqualTo(initialBest));
             Assert.That(score.Get(), Is.EqualTo(result.HighScore.Current));
 
             Click("return-start");
             yield return WaitForTitle();
             StartSceneTests.Click<StartView>("Play");
-            yield return WaitForButton("pause");
+            yield return GameSceneSteps.WaitForGame();
             Assert.That(query.TryGetLatest(out _), Is.False);
             Assert.That(Object.FindObjectsByType<RootLifetimeScope>(FindObjectsSortMode.None),
                 Is.EqualTo(new[] { root }));
@@ -108,8 +115,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             yield return null;
             Assert.That(statuses, Is.EqualTo(new[] { GameStatus.Running, GameStatus.Paused, GameStatus.Running }));
-            yield return WaitForButton("exit");
-            Click("exit");
+            yield return GameSceneSteps.OpenPauseMenu(third);
+            GameSceneSteps.ClickAtCenter(third.Resolve<PauseMenuView>().ExitButton);
             yield return WaitForTitle();
         }
 
@@ -158,12 +165,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var submit = NavigationSubmitEvent.GetPooled();
             submit.target = button;
             button.SendEvent(submit);
-        }
-
-        sealed class RoundTripRules : IGameRulesProvider
-        {
-            readonly GameRules rules = new GameRules(10 * GameRules.TicksPerSecond, "none", 16, 6);
-            public GameRules GetRules() => rules;
         }
     }
 }

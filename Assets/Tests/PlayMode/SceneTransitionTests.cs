@@ -1,8 +1,11 @@
 using System.Collections;
-using System.Text.RegularExpressions;
+using System.Collections.Generic;
 using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeII;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -19,14 +22,25 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator StartGameResultStartGame()
         {
+            // Game の Scope が組み上がった時点で購読し、最初の Tick より前に配信された状態から記録する。
+            var playedTicks = new List<long>();
+            var statuses = new List<GameStatus>();
+            using var subscriptions = new CompositeDisposable();
+            using var recorder = LifetimeScope.Enqueue(builder =>
+            {
+                if (!builder.Exists(typeof(GameSimulation), false)) return;
+                builder.RegisterBuildCallback(container =>
+                {
+                    var output = container.Resolve<IGameOutput>();
+                    output.World.Subscribe(world => playedTicks.Add(world.Statistics.PlayedTicks)).AddTo(subscriptions);
+                    output.Status.Subscribe(statuses.Add).AddTo(subscriptions);
+                });
+            });
+
             foreach (var scene in new[] { "Start", "Game", "Result", "Start", "Game" })
             {
-                // 初期配信後の状態は Root が読み込んだ本番ルールと照合する。
-                if (scene == "Game")
-                {
-                    LogAssert.Expect(LogType.Log, new Regex(@"^\[B10\] World @ 0 "));
-                    LogAssert.Expect(LogType.Log, "[B10] Status Running");
-                }
+                playedTicks.Clear();
+                statuses.Clear();
                 yield return SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
                 yield return null; // 読み込んだシーンの Start などを1フレーム進める
 
@@ -40,6 +54,12 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(sceneScope.Parent, Is.SameAs(roots[0]), $"{scene} の LifetimeScope の親が Root である");
                 if (scene == "Game")
                 {
+                    Assert.That(sceneScope.Container.Resolve<FixedTickDriver>(), Is.Not.Null);
+                    Assert.That(playedTicks, Is.Not.Empty);
+                    Assert.That(playedTicks[0], Is.Zero, "最初の Tick より前に初期状態が届く");
+                    Assert.That(statuses, Is.Not.Empty);
+                    Assert.That(statuses[0], Is.EqualTo(GameStatus.Running));
+                    // 初期配信後の状態は Root が読み込んだ本番ルールと照合する。
                     var output = sceneScope.Container.Resolve<IGameOutput>();
                     float deadline = Time.realtimeSinceStartup + 5;
                     while (output.World.CurrentValue.Statistics.PlayedTicks == 0)
@@ -56,6 +76,16 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             // 例外やエラーのログが出ていれば、ここまでに Test Framework がテストを失敗にしている
             LogAssert.NoUnexpectedReceived();
+        }
+
+        // 最後に開いた Game の営業と画面を、後のテストに残さない
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            var empty = SceneManager.CreateScene("SceneTransitionTests.Empty");
+            var game = SceneManager.GetSceneByName("Game");
+            SceneManager.SetActiveScene(empty);
+            if (game.IsValid() && game.isLoaded) yield return SceneManager.UnloadSceneAsync(game);
         }
 
         static LifetimeScope FindSceneScope(Scene scene)
