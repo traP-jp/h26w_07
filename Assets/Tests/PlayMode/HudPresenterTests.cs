@@ -58,6 +58,22 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W16_04_次フレームも成功反応中は完成台詞を保ち_反応が終わると消す()
+        {
+            _handler.HudValue.Value = Display(remainingTicks: 12, reactionId: ReactionIds.Success);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            yield return null;
+
+            _handler.HudValue.Value = Display(remainingTicks: 11, reactionId: ReactionIds.Success);
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("できた！"));
+
+            _handler.HudValue.Value = Display(remainingTicks: 10, reactionId: null);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [UnityTest]
         public IEnumerator W16_04_反応が0Tickでも同一フレームの再通知で完成台詞を消さない()
         {
             _handler.HudValue.Value = Display();
