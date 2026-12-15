@@ -95,6 +95,7 @@ namespace Hackathon26Win07.Tests.EditMode
             currentTime = 1;
             InputSystem.RegisterLayout<TestKnob>();
             InputSystem.RegisterLayout<TestKnobPad>();
+            InputSystem.RegisterLayout<TestResetPad>();
             handler = new RecordingInputHandler();
         }
 
@@ -261,6 +262,41 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Press(keyboard.leftShiftKey);
             Assert.That(handler.Interacts, Is.EqualTo(2), "リセットの後の本当の押下は捨てない");
+        }
+
+        [Test]
+        public void W09_02_一部を残すリセットでも_押したままの印を外し_続く押下は1回届く()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            // リセットで値を残すコントロール（dontReset）を持つ機器は、ResetDevice が SoftReset になる。
+            var pad = InputSystem.AddDevice<TestResetPad>();
+            presenter.Start();
+
+            InputSystem.QueueStateEvent(pad, new TestResetPadState { button = 1 });
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+
+            // 押したまま付け直す。付け直した後の最初の報告で押されているので、押したままの印が付く。
+            InputSystem.RemoveDevice(pad);
+            InputSystem.Update();
+            InputSystem.AddDevice(pad);
+            InputSystem.QueueStateEvent(pad, new TestResetPadState { button = 1 });
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1), "付け直した後に押したままのボタンは押下にしない");
+
+            var changes = new List<InputDeviceChange>();
+            System.Action<InputDevice, InputDeviceChange> record = (device, change) => changes.Add(change);
+            InputSystem.onDeviceChange += record;
+            try { InputSystem.ResetDevice(pad); }
+            finally { InputSystem.onDeviceChange -= record; }
+            InputSystem.Update();
+            Assert.That(changes, Is.EqualTo(new[] { InputDeviceChange.SoftReset }));
+            Assert.That(pad.button.CheckStateIsAtDefault(), Is.True);
+
+            InputSystem.QueueStateEvent(pad, new TestResetPadState { button = 1 });
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(2), "SoftReset の後の本当の押下は捨てない");
         }
 
         [Test]
@@ -529,7 +565,8 @@ namespace Hackathon26Win07.Tests.EditMode
             QueueScroll(mouse, 1);
             InputSystem.Update();
 
-            Assert.That(Sum(handler.Wheels), Is.EqualTo(GameInputPresenter.PowerPerWheelNotch * 2).Within(Tolerance));
+            Assert.That(handler.Wheels, Has.Count.EqualTo(1), "更新の最後に1回だけ渡す");
+            Assert.That(handler.Wheels[0], Is.EqualTo(GameInputPresenter.PowerPerWheelNotch * 2).Within(Tolerance));
         }
 
         [Test]
@@ -546,7 +583,7 @@ namespace Hackathon26Win07.Tests.EditMode
             QueueScroll(mouse, -1);
             InputSystem.Update();
 
-            Assert.That(Sum(handler.Wheels), Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(handler.Wheels, Is.Empty);
         }
 
         [Test]
@@ -604,6 +641,48 @@ namespace Hackathon26Win07.Tests.EditMode
                 view.Enable();
                 InputSystem.Update();
                 Assert.That(handler.Wheels, Is.Empty);
+            }
+            finally
+            {
+                InputSystem.onAfterUpdate -= stopOnce;
+            }
+        }
+
+        [Test]
+        public void 更新の途中で受付を止めると_その更新では方向とつまみを渡さない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var knob = InputSystem.AddDevice<TestKnob>();
+            // View より先に登録した onAfterUpdate は View より先に呼ばれる。止めた更新でも、
+            // 呼び出しの解除は更新の後に反映されるので、View の onAfterUpdate は呼ばれる。
+            var stopNext = false;
+            System.Action stopOnce = () =>
+            {
+                if (!stopNext) return;
+                stopNext = false;
+                view.Disable();
+            };
+            InputSystem.onAfterUpdate += stopOnce;
+            try
+            {
+                presenter.Start();
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.RightArrow));
+                InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.5f });
+                InputSystem.Update();
+                AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+                AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+                Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+
+                // 止めた更新では、方向の解除もつまみの指定なしも渡さない。
+                stopNext = true;
+                InputSystem.Update();
+                Assert.That(stopNext, Is.False);
+                AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+                AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+                Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
             }
             finally
             {
@@ -708,6 +787,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 var knob = actions.FindAction("Fire/Knob", true);
                 knob.AddBinding("<TestKnob>/position");
                 knob.AddBinding("<TestKnobPad>/position");
+                actions.FindAction("Pot/Interact", true).AddBinding("<TestResetPad>/button");
                 return actions;
             }
         }
@@ -790,6 +870,34 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             base.FinishSetup();
             position = GetChildControl<AxisControl>("position");
+            button = GetChildControl<ButtonControl>("button");
+        }
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 2)]
+    public struct TestResetPadState : IInputStateTypeInfo
+    {
+        [InputControl(name = "button", layout = "Button", format = "BIT")]
+        [FieldOffset(0)]
+        public byte button;
+
+        // リセットで値を残すコントロール。これがあると、機器のリセットは SoftReset になる。
+        [InputControl(name = "keep", layout = "Button", format = "BIT", dontReset = true)]
+        [FieldOffset(1)]
+        public byte keep;
+
+        public FourCC format => new FourCC('T', 'R', 'S', 'T');
+    }
+
+    // リセットで SoftReset になる機器の代わり（キーボードにはリセットで残すコントロールが無く、常に HardReset になる）。
+    [InputControlLayout(stateType = typeof(TestResetPadState))]
+    public sealed class TestResetPad : InputDevice
+    {
+        public ButtonControl button { get; private set; }
+
+        protected override void FinishSetup()
+        {
+            base.FinishSetup();
             button = GetChildControl<ButtonControl>("button");
         }
     }

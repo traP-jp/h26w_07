@@ -354,6 +354,10 @@ namespace Hackathon26Win07.Game.TypeI
         // 機器の着脱でActionの状態が組み直されても、今の値から取り直せる。
         void OnAfterUpdate()
         {
+            // 更新の途中で受付を止めても、Input System は呼び出しの解除を更新の後まで遅らせるので、この更新では呼ばれる。
+            // 止めた後は何も渡さない（止めたことで Action が既定値になった分を、方向の解除やつまみの指定なしとして流さない）。
+            if (!enabled) return;
+
             Publish(potMove.ReadValue<Vector2>(), ref lastPotMove, potMoved);
             Publish(fireMove.ReadValue<Vector2>(), ref lastFireMove, fireMoved);
 
