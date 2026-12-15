@@ -104,6 +104,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         }
 
         [Test]
+        [Category("W37-01")]
         public void DirectoryReportsMissingSlotsOnlyAsDummies()
         {
             var read = ContentFiles.ReadFrom(W38Directory);
@@ -123,7 +124,11 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 
                 var issues = ContentValidator.ValidateDirectory(directory.FullName);
                 Assert.That(issues.Where(issue => issue.Severity == ContentSeverity.Error), Is.Empty);
-                foreach (var key in new[] { "ui['panel.window']", "ui.tape", "title['button.selected']" })
+                // 書式を固定する3件。
+                var paths = new List<string> { "ui['panel.window']", "ui.tape", "title['button.selected']" };
+                // 17個すべて。
+                paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
+                foreach (var key in paths.Distinct())
                 {
                     var issue = issues.Where(i => i.Key == key).Single();
                     Assert.That(issue.Code, Is.EqualTo("dummy"), key);
@@ -166,6 +171,17 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(issue.Key, Is.EqualTo(group[key].Path));
         }
 
+        [Test]
+        public void NullIsNotTreatedAsMissing()
+        {
+            var visuals = ReadVisuals();
+            visuals["ui"]["tape"] = JValue.CreateNull();
+
+            var issue = ContentValidator.ValidateCatalog(WithVisuals(visuals)).Single();
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issue.Key, Is.EqualTo("ui.tape"));
+        }
+
         [TestCase("ui['panel.window'].scale", 0)]
         [TestCase("ui['gauge.fill'].scale", 20.5)]
         [TestCase("title['button.pressed'].pivot[0]", 1.1)]
@@ -173,14 +189,6 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         public void WrittenValuesAreStillChecked(string path, object value)
         {
             var visuals = ReadVisuals();
-            // W38 には任意スロットがまだ無いので、既定値と同じ中身で書いてから不正な値に差し替える。
-            foreach (var id in OptionalIds)
-            {
-                int dot = id.IndexOf('.');
-                var group = (JObject)visuals[id.Substring(0, dot)];
-                if (group[id.Substring(dot + 1)] == null)
-                    group[id.Substring(dot + 1)] = group.Properties().First().Value.DeepClone();
-            }
             visuals.SelectToken(path).Replace(JToken.FromObject(value));
 
             var issue = ContentValidator.ValidateCatalog(WithVisuals(visuals)).Single();
