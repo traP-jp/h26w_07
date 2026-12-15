@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -10,7 +11,7 @@ using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Result;
 using NUnit.Framework;
 using UnityEngine.TestTools;
-using UnityEngine.UIElements;
+using UnityEngine.UI;
 using VContainer;
 using VContainer.Unity;
 
@@ -18,8 +19,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 {
     public sealed class ResultScopeTests
     {
-        // W23 の実 Prefab 接続前に、B10 の仮画面で再構築と旧画面の解除を確認する。
-        [UnityTest, Description("W34-02（仮画面）")]
+        [UnityTest, Description("W34-02")]
         public IEnumerator ReopeningTheResultKeepsTheScoreAndOnlyTheNewButtonNavigates()
         {
             var services = new Services();
@@ -27,6 +27,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 builder.RegisterInstance<IHighScoreWriter>(services);
                 builder.RegisterInstance<ISceneNavigator>(services);
+                builder.RegisterInstance<IUiTextReader>(services);
                 builder.RegisterResultApplication();
             });
 
@@ -38,26 +39,20 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(services.Saves, Is.EqualTo(1));
             Assert.That(services.Results, Is.EqualTo(1));
 
-            Button previous;
-            using (var first = root.CreateChild<ResultLifetimeScope>())
-            {
-                yield return null;
-                previous = CheckDisplay(first);
-            }
+            using var first = root.CreateChild<ResultLifetimeScope>();
             yield return null;
-            Assert.That(previous.panel, Is.Null);
+            var previous = CheckDisplay(first);
 
+            // 旧ボタンを破棄する前にコンテナだけを破棄し、購読解除を検査する。
+            first.DisposeCore();
             using var second = root.CreateChild<ResultLifetimeScope>();
             yield return null;
             var current = CheckDisplay(second);
             Assert.That(current, Is.Not.SameAs(previous));
-
-            // 切り離しただけでは購読漏れを検出できないため、古いボタンを再度パネルに載せる。
-            current.parent.Add(previous);
-            Submit(previous);
+            Assert.That(previous != null && previous.interactable, Is.True);
+            previous.onClick.Invoke();
             Assert.That(services.Starts, Is.Zero);
-            previous.RemoveFromHierarchy();
-            Submit(current);
+            current.onClick.Invoke();
             Assert.That(services.Starts, Is.EqualTo(1));
             Assert.That(services.Saves, Is.EqualTo(1));
             Assert.That(services.Results, Is.EqualTo(1));
@@ -73,30 +68,27 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         static Button CheckDisplay(ResultLifetimeScope scope)
         {
-            var root = scope.GetComponentInChildren<UIDocument>().rootVisualElement;
-            var labels = root.Query<Label>().ToList().ConvertAll(label => label.text);
-            Assert.That(labels, Does.Contain("Score   166"));
-            Assert.That(labels, Does.Contain("Served   2     Failed   1     Quality   55%"));
-            Assert.That(labels, Does.Contain("Best score   200"));
-            var button = root.Q<Button>("return-start");
-            Assert.That(button, Is.Not.Null);
+            var view = scope.Container.Resolve<ResultView>();
+            Assert.That(scope.GetComponentsInChildren<ResultView>(), Is.EqualTo(new[] { view }));
+            var labels = view.GetComponentsInChildren<Text>().ToDictionary(t => t.name, t => t.text);
+            Assert.That(labels["Title"], Is.EqualTo("集計"));
+            Assert.That(labels["Score"], Is.EqualTo("166"));
+            Assert.That(labels["Success"], Is.EqualTo("2"));
+            Assert.That(labels["Failure"], Is.EqualTo("1"));
+            Assert.That(labels["AverageQuality"], Is.EqualTo("55%"));
+            Assert.That(labels["HighScore"], Is.EqualTo("200"));
+            var button = view.GetComponentInChildren<Button>();
+            Assert.That(button.isActiveAndEnabled && button.interactable, Is.True);
             return button;
         }
 
-        static void Submit(Button button)
-        {
-            Assert.That(button.panel, Is.Not.Null);
-            Assert.That(button.enabledInHierarchy, Is.True);
-            using var submit = NavigationSubmitEvent.GetPooled();
-            submit.target = button;
-            button.SendEvent(submit);
-        }
-
-        sealed class Services : IHighScoreWriter, ISceneNavigator
+        sealed class Services : IHighScoreWriter, ISceneNavigator, IUiTextReader
         {
             public int Saves;
             public int Results;
             public int Starts;
+
+            public string GetText(string key) => key == GameUiTextKeys.ResultTitle ? "集計" : key;
 
             public HighScoreUpdate Submit(int score)
             {

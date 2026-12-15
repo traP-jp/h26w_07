@@ -1,4 +1,5 @@
 using Hackathon26Win07.Result;
+using UnityEngine;
 using VContainer;
 using VContainer.Unity;
 
@@ -11,8 +12,12 @@ namespace Hackathon26Win07.CompositionRoot
         protected override void Configure(IContainerBuilder builder)
         {
             builder.RegisterResultPresentation();
-            // W23 の実画面が揃うまでは B10 の仮画面で同じ Handler を使う。
-            builder.RegisterStubResultView();
+            var prefab = Resources.Load<ResultView>("ResultView");
+            if (prefab == null)
+                throw new MissingReferenceException("Resources/ResultView に ResultView がありません。");
+
+            var view = Instantiate(prefab, transform);
+            builder.RegisterResultView(view);
         }
     }
 }
