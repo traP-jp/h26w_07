@@ -42,6 +42,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             public int Starts;
             public int Records;
             public int ResultScenes;
+            public readonly Queue<SceneTransitionResult> Transitions = new();
 
             public RootProbe() => Results = new ResultApplication(this, this);
 
@@ -72,7 +73,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             public UniTask<SceneTransitionResult> GoToResultAsync(CancellationToken ct)
             {
                 ResultScenes++;
-                return UniTask.FromResult(SceneTransitionResult.Success);
+                return UniTask.FromResult(Transitions.Count > 0
+                    ? Transitions.Dequeue() : SceneTransitionResult.Success);
             }
 
             public UniTask<SceneTransitionResult> GoToGameAsync(CancellationToken ct) => throw new NotSupportedException();
@@ -134,7 +136,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             using (LifetimeScope.Enqueue(builder =>
             {
                 builder.RegisterInstance<IGameSessionRegistry>(root);
-                builder.RegisterInstance<IGameResultSink>(root.Results);
+                builder.RegisterInstance(root.Results).AsSelf().As<IGameResultSink>();
                 builder.RegisterInstance<ISceneNavigator>(root);
                 if (audio != null) builder.RegisterInstance<IAudioPlayer>(new AudioPlayer(audio));
                 if (content != null)
@@ -679,6 +681,72 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(output.World.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(ticks));
             driver.Advance(period);
             Assert.That(output.World.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(ticks + 1));
+        }
+
+        [UnityTest]
+        public IEnumerator W33_ResultRetryUsesInteractWithoutRecordingTwice()
+        {
+            var input = new InputTestFixture();
+            input.Setup();
+            try
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                root.Transitions.Enqueue(SceneTransitionResult.Failed);
+                root.Transitions.Enqueue(SceneTransitionResult.Canceled);
+                using (LifetimeScope.Enqueue(builder =>
+                {
+                    builder.RegisterInstance<IGameSessionRegistry>(root);
+                    builder.RegisterInstance(root.Results).AsSelf().As<IGameResultSink>();
+                }))
+                    yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+
+                var game = SceneManager.GetSceneByName("Game");
+                scenes.Add(game);
+                scope = game.GetRootGameObjects().SelectMany(go => go.GetComponentsInChildren<GameLifetimeScope>()).Single();
+                yield return null;
+
+                // 通常営業中の押下で遷移しない。終了 Tick は本番の Driver と GameOutput を通す。
+                Assert.That(Get<ResultApplication>(), Is.SameAs(root.Results));
+                int presses = 0;
+                using var subscription = Get<GameInputView>().Interacted.Subscribe(_ => presses++);
+                void Interact()
+                {
+                    int before = presses;
+                    input.Press(keyboard.leftShiftKey);
+                    InputSystem.Update();
+                    input.Release(keyboard.leftShiftKey);
+                    InputSystem.Update();
+                    Assert.That(presses, Is.EqualTo(before + 1));
+                }
+                Interact();
+                Assert.That(root.ResultScenes, Is.Zero);
+                var simulation = Get<GameSimulation>();
+                for (long left = simulation.Current.RemainingTicks; left > 1; --left) simulation.Step(default);
+                var driver = Get<FixedTickDriver>();
+                driver.Advance(1d / GameRules.TicksPerSecond);
+                var finished = simulation.Current;
+                Assert.That(finished.Status, Is.EqualTo(GameStatus.Finished));
+                Assert.That(root.Results.LastTransition, Is.EqualTo(SceneTransitionResult.Failed));
+                Assert.That(root.Results.TryGetLatest(out var accepted), Is.True);
+                Assert.That(root.Records, Is.EqualTo(1));
+
+                Interact();
+                Assert.That(root.Results.LastTransition, Is.EqualTo(SceneTransitionResult.Canceled));
+                Interact();
+                Assert.That(root.Results.LastTransition, Is.EqualTo(SceneTransitionResult.Success));
+                Interact();
+                driver.Advance(1);
+                Assert.That(root.ResultScenes, Is.EqualTo(3));
+                Assert.That(root.Records, Is.EqualTo(1));
+                Assert.That(root.Results.TryGetLatest(out var retained), Is.True);
+                Assert.That(retained, Is.SameAs(accepted));
+                Assert.That(simulation.Current, Is.SameAs(finished));
+            }
+            finally
+            {
+                if (scope) scope.Dispose();
+                input.TearDown();
+            }
         }
 
         [UnityTest]

@@ -3,8 +3,10 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.TypeI;
 using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
+using Hackathon26Win07.Result;
 using R3;
 using UnityEngine;
 using VContainer.Unity;
@@ -20,12 +22,15 @@ namespace Hackathon26Win07.CompositionRoot
         readonly ISceneNavigator navigator;
         readonly EffectPresenter effects;
         readonly ISettingsScreen settings;
+        readonly GameInputView input;
+        readonly ResultApplication results;
         readonly CompositeDisposable subscriptions = new();
         bool registered;
         bool exiting;
 
         public GameSessionLifetime(Guid sessionId, FixedTickDriver driver, IGameSessionRegistry sessions,
-            ISceneNavigator navigator, EffectPresenter effects, ISettingsScreen settings)
+            ISceneNavigator navigator, EffectPresenter effects, ISettingsScreen settings,
+            GameInputView input, ResultApplication results)
         {
             this.sessionId = sessionId;
             this.driver = driver;
@@ -33,6 +38,8 @@ namespace Hackathon26Win07.CompositionRoot
             this.navigator = navigator;
             this.effects = effects;
             this.settings = settings;
+            this.input = input;
+            this.results = results;
         }
 
         public void Initialize()
@@ -40,6 +47,8 @@ namespace Hackathon26Win07.CompositionRoot
             sessions.Begin(sessionId);
             registered = true;
             driver.ExitRequested += Exit;
+            // 終了後は通常入力を消費しない。失敗・キャンセル時だけ、同じ営業の結果を再提出せず遷移を再試行する。
+            input.Interacted.Subscribe(_ => results.TryRetryTransition(sessionId)).AddTo(subscriptions);
             settings.IsOpen.Subscribe(driver.SetResumeBlocked).AddTo(subscriptions);
         }
 
