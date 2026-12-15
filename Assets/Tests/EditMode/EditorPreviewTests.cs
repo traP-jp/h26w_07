@@ -1,0 +1,522 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.EditorTools;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeII;
+using Hackathon26Win07.Game.TypeIII;
+using Hackathon26Win07.Infrastructure.Content;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace Hackathon26Win07.Tests.EditMode
+{
+    // B14（#134）。Edit モードで画像と受け渡し口の絵をプレビューする（制作データ管理設計書 12.4・12.5・13.2・14）
+    [Category("B14")]
+    public sealed class EditorPreviewTests
+    {
+        const string FolderPrefix = "Assets/Tests/EditMode/B14_";
+        const string Fixture = "Assets/Tests/Editor/Resources/W38";
+        const float Tolerance = 1e-4f;
+        // 階層の変更の通知と delayCall は、フレームではなく時間で間引かれる。バッチモードでは1フレームが1ミリ秒もかからないので、秒で待つ
+        const double MaxWaitSeconds = 15;
+        const double QuietSeconds = 3;
+
+        // W38 の見本の調理台（幅12・奥行き6）と四隅
+        static readonly StageProjection Sample = new StageProjection(new Vector2(12f, 6f),
+            new Vector2(0f, 0f), new Vector2(16f, 0f), new Vector2(13.6f, 3.6f), new Vector2(2.4f, 3.6f), new Vector2(6f, 3f));
+
+        Scene scene;
+        string folder;
+        string contentDirectory;
+        IDisposable store;
+
+        [SetUp]
+        public void SetUp()
+        {
+            contentDirectory = Path.Combine(Path.GetTempPath(), "B14_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(contentDirectory);
+            foreach (var file in ContentFiles.All)
+                File.Copy(Path.Combine(Fixture, file), Path.Combine(contentDirectory, file));
+            store = ContentStore.UseDirectoryForTests(contentDirectory);
+
+            var id = AssetDatabase.CreateFolder("Assets/Tests/EditMode", "B14_" + Guid.NewGuid().ToString("N"));
+            folder = AssetDatabase.GUIDToAssetPath(id);
+            Assert.That(folder, Does.StartWith(FolderPrefix));
+            // Test Runner が用意する空の無題シーンでは Additive で新規作成できない
+            var active = SceneManager.GetActiveScene();
+            bool empty = SceneManager.sceneCount == 1 && active.path == "" && !active.isDirty;
+            scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,
+                empty ? NewSceneMode.Single : NewSceneMode.Additive);
+            EditorPreview.ResetForTests();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            EditorPreview.ResetForTests();
+            if (scene.IsValid() && scene.isLoaded) CloseScene();
+            if (folder != null && folder.StartsWith(FolderPrefix, StringComparison.Ordinal))
+                AssetDatabase.DeleteAsset(folder);
+            store.Dispose();
+            Directory.Delete(contentDirectory, true);
+        }
+
+        void CloseScene()
+        {
+            if (SceneManager.sceneCount == 1)
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            else
+                EditorSceneManager.CloseScene(scene, true);
+        }
+
+        static double After(double seconds) => EditorApplication.timeSinceStartup + seconds;
+        static bool Before(double time) => EditorApplication.timeSinceStartup < time;
+
+        GameObject Create(string name)
+        {
+            var instance = new GameObject(name);
+            SceneManager.MoveGameObjectToScene(instance, scene);
+            return instance;
+        }
+
+        // 論理座標 logical に足元を置く
+        EntityView Place(string slotId, Vector2 logical)
+        {
+            var instance = Create("B14_" + slotId);
+            instance.transform.position = Sample.ToWorld(logical);
+            var view = instance.AddComponent<EntityView>();
+            view.SlotId = slotId;
+            instance.AddComponent<HitShapeAuthoring>().Shape = new HitShapeData { type = HitShapeType.Circle, radius = 0.5f };
+            return view;
+        }
+
+        StageLayout PlaceLayout() => Create("StageLayout").AddComponent<StageLayout>();
+
+        static void SetPortCount(StageLayout layout, int count)
+        {
+            using var serialized = new SerializedObject(layout);
+            serialized.FindProperty("ports").arraySize = count;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static Transform Visual(EntityView view) => view.transform.Find(EntityView.VisualName);
+        static SpriteRenderer Art(EntityView view) => Visual(view).Find(EntityView.ArtName).GetComponent<SpriteRenderer>();
+        static SpriteRenderer Shadow(EntityView view) => view.transform.Find(EntityView.ShadowName).GetComponent<SpriteRenderer>();
+
+        static List<Transform> Children(Component parent, string prefix) => parent.transform.Cast<Transform>()
+            .Where(child => child.name.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+
+        // 描かれている歪み M = 回転 φ × 拡大 (sx, sy) × 回転 θ（12.2）
+        static void AssertDistortion(EntityView view, Linear2 expected)
+        {
+            var visual = Visual(view);
+            var actual = Linear2.Rotation(visual.localEulerAngles.z * Mathf.Deg2Rad)
+                * Linear2.Scale(visual.localScale.x, visual.localScale.y)
+                * Linear2.Rotation(Art(view).transform.localEulerAngles.z * Mathf.Deg2Rad);
+            Assert.That(actual.M00, Is.EqualTo(expected.M00).Within(1e-3f));
+            Assert.That(actual.M01, Is.EqualTo(expected.M01).Within(1e-3f));
+            Assert.That(actual.M10, Is.EqualTo(expected.M10).Within(1e-3f));
+            Assert.That(actual.M11, Is.EqualTo(expected.M11).Within(1e-3f));
+        }
+
+        static void AssertNoDistortion(EntityView view)
+        {
+            Assert.That(Quaternion.Angle(Visual(view).localRotation, Quaternion.identity), Is.LessThan(0.01f));
+            Assert.That(Visual(view).localScale.x, Is.EqualTo(1f).Within(Tolerance));
+            Assert.That(Visual(view).localScale.y, Is.EqualTo(1f).Within(Tolerance));
+        }
+
+        static void AssertAt(EntityView view, Vector2 expected)
+        {
+            Assert.That(view.transform.position.x, Is.EqualTo(expected.x).Within(Tolerance));
+            Assert.That(view.transform.position.y, Is.EqualTo(expected.y).Within(Tolerance));
+        }
+
+        [Test, Description("B14-02")]
+        public void 未表示のViewに画像と影が付く()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var board = Place(GameSlotIds.Board, new Vector2(1f, 5f));
+            var position = pot.transform.position;
+
+            EditorPreview.Refresh();
+
+            Assert.That(Art(pot).sprite.name, Is.EqualTo(GameSlotIds.Pot));
+            Assert.That(Art(pot).sprite.rect.size, Is.EqualTo(new Vector2(650, 260)));
+            Assert.That(Art(pot).enabled, Is.True);
+            Assert.That(Art(pot).sortingLayerName, Is.EqualTo(SortingLayers.Entity));
+            // 奥行き 2、高さ 0、補正 0 → round(−2 × 100)
+            Assert.That(Art(pot).sortingOrder, Is.EqualTo(-200));
+            AssertDistortion(pot, Sample.Distortion(new Vector2(3f, 2f)));
+            Assert.That(Shadow(pot).enabled, Is.True);
+            Assert.That(Shadow(pot).color.a, Is.EqualTo(0.35f).Within(Tolerance));
+            Assert.That(pot.transform.position, Is.EqualTo(position), "置いた位置は変えない");
+
+            Assert.That(Art(board).sprite.name, Is.EqualTo(GameSlotIds.Board));
+            Assert.That(Art(board).sortingOrder, Is.EqualTo(0));
+            AssertNoDistortion(board);
+            Assert.That(Shadow(board).enabled, Is.False);
+        }
+
+        [Test, Description("B14-03")]
+        public void 表示済みのViewにはShowを呼び直さない()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+            var children = Visual(pot).childCount;
+            Art(pot).color = Color.red;
+
+            EditorPreview.Refresh();
+
+            Assert.That(Art(pot).color, Is.EqualTo(Color.red));
+            Assert.That(Visual(pot).childCount, Is.EqualTo(children));
+        }
+
+        [Test, Description("B14-04")]
+        public void スロットIDを変えたViewは出し直す()
+        {
+            var view = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+
+            view.SlotId = GameSlotIds.Bug;
+            EditorPreview.Refresh();
+            Assert.That(Art(view).sprite.name, Is.EqualTo(GameSlotIds.Bug));
+            Assert.That(Art(view).sprite.rect.size, Is.EqualTo(new Vector2(80, 70)));
+
+            view.SlotId = "";
+            EditorPreview.Refresh();
+            Assert.That(Visual(view) == null, Is.True);
+            Assert.That(view.transform.Find(EntityView.ShadowName) == null, Is.True);
+
+            view.SlotId = "kitchen.unknown";
+            var other = Place(GameSlotIds.Ice, new Vector2(5f, 3f));
+            Assert.DoesNotThrow(EditorPreview.Refresh);
+            Assert.That(Art(view).enabled, Is.False);
+            Assert.That(Art(other).sprite.name, Is.EqualTo(GameSlotIds.Ice), "ほかの View は表示する");
+        }
+
+        [UnityTest, Description("B14-05")]
+        public IEnumerator 階層の変更だけで自動で表示し通知を繰り返さない()
+        {
+            // シーンを作ったときの予約を先に済ませ、階層の変更だけで表示されることを確かめる
+            bool drained = false;
+            EditorApplication.delayCall += () => drained = true;
+            for (var limit = After(MaxWaitSeconds); !drained && Before(limit);) yield return null;
+            Assert.That(drained, Is.True);
+
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            for (var limit = After(MaxWaitSeconds);
+                (Visual(pot) == null || EditorPreview.PortsOf(layout).Count == 0) && Before(limit);) yield return null;
+            Assert.That(Visual(pot) != null && Art(pot).sprite != null, Is.True);
+            Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(6));
+
+            // プレビューの子を作ったことによる通知が済むのを待ってから数える
+            for (var limit = After(QuietSeconds); Before(limit);) yield return null;
+            int count = 0;
+            void Count() => count++;
+            EditorApplication.hierarchyChanged += Count;
+            try
+            {
+                for (var limit = After(QuietSeconds); Before(limit);) yield return null;
+            }
+            finally
+            {
+                EditorApplication.hierarchyChanged -= Count;
+            }
+            Assert.That(count, Is.Zero);
+        }
+
+        [UnityTest, Description("B14-06")]
+        public IEnumerator PrefabModeの中のViewも歪みなしで表示する()
+        {
+            var source = Place(GameSlotIds.Bug, new Vector2(1f, 1f));
+            source.transform.position = Vector3.zero;
+            var path = $"{folder}/bug.prefab";
+            Assert.That(PrefabUtility.SaveAsPrefabAsset(source.gameObject, path), Is.Not.Null);
+            Object.DestroyImmediate(source.gameObject);
+            try
+            {
+                var stage = PrefabStageUtility.OpenPrefab(path);
+                yield return null;
+                EditorPreview.Refresh();
+
+                var view = stage.prefabContentsRoot.GetComponentInChildren<EntityView>(true);
+                Assert.That(Visual(view) != null, Is.True);
+                Assert.That(Art(view).sprite.name, Is.EqualTo(GameSlotIds.Bug));
+                AssertNoDistortion(view);
+                // 作画の基準点 (6, 3) の奥行き 3 → −300
+                Assert.That(Art(view).sortingOrder, Is.EqualTo(-300));
+                Assert.That(Shadow(view).enabled, Is.True);
+                Assert.That(stage.scene.isDirty, Is.False, "Prefab を変更済みにしない");
+            }
+            finally
+            {
+                StageUtility.GoToMainStage();
+            }
+        }
+
+        [Test, Description("B14-07")]
+        public void 未保存の編集で倍率と重なり順と歪みが変わる()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(1f, 5f));
+            EditorPreview.Refresh();
+            Assert.That(Art(pot).sortingOrder, Is.EqualTo(-500));
+
+            ContentStore.Edit(data =>
+            {
+                data.Visuals.Kitchen["pot"].Scale = 2f;
+                data.Visuals.Kitchen["pot"].Order = 7;
+                data.Visuals.Stage.Corners.BackRight = new[] { 14f, 3.2f };
+            });
+            EditorPreview.Refresh();
+
+            var moved = new StageProjection(new Vector2(12f, 6f), new Vector2(0f, 0f), new Vector2(16f, 0f),
+                new Vector2(14f, 3.2f), new Vector2(2.4f, 3.6f), new Vector2(6f, 3f));
+            var logical = moved.FromWorld(pot.transform.position);
+            Assert.That(Art(pot).transform.localScale.x, Is.EqualTo(2f).Within(Tolerance));
+            Assert.That(Art(pot).sortingOrder, Is.EqualTo(SortingLayers.OrderFor(SortingLayers.Entity, logical.y, 0f, 7)));
+            var expected = moved.Distortion(logical).Decompose();
+            Assert.That(Visual(pot).localScale.x, Is.EqualTo(expected.ScaleX).Within(Tolerance));
+            Assert.That(Visual(pot).localScale.y, Is.EqualTo(expected.ScaleY).Within(Tolerance));
+            AssertDistortion(pot, moved.Distortion(logical));
+            Assert.That(ContentStore.AnyDirty, Is.True, "保存はしない");
+        }
+
+        [UnityTest, Description("B14-08")]
+        public IEnumerator 読み直しですべてのViewを表示し直す()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var bug = Place(GameSlotIds.Bug, new Vector2(5f, 3f));
+            EditorPreview.Refresh();
+
+            WriteScales(1.5f, 2.5f);
+            ContentStore.Reload();
+            for (var limit = After(MaxWaitSeconds); Art(bug).transform.localScale.x < 2f && Before(limit);) yield return null;
+
+            Assert.That(Art(pot).transform.localScale.x, Is.EqualTo(1.5f).Within(Tolerance));
+            Assert.That(Art(bug).transform.localScale.x, Is.EqualTo(2.5f).Within(Tolerance));
+        }
+
+        // ContentStore を通さず、外のツールと同じようにファイルだけを変える
+        void WriteScales(float pot, float bug)
+        {
+            var document = new ContentDocument(contentDirectory);
+            document.Current.Visuals.Kitchen["pot"].Scale = pot;
+            document.Current.Visuals.Hazard["bug"].Scale = bug;
+            document.MarkEdited();
+            document.SaveAll();
+        }
+
+        [Test, Description("B14-09")]
+        public void 読めない内容になったら最後に読めた内容で描く()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            WriteScales(1.5f, 2.5f);
+            ContentStore.Reload();
+            EditorPreview.Refresh();
+
+            var path = Path.Combine(contentDirectory, ContentFiles.Visuals);
+            var valid = File.ReadAllText(path);
+            File.WriteAllText(path, "{");
+            ContentStore.Reload();
+            Assert.That(ContentStore.Current, Is.Null);
+            var bug = Place(GameSlotIds.Bug, new Vector2(5f, 3f));
+            EditorPreview.Refresh();
+
+            Assert.That(Art(pot).sprite.name, Is.EqualTo(GameSlotIds.Pot));
+            Assert.That(Art(pot).transform.localScale.x, Is.EqualTo(1.5f).Within(Tolerance));
+            Assert.That(Art(pot).sortingOrder, Is.EqualTo(-200));
+            AssertDistortion(pot, Sample.Distortion(new Vector2(3f, 2f)));
+            Assert.That(Art(bug).transform.localScale.x, Is.EqualTo(2.5f).Within(Tolerance), "新しい View も前の内容で表示する");
+
+            File.WriteAllText(path, valid);
+            WriteScales(3f, 2.5f);
+            ContentStore.Reload();
+            EditorPreview.Refresh();
+            Assert.That(Art(pot).transform.localScale.x, Is.EqualTo(3f).Within(Tolerance));
+        }
+
+        [Test, Description("B14-10")]
+        public void 受け渡し口の数だけ絵を作り投影した位置に置く()
+        {
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+
+            var ports = EditorPreview.PortsOf(layout);
+            Assert.That(ports.Select(p => p.name), Is.EqualTo(Enumerable.Range(0, 6).Select(i => "__port" + i)));
+            for (int i = 0; i < ports.Count; i++)
+            {
+                Assert.That(ports[i].transform.parent, Is.SameAs(layout.transform));
+                Assert.That(ports[i].SlotId, Is.EqualTo(GameSlotIds.Port));
+                Assert.That(Art(ports[i]).sprite.name, Is.EqualTo(GameSlotIds.Port));
+                AssertAt(ports[i], EditorStage.Current(out _).ToWorld(layout.Ports[i]));
+                AssertDistortion(ports[i], Sample.Distortion(layout.Ports[i]));
+            }
+
+            var before = ports.Select(p => (Vector2)p.transform.position).ToList();
+            layout.transform.position = new Vector3(100f, 100f, 0f);
+            EditorPreview.UpdatePlacements();
+            for (int i = 0; i < ports.Count; i++) AssertAt(ports[i], before[i]);
+        }
+
+        [Test, Description("B14-11")]
+        public void 口を動かすと同じ絵が付いてきて1回のUndoで戻る()
+        {
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+            var before = EditorPreview.PortsOf(layout).ToList();
+            var original = layout.Ports[1];
+            Undo.IncrementCurrentGroup();
+
+            StageLayoutEditor.Move(layout, StageLayoutEditor.Point.Port, 1, new Vector2(1f, 2.5f));
+            Assert.That(EditorPreview.UpdatePlacements(), Is.True);
+            AssertAt(before[1], Sample.ToWorld(new Vector2(1f, 2.5f)));
+            Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
+            EditorPreview.Refresh();
+            Assert.That(EditorPreview.PortsOf(layout), Is.EqualTo(before));
+
+            Undo.PerformUndo();
+            Assert.That(layout.Ports[1], Is.EqualTo(original));
+        }
+
+        [Test, Description("B14-12")]
+        public void 口の数が変わったら作り直す()
+        {
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+
+            foreach (int count in new[] { 4, 8 })
+            {
+                SetPortCount(layout, count);
+                EditorPreview.Refresh();
+                Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(count));
+                Assert.That(Children(layout, "__port").Select(c => c.name),
+                    Is.EquivalentTo(Enumerable.Range(0, count).Select(i => "__port" + i)));
+            }
+
+            var parent = layout.transform;
+            Object.DestroyImmediate(layout);
+            EditorPreview.Refresh();
+            Assert.That(Children(parent, "__port"), Is.Empty);
+        }
+
+        [Test, Description("B14-13")]
+        public void 口の絵はクリックの対象から外れる()
+        {
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+
+            Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(6));
+            foreach (var port in EditorPreview.PortsOf(layout))
+                Assert.That(SceneVisibilityManager.instance.IsPickingDisabled(port.gameObject, true), Is.True, port.name);
+            Assert.That(SceneVisibilityManager.instance.IsPickingDisabled(layout.gameObject, false), Is.False);
+        }
+
+        [Test, Description("B14-14")]
+        public void プレビューの子は保存されない()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+
+            var preview = pot.GetComponentsInChildren<Transform>(true).Where(t => t != pot.transform)
+                .Concat(layout.GetComponentsInChildren<Transform>(true).Where(t => t != layout.transform)).ToList();
+            Assert.That(preview.Select(t => t.name), Is.SupersetOf(new[]
+            {
+                EntityView.VisualName, EntityView.ArtName, EntityView.ContentName, EntityView.ShadowName, "__port0"
+            }));
+            const HideFlags flags = HideFlags.DontSave | HideFlags.NotEditable;
+            foreach (var child in preview)
+                Assert.That(child.gameObject.hideFlags & flags, Is.EqualTo(flags), child.name);
+
+            var scenePath = $"{folder}/preview.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, scenePath), Is.True);
+            var prefabPath = $"{folder}/preview.prefab";
+            Assert.That(PrefabUtility.SaveAsPrefabAsset(pot.gameObject, prefabPath), Is.Not.Null);
+            Assert.That(File.ReadAllText(scenePath), Does.Contain(pot.name));
+            Assert.That(File.ReadAllText(prefabPath), Does.Contain("slotId: " + GameSlotIds.Pot));
+            foreach (var path in new[] { scenePath, prefabPath })
+            {
+                var text = File.ReadAllText(path);
+                foreach (var name in new[] { "__visual", "__art", "__content", "__shadow", "__port" })
+                    Assert.That(text, Does.Not.Contain(name), path);
+                Assert.That(PreviewSaveCheck.FindNames(text), Is.Empty, path);
+            }
+        }
+
+        [UnityTest, Description("B14-17")]
+        public IEnumerator プレビューを出してもシーンは変更済みにならない()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            Assert.That(EditorSceneManager.SaveScene(scene, $"{folder}/clean.unity"), Is.True);
+            Assert.That(scene.isDirty, Is.False);
+
+            EditorPreview.Refresh();
+            EditorPreview.UpdatePlacements();
+            for (int i = 0; i < 3; i++) yield return null;
+            Assert.That(Visual(pot) != null && EditorPreview.PortsOf(layout).Count == 6, Is.True);
+            Assert.That(scene.isDirty, Is.False);
+
+            EditorPreview.Clear();
+            Assert.That(scene.isDirty, Is.False);
+        }
+
+        [Test, Description("B14-18")]
+        public void 後始末ですべて消え作り直しても二重にならない()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+            var ports = EditorPreview.PortsOf(layout).ToList();
+            Assert.That(ports.Count, Is.EqualTo(6));
+            var textures = new[] { Art(pot).sprite.texture, Art(ports[0]).sprite.texture, Shadow(pot).sprite.texture };
+
+            EditorPreview.Clear();
+            Assert.That(Children(pot, "__"), Is.Empty);
+            Assert.That(Children(layout, "__"), Is.Empty);
+            Assert.That(ports.All(p => p == null), Is.True);
+            Assert.That(textures.All(t => t == null), Is.True, "作った画像を残さない");
+
+            void AssertOnce()
+            {
+                EditorPreview.Refresh();
+                EditorPreview.Refresh();
+                Assert.That(Children(pot, "__").Select(c => c.name),
+                    Is.EquivalentTo(new[] { EntityView.VisualName, EntityView.ShadowName }));
+                Assert.That(Children(layout, "__").Count, Is.EqualTo(6));
+            }
+            AssertOnce();
+
+            EditorPreview.Clear();
+            Create("__port0").transform.SetParent(layout.transform, false);
+            AssertOnce();
+        }
+
+        [Test, Description("B14-19")]
+        public void シーンを閉じると口の絵が残らない()
+        {
+            var layout = PlaceLayout();
+            Assert.That(EditorSceneManager.SaveScene(scene, $"{folder}/closing.unity"), Is.True);
+            EditorPreview.Refresh();
+            var ports = EditorPreview.PortsOf(layout).ToList();
+            Assert.That(ports.Count, Is.EqualTo(6));
+
+            CloseScene();
+
+            Assert.That(ports.All(p => p == null), Is.True);
+            Assert.That(Resources.FindObjectsOfTypeAll<EntityView>()
+                .Where(v => v.name.StartsWith("__port", StringComparison.Ordinal)), Is.Empty);
+        }
+    }
+}
