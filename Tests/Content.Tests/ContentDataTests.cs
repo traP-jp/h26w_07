@@ -14,6 +14,32 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         static Func<string, byte[]> ReadFixture() =>
             ContentFiles.ReadFrom(Path.Combine(TestContext.CurrentContext.TestDirectory, "W38"));
 
+        [TestCase("ui.result_title")]
+        [TestCase("ui.success_count")]
+        [TestCase("ui.failure_count")]
+        [TestCase("ui.average_quality")]
+        [TestCase("ui.high_score_save_failed")]
+        [Category("W38-01")]
+        public void ResultLabelsMustBePresentAndNonBlank(string key)
+        {
+            var read = ReadFixture();
+            var json = JObject.Parse(Encoding.UTF8.GetString(read(ContentFiles.Text)));
+            var ui = (JObject)json["ui"];
+            Assert.That(ui.Remove(key), Is.True, key);
+            CheckError();
+            ui[key] = "  ";
+            CheckError();
+
+            void CheckError()
+            {
+                var issues = ContentValidator.ValidateCatalog(file =>
+                    file == ContentFiles.Text ? Encoding.UTF8.GetBytes(json.ToString()) : read(file));
+                var error = issues.Single(i => i.Severity == ContentSeverity.Error);
+                Assert.That(error.File, Is.EqualTo(ContentFiles.Text));
+                Assert.That(error.Key, Is.EqualTo($"ui['{key}']"));
+            }
+        }
+
         [Test, Category("W38-01")]
         public void UsesTheSameDtosAndConversionsAsTheGame()
         {
