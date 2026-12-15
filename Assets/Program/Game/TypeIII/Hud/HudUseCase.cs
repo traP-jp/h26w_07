@@ -1,0 +1,103 @@
+using System;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+
+namespace Hackathon26Win07.Game.TypeIII
+{
+    // 公開状態（WorldState）から HUD の表示値を作る（W15）。
+    // 毎回その時点の状態だけから作り、前の状態や事象に依存しない。だから注文が替われば前の皿の表示は残らない。
+    // 温度・火力・進捗・残り時間・成績は Core が公開した値をそのまま使い、ゲームルールを計算し直さない（D05-4、#121）。
+    public sealed class HudUseCase
+    {
+        readonly PresentationCatalog _catalog;
+
+        public HudUseCase(PresentationCatalog catalog)
+        {
+            _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        }
+
+        public HudDisplay Build(WorldState world)
+        {
+            if (world == null)
+            {
+                throw new ArgumentNullException(nameof(world));
+            }
+            var rules = _catalog.Rules;
+            var pot = world.Pot;
+            var fire = world.Fire;
+            var order = world.Order;
+            // 客の反応中は、メニューカード・指定口の強調・皿の残り時間を出さない（仕様書 12.1 の表）
+            var activeOrder = order.DishId != null && world.Customer.ReactionId == null;
+
+            return new HudDisplay(
+                world.RemainingTicks,
+                world.Statistics.Score,
+                pot.Temperature,
+                rules.ThermometerMinTemp,
+                rules.ThermometerMaxTemp,
+                activeOrder,
+                activeOrder ? order.MinTemperature : 0f,
+                activeOrder ? order.MaxTemperature : 0f,
+                Face(pot, order),
+                fire.Power,
+                fire.EffectivePower,
+                fire.Chilled,
+                fire.FlameStage,
+                _catalog.BugBurnThreshold,
+                activeOrder ? Card(pot, order) : null,
+                // 食材が届いてから客の反応が始まるまで、受け取り口と納品口の両方を強調する
+                activeOrder && order.Arrived,
+                order.PickupPortIndex,
+                order.DeliveryPortIndex,
+                world.Customer.ReactionId,
+                world.Customer.ReactionId != null ? world.Customer.Quality : null);
+        }
+
+        MenuCardDisplay Card(PotState pot, OrderState order)
+        {
+            var steps = order.Steps;
+            var rows = new StepRowDisplay[steps.Count];
+            for (var i = 0; i < steps.Count; i++)
+            {
+                var step = steps[i];
+                rows[i] = new StepRowDisplay(step.StepId, Name(order.DishId + "." + step.StepId, step.StepId),
+                    step.Heat, Math.Min(Math.Max(step.Progress, 0f), 1f), i == order.StepIndex);
+            }
+            return new MenuCardDisplay(order.DishId, Name(order.DishId, order.DishId), rows, order.StepIndex,
+                // 受け取った Tick から Core の残り時間を出す。受取 Tick は初期値のまま
+                pot.HasOrder ? order.RemainingTicks : (long?)null,
+                CookState(order));
+        }
+
+        // 料理全体の進捗で決める。盤面の完成の絵（W13）と同じ基準
+        static DishCookState CookState(OrderState order)
+        {
+            if (order.Progress > 1f)
+            {
+                return DishCookState.Overheated;
+            }
+            return order.Progress >= 1f ? DishCookState.Completed : DishCookState.Cooking;
+        }
+
+        // 焦げ警告→完成→通常 の優先順（#123）。焦げ割合がしきい値を超えている間だけ警告にする。
+        // 鍋に皿がないときは通常に戻すので、前の皿の警告を次の皿に残さない
+        PotFace Face(PotState pot, OrderState order)
+        {
+            if (!pot.HasOrder || order.DishId == null)
+            {
+                return PotFace.Normal;
+            }
+            if (order.BurnRatio > _catalog.Rules.NearBurnSmokeThreshold)
+            {
+                return PotFace.NearBurnWarning;
+            }
+            return order.Progress >= 1f ? PotFace.Completed : PotFace.Normal;
+        }
+
+        // 名前が未登録なら ID を出す。欠落の検出は制作データの検証が担う
+        string Name(string key, string fallback)
+        {
+            return key != null && _catalog.Names.TryGetValue(key, out var name) ? name : fallback;
+        }
+    }
+}
