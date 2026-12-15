@@ -25,7 +25,9 @@ namespace Hackathon26Win07.Tests.EditMode
         const string BugPath = "Assets/Prefabs/Game/Bug.prefab";
         const string FallingPath = "Assets/Prefabs/Game/Falling.prefab";
 
-        // シーン所有者がルートの Transform に上書きしてよい項目（team-development.md 6.1）。倍率はルートの Canvas が自動で動かす
+        // ルートの Transform の上書きのうち、許可する項目。シーン所有者が決めてよいのは位置だけ（team-development.md 6.1）。
+        // 倍率・大きさ・アンカー・Pivot・回転も許可するのは、ルートの Canvas が自動で決め、Unity が必ず上書きとして保存するため。
+        // 手で値を書いても、シーンを開くと Canvas が決めた値に戻り、表示には効かない
         static readonly string[] AllowedRootTransformOverrides =
         {
             "m_LocalPosition", "m_LocalRotation", "m_LocalEulerAnglesHint", "m_LocalScale", "m_Pivot",
@@ -199,6 +201,10 @@ namespace Hackathon26Win07.Tests.EditMode
                 Only<HudView>().Canvas, Only<PauseMenuView>().Canvas, Only<SettingsView>().GetComponent<Canvas>()
             };
             Assert.That(canvases.Select(c => c.sortingLayerName), Is.All.EqualTo(SortingLayers.UI));
+            // 層の前後は名前ではなく、TagManager の並びで決まる
+            foreach (var layer in new[] { SortingLayers.Field, SortingLayers.Entity, SortingLayers.Effect })
+                Assert.That(SortingLayer.GetLayerValueFromName(SortingLayers.UI),
+                    Is.GreaterThan(SortingLayer.GetLayerValueFromName(layer)), $"UI は {layer} より手前");
             Assert.That(canvases.Select(c => c.sortingOrder), Is.Ordered.Ascending);
             Assert.That(canvases.Select(c => c.sortingOrder), Is.Unique);
 

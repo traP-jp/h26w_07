@@ -139,31 +139,42 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             yield return LoadGameAt4K();
             var card = ScreenRect((RectTransform)Get<HudView>().Card.transform);
-            var board = Get<BoardView>();
             var presenter = Get<BoardPresenter>();
-            var slot = Get<PresentationCatalog>().Slots[GameSlotIds.PortHighlight];
-            var projection = new StageProjection(Get<PresentationCatalog>().Stage);
             var ports = Get<LayoutRule>().Ports;
             Assert.That(ports, Has.Count.EqualTo(6));
 
-            // 強調が出るのは注文の口だけなので、6か所とも BoardPresenter と同じ手順で強調の絵を置いて測る
+            // 強調が出るのは注文の口だけなので、6か所とも BoardPresenter が置いた口の位置に強調の絵を置いて測る
             var hidden = new List<string>();
             for (int i = 0; i < ports.Count; i++)
             {
                 Assert.That(presenter.TryGetView("port." + i, out var port), Is.True, $"口{i}");
-                var highlight = board.CreateEntity("W45_07." + i);
-                highlight.Show(new EntityVisual(Get<ISpriteResolver>().GetSprite(GameSlotIds.PortHighlight), slot.Scale,
-                    new Vector2(slot.Pivot.X, slot.Pivot.Y), slot.Elevation, SortingLayers.Field, Color.white));
-                highlight.transform.position = port.transform.position;
-                highlight.SetDistortion(projection.Distortion(new Vector2(ports[i].X, ports[i].Z)));
-                var bounds = highlight.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}")
-                    .GetComponent<SpriteRenderer>().bounds;
-                var area = ScreenRect(bounds.min, bounds.max);
-                Assert.That(area.width * area.height, Is.Positive, $"口{i}の強調の大きさ");
+                var area = ArtOnBoard(GameSlotIds.PortHighlight, new Vector2(ports[i].X, ports[i].Z), port.transform.position);
                 if (area.Overlaps(card)) hidden.Add($"口{i} {area}");
-                board.Release(highlight);
             }
             Assert.That(hidden, Is.Empty, $"注文カード {card} に隠れる口");
+        }
+
+        // 受け取り口に寄せた鍋は、絵の上の端がカードの裏に入ることを許しているので、納品口だけを確かめる
+        [UnityTest]
+        public IEnumerator W45_07_注文カードは納品口に触れた鍋を隠さない()
+        {
+            yield return LoadGameAt4K();
+            var card = ScreenRect((RectTransform)Get<HudView>().Card.transform);
+            var ports = Get<LayoutRule>().Ports;
+            var shapes = Get<HitShapeSet>();
+            var projection = new StageProjection(Get<PresentationCatalog>().Stage);
+            // 鍋が左から近づいて口に触れ始める、口から鍋までの距離
+            float reach = shapes.Pot.Outline().Max(point => point.X) - shapes.Port.Outline().Min(point => point.X);
+            Assert.That(reach, Is.Positive);
+
+            var hidden = new List<string>();
+            for (int i = 3; i < ports.Count; i++)
+            {
+                var logical = new Vector2(ports[i].X - reach, ports[i].Z);
+                var area = ArtOnBoard(GameSlotIds.Pot, logical, projection.ToWorld(logical));
+                if (area.Overlaps(card)) hidden.Add($"口{i}の鍋 {area}");
+            }
+            Assert.That(hidden, Is.Empty, $"注文カード {card} に隠れる鍋");
         }
 
         [UnityTest]
@@ -242,6 +253,26 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Canvas.ForceUpdateCanvases();
             Assert.That(Get<HudView>().Canvas.scaleFactor, Is.EqualTo(1f).Within(0.001f), "HUD が 3840×2160 で配置されている");
+        }
+
+        // BoardPresenter と同じ手順でスロットの絵を足元 foot（論理座標 logical を投影した点）に置き、画面での範囲を測る
+        Rect ArtOnBoard(string slotId, Vector2 logical, Vector3 foot)
+        {
+            var board = Get<BoardView>();
+            var catalog = Get<PresentationCatalog>();
+            var slot = catalog.Slots[slotId];
+            var projection = new StageProjection(catalog.Stage);
+            var view = board.CreateEntity("W45_07." + slotId);
+            view.Show(new EntityVisual(Get<ISpriteResolver>().GetSprite(slotId), slot.Scale,
+                new Vector2(slot.Pivot.X, slot.Pivot.Y), slot.Elevation, SortingLayers.ForSlot(slotId), Color.white));
+            view.transform.position = foot;
+            view.SetDistortion(projection.Distortion(logical));
+            var bounds = view.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}")
+                .GetComponent<SpriteRenderer>().bounds;
+            var area = ScreenRect(bounds.min, bounds.max);
+            Assert.That(area.width * area.height, Is.Positive, $"{slotId} の絵の大きさ");
+            board.Release(view);
+            return area;
         }
 
         Rect ScreenRect(RectTransform rect)
