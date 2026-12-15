@@ -75,6 +75,29 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(handler.Interacts, Is.EqualTo(2));
         }
 
+        [Test]
+        public void 入力の記録を破棄すると_自分の複製だけを破棄し_渡した入力設定は残る()
+        {
+            var original = TestInputActions.Create();
+            try
+            {
+                var before = CountActionAssets();
+                var history = new KnobReportHistory(original.FindAction("Fire/Knob", true));
+                Assert.That(CountActionAssets(), Is.EqualTo(before + 1));
+
+                history.Dispose();
+                Assert.That(CountActionAssets(), Is.EqualTo(before));
+                Assert.That(original != null, Is.True, "渡した入力設定は破棄しない");
+                Assert.DoesNotThrow(history.Dispose);
+            }
+            finally
+            {
+                Object.DestroyImmediate(original);
+            }
+        }
+
+        static int CountActionAssets() => Resources.FindObjectsOfTypeAll<InputActionAsset>().Length;
+
         static void QueueScroll(Mouse mouse, float y) =>
             InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0, y) });
 
@@ -186,19 +209,21 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertDirections(handler.PotMoves, up);
         }
 
-        [Test]
-        public void H01_Scopeの開始前に届いたPicoの静止位置を取得する()
+        [TestCase(0)]
+        [TestCase(2867)]
+        public void H01_Scopeの開始前に届いたPicoの静止位置を再送なしで取得する(int x)
         {
             var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
             using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
             var pico = AddPico();
-            Report(pico, 2867);
+            Report(pico, (ushort)x);
             using var view = new GameInputView(Object.Instantiate(source), history);
             using var presenter = new GameInputPresenter(view, handler);
             presenter.Start();
             InputSystem.Update();
             Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
-            Assert.That(handler.KnobPositions[0], Is.EqualTo(2867f / 4095).Within(Tolerance));
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(x / 4095f).Within(Tolerance));
+            Assert.That(source.FindAction("Fire/Knob").bindings.Count, Is.Zero);
         }
 
         // View と Presenter は各テストで using を使って作り、InputTestFixture の後始末より先に破棄する。

@@ -14,6 +14,14 @@ namespace Hackathon26Win07.Game.TypeI
         // #81 で実測した HID の X 軸。汎用 Joystick やマウスには割り当てない。
         internal const string Path = "<HID::Raspberry Pi CircuitPython HID>/stick/x";
 
+        // 履歴と Game の各複製で同じ軸を使い、既存の割り当てには触れない。
+        internal static bool BindIfEmpty(InputAction action)
+        {
+            if (action.bindings.Count != 0) return false;
+            action.AddBinding(Path);
+            return true;
+        }
+
         internal static float Read(AxisControl axis)
         {
             // HID の正規化は残し、中央付近 (1792〜2303) を消す axisDeadzone だけを通さない。
@@ -26,6 +34,7 @@ namespace Hackathon26Win07.Game.TypeI
     public sealed class KnobReportHistory : IDisposable
     {
         readonly InputAction knob;
+        InputActionAsset ownedActions;
         readonly InputAction fallback;
         readonly HashSet<InputControl> reported = new HashSet<InputControl>();
         internal ButtonReportHistory Buttons { get; }
@@ -44,13 +53,25 @@ namespace Hackathon26Win07.Game.TypeI
         public KnobReportHistory(InputAction knob)
         {
             if (knob == null) throw new ArgumentNullException(nameof(knob));
-            // Scope 外では共有アセットに触れず、同じ軸の初回報告だけを監視する。
-            if (knob.bindings.Count == 0) fallback = new InputAction(binding: PicoKnob.Path);
-            this.knob = fallback ?? knob;
+            // controls を読むと設定全体が機器に結び付く。共有設定には触れず、
+            // Game 入場前の報告も専用の複製だけで受け取る。渡された設定は破棄しない。
             var source = knob.actionMap?.asset;
-            var interact = source?.FindAction("Pot/Interact");
-            var pause = source?.FindAction("Control/TogglePause");
-            if (interact != null && pause != null) Buttons = new ButtonReportHistory(interact, pause);
+            if (source)
+            {
+                ownedActions = Object.Instantiate(source);
+                var map = ownedActions.FindActionMap(knob.actionMap.name, true);
+                this.knob = map.FindAction(knob.name, true);
+                PicoKnob.BindIfEmpty(this.knob);
+                var interact = ownedActions.FindAction("Pot/Interact");
+                var pause = ownedActions.FindAction("Control/TogglePause");
+                if (interact != null && pause != null) Buttons = new ButtonReportHistory(interact, pause);
+            }
+            else
+            {
+                // 単独の Action も呼び出し側の所有物なので、未割当なら監視用に別途作る。
+                if (knob.bindings.Count == 0) fallback = new InputAction(binding: PicoKnob.Path);
+                this.knob = fallback ?? knob;
+            }
             InputSystem.onEvent += Observe;
             InputSystem.onDeviceChange += Forget;
         }
@@ -82,6 +103,12 @@ namespace Hackathon26Win07.Game.TypeI
             fallback?.Dispose();
             reported.Clear();
             if (Current == this) Current = null;
+            if (ownedActions)
+            {
+                if (Application.isPlaying) Object.Destroy(ownedActions);
+                else Object.DestroyImmediate(ownedActions);
+                ownedActions = null;
+            }
         }
     }
 
@@ -248,8 +275,7 @@ namespace Hackathon26Win07.Game.TypeI
                 fireMove = actions.FindAction("Fire/Move", true);
                 knob = actions.FindAction("Fire/Knob", true);
                 // Game Scope 所有の複製だけに追加し、設定済みの入力には従来の読み方を使う。
-                usePico = knob.bindings.Count == 0;
-                if (usePico) knob.AddBinding(PicoKnob.Path);
+                usePico = PicoKnob.BindIfEmpty(knob);
                 wheel = actions.FindAction("Fire/Wheel", true);
                 togglePause = actions.FindAction("Control/TogglePause", true);
             }
