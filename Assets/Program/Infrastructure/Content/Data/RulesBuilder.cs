@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Hackathon26Win07.Game.Core;
+using CoreHeat = Hackathon26Win07.Game.Core.HeatLevel;
 
 namespace Hackathon26Win07.Infrastructure.Content
 {
@@ -11,13 +11,15 @@ namespace Hackathon26Win07.Infrastructure.Content
     {
         public static GameRules Build(CoreData core, string randomEventPolicyId, Action<string> warn = null)
         {
-            long Ticks(decimal seconds, int max, string key, bool allowZero = false)
+            const int maxSessionSeconds = 3600;
+
+            long Ticks(decimal seconds, decimal max, string key, bool allowZero = false)
             {
                 Require(seconds <= max && (allowZero ? seconds >= 0 : seconds > 0), key);
                 decimal exact = seconds * GameRules.TicksPerSecond;
                 long rounded = (long)Math.Round(exact, MidpointRounding.AwayFromZero);
                 if (!allowZero && rounded == 0)
-                    throw new InvalidDataException($"balance.json: core.{key} は四捨五入すると 0 Tick になります");
+                    throw ContentIssue.Invalid($"core.{key}", $"balance.json: core.{key} は四捨五入すると 0 Tick になります");
                 if (exact != rounded)
                     warn?.Invoke($"balance.json: core.{key} を {rounded} Tick に四捨五入しました");
                 return rounded;
@@ -31,31 +33,38 @@ namespace Hackathon26Win07.Infrastructure.Content
                 heat.Low.MaxTemp < heat.Mid.MaxTemp && heat.Mid.MaxTemp < heat.High.MaxTemp, "heatLevels");
 
             var dishes = new Dictionary<string, DishRule>(StringComparer.Ordinal);
-            foreach (var dish in core.Dishes)
+            for (int i = 0; i < core.Dishes.Length; i++)
             {
-                Require(dish != null && Regex.IsMatch(dish.Id, @"\A[a-z]+(_[a-z]+)*\z"), "dishes.id");
-                Require(!dishes.ContainsKey(dish.Id), $"dishes.id {dish.Id} 重複");
-                Require(dish.BaseScore >= 0 && dish.BaseScore <= 100000, $"{dish.Id}.baseScore");
-                Require(dish.Steps.Length is 1 or 2, $"{dish.Id}.steps");
+                var dish = core.Dishes[i];
+                string path = $"dishes[{i}]";
+                Require(dish != null && Regex.IsMatch(dish.Id, @"\A[a-z]+(_[a-z]+)*\z"), $"{path}.id");
+                if (dishes.ContainsKey(dish.Id))
+                    throw ContentIssue.Invalid($"core.{path}.id", $"balance.json: core.{path}.id {dish.Id} 重複");
+                Require(dish.BaseScore >= 0 && dish.BaseScore <= 100000, $"{path}.baseScore");
+                Require(dish.Steps.Length is 1 or 2, $"{path}.steps");
                 var steps = new List<StepRule>();
-                foreach (var step in dish.Steps)
+                for (int j = 0; j < dish.Steps.Length; j++)
                 {
+                    var step = dish.Steps[j];
+                    string stepPath = $"{path}.steps[{j}]";
                     Require(step != null && !string.IsNullOrWhiteSpace(step.Id) &&
-                        !steps.Any(s => s.Id == step.Id), $"{dish.Id}.steps.id");
-                    var range = step.Heat switch
+                        !steps.Any(s => s.Id == step.Id), $"{stepPath}.id");
+                    var (range, level) = step.Heat switch
                     {
-                        HeatLevel.Low => heat.Low,
-                        HeatLevel.Mid => heat.Mid,
-                        HeatLevel.High => heat.High,
-                        _ => throw new InvalidDataException($"balance.json: {dish.Id}.{step.Id}.heat")
+                        HeatLevel.Low => (heat.Low, CoreHeat.Low),
+                        HeatLevel.Mid => (heat.Mid, CoreHeat.Mid),
+                        HeatLevel.High => (heat.High, CoreHeat.High),
+                        _ => throw ContentIssue.Invalid($"core.{stepPath}.heat", $"balance.json: {dish.Id}.{step.Id}.heat")
                     };
-                    steps.Add(new StepRule(step.Id, Ticks(step.RequiredSec, 600, $"{dish.Id}.{step.Id}.requiredSec"),
-                        range.MinTemp, range.MaxTemp));
+                    steps.Add(new StepRule(step.Id, Ticks(step.RequiredSec, 600, $"{stepPath}.requiredSec"),
+                        range.MinTemp, range.MaxTemp, level));
                 }
                 dishes.Add(dish.Id, new DishRule(dish.Id, dish.BaseScore,
-                    Ticks(dish.TimeLimitSec, 3600, $"{dish.Id}.timeLimitSec"), steps));
+                    Ticks(dish.TimeLimitSec, 3600, $"{path}.timeLimitSec"), steps));
             }
             Require(dishes.Count > 0, "dishes");
+            // W38 の単品見本だけは抽選設定がなくても読み込める。
+            Require(dishes.Count == 1 || core.Difficulty != null, "difficulty");
 
             // D07 で炎は4段階、最大段階だけが虫を焼ける。
             Require(core.FlameStages.Length == 4, "flameStages");
@@ -75,10 +84,10 @@ namespace Hackathon26Win07.Infrastructure.Content
             float ambientTemp = InRange(core.Heat.AmbientTemp, -50, 1000, "heat.ambientTemp");
             float maxTemp = InRange(core.Heat.MaxTemp, 0, 1000, "heat.maxTemp");
             if (maxTemp <= ambientTemp)
-                throw new InvalidDataException("balance.json: core.heat.maxTemp は core.heat.ambientTemp より高くしてください");
+                throw ContentIssue.Invalid("core.heat.maxTemp", "balance.json: core.heat.maxTemp は core.heat.ambientTemp より高くしてください");
 
             return new GameRules(
-                Ticks(core.Session.DurationSec, 3600, "session.durationSec"), randomEventPolicyId,
+                Ticks(core.Session.DurationSec, maxSessionSeconds, "session.durationSec"), randomEventPolicyId,
                 InRange(core.Board.Width, 1, 100, "board.width"), InRange(core.Board.Depth, 1, 100, "board.depth"),
                 Speed(core.Movement.PotSpeed, "movement.potSpeed"), Speed(core.Movement.FireSpeed, "movement.fireSpeed"),
                 ambientTemp, maxTemp,
@@ -92,7 +101,65 @@ namespace Hackathon26Win07.Infrastructure.Content
                 Ticks(core.Customer.ReactionSec, 60, "customer.reactionSec", allowZero: true),
                 new BugRule(Ticks(core.Bug.SpawnIntervalSec, 600, "bug.spawnIntervalSec"),
                     Ticks(core.Bug.LifetimeSec, 600, "bug.lifetimeSec"),
-                    InRange(core.Bug.Speed, 0, 100, "bug.speed") / GameRules.TicksPerSecond));
+                    InRange(core.Bug.Speed, 0, 100, "bug.speed") / GameRules.TicksPerSecond),
+                core.Difficulty == null ? null : BuildDifficulty(core.Difficulty));
+
+            DifficultyRule BuildDifficulty(DifficultyData data)
+            {
+                static float Rate(decimal value, string key)
+                {
+                    Require(value >= 0 && value <= 100, $"difficulty.{key}");
+                    return (float)(value / 100m);
+                }
+
+                // 辞書のキー順ではなく、料理の定義順で抽選区間を割り当てる。
+                Require(data.Dishes.Count == core.Dishes.Length, "difficulty.dishes");
+                var weights = new List<DishWeight>();
+                foreach (var dish in core.Dishes)
+                {
+                    Require(data.Dishes.TryGetValue(dish.Id, out var weight) && weight != null &&
+                        weight.Early >= 0 && weight.Late >= 0, $"difficulty.dishes.{dish.Id}");
+                    weights.Add(new DishWeight(dish.Id, weight.Early, weight.Late));
+                }
+                Require(weights.Any(w => w.Early > 0) && weights.Any(w => w.Late > 0), "difficulty.dishes");
+                float time = Rate(data.TimeWeightPct, "timeWeightPct");
+                float quality = Rate(data.QualityWeightPct, "qualityWeightPct");
+                if (data.TimeWeightPct + data.QualityWeightPct != 100)
+                    throw ContentIssue.Invalid("core.difficulty.timeWeightPct",
+                        "balance.json: core.difficulty.timeWeightPct + qualityWeightPct は100にします");
+                Require(data.FailureThreshold > 0, "difficulty.failureThreshold");
+                // 最長の営業の最終 Tick で予告や効果を開始しても、終了 Tick が収まるようにする。
+                const long maxDelay = long.MaxValue - maxSessionSeconds * GameRules.TicksPerSecond;
+                const decimal maxSeconds = maxDelay / (decimal)GameRules.TicksPerSecond;
+                var ice = data.Ice;
+                return new DifficultyRule(weights, time, quality, data.FailureThreshold,
+                    Rate(data.FailurePenaltyPct, "failurePenaltyPct"),
+                    Rate(data.EarlyBugChancePct, "earlyBugChancePct"), Rate(data.LateBugChancePct, "lateBugChancePct"),
+                    Rate(data.EarlyFallChancePct, "earlyFallChancePct"), Rate(data.LateFallChancePct, "lateFallChancePct"),
+                    Rate(data.OilChancePct, "oilChancePct"), Rate(data.BugTrackingPct, "bugTrackingPct"),
+                    Ticks(data.FallIntervalSec, maxSeconds, "difficulty.fallIntervalSec"),
+                    Ticks(data.WarningSec, maxSeconds, "difficulty.warningSec"),
+                    Ticks(data.ArrivalSec, maxSeconds, "difficulty.arrivalSec"),
+                    new IceRule(Rate(ice.PowerMultiplierPct, "ice.powerMultiplierPct"),
+                        Ticks(ice.FireSec, maxSeconds, "difficulty.ice.fireSec"),
+                        InRange(ice.Cooling, 0, float.MaxValue, "difficulty.ice.cooling"),
+                        Ticks(ice.PotSec, maxSeconds, "difficulty.ice.potSec")));
+            }
+        }
+
+        internal static void ValidateThermometer(HeatRangeData scale, GameRules rules)
+        {
+            if (scale == null || !(scale.MinTemp < scale.MaxTemp) ||
+                float.IsInfinity(scale.MinTemp) || float.IsInfinity(scale.MaxTemp))
+                throw ContentIssue.Invalid("presentation.thermometer", "balance.json: presentation.thermometer は有限の minTemp < maxTemp で指定します");
+
+            foreach (var dish in rules.Dishes.Values)
+            foreach (var step in dish.Steps)
+            {
+                if (step.MinTemperature < scale.MinTemp || step.MaxTemperature > scale.MaxTemp)
+                    throw ContentIssue.Invalid("presentation.thermometer",
+                        $"balance.json: presentation.thermometer に {dish.Id}.{step.Id} の適温帯が収まりません");
+            }
         }
 
         static void CheckRange(HeatRangeData range, string level)
@@ -114,7 +181,7 @@ namespace Hackathon26Win07.Infrastructure.Content
 
         static void Require(bool valid, string key)
         {
-            if (!valid) throw new InvalidDataException($"balance.json: core.{key} が不正です");
+            if (!valid) throw ContentIssue.Invalid($"core.{key}", $"balance.json: core.{key} が不正です");
         }
     }
 }
