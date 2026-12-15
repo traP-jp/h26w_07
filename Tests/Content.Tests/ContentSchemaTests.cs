@@ -200,35 +200,20 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         }
 
         [Test]
-        public void OnlyAnUnpublishedPairOfDisplayFilesCanBeMissing()
+        public void DirectoryRequiresAllThreeFiles(
+            [Values] bool balance, [Values] bool visuals, [Values] bool text)
         {
             WithDirectory((dir, data) =>
             {
-                var balance = Path.Combine(dir, ContentFiles.Balance);
-                var visuals = Path.Combine(dir, ContentFiles.Visuals);
-                var text = Path.Combine(dir, ContentFiles.Text);
-                var empty = ContentValidator.ValidateDirectory(dir);
-                Assert.That(empty.Single(i => i.File == ContentFiles.Balance && i.Code == "missing-file").Severity,
-                    Is.EqualTo(ContentSeverity.Error));
+                if (balance) File.WriteAllBytes(Path.Combine(dir, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
+                if (visuals) File.WriteAllBytes(Path.Combine(dir, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
+                if (text) File.WriteAllBytes(Path.Combine(dir, ContentFiles.Text), ContentJson.ToBytes(data.Text));
 
-                File.WriteAllBytes(balance, ContentJson.ToBytes(data.Balance));
-                var waiting = ContentValidator.ValidateDirectory(dir);
-                Assert.That(waiting.Where(i => i.Severity == ContentSeverity.Error), Is.Empty);
-                Assert.That(waiting.Where(i => i.Code == "missing-file" && i.Severity == ContentSeverity.Warning)
-                    .Select(i => i.File), Is.EquivalentTo(new[] { ContentFiles.Visuals, ContentFiles.Text }));
-
-                File.WriteAllBytes(visuals, ContentJson.ToBytes(data.Visuals));
-                AssertMissing(ContentFiles.Text);
-                File.Delete(visuals);
-                File.WriteAllBytes(text, ContentJson.ToBytes(data.Text));
-                AssertMissing(ContentFiles.Visuals);
-
-                void AssertMissing(string file)
-                {
-                    var missing = ContentValidator.ValidateDirectory(dir).Single(i => i.Code == "missing-file");
-                    Assert.That(missing.File, Is.EqualTo(file));
-                    Assert.That(missing.Severity, Is.EqualTo(ContentSeverity.Error));
-                }
+                var absent = ContentFiles.All.Where(file => !File.Exists(Path.Combine(dir, file))).ToArray();
+                var issues = ContentValidator.ValidateDirectory(dir);
+                var errors = issues.Where(i => i.Severity == ContentSeverity.Error).ToArray();
+                Assert.That(errors.Select(i => i.File), Is.EquivalentTo(absent));
+                Assert.That(errors.Select(i => i.Code), Is.All.EqualTo("missing-file"));
             });
         }
 
@@ -242,6 +227,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 var bytes = ContentJson.ToBytes(data.Balance);
                 if (code == "format") bytes = bytes.Append((byte)' ').ToArray();
                 File.WriteAllBytes(Path.Combine(dir, ContentFiles.Balance), bytes);
+                File.WriteAllBytes(Path.Combine(dir, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
+                File.WriteAllBytes(Path.Combine(dir, ContentFiles.Text), ContentJson.ToBytes(data.Text));
                 var issue = ContentValidator.ValidateDirectory(dir).Single(i => i.Severity == ContentSeverity.Error);
                 Assert.That(issue.Code, Is.EqualTo(code));
                 Assert.That(issue.File, Is.EqualTo(ContentFiles.Balance));
