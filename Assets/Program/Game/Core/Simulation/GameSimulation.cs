@@ -84,6 +84,7 @@ namespace Hackathon26Win07.Game.Core
 
             var heat = Heat(effects, hitFire, hitPot);
             effects = heat.Effects;
+            bool heating = false;
             DishUpdate update = default;
             if (order.Dish is DishState plate)
             {
@@ -94,6 +95,7 @@ namespace Hackathon26Win07.Game.Core
                     events.Add(new StepAdvanced(tick, recipe.Id, cooked.StepIndex));
                 if (plate.HeatedTicks < requiredTicks && cooked.HeatedTicks >= requiredTicks)
                     events.Add(new DishCompleted(tick, recipe.Id, board.PotPosition));
+                heating = cooked.HeatedTicks > plate.HeatedTicks;
                 step = cooked.StepIndex;
                 var reason = oil ? DishFailure.Oil : cooked.Failure switch
                 {
@@ -140,7 +142,9 @@ namespace Hackathon26Win07.Game.Core
                 totals.AverageQuality, tick);
             Current = Publish(finished ? GameStatus.Finished : GameStatus.Running, stats,
                 new PotState(board.PotPosition, order.Dish.HasValue, heat.Temperature),
-                new FireState(board.FirePosition, setting, heat.EffectivePower));
+                new FireState(board.FirePosition, setting, heat.EffectivePower,
+                    CookingDispatcher.FlameStage(heat.EffectivePower, rules), heat.Effects.FireRemaining > 0),
+                heating && order.Dish.HasValue);
             return new TransitionResult(Current, events, finished ? new GameResult(stats) : null);
         }
 
@@ -188,18 +192,32 @@ namespace Hackathon26Win07.Game.Core
             if (recipe.Steps.Count == 2) requiredTicks += recipe.Steps[1].RequiredTicks;
         }
 
-        WorldState Publish(GameStatus status, GameStatistics stats, PotState pot, FireState fire)
+        WorldState Publish(GameStatus status, GameStatistics stats, PotState pot, FireState fire,
+            bool heating = false)
         {
             if (recipe == null)
                 return new WorldState(status, stats, 0, pot, fire, default, default, Array.Empty<HazardState>());
             var phase = recipe.Steps[step];
             var dish = order.Dish;
             var result = order.Result;
-            var item = new OrderState(recipe.Id, phase.Id, (float)(dish?.HeatedTicks ?? 0) / requiredTicks,
+            long heated = dish?.HeatedTicks ?? 0;
+            decimal burn = dish?.BurnPoints ?? 0;
+            var steps = new StepState[recipe.Steps.Count];
+            long remaining = heated;
+            for (int i = 0; i < steps.Length; i++)
+            {
+                var rule = recipe.Steps[i];
+                // 最終工程だけは超過分をそのまま残す。
+                long ticks = i == steps.Length - 1 ? remaining : Math.Min(remaining, rule.RequiredTicks);
+                steps[i] = new StepState(rule.Id, rule.Heat, (float)ticks / rule.RequiredTicks);
+                remaining -= ticks;
+            }
+            var item = new OrderState(recipe.Id, phase.Id, (float)heated / requiredTicks,
                 phase.MinTemperature, phase.MaxTemperature, dish?.RemainingTicks ?? 0, pickup, delivery,
-                order.UntilArrival == 0 && !result.HasValue, dish?.BurnPoints ?? 0, dish?.Bugs ?? result?.Bugs ?? 0);
+                order.UntilArrival == 0 && !result.HasValue, burn, dish?.Bugs ?? result?.Bugs ?? 0,
+                burn == 0 ? 0f : (float)(burn / rules.BurnLimitTicks), step, steps, heating);
             string reaction = result.HasValue
-                ? (result.Value.Score == 0 || result.Value.Bugs > 0 ? "angry" : "success")
+                ? (result.Value.Score == 0 || result.Value.Bugs > 0 ? ReactionIds.Angry : ReactionIds.Success)
                 : null;
             var guest = new CustomerState(customer, reaction, order.ReactionRemainingTicks, (float?)result?.Quality);
             return new WorldState(status, stats, rules.DurationTicks - stats.PlayedTicks, pot, fire,

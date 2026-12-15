@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Infrastructure;
 using NUnit.Framework;
 using UnityEngine;
@@ -39,16 +40,16 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var output = new RecordingOutput();
             var player = new AudioPlayer(output);
-            player.StopLoopSe("placeholder_se");
-            player.StartLoopSe("placeholder_se");
-            player.StartLoopSe("placeholder_se");
+            player.StopLoopSe(AudioIds.Cooking);
+            player.StartLoopSe(AudioIds.Cooking);
+            player.StartLoopSe(AudioIds.Cooking);
             player.PlaySe("placeholder_se");
-            player.StopLoopSe("placeholder_se");
-            player.StopLoopSe("placeholder_se");
-            player.StartLoopSe("placeholder_se");
+            player.StopLoopSe(AudioIds.Cooking);
+            player.StopLoopSe(AudioIds.Cooking);
+            player.StartLoopSe(AudioIds.Cooking);
             Assert.That(output.History, Is.EqualTo(new[]
             {
-                "Loop placeholder_se", "SE placeholder_se", "StopLoop", "Loop placeholder_se"
+                "Loop cooking", "SE placeholder_se", "StopLoop", "Loop cooking"
             }));
         }
 

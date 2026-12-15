@@ -13,22 +13,12 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
 
         ContentData data;
-        bool hasProductionBalance;
 
         [OneTimeSetUp]
         public void ReadCatalog()
         {
             var root = TestContext.CurrentContext.TestDirectory;
-            var read = ContentFiles.ReadFrom(Path.Combine(root, "Production"));
-            // W36 が合流するまでは balance.json だけを W38 の見本で補う。
-            var balance = read(ContentFiles.Balance);
-            hasProductionBalance = balance != null;
-            if (balance == null)
-            {
-                TestContext.Progress.WriteLine("balance.json は W38 の見本を使用。全工程の ID は仕様の5品で検査します。");
-                balance = ContentFiles.ReadFrom(Path.Combine(root, "W38"))(ContentFiles.Balance);
-            }
-            data = ContentData.Read(file => file == ContentFiles.Balance ? balance : read(file));
+            data = ContentData.Read(ContentFiles.ReadFrom(Path.Combine(root, "Production")));
         }
 
         [Test]
@@ -43,13 +33,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             };
             Assert.That(names.Keys, Is.EquivalentTo(DishIds.Concat(steps)));
             Assert.That(data.Visuals.Dish.Keys, Is.EquivalentTo(DishIds));
-            if (hasProductionBalance)
-            {
-                var dishes = data.Balance.Core.Dishes;
-                Assert.That(dishes.Select(d => d.Id), Is.EquivalentTo(DishIds));
-                var actualSteps = dishes.SelectMany(d => d.Steps.Select(s => $"{d.Id}.{s.Id}"));
-                Assert.That(actualSteps, Is.EquivalentTo(steps));
-            }
+            var dishes = data.Balance.Core.Dishes;
+            Assert.That(dishes.Select(d => d.Id), Is.EquivalentTo(DishIds));
+            var actualSteps = dishes.SelectMany(d => d.Steps.Select(s => $"{d.Id}.{s.Id}"));
+            Assert.That(actualSteps, Is.EquivalentTo(steps));
             foreach (var pair in names) CheckText(pair.Key, pair.Value);
         }
 
@@ -113,7 +100,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 "ui.start", "ui.settings", "ui.high_score", "ui.bgm_volume", "ui.se_volume",
                 "ui.wheel_sensitivity", "ui.reset_high_score", "ui.confirm_reset", "ui.reset_failed",
                 "ui.save_failed", "ui.confirm", "ui.cancel", "ui.close", "ui.time_left", "ui.score",
-                "ui.pause", "ui.resume", "ui.return_to_title"
+                "ui.pause", "ui.resume", "ui.return_to_title",
+                "ui.result_title", "ui.success_count", "ui.failure_count", "ui.average_quality",
+                "ui.high_score_save_failed"
             };
             foreach (var key in keys) CheckText(key, data.Text.Ui[key]);
             foreach (var key in new[] { "line.pot.done", "line.pot.burn_warning" })
