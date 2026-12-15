@@ -74,9 +74,17 @@ namespace Hackathon26Win07.Contracts.Game
         public float WarningOpacity { get; }
         public float DropSeconds { get; }
         public float DropElevation { get; }
+        public float ThermometerMinTemp { get; }
+        public float ThermometerMaxTemp { get; }
 
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation)
+            : this(greatThreshold, goodThreshold, nearBurnSmokeThreshold, chillFlameScale, chillFlameTint,
+                warningOpacity, dropSeconds, dropElevation, 0, 0) { }
+
+        public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
+            float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation,
+            float thermometerMinTemp, float thermometerMaxTemp)
         {
             GreatThreshold = greatThreshold;
             GoodThreshold = goodThreshold;
@@ -86,6 +94,8 @@ namespace Hackathon26Win07.Contracts.Game
             WarningOpacity = warningOpacity;
             DropSeconds = dropSeconds;
             DropElevation = dropElevation;
+            ThermometerMinTemp = thermometerMinTemp;
+            ThermometerMaxTemp = thermometerMaxTemp;
         }
     }
 
@@ -97,11 +107,20 @@ namespace Hackathon26Win07.Contracts.Game
         public IReadOnlyDictionary<string, string> Names { get; }
         public IReadOnlyDictionary<string, string> UiTexts { get; }
         public IReadOnlyDictionary<string, IReadOnlyList<string>> Lines { get; }
+        // 虫を焼却できる炎の段階の下限（0〜1）。焼却判定と同じ GameRules の値を使う。
+        public float BugBurnThreshold { get; }
 
         public PresentationCatalog(StageVisualRule stage, PresentationRules rules,
             IReadOnlyDictionary<string, SlotVisual> slots, IReadOnlyDictionary<string, string> names,
             IReadOnlyDictionary<string, string> uiTexts, IReadOnlyDictionary<string, IReadOnlyList<string>> lines)
+            : this(stage, rules, slots, names, uiTexts, lines, 0) { }
+
+        public PresentationCatalog(StageVisualRule stage, PresentationRules rules,
+            IReadOnlyDictionary<string, SlotVisual> slots, IReadOnlyDictionary<string, string> names,
+            IReadOnlyDictionary<string, string> uiTexts, IReadOnlyDictionary<string, IReadOnlyList<string>> lines,
+            float bugBurnThreshold)
         {
+            BugBurnThreshold = bugBurnThreshold;
             Stage = stage ?? throw new ArgumentNullException(nameof(stage));
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
             Slots = new SnapshotDictionary<SlotVisual>(slots);

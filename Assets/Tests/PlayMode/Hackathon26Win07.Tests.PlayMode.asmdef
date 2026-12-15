@@ -3,6 +3,7 @@
   "rootNamespace": "Hackathon26Win07.Tests.PlayMode",
   "references": [
     "UnityEngine.TestRunner",
+    "Hackathon26Win07.Settings",
     "UniTask",
     "UnityEditor.TestRunner",
     "Hackathon26Win07.Infrastructure.Content",
@@ -14,7 +15,9 @@
     "Hackathon26Win07.Infrastructure",
     "Hackathon26Win07.Contracts.Game",
     "Hackathon26Win07.Game.Core",
-    "VContainer"
+    "VContainer",
+    "Unity.InputSystem",
+    "Unity.InputSystem.TestFramework"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
