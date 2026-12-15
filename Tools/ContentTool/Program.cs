@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tool
 {
-    // 使い方: dotnet run --project Tools/ContentTool -- validate|format [リポジトリのルート]
+    // 使い方: dotnet run --project Tools/ContentTool -- validate|format|schema [リポジトリのルート]
     // validate: エラーがあれば終了コード 1。GitHub Actions の中では、結果を PR の注釈の形で出す。
     // format: 3ファイルを決まった整形（制作データ管理設計書 8.3）で書き直す。読めなければ終了コード 1。
     public static class Program
@@ -13,7 +13,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
         {
             if (args.Length == 0)
             {
-                Console.Error.WriteLine("使い方: validate|format [リポジトリのルート]");
+                Console.Error.WriteLine("使い方: validate|format|schema [リポジトリのルート]");
                 return 2;
             }
             switch (args[0])
@@ -22,11 +22,11 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
                     return Validate(args.Length > 1 ? args[1] : ".");
                 case "format":
                     return Format(args.Length > 1 ? args[1] : ".");
+                case "schema":
+                    return GenerateSchemas(args.Length > 1 ? args[1] : ".");
                 case "fix":
                 case "prune":
-                case "schema":
-                    // 仮: B06（#23）で DTO と一緒に作る
-                    Console.Error.WriteLine($"{args[0]} はまだない（B06 で作る）");
+                    Console.Error.WriteLine($"{args[0]} は未実装です");
                     return 2;
                 default:
                     Console.Error.WriteLine($"知らないコマンド: {args[0]}");
@@ -34,10 +34,23 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
             }
         }
 
+        static int GenerateSchemas(string root)
+        {
+            var directory = Path.Combine(root, ContentSchema.DirectoryName);
+            Directory.CreateDirectory(directory);
+            foreach (var file in ContentFiles.All)
+            {
+                var path = Path.Combine(directory, ContentSchema.FileName(file));
+                File.WriteAllText(path, ContentSchema.Generate(file));
+                Console.WriteLine(path);
+            }
+            return 0;
+        }
+
         static int Validate(string root)
         {
             var directory = Path.Combine(root, ContentFiles.ResourcesDirectory);
-            var issues = ContentValidator.ValidateCatalog(ContentFiles.ReadFrom(directory));
+            var issues = ContentValidator.ValidateDirectory(directory);
 
             var inActions = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
             foreach (var issue in issues)
