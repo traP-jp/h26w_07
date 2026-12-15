@@ -20,6 +20,11 @@
     -->
     <AnalysisLevel>latest</AnalysisLevel>
     <AnalysisMode>Recommended</AnalysisMode>
+    <!--
+      CA1512 は .NET 8 以降の ArgumentOutOfRangeException.ThrowIfNegativeOrZero を勧める。
+      取り込んだ PresentationCatalog.cs は Unity 6000.3 でもコンパイルするので、この API は使えない。
+    -->
+    <NoWarn>$(NoWarn);CA1512</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
