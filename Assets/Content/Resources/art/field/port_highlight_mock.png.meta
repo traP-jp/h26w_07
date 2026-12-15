@@ -1,13 +1,7 @@
 fileFormatVersion: 2
 guid: 95538a9be4c034332a8a71215647d6ed
 TextureImporter:
-  internalIDToNameTable:
-  - first:
-      213: 7293759875392774471
-    second: port_highlight_mock_0
-  - first:
-      213: -7006877489575802413
-    second: port_highlight_mock_1
+  internalIDToNameTable: []
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -114,51 +108,7 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites:
-    - serializedVersion: 2
-      name: port_highlight_mock_0
-      rect:
-        serializedVersion: 2
-        x: 159
-        y: 235
-        width: 119
-        height: 105
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 741a8c176f3a83560800000000000000
-      internalID: 7293759875392774471
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: port_highlight_mock_1
-      rect:
-        serializedVersion: 2
-        x: 143
-        y: 70
-        width: 206
-        height: 120
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 3d947291c0292ce90800000000000000
-      internalID: -7006877489575802413
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
+    sprites: []
     outline: []
     customData: 
     physicsShape: []

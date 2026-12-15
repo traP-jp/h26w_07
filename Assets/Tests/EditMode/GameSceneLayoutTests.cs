@@ -231,6 +231,40 @@ namespace Hackathon26Win07.Tests.EditMode
                     .Select(id => slots[id].Order), Is.Ordered.Ascending.And.Unique, belt);
         }
 
+        // カメラの Size・背景とベルトの位置・四隅のどれかを片方だけ変えると、画面の端や調理台との間に隙間ができる。
+        // 画面は 16:9（3840×2160 で撮る基準）。固定の絵はスロットの接地点が置いた位置に来る
+        [Test]
+        public void W48_背景はカメラの範囲を覆い_ベルトの外側の端は画面の端に届く()
+        {
+            var camera = All<Camera>().Single(c => c.CompareTag("MainCamera"));
+            Assert.That(camera.orthographic, Is.True);
+            float halfHeight = camera.orthographicSize, halfWidth = halfHeight * 16f / 9f;
+            Vector2 center = camera.transform.position;
+
+            var slots = Catalog().Slots;
+            Rect Placed(string slotId)
+            {
+                var view = Only<BoardView>().FixedViews.Single(v => v.SlotId == slotId);
+                var slot = slots[slotId];
+                var art = ReadArt(slot.Image);
+                float width = art.Width * slot.Scale / 100f, height = art.Height * slot.Scale / 100f;
+                Vector2 position = view.transform.position;
+                return new Rect(position.x - slot.Pivot.X * width, position.y - slot.Pivot.Y * height, width, height);
+            }
+
+            const float tolerance = 0.05f; // 1ユニットは 100px。画面の端と数px の違いは許す
+            var backdrop = Placed(GameSlotIds.Backdrop);
+            Assert.That(backdrop.xMin, Is.LessThanOrEqualTo(center.x - halfWidth + tolerance), "背景の左端");
+            Assert.That(backdrop.xMax, Is.GreaterThanOrEqualTo(center.x + halfWidth - tolerance), "背景の右端");
+            Assert.That(backdrop.yMin, Is.LessThanOrEqualTo(center.y - halfHeight + tolerance), "背景の下端");
+            Assert.That(backdrop.yMax, Is.GreaterThanOrEqualTo(center.y + halfHeight - tolerance), "背景の上端");
+
+            Assert.That(Placed(GameSlotIds.LeftBelt).xMin, Is.LessThanOrEqualTo(center.x - halfWidth + tolerance),
+                "左のベルトの外側の端が画面の左端に届く");
+            Assert.That(Placed(GameSlotIds.RightBelt).xMax, Is.GreaterThanOrEqualTo(center.x + halfWidth - tolerance),
+                "右のベルトの外側の端が画面の右端に届く");
+        }
+
         [Test]
         public void W48_割り当てた画像は分割も縮小もされず元の大きさの1枚の絵で読める()
         {
@@ -242,6 +276,11 @@ namespace Hackathon26Win07.Tests.EditMode
                 var importer = AssetImporter.GetAtPath(path) as TextureImporter;
                 Assert.That(importer != null, Is.True, path);
                 importer.GetSourceTextureWidthAndHeight(out int width, out int height);
+                // 分割していた頃の矩形が .meta に残っていると、Multiple に戻したときに古い矩形が出る
+                Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Single), path);
+                var meta = File.ReadAllText(path + ".meta");
+                Assert.That(meta, Does.Contain("internalIDToNameTable: []"), $"{path} に分割した絵の名前が残っている");
+                Assert.That(meta, Does.Contain("    sprites: []"), $"{path} に分割の矩形が残っている");
 
                 var sprites = Resources.LoadAll<Sprite>("art/" + Path.ChangeExtension(image, null));
                 Assert.That(sprites, Has.Length.EqualTo(1), $"{path} が分割されている");

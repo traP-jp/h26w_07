@@ -1,10 +1,7 @@
 fileFormatVersion: 2
 guid: 20642301c58e640ffb5042f6e95cfe87
 TextureImporter:
-  internalIDToNameTable:
-  - first:
-      213: 1705406824682851957
-    second: hazard_ice_0
+  internalIDToNameTable: []
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -111,29 +108,7 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites:
-    - serializedVersion: 2
-      name: hazard_ice_0
-      rect:
-        serializedVersion: 2
-        x: 2
-        y: 1
-        width: 115
-        height: 118
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 57e8fbea872daa710800000000000000
-      internalID: 1705406824682851957
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
+    sprites: []
     outline: []
     customData: 
     physicsShape: []

@@ -1,10 +1,7 @@
 fileFormatVersion: 2
 guid: 9e2788f6188a442b9a13a283fb9a5453
 TextureImporter:
-  internalIDToNameTable:
-  - first:
-      213: -5617393536312399790
-    second: flare_mock_0
+  internalIDToNameTable: []
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -111,29 +108,7 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites:
-    - serializedVersion: 2
-      name: flare_mock_0
-      rect:
-        serializedVersion: 2
-        x: 2
-        y: 2
-        width: 479
-        height: 487
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 258268847520b02b0800000000000000
-      internalID: -5617393536312399790
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
+    sprites: []
     outline: []
     customData: 
     physicsShape: []

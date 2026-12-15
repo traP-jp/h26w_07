@@ -1,10 +1,7 @@
 fileFormatVersion: 2
 guid: 46282caf606c44e9ab62bb0b52ed2e1c
 TextureImporter:
-  internalIDToNameTable:
-  - first:
-      213: 2602368574331634025
-    second: smoke_mock_0
+  internalIDToNameTable: []
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -111,29 +108,7 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites:
-    - serializedVersion: 2
-      name: smoke_mock_0
-      rect:
-        serializedVersion: 2
-        x: 2
-        y: 2
-        width: 156
-        height: 104
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 9614daf2e687d1420800000000000000
-      internalID: 2602368574331634025
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
+    sprites: []
     outline: []
     customData: 
     physicsShape: []

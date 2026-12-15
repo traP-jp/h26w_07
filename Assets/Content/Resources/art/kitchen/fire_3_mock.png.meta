@@ -1,10 +1,7 @@
 fileFormatVersion: 2
 guid: 7a1157bcc72014d558a6b69f9f55a0ab
 TextureImporter:
-  internalIDToNameTable:
-  - first:
-      213: 6714896742456164608
-    second: fire_3_mock_0
+  internalIDToNameTable: []
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -111,29 +108,7 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites:
-    - serializedVersion: 2
-      name: fire_3_mock_0
-      rect:
-        serializedVersion: 2
-        x: 35
-        y: 4
-        width: 221
-        height: 293
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 001078d920b103d50800000000000000
-      internalID: 6714896742456164608
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
+    sprites: []
     outline: []
     customData: 
     physicsShape: []

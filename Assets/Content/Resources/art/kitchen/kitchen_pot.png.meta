@@ -1,10 +1,7 @@
 fileFormatVersion: 2
 guid: a51a4b2d3cb494635b01bf19715ef5f7
 TextureImporter:
-  internalIDToNameTable:
-  - first:
-      213: 2483120037535859379
-    second: kitchen_pot_0
+  internalIDToNameTable: []
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -111,29 +108,7 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites:
-    - serializedVersion: 2
-      name: kitchen_pot_0
-      rect:
-        serializedVersion: 2
-        x: 77
-        y: 15
-        width: 529
-        height: 331
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 3b2cafb9480d57220800000000000000
-      internalID: 2483120037535859379
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
+    sprites: []
     outline: []
     customData: 
     physicsShape: []

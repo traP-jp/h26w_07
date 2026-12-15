@@ -1,10 +1,7 @@
 fileFormatVersion: 2
 guid: eeeab4eb84d054ed3a2009e8197bf25f
 TextureImporter:
-  internalIDToNameTable:
-  - first:
-      213: -5067395670275823039
-    second: kitchen_fire_1_0
+  internalIDToNameTable: []
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -111,29 +108,7 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites:
-    - serializedVersion: 2
-      name: kitchen_fire_1_0
-      rect:
-        serializedVersion: 2
-        x: 47
-        y: 18
-        width: 130
-        height: 166
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 14a6bd07c7efca9b0800000000000000
-      internalID: -5067395670275823039
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
+    sprites: []
     outline: []
     customData: 
     physicsShape: []

@@ -1,10 +1,7 @@
 fileFormatVersion: 2
 guid: ec1a6d422aa6a4fecba9995d2aa84cf9
 TextureImporter:
-  internalIDToNameTable:
-  - first:
-      213: 2090453429370857164
-    second: belt_right_0
+  internalIDToNameTable: []
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -111,29 +108,7 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites:
-    - serializedVersion: 2
-      name: belt_right_0
-      rect:
-        serializedVersion: 2
-        x: 12
-        y: 56
-        width: 920
-        height: 1069
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: cc6a52d7158c20d10800000000000000
-      internalID: 2090453429370857164
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
+    sprites: []
     outline: []
     customData: 
     physicsShape: []

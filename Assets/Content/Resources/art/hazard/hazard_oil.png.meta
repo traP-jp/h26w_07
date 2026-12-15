@@ -1,10 +1,7 @@
 fileFormatVersion: 2
 guid: d457fadd15fc845608f64741c1a20fd0
 TextureImporter:
-  internalIDToNameTable:
-  - first:
-      213: -8301087620083850951
-    second: hazard_oil_0
+  internalIDToNameTable: []
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -111,29 +108,7 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   spriteSheet:
     serializedVersion: 2
-    sprites:
-    - serializedVersion: 2
-      name: hazard_oil_0
-      rect:
-        serializedVersion: 2
-        x: 20
-        y: 2
-        width: 85
-        height: 108
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 93162836acc9ccc80800000000000000
-      internalID: -8301087620083850951
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
+    sprites: []
     outline: []
     customData: 
     physicsShape: []
