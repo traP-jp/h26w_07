@@ -346,7 +346,10 @@ namespace Hackathon26Win07.EditorTools
         static bool SameShape(HitShapeData? a, HitShapeData? b)
         {
             if (!(a is HitShapeData x) || !(b is HitShapeData y)) return a.HasValue == b.HasValue;
-            return x.type == y.type && x.radius.Equals(y.radius) && x.size.Equals(y.size) && x.offset.Equals(y.offset);
+            // 大きさとずれは、口の座標（PlacePort）と同じ理由で、成分ごとに float.Equals で比べる
+            return x.type == y.type && x.radius.Equals(y.radius) &&
+                x.size.x.Equals(y.size.x) && x.size.y.Equals(y.size.y) &&
+                x.offset.x.Equals(y.offset.x) && x.offset.y.Equals(y.offset.y);
         }
 
         // 受け渡し口の絵。実行時の Presenter と同じく、論理座標の位置を投影して歪みをかける。StageLayout の位置は使わない
