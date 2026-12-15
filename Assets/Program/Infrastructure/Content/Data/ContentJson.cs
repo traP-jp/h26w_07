@@ -84,7 +84,7 @@ namespace Hackathon26Win07.Infrastructure.Content
         }
 
         // キーを DTO の宣言順に並べる。Newtonsoft の既定の順はリフレクションの順で、保証がない
-        sealed class DeclarationOrderResolver : DefaultContractResolver
+        internal sealed class DeclarationOrderResolver : DefaultContractResolver
         {
             protected override IList<JsonProperty> CreateProperties(Type type, MemberSerialization memberSerialization)
             {

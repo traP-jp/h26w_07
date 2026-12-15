@@ -63,39 +63,55 @@ namespace Hackathon26Win07.Infrastructure.Content
                     ObjectCreationHandling = ObjectCreationHandling.Replace,
                     Converters = { new StringEnumConverter(names, allowIntegerValues: false) }
                 };
-                CheckTypes(json, typeof(T), resolver);
+                CheckTypes(file, json, typeof(T), resolver);
                 return json.ToObject<T>(serializer);
             }
             catch (JsonException ex)
             {
-                throw new InvalidDataException($"{file}: {ex.Message}", ex);
+                string key = ex switch
+                {
+                    JsonSerializationException error => error.Path,
+                    JsonReaderException error => error.Path,
+                    _ => null
+                };
+                throw ContentIssue.Invalid(key, $"{file}: {ex.Message}", ex);
             }
         }
 
         // Newtonsoft は数値に見える文字列や、小数から整数への丸めも受け入れる。
         // DTO の宣言から読み取り時の型と正確なキー名を確認し、誤変換を防ぐ。
-        static void CheckTypes(JToken token, Type type, DefaultContractResolver resolver)
+        static void CheckTypes(string file, JToken token, Type type, DefaultContractResolver resolver)
         {
             switch (resolver.ResolveContract(type))
             {
                 case JsonObjectContract obj when token is JObject fields:
+                    foreach (var member in obj.Properties)
+                    {
+                        var rule = member.IsRequiredSpecified ? member.Required : obj.ItemRequired ?? Required.Default;
+                        if (!member.Ignored && (rule == Required.Always || rule == Required.AllowNull) &&
+                            !fields.ContainsKey(member.PropertyName))
+                        {
+                            var path = string.IsNullOrEmpty(token.Path) ? member.PropertyName : $"{token.Path}.{member.PropertyName}";
+                            throw ContentIssue.Invalid(path, $"{file}: {path} がありません");
+                        }
+                    }
                     foreach (var field in fields.Properties())
                     {
                         var property = obj.Properties.GetProperty(field.Name, StringComparison.Ordinal);
                         if (property == null)
-                            throw new JsonSerializationException($"{field.Path} は未定義のキーです");
+                            throw ContentIssue.Invalid(field.Path, $"{file}: {field.Path} は未定義のキーです");
                         if (field.Value.Type == JTokenType.Null && property.Required == Required.AllowNull)
                             continue;
-                        CheckTypes(field.Value, property.PropertyType, resolver);
+                        CheckTypes(file, field.Value, property.PropertyType, resolver);
                     }
                     return;
                 case JsonDictionaryContract map when token is JObject entries:
                     foreach (var entry in entries.Properties())
-                        CheckTypes(entry.Value, map.DictionaryValueType, resolver);
+                        CheckTypes(file, entry.Value, map.DictionaryValueType, resolver);
                     return;
                 case JsonArrayContract list when token is JArray items:
                     foreach (var item in items)
-                        CheckTypes(item, list.CollectionItemType, resolver);
+                        CheckTypes(file, item, list.CollectionItemType, resolver);
                     return;
             }
 
@@ -108,7 +124,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                     Enum.GetNames(type).Any(name => resolver.GetResolvedPropertyName(name) == (string)token)),
                 _ => false
             };
-            if (!valid) throw new JsonSerializationException($"{token.Path} は {type.Name} の値で指定します");
+            if (!valid) throw ContentIssue.Invalid(token.Path, $"{file}: {token.Path} は {type.Name} の値で指定します");
         }
     }
 }

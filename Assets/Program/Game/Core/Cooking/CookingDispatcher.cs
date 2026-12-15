@@ -43,10 +43,15 @@ namespace Hackathon26Win07.Game.Core.Cooking
         public static bool IgnitesOil(FallingKind kind, bool hitFire) => HazardResolution.IgnitesOil(kind, hitFire);
 
         public static BugResolution ResolveBug(int id, bool touchesPot, bool touchesFire, float power,
-            GameRules rules)
+            GameRules rules) =>
+            HazardResolution.ResolveBug(id, touchesPot, touchesFire, power, rules.BugBurnThreshold);
+
+        public static int FlameStage(float effectivePower, GameRules rules)
         {
-            var maximum = rules.FlameStages[rules.FlameStages.Count - 1];
-            return HazardResolution.ResolveBug(id, touchesPot, touchesFire, power, maximum.MinPower);
+            for (int i = rules.FlameStages.Count - 1; i > 0; i--)
+                if (effectivePower >= rules.FlameStages[i].MinPower)
+                    return i;
+            return 0;
         }
 
         public static CookingProgress Advance(DishRule dish, long heatedTicks, decimal burnPoints,
