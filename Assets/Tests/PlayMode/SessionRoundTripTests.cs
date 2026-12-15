@@ -38,6 +38,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             _disposables = new CompositeDisposable();
             _timeScale = Time.timeScale;
+            // 前のテストが時間を止めたままだと、戻し忘れを見逃す。開始時の値をそろえる
+            Time.timeScale = 1f;
         }
 
         [TearDown]

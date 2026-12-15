@@ -112,15 +112,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             _game.Resolve<IGameOutput>().Events.Subscribe(_ => replayed++).AddTo(_disposables);
             _game.Resolve<IEffectHandler>().Effects.Subscribe(_ => replayed++).AddTo(_disposables);
             Assert.That(replayed, Is.Zero, "再購読で過去の事象か要求が届きました。");
-            var second = new EffectPresenter(_game.Resolve<IEffectHandler>(), _game.Resolve<IGameStatusReader>(),
+            using var second = new EffectPresenter(_game.Resolve<IEffectHandler>(), _game.Resolve<IGameStatusReader>(),
                 _game.Resolve<IBoardHandler>(), new EffectView(_game.Resolve<BoardView>(),
                     _game.Resolve<PresentationCatalog>(), _game.Resolve<ISpriteResolver>()), _sound);
-            _disposables.Add(second);
             second.Initialize();
             AssertBurnCount(1);
             _player.Tick();
             AssertBurnCount(1);
-            second.Dispose();
         }
 
         [UnityTest]
