@@ -197,7 +197,8 @@ namespace Hackathon26Win07.EditorTools
                 // 上書きを防ぐ。読み込み直すかを確かめる（W39 で画面を作り込む）
                 HasExternalChange = true;
                 Changed?.Invoke();
-                if (EditorUtility.DisplayDialog("外部で変更されています",
+                // テスト用の一時フォルダではダイアログを開かず、キャンセルとして編集を残す。
+                if (ProjectDirectory && EditorUtility.DisplayDialog("外部で変更されています",
                         $"{e.Message}ため、保存しませんでした。\n\nファイルから読み込み直しますか？（未保存の編集は捨てます）",
                         "読み込み直す", "キャンセル"))
                 {

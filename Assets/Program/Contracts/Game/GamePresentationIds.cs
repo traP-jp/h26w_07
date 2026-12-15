@@ -50,9 +50,18 @@ namespace Hackathon26Win07.Contracts.Game
         public const string Pause = "ui.pause";
         public const string Resume = "ui.resume";
         public const string ReturnToTitle = "ui.return_to_title";
+        public const string ResultTitle = "ui.result_title";
+        public const string SuccessCount = "ui.success_count";
+        public const string FailureCount = "ui.failure_count";
+        public const string AverageQuality = "ui.average_quality";
+        public const string HighScoreSaveFailed = "ui.high_score_save_failed";
 
         public static IReadOnlyList<string> Required { get; } =
-            Array.AsReadOnly(new[] { TimeLeft, Score, Pause, Resume, ReturnToTitle });
+            Array.AsReadOnly(new[]
+            {
+                TimeLeft, Score, Pause, Resume, ReturnToTitle,
+                ResultTitle, SuccessCount, FailureCount, AverageQuality, HighScoreSaveFailed
+            });
     }
 
     public static class GameLineKeys

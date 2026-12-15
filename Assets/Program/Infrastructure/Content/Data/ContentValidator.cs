@@ -54,12 +54,10 @@ namespace Hackathon26Win07.Infrastructure.Content
         {
             var bytes = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
             var issues = ValidateCatalog(file => bytes[file]).ToList();
-            // #155 の本番配置時に統合担当 fken57 がこの猶予を外し、3ファイルすべての欠落をエラーにする。
-            bool waiting = bytes[ContentFiles.Visuals] == null && bytes[ContentFiles.Text] == null;
             for (int i = 0; i < issues.Count; i++)
             {
                 var issue = issues[i];
-                if (issue.Code == "missing-file" && (!waiting || issue.File == ContentFiles.Balance))
+                if (issue.Code == "missing-file")
                     issues[i] = new ContentIssue(ContentSeverity.Error, issue.Code, issue.File, 0, null, issue.Message);
             }
             if (issues.Any(i => i.Severity == ContentSeverity.Error)) return issues;
@@ -78,7 +76,6 @@ namespace Hackathon26Win07.Infrastructure.Content
             CheckFile(ContentFiles.Balance, balance.Schema, balance);
             RulesBuilder.Build(balance.Core, "normal", message =>
                 issues.Add(new ContentIssue(ContentSeverity.Warning, "tick-rounding", ContentFiles.Balance, 0, null, message)));
-            if (waiting) return issues;
 
             var visuals = ContentData.Parse<VisualsData>(ContentFiles.Visuals, bytes[ContentFiles.Visuals]);
             var text = ContentData.Parse<TextData>(ContentFiles.Text, bytes[ContentFiles.Text]);

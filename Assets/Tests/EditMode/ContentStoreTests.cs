@@ -269,6 +269,58 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(document.AnyDirty, Is.True);
         }
 
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void CancelKeepsBothFilesAndThePendingEditWhenProjectionInputChanged(bool saveAll, bool editWidth)
+        {
+            // 幅8と基準点X=10はそれぞれ元の相手とは有効だが、一緒には保存できない。
+            var external = new ContentDocument(directory);
+            if (editWidth)
+            {
+                ContentStore.Edit(data => data.Balance.Core.Board.Width = 8);
+                external.Current.Visuals.Stage.ArtAnchor = new[] { 10f, 3f };
+            }
+            else
+            {
+                Assert.That(FieldAuthoringEditor.TryMove(Point.ArtAnchor, new Vector2(10f, 3f), out _), Is.True);
+                external.Current.Balance.Core.Board.Width = 8;
+            }
+            external.MarkEdited();
+            external.SaveAll();
+            var balance = Disk(ContentFiles.Balance);
+            var visuals = Disk(ContentFiles.Visuals);
+            var pending = ContentStore.PendingChanges.Single();
+            LogAssert.Expect(LogType.Warning, new Regex("外部で変更されました"));
+            ContentStore.OnFilesChanged();
+
+            var saved = saveAll ? ContentStore.SaveAll() : ContentStore.SaveChange(pending);
+
+            Assert.That(saved, Is.False);
+            Assert.That(Disk(ContentFiles.Balance), Is.EqualTo(balance));
+            Assert.That(Disk(ContentFiles.Visuals), Is.EqualTo(visuals));
+            Assert.That(ContentStore.HasExternalChange, Is.True);
+            Assert.That(ContentStore.PendingChanges.Single().ToString(), Is.EqualTo(pending.ToString()));
+            Assert.That(ContentStore.Current.Balance.Core.Board.Width, Is.EqualTo(editWidth ? 8 : 12));
+            Assert.That(ContentStore.Current.Visuals.Stage.ArtAnchor[0], Is.EqualTo(editWidth ? 6f : 10f));
+        }
+
+        [Test]
+        public void ProjectionConflictIsDetectedAtSaveEvenWithoutAnExternalChangeNotification()
+        {
+            var document = new ContentDocument(directory);
+            document.Current.Visuals.Stage.ArtAnchor = new[] { 10f, 3f };
+            document.MarkEdited();
+            var external = new ContentDocument(directory);
+            external.Current.Balance.Core.Board.Width = 8;
+            external.MarkEdited();
+            external.SaveAll();
+
+            var conflict = Assert.Throws<ContentConflictException>(() => document.SaveAll());
+            Assert.That(conflict.Files, Is.EqualTo(new[] { ContentFiles.Balance }));
+        }
+
         [Test]
         public void DocumentSavesWhenOnlyLineEndingsChangedOutside()
         {
