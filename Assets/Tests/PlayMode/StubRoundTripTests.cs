@@ -23,18 +23,37 @@ namespace Hackathon26Win07.Tests.PlayMode
     // Start・Game は実画面、Result は B10 の仮画面。
     public sealed class StubRoundTripTests
     {
+        // 入れ子の待ちの中で失敗すると、テスト本体の using は実行されない。
+        // W38 の見本の登録・購読・Game の営業を後のテストに残さないよう、TearDown で片付ける。
+        CompositeDisposable _disposables;
+
+        [SetUp]
+        public void SetUp() => _disposables = new CompositeDisposable();
+
+        [TearDown]
+        public void TearDown() => _disposables.Dispose();
+
+        [UnityTearDown]
+        public IEnumerator UnloadGame()
+        {
+            var game = SceneManager.GetSceneByName("Game");
+            if (!game.IsValid() || !game.isLoaded) yield break;
+            SceneManager.SetActiveScene(SceneManager.CreateScene("StubRoundTripTests.Empty"));
+            yield return SceneManager.UnloadSceneAsync(game);
+        }
+
         [UnityTest]
         public IEnumerator ExitThenFinishAndStartAnotherSession()
         {
             // Game だけに W38 の見本を渡す。実際に一皿を納品してから終了まで進むよう、営業は15秒にする。
             const int durationSec = 15;
             var content = GameSceneSteps.SampleContent(durationSec);
-            using var fixedRules = LifetimeScope.Enqueue(builder =>
+            _disposables.Add(LifetimeScope.Enqueue(builder =>
             {
                 if (!builder.Exists(typeof(GameSimulation), false)) return;
                 builder.RegisterInstance<IGameRulesProvider>(content);
                 builder.RegisterInstance(content.Catalog);
-            });
+            }));
 
             yield return SceneManager.LoadSceneAsync("Start", LoadSceneMode.Single);
             yield return WaitForTitle();
@@ -53,7 +72,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var first = Object.FindFirstObjectByType<GameLifetimeScope>();
             var oldOutput = first.Container.Resolve<IGameOutput>();
             bool streamClosed = false;
-            using var subscription = oldOutput.World.Subscribe(_ => { }, _ => streamClosed = true);
+            oldOutput.World.Subscribe(_ => { }, _ => streamClosed = true).AddTo(_disposables);
             Assert.That(first.Container.Resolve<IGameStatusReader>(), Is.SameAs(oldOutput));
             Assert.That(first.Container.Resolve<IInputSessionReader>(),
                 Is.SameAs(first.Container.Resolve<IInputSessionWriter>()));
@@ -83,8 +102,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(output, Is.Not.SameAs(oldOutput));
             int delivered = 0;
             WorldState last = null;
-            using var deliveries = output.Events.Subscribe(e => { if (e is DeliverySucceeded) delivered++; });
-            using var worlds = output.World.Subscribe(world => last = world);
+            output.Events.Subscribe(e => { if (e is DeliverySucceeded) delivered++; }).AddTo(_disposables);
+            output.World.Subscribe(world => last = world).AddTo(_disposables);
             GameSceneSteps.DeliverOneDish(second.Container);
             Assert.That(output.World.CurrentValue.Statistics.SuccessCount, Is.EqualTo(1));
             Assert.That(output.World.CurrentValue.Statistics.Score, Is.Positive);
@@ -111,7 +130,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var third = Object.FindFirstObjectByType<GameLifetimeScope>().Container;
             var control = third.Resolve<IGameControl>();
             var statuses = new List<GameStatus>();
-            using var statusSubscription = third.Resolve<IGameOutput>().Status.Subscribe(statuses.Add);
+            third.Resolve<IGameOutput>().Status.Subscribe(statuses.Add).AddTo(_disposables);
             control.Request(ControlRequest.Pause);
             control.Request(ControlRequest.Resume);
             yield return null;

@@ -95,7 +95,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(canvas.worldCamera, Is.SameAs(Camera.main), canvas.name);
 
             Assert.That(Get<BoardPresenter>().TryGetView("pot", out _), Is.True);
-            var art = board.FixedViews.Single().transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
+            var field = board.FixedViews.Single(view => view.SlotId == GameSlotIds.Board);
+            var art = field.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
             Assert.That(art != null, Is.True, "調理台の絵が表示されている");
             Assert.That(art.GetComponent<SpriteRenderer>().sprite != null, Is.True, "調理台の絵が表示されている");
         }

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Hackathon26Win07.CompositionRoot;
+using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
@@ -93,7 +94,8 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(AssetDatabase.GetAssetPath(Reference(field)), Is.EqualTo(path), field);
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 Assert.That(prefab.transform.childCount, Is.Zero, path);
-                Assert.That(prefab.GetComponents<Component>().Select(c => c.GetType()),
+                // 絵と輪郭を見比べる EntityView は、判定の部品と同じ GameObject に足してよい（content-editor.md 13.3）
+                Assert.That(prefab.GetComponents<Component>().Select(c => c.GetType()).Where(t => t != typeof(EntityView)),
                     Is.EquivalentTo(new[] { typeof(Transform), typeof(HitShapeAuthoring) }), path);
                 var expected = prefab.GetComponent<HitShapeAuthoring>().ToShape();
                 Assert.That(actual.Type, Is.EqualTo(expected.Type), path);
@@ -178,9 +180,11 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test]
         public void W45_04_盤面は全Layerに光が当たり_UIは盤面より手前にある()
         {
-            var field = Only<BoardView>().FixedViews.Single();
+            // ベルトと背景も fixedViews に登録するので（D07 5章）、調理台はスロットで選ぶ
+            var boards = Only<BoardView>().FixedViews.Where(view => view.SlotId == GameSlotIds.Board).ToArray();
+            Assert.That(boards, Has.Length.EqualTo(1), "調理台の絵を fixedViews に1つ登録する");
+            var field = boards[0];
             Assert.That(field.gameObject, Is.SameAs(Only<FieldAuthoring>().gameObject));
-            Assert.That(field.SlotId, Is.EqualTo("field.board"));
             Assert.That(field.transform.position, Is.EqualTo(Vector3.zero));
 
             // URP 2D は、どのライトの対象でもない Sorting Layer を黒く描く
