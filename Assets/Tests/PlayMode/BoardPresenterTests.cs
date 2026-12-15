@@ -22,6 +22,10 @@ namespace Hackathon26Win07.Tests.PlayMode
         const float ShadowOpacity = 0.4f;
         const float ShadowFadeElevation = 2f;
         const float Tolerance = 1e-4f;
+        const float IngredientsScale = 1.5f;
+
+        // 倍率と pivot を既定から変えたスロット（食材）。ほかのテストでは使わない
+        static readonly string IngredientsSlot = GameSlotIds.DishIngredients("fried_rice");
 
         static readonly Vec2 PotAt = new Vec2(4, 2);
         static readonly Vec2 FireAt = new Vec2(6, 3);
@@ -312,6 +316,49 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator 食材は受け取り口の位置に出て_無くなると消える()
+        {
+            var port = new Vec2(0, 5);
+            _board.Value = Display(ingredients: new BoardItem(port, IngredientsSlot));
+            yield return null;
+
+            var ingredients = View("ingredients");
+            Assert.That(ingredients.SlotId, Is.EqualTo(IngredientsSlot));
+            Assert.That(Art(ingredients).sprite, Is.SameAs(_sprites.Get(IngredientsSlot)));
+            Assert.That(Vector2.Distance(ingredients.transform.position, Projection().ToWorld(new Vector2(port.X, port.Z))),
+                Is.LessThan(Tolerance), "受け取り口の足元に出る");
+
+            _board.Value = Display();
+            yield return null;
+            Assert.That(_presenter.Keys, Has.No.Member("ingredients"));
+            Assert.That(ingredients == null, Is.True, "食材が無くなると View は破棄される");
+            Assert.That(Children("ingredients"), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void スロットの倍率と接地点と位置ごとの歪みを画像に渡す()
+        {
+            // 奥の隅に、倍率 1.5・中央でない pivot (0.25, 0.1) のスロットを置く。
+            // 取り込みの接地点は (0.5, 0.5)、画像は 1×1 ユニット。足元からの画像のずれは (0.25, 0.4) × 1.5
+            var logical = new Vector2(1f, 5f);
+            _board.Value = Display(ingredients: new BoardItem(new Vec2(logical.x, logical.y), IngredientsSlot));
+
+            var distortion = Projection().Distortion(logical);
+            Assert.That(Mathf.Abs(distortion.M00 - 1f) + Mathf.Abs(distortion.M01) + Mathf.Abs(distortion.M10) + Mathf.Abs(distortion.M11 - 1f),
+                Is.GreaterThan(0.1f), "奥の隅では歪みが恒等でない");
+
+            var view = View("ingredients");
+            var art = Art(view);
+            Assert.That(art.transform.localScale.x, Is.EqualTo(IngredientsScale).Within(Tolerance));
+            Assert.That(art.transform.localScale.y, Is.EqualTo(IngredientsScale).Within(Tolerance));
+
+            var expected = distortion.Apply(new Vector2(0.25f, 0.4f) * IngredientsScale);
+            var actual = (Vector2)(art.transform.position - view.transform.position);
+            Assert.That(Vector2.Distance(actual, expected), Is.LessThan(Tolerance),
+                $"足元から画像までの位置が M × ずれ と合う。期待 {expected}、実際 {actual}");
+        }
+
+        [UnityTest]
         public IEnumerator 地平線の手前でも投影結果が非有限なら影を消す()
         {
             // 有限のずれを拡大して float の範囲を超えさせる。全頂点が同じ無限大だと
@@ -397,6 +444,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         static BoardDisplay Display(
             BoardItem? dish = null,
             bool chilled = false,
+            BoardItem? ingredients = null,
             IEnumerable<PortDisplay> ports = null,
             IEnumerable<HazardDisplay> hazards = null)
         {
@@ -405,7 +453,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 dish,
                 new BoardItem(FireAt, GameSlotIds.Fire(1), chilled ? GameSlotIds.Chill : null),
                 chilled,
-                null,
+                ingredients,
                 ports ?? Array.Empty<PortDisplay>(),
                 hazards ?? Array.Empty<HazardDisplay>());
         }
@@ -434,6 +482,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 [GameSlotIds.Bug] = Slot(shadow: true),
                 [GameSlotIds.Ice] = Slot(),
                 [GameSlotIds.Warning] = Slot(),
+                [IngredientsSlot] = Slot(scale: IngredientsScale, pivot: new Vector2F(0.25f, 0.1f)),
             };
             var empty = new Dictionary<string, string>();
             return new PresentationCatalog(
@@ -443,9 +492,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                 slots, empty, empty, new Dictionary<string, IReadOnlyList<string>>());
         }
 
-        static SlotVisual Slot(bool shadow = false, float elevation = 0f, int order = 0)
+        static SlotVisual Slot(bool shadow = false, float elevation = 0f, int order = 0, float scale = 1f, Vector2F? pivot = null)
         {
-            return new SlotVisual(null, 1f, new Vector2F(0.5f, 0f), order, elevation, shadow, 100, 100);
+            return new SlotVisual(null, scale, pivot ?? new Vector2F(0.5f, 0f), order, elevation, shadow, 100, 100);
         }
 
         static HitShapeSet Shapes(HitShape bug = null)
