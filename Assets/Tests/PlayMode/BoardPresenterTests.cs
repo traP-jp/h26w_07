@@ -311,8 +311,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(View("port.0").SlotId, Is.EqualTo("field.port"));
         }
 
-        // 奥ほど狭い台形の盤面（調理台の絵は 14×9 ユニット）で、虫の判定を bug にした Presenter に差し替える。
-        // 足元 (6, 3) の虫を1体置いた一覧から始める
         [UnityTest]
         public IEnumerator 地平線の手前でも投影結果が非有限なら影を消す()
         {
@@ -337,6 +335,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             AssertFinite(Shadow(bug).transform);
         }
 
+        // 奥ほど狭い台形の盤面（調理台の絵は 14×9 ユニット）で、虫の判定を bug にした Presenter に差し替える。
+        // 足元 (6, 3) の虫を1体置いた一覧から始める
         StageProjection UseTrapezoidStage(HitShape bug)
         {
             _presenter.Dispose();
