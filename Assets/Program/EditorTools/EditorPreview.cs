@@ -34,6 +34,8 @@ namespace Hackathon26Win07.EditorTools
         static readonly Dictionary<EntityView, Shown> ShownViews = new Dictionary<EntityView, Shown>();
         static readonly Dictionary<StageLayout, EntityView[]> Ports = new Dictionary<StageLayout, EntityView[]>();
         static readonly HashSet<string> Warned = new HashSet<string>(StringComparer.Ordinal);
+        // 読めないことの警告。読めたら忘れ、次に読めなくなったときにまた知らせる
+        static readonly HashSet<string> WarnedUnreadable = new HashSet<string>(StringComparer.Ordinal);
 
         // 最後にエラーなく読めた内容。読めないあいだも、これで描き続ける
         static PresentationCatalog catalog;
@@ -87,7 +89,11 @@ namespace Hackathon26Win07.EditorTools
             bool changed = Prune();
             var views = CollectViews();
             var layouts = CollectLayouts();
-            if (views.Count == 0 && layouts.Count == 0) return;
+            if (views.Count == 0 && layouts.Count == 0)
+            {
+                if (changed) SceneView.RepaintAll();
+                return;
+            }
 
             bool all = showAll;
             if (all) ReadCatalog();
@@ -99,7 +105,7 @@ namespace Hackathon26Win07.EditorTools
                 if (string.IsNullOrEmpty(view.SlotId))
                 {
                     if (!ShownViews.Remove(view)) continue;
-                    RemoveChildren(view);
+                    RemoveChildren(view.transform);
                 }
                 else
                 {
@@ -148,6 +154,7 @@ namespace Hackathon26Win07.EditorTools
             catalog = null;
             projection = null;
             Warned.Clear();
+            WarnedUnreadable.Clear();
         }
 
         internal static IReadOnlyList<EntityView> PortsOf(StageLayout layout) =>
@@ -168,7 +175,7 @@ namespace Hackathon26Win07.EditorTools
             if (UpdatePlacements()) sceneView.Repaint();
         }
 
-        static bool IsStale() =>
+        internal static bool IsStale() =>
             ShownViews.Any(pair => pair.Key == null) || Ports.Any(pair => pair.Key == null) ||
             CollectViews().Any(NeedsShow) || CollectLayouts().Any(layout => !HasAllPorts(layout));
 
@@ -218,6 +225,7 @@ namespace Hackathon26Win07.EditorTools
                 projection = new StageProjection(next.Stage);
                 catalog = next;
                 Sprites.Catalog = next;
+                WarnedUnreadable.Clear();
             }
             catch (Exception e) when (e is InvalidDataException || e is ArgumentException)
             {
@@ -225,19 +233,20 @@ namespace Hackathon26Win07.EditorTools
             }
         }
 
-        static void WarnUnreadable(string reason) => Warn(catalog == null
+        static void WarnUnreadable(string reason) => Warn(WarnedUnreadable, catalog == null
             ? $"制作データを読めないので、画像を表示できません: {reason}"
             : $"制作データを読めないので、最後に読めた内容で表示しています: {reason}");
 
-        static void Warn(string message)
+        // 同じ文は1回だけ出す
+        static void Warn(HashSet<string> warned, string message)
         {
-            if (Warned.Add(message)) Debug.LogWarning("[Preview] " + message);
+            if (warned.Add(message)) Debug.LogWarning("[Preview] " + message);
         }
 
         static void Show(EntityView view, Shown shown)
         {
             // 片方だけ残っていると EntityView が作り直せないので、そろえて作り直させる
-            if (!HasChildren(view)) RemoveChildren(view);
+            if (!HasChildren(view)) RemoveChildren(view.transform);
             var slotId = view.SlotId;
             var layer = SortingLayers.ForSlot(slotId);
             if (catalog.Slots.TryGetValue(slotId, out var slot))
@@ -247,11 +256,12 @@ namespace Hackathon26Win07.EditorTools
             }
             else
             {
-                Warn($"{view.name}: visuals.json にスロット {slotId} がありません");
+                Warn(Warned, $"{view.name}: visuals.json にスロット {slotId} がありません");
                 view.Show(new EntityVisual(null, 1f, Vector2.zero, 0f, layer));
             }
             foreach (var child in view.GetComponentsInChildren<Transform>(true))
                 if (IsPreviewChild(child.name)) KeepUnsaved(child.gameObject);
+            shown.Transform = view.transform;
             shown.SlotId = slotId;
             shown.Placed = false;
             ShownViews[view] = shown;
@@ -355,13 +365,14 @@ namespace Hackathon26Win07.EditorTools
             return true;
         }
 
-        // 消えた View と StageLayout の分を片付ける。StageLayout の部品だけが消えたときは、絵が残っている
+        // 消えた View と StageLayout の分を片付ける。部品だけが消えたときは、絵が残っている
         static bool Prune()
         {
             var layouts = Ports.Keys.Where(layout => layout == null).ToList();
             foreach (var layout in layouts) RemovePorts(layout);
-            foreach (var view in ShownViews.Keys.Where(view => view == null).ToList()) ShownViews.Remove(view);
-            return layouts.Count > 0;
+            var views = ShownViews.Keys.Where(view => view == null).ToList();
+            foreach (var view in views) Forget(view);
+            return layouts.Count > 0 || views.Count > 0;
         }
 
         static void ClearScene(Scene scene)
@@ -373,18 +384,22 @@ namespace Hackathon26Win07.EditorTools
         static void ClearViews(Predicate<Component> match)
         {
             foreach (var layout in Ports.Keys.Where(layout => layout == null || match(layout)).ToList()) RemovePorts(layout);
-            foreach (var view in ShownViews.Keys.Where(view => view == null || match(view)).ToList())
-            {
-                ShownViews.Remove(view);
-                if (view != null) RemoveChildren(view);
-            }
+            foreach (var view in ShownViews.Keys.Where(view => view == null || match(view)).ToList()) Forget(view);
         }
 
-        static void RemoveChildren(EntityView view)
+        // 記録から外し、絵を消す。View の部品が先に消えていても、GameObject が残っていれば消す
+        static void Forget(EntityView view)
+        {
+            var target = ShownViews[view].Transform;
+            ShownViews.Remove(view);
+            if (target != null) RemoveChildren(target);
+        }
+
+        static void RemoveChildren(Transform target)
         {
             foreach (var name in new[] { EntityView.VisualName, EntityView.ShadowName })
             {
-                var child = view.transform.Find(name);
+                var child = target.Find(name);
                 if (child != null) Object.DestroyImmediate(child.gameObject);
             }
         }
@@ -392,6 +407,8 @@ namespace Hackathon26Win07.EditorTools
         // 表示済みの View と、前回の配置の計算に使った入力
         sealed class Shown
         {
+            // View の部品だけが消えても、残った絵をたどれるように持つ
+            public Transform Transform;
             public string SlotId;
             // 受け渡し口の絵のときだけ入る。StageLayout が先に消えても、口の絵だったことは変わらない
             public StageLayout Layout;
