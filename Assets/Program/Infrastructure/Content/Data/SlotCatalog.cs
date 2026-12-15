@@ -29,6 +29,13 @@ namespace Hackathon26Win07.Infrastructure.Content
                 [GameSlotIds.KnobGrip] = (600, 600),
                 [GameSlotIds.Check] = (92, 86),
                 [GameSlotIds.Star] = (132, 132),
+                [GameSlotIds.LabelTime] = (281, 79),
+                [GameSlotIds.LabelScore] = (151, 79),
+                [GameSlotIds.StepRowDone] = (936, 101),
+                [GameSlotIds.GaugeSmallFrame] = (491, 55),
+                [GameSlotIds.GaugeSmallFillDone] = (471, 34),
+                [GameSlotIds.KnobLit] = (720, 720),
+                [GameSlotIds.ThermometerBracket] = (35, 155),
             };
 
         // グラフィック発注書 4・5章「サイズの目安」。単位は原画のピクセル。

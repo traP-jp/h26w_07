@@ -20,7 +20,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             CommonSlotIds.TitleButtonSelected, CommonSlotIds.TitleButtonPressed, CommonSlotIds.TitleButtonDisabled,
             GameSlotIds.PanelScore, GameSlotIds.PanelCustomer, GameSlotIds.BalloonWide, GameSlotIds.StepRow,
             GameSlotIds.GaugeFrame, GameSlotIds.GaugeFill, GameSlotIds.GaugeFillDone, GameSlotIds.KnobGripSide,
-            GameSlotIds.KnobGrip, GameSlotIds.Check, GameSlotIds.Star
+            GameSlotIds.KnobGrip, GameSlotIds.Check, GameSlotIds.Star,
+            GameSlotIds.LabelTime, GameSlotIds.LabelScore, GameSlotIds.StepRowDone, GameSlotIds.GaugeSmallFrame,
+            GameSlotIds.GaugeSmallFillDone, GameSlotIds.KnobLit, GameSlotIds.ThermometerBracket
         };
 
         static readonly string[] DishIds = { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
@@ -67,6 +69,13 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(GameSlotIds.KnobGrip, "ui.knob.grip", 600, 600)]
         [TestCase(GameSlotIds.Check, "ui.check", 92, 86)]
         [TestCase(GameSlotIds.Star, "ui.star", 132, 132)]
+        [TestCase(GameSlotIds.LabelTime, "ui.label.time", 281, 79)]
+        [TestCase(GameSlotIds.LabelScore, "ui.label.score", 151, 79)]
+        [TestCase(GameSlotIds.StepRowDone, "ui.step_row.done", 936, 101)]
+        [TestCase(GameSlotIds.GaugeSmallFrame, "ui.gauge_small.frame", 491, 55)]
+        [TestCase(GameSlotIds.GaugeSmallFillDone, "ui.gauge_small.fill_done", 471, 34)]
+        [TestCase(GameSlotIds.KnobLit, "ui.knob.lit", 720, 720)]
+        [TestCase(GameSlotIds.ThermometerBracket, "ui.thermometer.bracket", 35, 155)]
         public void DefinesTheIdAndDummySize(string constant, string id, int width, int height)
         {
             Assert.That(constant, Is.EqualTo(id));
@@ -85,7 +94,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(read);
             var catalog = new GameContent(data, "normal").Catalog;
             var sizes = SlotCatalog.GetDummySizes(DishIds);
-            Assert.That(catalog.Slots.Count, Is.EqualTo(58));
+            Assert.That(catalog.Slots.Count, Is.EqualTo(65));
             foreach (var id in removed)
             {
                 var slot = catalog.Slots[id];
@@ -126,7 +135,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(issues.Where(issue => issue.Severity == ContentSeverity.Error), Is.Empty);
                 // 書式を固定する3件。
                 var paths = new List<string> { "ui['panel.window']", "ui.tape", "title['button.selected']" };
-                // 17個すべて。
+                // 24個すべて。
                 paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
                 foreach (var key in paths.Distinct())
                 {
