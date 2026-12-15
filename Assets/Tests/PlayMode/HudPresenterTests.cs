@@ -114,8 +114,22 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
+        public void W16_04_焦げて失敗すると鍋が空になり表情が通常に戻るので警告の台詞も消える()
+        {
+            // Core は失敗が確定すると鍋の皿を空にし、HudUseCase.Face は通常の表情を返す。
+            // 実際の流れは「警告 → 通常の表情＋怒りの反応」の順になる
+            _handler.HudValue.Value = Display(face: PotFace.Normal);
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            _handler.HudValue.Value = Display(remainingTicks: 11, face: PotFace.Normal,
+                reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [Test]
         public void W16_04_客の反応が失敗でも焦げ警告の台詞は消さない()
         {
+            // 表示値の組が警告の表情＋失敗の反応になったときの念のための守り（実際の Core からは出ない）
             _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
             _handler.HudValue.Value = Display(remainingTicks: 11, face: PotFace.NearBurnWarning,
                 reactionId: ReactionIds.Angry);
