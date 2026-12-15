@@ -70,7 +70,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W09_05_停止中に押したまま再開しても押下は増えず_再押下で1回()
         {
             // KnobReportHistory.Current は InputTestFixture が入力を作り直す前に作られ、このテストの機器の通知を受け取らない。
-            // 押したままの追跡が働くことを確かめるため、テスト用の入力設定から履歴を作って View に渡す。
+            // 実際のフレーム送りでも、付け直し後の押したままの追跡が働くことを確かめるため、
+            // テスト用の入力設定から履歴を作って View に渡す。Scope をまたいだ履歴の共有は EditMode のテストの担当。
             using var history = new KnobReportHistory(source.FindAction("Fire/Knob", true));
             var keyboard = InputSystem.AddDevice<Keyboard>();
             var handler = new RecordingInputHandler();
@@ -93,7 +94,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(handler.PotMoves[0].X, Is.EqualTo(1));
             Assert.That(handler.Interacts, Is.EqualTo(1));
 
-            // 左Shift を押したまま再開する。受付を止めて戻す場合（Disable→Enable）も、押したままのボタンを押下にしない。
+            // 左Shift を押したまま受付を止めて戻す（Disable→Enable）。Button の Action は有効化のときに押されているだけでは
+            // performed しないので、押下は増えない。ここは押したままの印（IsHeld）の確認ではなく、再開しても押下が増えないことの確認。
             Time.timeScale = 1;
             view.Disable();
             yield return null;
@@ -109,11 +111,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(handler.Interacts, Is.EqualTo(2));
 
             // 左Shift を押したまま機器を付け直す。付け直した後の最初の報告で押されている左Shift は押したままの扱いで、
-            // 押下にしない。共有した履歴が働かないと、ここで押下が増える。
+            // 押下にしない。押したままの追跡（IsHeld）が働かないと、ここで押下が増える。
             InputSystem.RemoveDevice(keyboard);
             yield return null;
             InputSystem.AddDevice(keyboard);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+            yield return null;
+            yield return null;
+            Assert.That(handler.Interacts, Is.EqualTo(2));
+
+            // 押したままの印が付いた状態で受付を止めて戻しても、押下は増えない。
+            view.Disable();
+            yield return null;
+            view.Enable();
             yield return null;
             yield return null;
             Assert.That(handler.Interacts, Is.EqualTo(2));
