@@ -172,6 +172,10 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
                 Assert.That(Mathf.Sign(right.x * up.y - right.y * up.x), Is.EqualTo(i < 3 ? -1f : 1f), $"口{i} の裏返し");
                 Assert.That(up.y, Is.Positive, $"口{i} は上下には裏返らない");
+                // 人間の口の絵は最初から斜めの立体なので、置いた場所の傾き・せん断はかけない
+                Assert.That(right.y, Is.EqualTo(0f).Within(1e-4f), $"口{i} 横軸は水平");
+                Assert.That(up.x, Is.EqualTo(0f).Within(1e-4f), $"口{i} 縦軸は垂直");
+                Assert.That(Mathf.Abs(right.x), Is.EqualTo(up.y).Within(1e-4f), $"口{i} 縦横の倍率");
 
                 var bounds = art.GetComponent<SpriteRenderer>().sprite.bounds;
                 var ground = art.TransformPoint(bounds.min + Vector3.Scale(bounds.size, new Vector3(pivot.X, pivot.Y)));

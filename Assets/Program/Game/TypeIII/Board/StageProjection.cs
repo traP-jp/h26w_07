@@ -217,13 +217,21 @@ namespace Hackathon26Win07.Game.TypeIII
         }
 
         // スロット slotId の絵を位置 logical に置くときの歪み。盤面に絵を描くところは、これを使う。
-        // 受け渡し口の絵と強調は1種類で、右の納品口の向きに描いてある（D07 5章）。
-        // 左半分に置いた口では、接地点を軸に横だけ裏返してから、その位置の歪みをかける（M × diag(−1, 1)）
+        //
+        // 受け渡し口の箱と強調（port・port_highlight）は、人間の絵が最初から斜めの立体として描いてあるので、
+        // 位置の歪み（傾き・せん断）をかけない。奥ほど小さくなる拡大率だけを、縦横同じ値でかける。
+        // 拡大率は、作画の基準位置と置いた位置での、右へ1ユニットの画面上の長さの比（左右方向の大きさの変化）。
+        // 絵は1種類で右の納品口の向きに描いてある（D07 5章）。左半分に置いた口では、接地点を軸に横だけ裏返す。
+        // 口以外の絵は、位置の歪み M（12.2）をそのままかける
         public Linear2 Distortion(string slotId, Vector2 logical)
         {
-            var distortion = Distortion(logical);
-            var mirrored = (slotId == GameSlotIds.Port || slotId == GameSlotIds.PortHighlight) && logical.x < Board.x / 2f;
-            return mirrored ? distortion * Linear2.Scale(-1f, 1f) : distortion;
+            if (slotId != GameSlotIds.Port && slotId != GameSlotIds.PortHighlight)
+            {
+                return Distortion(logical);
+            }
+            var scale = Jacobian(logical).Column0Length / Jacobian(ArtAnchor).Column0Length;
+            var mirrored = logical.x < Board.x / 2f;
+            return Linear2.Scale(mirrored ? -scale : scale, scale);
         }
 
         void Project(double x, double z, out double worldX, out double worldY)

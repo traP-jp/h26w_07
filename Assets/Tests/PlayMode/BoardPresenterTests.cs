@@ -330,23 +330,33 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 foreach (var key in new[] { $"port.{i}", $"port.{i}.highlight" })
                 {
-                    AssertArt(key, positions[i], PortPivot, mirrored: i < 3);
+                    AssertArt(key, positions[i], PortPivot, mirrored: i < 3, upright: true);
                 }
             }
-            // 鍋・火・虫は、左半分にあっても反転しない
+            // 鍋・火・虫は、左半分にあっても反転せず、今までどおり位置に応じて歪む
             AssertArt("pot", PotAt, DefaultPivot, mirrored: false, elevation: 0.5f);
             AssertArt("fire", fire, DefaultPivot, mirrored: false);
             AssertArt("hazard.1", new Vec2(0.5f, 3), DefaultPivot, mirrored: false);
         }
 
         // 100×100 px（1×1 ユニット）の絵の接地点と四隅が、足元を基準に「裏返し → 歪み M」をかけた位置にあること。
-        // 接地点は中央から外してあるので、画像の中心を軸に反転したときは足元からずれて落ちる
-        void AssertArt(string key, Vec2 at, Vector2F pivot, bool mirrored, float elevation = 0f)
+        // 接地点は中央から外してあるので、画像の中心を軸に反転したときは足元からずれて落ちる。
+        // upright の絵（受け渡し口の箱と強調）は、傾きもせん断もかけず、左右の大きさの比だけを縦横同じにかける
+        void AssertArt(string key, Vec2 at, Vector2F pivot, bool mirrored, float elevation = 0f, bool upright = false)
         {
             var projection = Projection();
             var logical = new Vector2(at.X, at.Z);
             var foot = projection.ToWorld(logical);
             var distortion = projection.Distortion(logical);
+            if (upright)
+            {
+                // 作画の基準位置での 1 ユニットの幅との比（画面上の長さ）
+                var width = (projection.ToWorld(logical + Vector2.right) - foot).magnitude;
+                var anchor = projection.ToWorld(projection.ArtAnchor);
+                var anchorWidth = (projection.ToWorld(projection.ArtAnchor + Vector2.right) - anchor).magnitude;
+                var scale = width / anchorWidth;
+                distortion = new Linear2(scale, 0f, 0f, scale);
+            }
             var art = Art(View(key)).transform;
             Assert.That(Vector2.Distance(View(key).transform.position, foot), Is.LessThan(Tolerance), key + " の足元");
             foreach (var point in new[]

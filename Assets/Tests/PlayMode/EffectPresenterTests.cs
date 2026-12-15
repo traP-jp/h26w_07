@@ -212,6 +212,14 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var art = entity.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
                 var foot = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(x, z));
                 Assert.That(art.TransformVector(Vector3.right).x, mirrored ? Is.Negative : Is.Positive, $"z={z}");
+                if (kind != EffectKind.BugBurned)
+                {
+                    // 口の強調は傾きもせん断もせず、縦横同じ倍率になる（左右は向きだけが違う）
+                    Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
+                    Assert.That(right.y, Is.EqualTo(0f).Within(1e-4f), $"z={z} 横軸は水平");
+                    Assert.That(up.x, Is.EqualTo(0f).Within(1e-4f), $"z={z} 縦軸は垂直");
+                    Assert.That(Mathf.Abs(right.x), Is.EqualTo(up.y).Within(1e-4f), $"z={z} 縦横の倍率");
+                }
                 Assert.That(Vector2.Distance(entity.transform.position, foot), Is.LessThan(1e-4f), $"z={z} の足元");
             }
         }
