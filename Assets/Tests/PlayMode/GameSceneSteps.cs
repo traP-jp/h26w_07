@@ -43,7 +43,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             IEnumerable<Scene> Scenes() => Enumerable.Range(0, SceneManager.sceneCount).Select(i => SceneManager.GetSceneAt(i));
             float deadline = Time.realtimeSinceStartup + 10;
             while (Scenes().Any(scene => !scene.isLoaded) && Time.realtimeSinceStartup < deadline) yield return null;
-            SceneManager.SetActiveScene(SceneManager.CreateScene($"W30.Empty-{Guid.NewGuid():N}"));
+            SceneManager.SetActiveScene(SceneManager.CreateScene($"GameSceneSteps.Empty-{Guid.NewGuid():N}"));
             foreach (var scene in Scenes().Where(s => s.isLoaded && (s.name is "Start" or "Game" or "Result")).ToArray())
                 yield return SceneManager.UnloadSceneAsync(scene);
         }

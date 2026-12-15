@@ -17,7 +17,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-using UnityEngine.UIElements;
+using UnityEngine.UI;
 using VContainer;
 using VContainer.Unity;
 using Object = UnityEngine.Object;
@@ -132,6 +132,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(qualityB, Is.Not.EqualTo(qualityA));
             Assert.That(best.Get(), Is.EqualTo(a.Score));
 
+            // A は終了しているので、Core の側でも止まる。Driver の停止の抜けは W30-02 の再開要求で検出する
             for (int i = 0; i < 2; i++) oldDriver.Advance(1d / GameRules.TicksPerSecond);
             Assert.That(updatesA, Is.EqualTo(updatesAtEnd), "破棄した A の World が配信されました。");
             Assert.That(oldSimulation.Current, Is.SameAs(finishedA), "破棄した A の Core が更新されました。");
@@ -191,8 +192,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Watch("Status", output.Status);
             Watch("Events", output.Events);
             Watch("Hud", game.Resolve<IHudHandler>().Hud);
+            Watch("MenuOpen", game.Resolve<IHudHandler>().MenuOpen);
             Watch("Board", game.Resolve<IBoardHandler>().Board);
             Watch("Effects", game.Resolve<IEffectHandler>().Effects);
+            Watch("CookingLoop", game.Resolve<IEffectHandler>().CookingLoop);
             var oldControl = game.Resolve<IGameControl>();
             var oldDriver = game.Resolve<FixedTickDriver>();
             var oldSimulation = game.Resolve<GameSimulation>();
@@ -202,8 +205,8 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             Assert.That(first == null, Is.True);
             AssertNothingRecorded();
-            Assert.That(closed, Is.EquivalentTo(new[] { "World", "Status", "Events", "Hud", "Board", "Effects" }),
-                "退出後に完了した配信");
+            Assert.That(closed, Is.EquivalentTo(new[]
+                { "World", "Status", "Events", "Hud", "MenuOpen", "Board", "Effects", "CookingLoop" }), "退出後に完了した配信");
             Assert.That(oldViews.Count(view => view != null), Is.Zero, "退出後に残った旧い View");
             AssertViews(0);
             Assert.That(Count<EntityView>(), Is.Zero);
@@ -274,7 +277,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             if (sink != null) builder.RegisterInstance<IGameResultSink>(sink);
         }));
 
-        // Root の保持している結果と、結果画面が使う実 Handler の値の両方を、営業の最後の成績と照らす
+        // Root の保持している結果、実 Handler の値、画面の各欄の文字を、営業の最後の成績と照らす
         static string AssertResult(IResultQuery query, GameStatistics expected, int previousBest, int currentBest, bool isNewRecord)
         {
             Assert.That(query.TryGetLatest(out var snapshot), Is.True);
@@ -282,6 +285,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(handler.TryGetLatest(out var display), Is.True);
             Check("IResultQuery", snapshot.Result.Statistics, snapshot.HighScore);
             Check("IResultHandler", display.Statistics, display.HighScore);
+            Assert.That(ResultScreen.Value("Score"), Is.EqualTo(expected.Score.ToString()), "画面の得点");
+            Assert.That(ResultScreen.Value("Success"), Is.EqualTo(expected.SuccessCount.ToString()), "画面の成功数");
+            Assert.That(ResultScreen.Value("Failure"), Is.EqualTo(expected.FailureCount.ToString()), "画面の失敗数");
+            Assert.That(ResultScreen.Value("AverageQuality"), Is.EqualTo(display.AverageQualityText), "画面の平均品質");
+            Assert.That(ResultScreen.Value("HighScore"), Is.EqualTo(currentBest.ToString()), "画面の最高得点");
             return display.AverageQualityText;
 
             void Check(string source, GameStatistics actual, HighScoreUpdate highScore)
@@ -335,30 +343,23 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
-        // B10 の仮の結果画面の操作。#154 の後はここを ResultView の操作に替える
+        // 結果画面（ResultView）の操作と、表示している文字の読み取り
         static class ResultScreen
         {
-            static Button Back()
+            static ResultView View => Object.FindFirstObjectByType<ResultView>();
+
+            internal static IEnumerator WaitUntilShown()
             {
-                var document = Object.FindFirstObjectByType<UIDocument>();
-                return document == null ? null : document.rootVisualElement?.Q<Button>("return-start");
+                yield return GameSceneSteps.WaitUntil(() => SceneManager.GetActiveScene().name == "Result" && View != null,
+                    "結果画面が開きません。");
+                yield return null; // 表示値の反映と、ボタンのレイキャストが有効になるまで待つ
             }
 
-            internal static IEnumerator WaitUntilShown() => GameSceneSteps.WaitUntil(() =>
-            {
-                if (SceneManager.GetActiveScene().name != "Result") return false;
-                var scope = Object.FindFirstObjectByType<ResultLifetimeScope>();
-                return scope != null && scope.Container != null && Back() is { } back && back.worldBound.width > 0;
-            }, "結果画面が開きません。");
+            internal static string Value(string name) =>
+                View.GetComponentsInChildren<Text>().Single(text => text.name == name).text;
 
-            internal static void ReturnToTitle()
-            {
-                var back = Back();
-                Assert.That(back.enabledInHierarchy, Is.True);
-                using var submit = NavigationSubmitEvent.GetPooled();
-                submit.target = back;
-                back.SendEvent(submit);
-            }
+            internal static void ReturnToTitle() =>
+                GameSceneSteps.ClickAtCenter(View.GetComponentInChildren<Button>());
         }
     }
 }

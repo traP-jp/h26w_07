@@ -145,7 +145,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             AssertFire(weakened: true);
 
             // 弱体中は、虫が炎に触れ続けても焼けない
-            _player.ChaseBugs(IsTouchingBug, (int)ice.FireTicks - 60, "弱体中に火が虫に届きません。");
+            // 誤って焼けると虫はその Tick に消える。追い続けず、焼却として落とす
+            _player.ChaseBugs(() => IsTouchingBug() || _burned.Any(e => e.Tick >= hit.Tick),
+                (int)ice.FireTicks - 60, "弱体中に火が虫に届きません。");
+            AssertNoBurnSinceHit();
             int weakBug = _player.Find(HazardKinds.Bug).Value.Id;
             for (int i = 0; i < 30; i++)
             {
@@ -215,12 +218,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             var burn = _burned.First(e => e.Tick > hit.Tick);
             long recovery = hit.Tick + ice.PotTicks;
             Assert.That(burn.Tick, Is.LessThan(recovery));
-            Assert.That(_player.World.Fire.Chilled, Is.False);
+            AssertFire(weakened: false);
             Assert.That(_player.World.Fire.FlameStage, Is.EqualTo(MaxStage));
             AssertRequestMatches(burn);
 
             // 虫を焼いた時点で冷却が続いていたことを、終わる Tick に温度が戻ることで確かめる
             _player.Advance(() => PlayedTicks >= recovery - 1, (int)ice.PotTicks, "冷却の最後の Tick まで進みません。");
+            AssertFire(weakened: false);
             float cooled = _player.World.Pot.Temperature;
             _player.Tick();
             Assert.That(_player.World.Pot.Temperature, Is.EqualTo(cooled + ice.Cooling).Within(0.01f));
