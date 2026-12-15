@@ -135,6 +135,16 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test, Description("W39-03 の検証表示")]
         public void ValidationDistinguishesMissingImageFromMissingSlot()
         {
+            int CleanSections() => root.Query<Label>().ToList().Count(label => label.text == "エラー・警告なし");
+            // W38 の見本が意図的に持つ画像欠落と Tick 丸めの警告を、試験用コピーで解消する。
+            ContentStore.Edit(data =>
+            {
+                data.Visuals.Dish["fried_rice"]["cooking"].Image = null;
+                data.Balance.Core.Customer.ReactionSec = 0.5m;
+            });
+            Assert.That(ContentStore.SaveAll(), Is.True);
+            Click("検証");
+            Assert.That(CleanSections(), Is.EqualTo(2), "画像未割当の情報は警告に含めない");
             Click("画像");
             root.Q<TextField>("kitchen.pot.image").value = "kitchen/pot.png";
             Click("save-all");
@@ -142,6 +152,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(root.Query<HelpBox>().ToList().Any(box =>
                 box.messageType == HelpBoxMessageType.Warning && box.text.Contains("missing-image") &&
                 box.text.Contains("kitchen.pot.image")), Is.True);
+            Assert.That(CleanSections(), Is.EqualTo(1), "画像欠落は保存済みの側だけに警告");
 
             ContentStore.Edit(data => data.Visuals.Kitchen.Remove("pot"));
             Assert.That(root.Query<HelpBox>().ToList().Any(box =>
@@ -161,11 +172,21 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(ContentStore.AnyDirty, Is.False);
         }
 
+        [Test, Description("W39-05")]
+        public void IndividualSaveDialogWarnsAboutAllUnsavedFiles()
+        {
+            var error = new ContentConflictException(new[] { ContentFiles.Text });
+            Assert.That(ContentStore.ConflictMessage(error), Does.Contain(ContentFiles.Text)
+                .And.Contain("料理・画像・文言").And.Contain("すべての未保存の編集を破棄").And.Contain("全ファイル"));
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         [Description("W39-04、W39-05")]
         public void ExternalChangeSurvivesCancellationAndReload(bool notify)
         {
+            var original = ContentStore.Current.Balance.Core.HeatLevels.Mid.MinTemp;
+            root.Q<FloatField>("core.heatLevels.mid.minTemp").value = 122;
             Click("文言");
             root.Q<TextField>(NameKey).value = "未保存";
             var path = PathOf(ContentFiles.Text);
@@ -174,10 +195,13 @@ namespace Hackathon26Win07.Tests.EditMode
             if (notify) ContentStore.OnFilesChanged();
             else Click("save", Row(ContentFiles.Text, NameKey));
             Click("cancel");
+            Assert.That(ContentStore.Current.Balance.Core.HeatLevels.Mid.MinTemp, Is.EqualTo(122));
+            Assert.That(ContentStore.ReadSaved().Balance.Core.HeatLevels.Mid.MinTemp, Is.EqualTo(original));
             Assert.That(root.Q<TextField>(NameKey).value, Is.EqualTo("未保存"));
             Click("save-all");
             Assert.That(File.ReadAllText(path), Is.EqualTo(external));
             Click("reload");
+            Assert.That(ContentStore.Current.Balance.Core.HeatLevels.Mid.MinTemp, Is.EqualTo(original));
             Assert.That(root.Q<TextField>(NameKey).value, Is.EqualTo("外部の変更"));
             Assert.That(ContentStore.AnyDirty, Is.False);
         }

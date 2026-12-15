@@ -117,7 +117,6 @@ namespace Hackathon26Win07.EditorTools
                         ContentFiles.Visuals => ContentJson.ToBytes(data.Visuals),
                         _ => ContentJson.ToBytes(data.Text)
                     });
-                    if (issues.Count == 0) fields.Add(new Label("エラー・警告なし"));
                     fields.Add(ContentFields.Validation(issues));
                     fields.Add(new Label("保存済みのファイルと画像"));
                     fields.Add(ContentFields.Validation(ContentValidator.ValidateDirectory(directory)));

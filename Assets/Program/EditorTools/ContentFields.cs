@@ -178,6 +178,7 @@ namespace Hackathon26Win07.EditorTools
         public static VisualElement Validation(IEnumerable<ContentIssue> issues)
         {
             var root = new VisualElement();
+            bool hasErrorOrWarning = false;
             foreach (var issue in issues)
             {
                 var type = issue.Severity switch
@@ -186,10 +187,12 @@ namespace Hackathon26Win07.EditorTools
                     ContentSeverity.Warning => HelpBoxMessageType.Warning,
                     _ => HelpBoxMessageType.Info
                 };
+                if (type != HelpBoxMessageType.Info) hasErrorOrWarning = true;
                 string line = issue.Line > 0 ? $":{issue.Line}" : "";
                 string target = $"{issue.File}{line} {issue.Key}".TrimEnd();
                 root.Add(new HelpBox($"{target}\n[{issue.Code}] {issue.Message}", type));
             }
+            if (!hasErrorOrWarning) root.Insert(0, new Label("エラー・警告なし"));
             return root;
         }
     }

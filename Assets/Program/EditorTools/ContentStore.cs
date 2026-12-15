@@ -180,6 +180,12 @@ namespace Hackathon26Win07.EditorTools
             }
         }
 
+        internal const string ReloadWarning =
+            "再読込すると、料理・画像・文言のすべての未保存の編集を破棄し、全ファイルを読み直します。";
+
+        internal static string ConflictMessage(ContentConflictException error) =>
+            $"{error.Message}ため、保存しませんでした。\n\n{ReloadWarning}";
+
         static bool Write(Action save, IEnumerable<string> files)
         {
             var targets = files.Distinct().ToList();
@@ -199,8 +205,7 @@ namespace Hackathon26Win07.EditorTools
                 Changed?.Invoke();
                 // テスト用の一時フォルダではダイアログを開かず、キャンセルとして編集を残す。
                 if (ProjectDirectory && EditorUtility.DisplayDialog("外部で変更されています",
-                        $"{e.Message}ため、保存しませんでした。\n\nファイルから読み込み直しますか？（未保存の編集は捨てます）",
-                        "読み込み直す", "キャンセル"))
+                        ConflictMessage(e), "すべて破棄して再読込", "キャンセル"))
                 {
                     Reload();
                 }
