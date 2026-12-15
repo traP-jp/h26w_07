@@ -28,7 +28,7 @@
   },
   "field": {
     "backdrop": {
-      "image": "field/backdrop_b_mock.jpg",
+      "image": "field/backdrop_kurabe_mock.jpg",
       "scale": 1,
       "pivot": [
         0.5,
@@ -83,13 +83,35 @@
       "shadow": false
     },
     "port_highlight": {
-      "image": "field/port_highlight_mock.png",
+      "image": "field/port_highlight_kurabe_mock.png",
       "scale": 0.8,
       "pivot": [
         0.4189,
         0.0495
       ],
       "order": 2,
+      "elevation": 0,
+      "shadow": false
+    },
+    "port_marker": {
+      "image": "field/port_marker_kurabe_mock.png",
+      "scale": 0.8,
+      "pivot": [
+        0.4189,
+        0.0495
+      ],
+      "order": 3,
+      "elevation": 0,
+      "shadow": false
+    },
+    "port_marker_left": {
+      "image": "field/port_marker_left_kurabe_mock.png",
+      "scale": 0.8,
+      "pivot": [
+        0.5811,
+        0.0495
+      ],
+      "order": 3,
       "elevation": 0,
       "shadow": false
     }
