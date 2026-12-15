@@ -19,6 +19,7 @@ using Hackathon26Win07.Settings;
 using NUnit.Framework;
 using R3;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -231,7 +232,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 void Tick() => driver.Advance(1d / GameRules.TicksPerSecond);
                 void Keys(params Key[] keys)
                 {
-                    InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(keys));
+                    InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
                     InputSystem.Update();
                     Tick();
                 }
@@ -686,11 +687,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator W33_ResultRetryUsesInteractWithoutRecordingTwice()
         {
-            var input = new InputTestFixture();
-            input.Setup();
+            // 本番 Game の UI が参照する機器を入れ替えず、再試行用のキーボードだけを追加する。
+            var keyboard = InputSystem.AddDevice<Keyboard>();
             try
             {
-                var keyboard = InputSystem.AddDevice<Keyboard>();
+                InputSystem.EnableDevice(keyboard);
                 root.Transitions.Enqueue(SceneTransitionResult.Failed);
                 root.Transitions.Enqueue(SceneTransitionResult.Canceled);
                 using (LifetimeScope.Enqueue(builder =>
@@ -712,10 +713,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 void Interact()
                 {
                     int before = presses;
-                    input.Press(keyboard.leftShiftKey);
-                    InputSystem.Update();
-                    input.Release(keyboard.leftShiftKey);
-                    InputSystem.Update();
+                    InputState.Change(keyboard, new KeyboardState(Key.LeftShift), InputUpdateType.Dynamic);
+                    InputState.Change(keyboard, new KeyboardState(), InputUpdateType.Dynamic);
                     Assert.That(presses, Is.EqualTo(before + 1));
                 }
                 Interact();
@@ -745,7 +744,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             finally
             {
                 if (scope) scope.Dispose();
-                input.TearDown();
+                InputSystem.RemoveDevice(keyboard);
             }
         }
 

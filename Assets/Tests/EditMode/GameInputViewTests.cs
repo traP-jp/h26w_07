@@ -74,6 +74,16 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(handler.Interacts, Is.EqualTo(2));
         }
 
+        static void QueueScroll(Mouse mouse, float y) =>
+            InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0, y) });
+
+        static float Sum(List<float> values)
+        {
+            var total = 0f;
+            foreach (var value in values) total += value;
+            return total;
+        }
+
         const float Tolerance = 1e-6f;
 
         RecordingInputHandler handler;
@@ -85,6 +95,7 @@ namespace Hackathon26Win07.Tests.EditMode
             currentTime = 1;
             InputSystem.RegisterLayout<TestKnob>();
             InputSystem.RegisterLayout<TestKnobPad>();
+            InputSystem.RegisterLayout<TestResetPad>();
             handler = new RecordingInputHandler();
         }
 
@@ -222,6 +233,70 @@ namespace Hackathon26Win07.Tests.EditMode
             QueueKeyByteDelta(keyboard, Key.Escape, Key.RightArrow);
             InputSystem.Update();
             Assert.That(handler.TogglePauses, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void W09_02_機器をリセットしたら_押したままの印を外し_続く左Shiftの押下は1回届く()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            presenter.Start();
+
+            Press(keyboard.leftShiftKey);
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+
+            // 左Shift を押したまま付け直す。付け直した後の最初の報告で押されているので、押したままの印が付く。
+            InputSystem.RemoveDevice(keyboard);
+            InputSystem.Update();
+            InputSystem.AddDevice(keyboard);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow, Key.LeftShift));
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1), "付け直した後に押したままの左Shiftは押下にしない");
+
+            // 機器のリセット（キーボードは HardReset）は状態を既定値に戻す。この書き込みは onEvent を通らず、
+            // 離したことが報告で届かない。
+            InputSystem.ResetDevice(keyboard);
+            InputSystem.Update();
+            Assert.That(keyboard.leftShiftKey.CheckStateIsAtDefault(), Is.True);
+
+            Press(keyboard.leftShiftKey);
+            Assert.That(handler.Interacts, Is.EqualTo(2), "リセットの後の本当の押下は捨てない");
+        }
+
+        [Test]
+        public void W09_02_一部を残すリセットでも_押したままの印を外し_続く押下は1回届く()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            // リセットで値を残すコントロール（dontReset）を持つ機器は、ResetDevice が SoftReset になる。
+            var pad = InputSystem.AddDevice<TestResetPad>();
+            presenter.Start();
+
+            InputSystem.QueueStateEvent(pad, new TestResetPadState { button = 1 });
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1));
+
+            // 押したまま付け直す。付け直した後の最初の報告で押されているので、押したままの印が付く。
+            InputSystem.RemoveDevice(pad);
+            InputSystem.Update();
+            InputSystem.AddDevice(pad);
+            InputSystem.QueueStateEvent(pad, new TestResetPadState { button = 1 });
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(1), "付け直した後に押したままのボタンは押下にしない");
+
+            var changes = new List<InputDeviceChange>();
+            System.Action<InputDevice, InputDeviceChange> record = (device, change) => changes.Add(change);
+            InputSystem.onDeviceChange += record;
+            try { InputSystem.ResetDevice(pad); }
+            finally { InputSystem.onDeviceChange -= record; }
+            InputSystem.Update();
+            Assert.That(changes, Is.EqualTo(new[] { InputDeviceChange.SoftReset }));
+            Assert.That(pad.button.CheckStateIsAtDefault(), Is.True);
+
+            InputSystem.QueueStateEvent(pad, new TestResetPadState { button = 1 });
+            InputSystem.Update();
+            Assert.That(handler.Interacts, Is.EqualTo(2), "SoftReset の後の本当の押下は捨てない");
         }
 
         [Test]
@@ -475,6 +550,147 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void 同じ更新でホイールの報告が分かれて届いても_量を二重に数えない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            presenter.Start();
+
+            // マウスの scroll は更新の中で足し込まれる。間にキーボードの報告が挟まると、
+            // Input System は2つのマウスの報告を1つにまとめず、1 と 2 の2回 performed になる。
+            QueueScroll(mouse, 1);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow));
+            QueueScroll(mouse, 1);
+            InputSystem.Update();
+
+            Assert.That(handler.Wheels, Has.Count.EqualTo(1), "更新の最後に1回だけ渡す");
+            Assert.That(handler.Wheels[0], Is.EqualTo(GameInputPresenter.PowerPerWheelNotch * 2).Within(Tolerance));
+        }
+
+        [Test]
+        public void 同じ更新でホイールの正負が打ち消し合えば_何も渡さない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            presenter.Start();
+
+            QueueScroll(mouse, 1);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow));
+            QueueScroll(mouse, -1);
+            InputSystem.Update();
+
+            Assert.That(handler.Wheels, Is.Empty);
+        }
+
+        [Test]
+        public void ホイールの量は次の更新に持ち越さず_受付を止めている間の分は再開後に渡さない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var mouse = InputSystem.AddDevice<Mouse>();
+            presenter.Start();
+
+            QueueScroll(mouse, 1);
+            InputSystem.Update();
+            InputSystem.Update();
+            Assert.That(Sum(handler.Wheels), Is.EqualTo(GameInputPresenter.PowerPerWheelNotch).Within(Tolerance));
+
+            QueueScroll(mouse, 1);
+            InputSystem.Update();
+            Assert.That(Sum(handler.Wheels), Is.EqualTo(GameInputPresenter.PowerPerWheelNotch * 2).Within(Tolerance));
+
+            // 受付を止めている間の分は、再開後に渡さない。
+            view.Disable();
+            QueueScroll(mouse, 1);
+            InputSystem.Update();
+            view.Enable();
+            InputSystem.Update();
+            Assert.That(Sum(handler.Wheels), Is.EqualTo(GameInputPresenter.PowerPerWheelNotch * 2).Within(Tolerance));
+        }
+
+        [Test]
+        public void 更新の途中で受付を止めると_まだ渡していないホイールの量を捨てる()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var mouse = InputSystem.AddDevice<Mouse>();
+            // View より先に登録した onAfterUpdate は、View の onAfterUpdate より先に呼ばれる。
+            // ホイールを読んだ後、View が量を渡す前に受付を止める（View の呼び出しの解除は更新の後に反映されるため、
+            // 止めた更新でも View の onAfterUpdate は呼ばれる。止めたときに量を捨てていなければ、ここで渡してしまう）。
+            var stopped = false;
+            System.Action stopOnce = () =>
+            {
+                if (stopped) return;
+                stopped = true;
+                view.Disable();
+            };
+            InputSystem.onAfterUpdate += stopOnce;
+            try
+            {
+                presenter.Start();
+
+                QueueScroll(mouse, 1);
+                InputSystem.Update();
+                Assert.That(stopped, Is.True);
+                Assert.That(handler.Wheels, Is.Empty);
+
+                view.Enable();
+                InputSystem.Update();
+                Assert.That(handler.Wheels, Is.Empty);
+            }
+            finally
+            {
+                InputSystem.onAfterUpdate -= stopOnce;
+            }
+        }
+
+        [Test]
+        public void 更新の途中で受付を止めると_その更新では方向とつまみを渡さない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var knob = InputSystem.AddDevice<TestKnob>();
+            // View より先に登録した onAfterUpdate は View より先に呼ばれる。止めた更新でも、
+            // 呼び出しの解除は更新の後に反映されるので、View の onAfterUpdate は呼ばれる。
+            var stopNext = false;
+            System.Action stopOnce = () =>
+            {
+                if (!stopNext) return;
+                stopNext = false;
+                view.Disable();
+            };
+            InputSystem.onAfterUpdate += stopOnce;
+            try
+            {
+                presenter.Start();
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.RightArrow));
+                InputSystem.QueueStateEvent(knob, new TestKnobState { position = 0.5f });
+                InputSystem.Update();
+                AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+                AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+                Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+
+                // 止めた更新では、方向の解除もつまみの指定なしも渡さない。
+                stopNext = true;
+                InputSystem.Update();
+                Assert.That(stopNext, Is.False);
+                AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+                AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+                Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+            }
+            finally
+            {
+                InputSystem.onAfterUpdate -= stopOnce;
+            }
+        }
+
+        [Test]
         public void つまみの範囲外の値は0から1に収める()
         {
             using var view = new GameInputView(TestInputActions.Create());
@@ -571,6 +787,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 var knob = actions.FindAction("Fire/Knob", true);
                 knob.AddBinding("<TestKnob>/position");
                 knob.AddBinding("<TestKnobPad>/position");
+                actions.FindAction("Pot/Interact", true).AddBinding("<TestResetPad>/button");
                 return actions;
             }
         }
@@ -653,6 +870,34 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             base.FinishSetup();
             position = GetChildControl<AxisControl>("position");
+            button = GetChildControl<ButtonControl>("button");
+        }
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 2)]
+    public struct TestResetPadState : IInputStateTypeInfo
+    {
+        [InputControl(name = "button", layout = "Button", format = "BIT")]
+        [FieldOffset(0)]
+        public byte button;
+
+        // リセットで値を残すコントロール。これがあると、機器のリセットは SoftReset になる。
+        [InputControl(name = "keep", layout = "Button", format = "BIT", dontReset = true)]
+        [FieldOffset(1)]
+        public byte keep;
+
+        public FourCC format => new FourCC('T', 'R', 'S', 'T');
+    }
+
+    // リセットで SoftReset になる機器の代わり（キーボードにはリセットで残すコントロールが無く、常に HardReset になる）。
+    [InputControlLayout(stateType = typeof(TestResetPadState))]
+    public sealed class TestResetPad : InputDevice
+    {
+        public ButtonControl button { get; private set; }
+
+        protected override void FinishSetup()
+        {
+            base.FinishSetup();
             button = GetChildControl<ButtonControl>("button");
         }
     }
