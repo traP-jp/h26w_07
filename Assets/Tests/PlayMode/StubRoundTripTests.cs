@@ -48,6 +48,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             // Game だけに W38 の見本を渡す。実際に一皿を納品してから終了まで進むよう、営業は15秒にする。
             const int durationSec = 15;
             var content = GameSceneSteps.SampleContent(durationSec);
+            // 完成と同時に火を消して運ぶので品質は100%になり、得点は料理の基礎点と等しい（仕様書6.6）。
+            // B10 の固定入力の100点ではなく、W38 の見本の料理定義から取る。
+            int dishScore = content.GetRules().Dishes.Values.Single().BaseScore;
             _disposables.Add(LifetimeScope.Enqueue(builder =>
             {
                 if (!builder.Exists(typeof(GameSimulation), false)) return;
@@ -106,7 +109,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             output.World.Subscribe(world => last = world).AddTo(_disposables);
             GameSceneSteps.DeliverOneDish(second.Container);
             Assert.That(output.World.CurrentValue.Statistics.SuccessCount, Is.EqualTo(1));
-            Assert.That(output.World.CurrentValue.Statistics.Score, Is.Positive);
+            Assert.That(output.World.CurrentValue.Statistics.Score, Is.EqualTo(dishScore));
             Assert.That(delivered, Is.EqualTo(1));
             yield return GameSceneSteps.OpenPauseMenu(second.Container);
             GameSceneSteps.ClickAtCenter(second.Container.Resolve<PauseMenuView>().ResumeButton);
@@ -116,7 +119,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(result.Result.Statistics.PlayedTicks, Is.EqualTo(durationSec * GameRules.TicksPerSecond));
             Assert.That(last.Status, Is.EqualTo(GameStatus.Finished));
             Assert.That(result.Result.Statistics.Score, Is.EqualTo(last.Statistics.Score));
-            Assert.That(result.Result.Statistics.Score, Is.Positive);
+            Assert.That(result.Result.Statistics.Score, Is.EqualTo(dishScore));
             Assert.That(result.HighScore.Previous, Is.EqualTo(initialBest));
             Assert.That(score.Get(), Is.EqualTo(result.HighScore.Current));
 
