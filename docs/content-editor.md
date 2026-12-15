@@ -88,7 +88,7 @@ flowchart LR
 | 7 | 仕様書とこの文書との食い違い | — | 解決済み。仕様書16章を JSON に直し、18章の見下ろしの描き方の保留は D01 で解消した |
 | 8 | 料理を鍋と一緒に描くか | — | 解決済み（[D07](design/D07_盤面の投影とイラストの合成.md)）。鍋と料理は1枚の絵としてレイヤーを分けて描き、料理は鍋と同じ範囲で別の画像に書き出す。料理の状態ごとのスロット（`dish.料理ID.状態`）はそのまま使い、表示は12.4のとおり鍋に重ねる |
 | 9 | 受け渡し口の数 | — | 解決済み。左右各3か所（奥・中央・手前）。D06 に従い鍋と指定口の境界接触を含む重なりで判定する。配置の検証例は [D09](design/D09_調理台の配置と当たり判定.md)、本番の調整は [W36](https://github.com/traP-jp/h26w_07/issues/76) を参照する |
-| 10 | Core が判定形状と配置を受け取る形 | 統合担当・該当 Issue の作業者 | [D03](design/D03_公開状態・事象・営業結果.md)・[D09](design/D09_調理台の配置と当たり判定.md) に従い、Type II が `StageLayout.ToRule()` と `ToShapeSet()` で配置と形状を取得し、`GameSimulation` に渡す。Game のシーンの `StageLayout` が、鍋・火の `HitShapeAuthoring` と虫・落下物のプレハブへの参照を持つ。`RegisterTypeII()` の中で `RegisterComponentInHierarchy<StageLayout>()` として登録し、`GameLifetimeScope` は変えない（`[SerializeField]` で LifetimeScope に渡さない） |
+| 10 | Core が判定形状と配置を受け取る形 | 統合担当・該当 Issue の作業者 | [D03](design/D03_公開状態・事象・営業結果.md)・[D09](design/D09_調理台の配置と当たり判定.md) に従い、Type II が `StageLayout.ToRule()` と `ToShapeSet()` で配置と形状を取得し、`GameSimulation` に渡す。Game のシーンの `StageLayout` が、鍋・火の `HitShapeAuthoring` と虫・落下物のプレハブへの参照を持つ。`RegisterTypeII(sessionId, seed)` の中で `RegisterComponentInHierarchy<StageLayout>()` として登録し、`GameLifetimeScope` は変えない（`[SerializeField]` で LifetimeScope に渡さない） |
 | 11 | AI がシーンとプレハブを操作する手段 | 統合担当 | MCP for Unity を使う。操作は14章の規則に従う |
 | 12 | シーン所有者 | チーム | Start は fken_57、Game は moppu、Result は shinn が担当する（チーム開発の決定事項 0.4・6.1）。 |
 
@@ -174,7 +174,7 @@ flowchart LR
 
 `presentation` の基本項目は `reactionTiers.greatPct`・`reactionTiers.goodPct`（客の反応の段階の境目。0〜100、great > good）と `nearBurnSmokePct`（焦げポイントがこの割合を超えたら煙を出す。0〜100）。
 
-温度計の上下端は `presentation.thermometer.minTemp` と `maxTemp`（℃）に置く。`PresentationData.Thermometer` に既存の `HeatRangeData` を使い、[D05 §4](design/D05_制作データ取得契約.md) の表示用の上下端に渡す。Schemaで必須・型・単項目の制約を検査し、読込時に有限な下端と上端が下端 < 上端を満たし、全工程の適温帯を含むことを確認する。実温度が範囲を外れても目印だけを端に固定する。焼却目盛りは最大段階の下限を参照する。
+温度計の上下端は `presentation.thermometer.minTemp` と `maxTemp`（℃）に置く。`PresentationData.Thermometer` に既存の `HeatRangeData` を使い、[D05 §4](design/D05_制作データ取得契約.md) の表示用の上下端に渡す。Schemaで必須と型（float の表現範囲）を検査し、読込時に有限な下端と上端が下端 < 上端を満たし、全工程の適温帯を含むことを確認する。実温度が範囲を外れても目印だけを端に固定する。焼却目盛りは最大段階の下限を参照する。
 
 [D07](design/D07_盤面の投影とイラストの合成.md) の表示の値も `presentation` に置く。
 
@@ -724,7 +724,7 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 | （モックでは Editor の `ContentHub` が兼ねる） | `Infrastructure.Content` | `Resources.Load` で読み、検証し、`IGameRulesProvider`・`ISpriteResolver`・`IUiTextReader` を実装する。`RootLifetimeScope` の `RegisterContent()` で登録する |
 | `Hackathon26Win07.Workbench` の表示用データ | `Contracts.Game` | `PresentationCatalog`、`StageVisualRule`、`SlotVisual`、`PresentationRules` |
 | `Hackathon26Win07.Workbench` | `Game.TypeIII` | `EntityView`、`EntityVisual`、`StageProjection`、`Linear2`、`SortingLayers`、`FieldAuthoring` |
-| `StageLayout`・`HitShapeAuthoring`・`HitShapeData`（モックでは `Hackathon26Win07.Workbench`） | `Game.TypeII` | 判定形状と配置の部品。`RegisterTypeII()` が `StageLayout` を登録し、Type II が `HitShapeSet` と `LayoutRule` にして Core に渡す |
+| `StageLayout`・`HitShapeAuthoring`・`HitShapeData`（モックでは `Hackathon26Win07.Workbench`） | `Game.TypeII` | 判定形状と配置の部品。`RegisterTypeII(sessionId, seed)` が `StageLayout` を登録し、Type II が `HitShapeSet` と `LayoutRule` にして Core に渡す |
 | `Hackathon26Win07.EditorTools` | `EditorTools`（`Assets/Program/EditorTools/`、Editor 専用。議題1） | `ContentStore`、`ContentUndoState`、`ContentWindow`、`EditorPreview`、`ContentSceneBar`、`HitShapeAuthoringEditor`、`StageLayoutEditor`、`SpriteResolver`、`ContentAssetPostprocessor`、各 CustomEditor、`WorkbenchMenu`（「デモ/セットアップ」は除く。14章） |
 | `Tools/Hackathon26Win07.ContentTool` | `Tools/ContentTool` | 検証・整形・Schema の生成のコマンド |
 | `Tests/Hackathon26Win07.Tests`（xUnit） | `Tests/Content.Tests`（NUnit） | `Tests/Core.Tests` と同じ書き方にする |
