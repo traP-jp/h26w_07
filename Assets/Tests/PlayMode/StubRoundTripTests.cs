@@ -13,6 +13,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using VContainer;
+using VContainer.Unity;
 
 namespace Hackathon26Win07.Tests.PlayMode
 {
@@ -22,6 +23,13 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator ExitThenFinishAndStartAnotherSession()
         {
+            // 固定入力で10秒の仮営業を行うこのテストの Game だけに B10 のルールを渡す。
+            using var fixedRules = LifetimeScope.Enqueue(builder =>
+            {
+                if (builder.Exists(typeof(GameSimulation), false))
+                    builder.RegisterInstance<IGameRulesProvider>(new RoundTripRules());
+            });
+
             yield return SceneManager.LoadSceneAsync("Start", LoadSceneMode.Single);
             yield return WaitForTitle();
             var root = Object.FindFirstObjectByType<RootLifetimeScope>();
@@ -57,6 +65,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(streamClosed, Is.True, "退出後に旧 Game の配信が完了していません。");
             Assert.That(query.TryGetLatest(out _), Is.False);
             Assert.That(score.Get(), Is.EqualTo(initialBest));
+            LogAssert.Expect(LogType.Log, "[B10] DeliverySucceeded @ 1");
 
             StartSceneTests.Click<StartView>("Play");
             yield return WaitForButton("pause");
@@ -149,6 +158,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var submit = NavigationSubmitEvent.GetPooled();
             submit.target = button;
             button.SendEvent(submit);
+        }
+
+        sealed class RoundTripRules : IGameRulesProvider
+        {
+            readonly GameRules rules = new GameRules(10 * GameRules.TicksPerSecond, "none", 16, 6);
+            public GameRules GetRules() => rules;
         }
     }
 }

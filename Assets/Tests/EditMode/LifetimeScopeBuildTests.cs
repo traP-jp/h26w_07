@@ -127,9 +127,27 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void W31_01_RootUsesProductionRulesAndTheirPresentationCatalog()
+        {
+            var root = BuildRoot().Container;
+            var provider = root.Resolve<IGameRulesProvider>();
+            Assert.That(provider, Is.TypeOf<GameContent>());
+            var catalog = root.Resolve<PresentationCatalog>();
+            Assert.That(catalog, Is.SameAs(((GameContent)provider).Catalog));
+
+            var rules = provider.GetRules();
+            Assert.That(rules.Dishes.Count, Is.EqualTo(5));
+            foreach (var id in rules.Dishes.Keys)
+            {
+                Assert.That(catalog.Names[id], Is.Not.Empty, id);
+                Assert.That(catalog.Slots.ContainsKey(GameSlotIds.DishCooking(id)), Is.True, id);
+            }
+        }
+
+        [Test]
         public void W31_01_RealContentRegistrationSharesRulesAndCatalogWithChildren()
         {
-            // B10の仮登録とは切り離し、W38のテスト用制作データで本物の登録を検査する。
+            // W38 の見本を指定した場合も子 Scope へ同じ登録を渡す。
             var builder = new ContainerBuilder();
             builder.RegisterContent("W38");
             builder.RegisterPresentationServices();
