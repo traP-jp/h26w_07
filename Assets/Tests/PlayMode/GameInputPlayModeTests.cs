@@ -26,9 +26,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         public override void Setup()
         {
             // base.Setup は、今の入力に結び付いた共通の入力設定の古い状態を残したまま、入力を入れ替える。
-            // 残った状態は、テストの後に UI の入力モジュールが有効になったり機器が足されたりすると元の機器に結び付き直し、
-            // 後の InputTestFixture（W25-03 など）で例外になる。入れ替える側のここで、先に捨てておく。
-            // 捨てた状態は、base.Setup が共通の入力設定を有効にするときに作り直される。
+            // テストの後で機器が足され、どれかの Action（UI の入力モジュールや KnobReportHistory の複製も含む）が解決されると、
+            // 残った状態も一緒に元の機器へ結び付き、後の InputTestFixture（W25-03 など）で例外になる。
+            // 入れ替える側のここで、先に捨てておく。捨てた状態は、base.Setup が共通の入力設定を有効にするときに作り直される。
+            // InputTestFixture を一度使うと元の入力の actions は null のままなので、働くのはその実行で最初の InputTestFixture のときだけ。
+            // これより先に走る InputTestFixture のテストを足すなら、そちらにも同じ片付けが要る。
             if (InputSystem.actions != null)
                 foreach (var map in InputSystem.actions.actionMaps) map.Dispose();
             base.Setup();
@@ -160,6 +162,40 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 元の入力に戻った後に報告が届く。
             InputSystem.QueueStateEvent(oldMouse, new MouseState());
             InputSystem.Update();
+
+            var next = new InputTestFixture();
+            next.Setup();
+            try
+            {
+                var mouse = InputSystem.AddDevice<Mouse>();
+                InputSystem.Update();
+                Assert.That(shared.FindAction("UI/Point", true).controls.Single(), Is.SameAs(mouse.position),
+                    "共通の入力設定が、前の入力の古いマウスに結び付いたまま残っている");
+            }
+            finally
+            {
+                next.TearDown();
+            }
+        }
+
+        // W25-03 の失敗の回帰テスト（Setup の片付け）。上と同じく、この Fixture の入力を「テストの外の元の入力」に見立てる。
+        // 片付けが無いと、共通の入力設定の古い状態が残り、関係の無い Action の解決に巻き込まれて今の機器に結び付く。
+        [Test]
+        public void Setupは共通の入力設定の古い状態を捨て_次のInputTestFixtureに古い機器を残さない()
+        {
+            var shared = InputSystem.actions;
+            Assert.That(shared, Is.Not.Null);
+
+            // 素の InputTestFixture ではなく、片付けのある Setup を通す。
+            var first = new GameInputPlayModeTests();
+            first.Setup();
+            first.TearDown();
+
+            // 元の入力に戻った後に機器が足され、関係の無い Action が解決される。マウスを2台目にする理由は上のテストと同じ。
+            InputSystem.AddDevice<Keyboard>();
+            InputSystem.AddDevice<Mouse>();
+            using var unrelated = new InputAction(binding: "<Mouse>/leftButton");
+            unrelated.Enable();
 
             var next = new InputTestFixture();
             next.Setup();
