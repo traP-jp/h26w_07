@@ -13,22 +13,12 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
 
         ContentData data;
-        bool hasProductionBalance;
 
         [OneTimeSetUp]
         public void ReadCatalog()
         {
             var root = TestContext.CurrentContext.TestDirectory;
-            var read = ContentFiles.ReadFrom(Path.Combine(root, "Production"));
-            // W36 が合流するまでは balance.json だけを W38 の見本で補う。
-            var balance = read(ContentFiles.Balance);
-            hasProductionBalance = balance != null;
-            if (balance == null)
-            {
-                TestContext.Progress.WriteLine("balance.json は W38 の見本を使用。全工程の ID は仕様の5品で検査します。");
-                balance = ContentFiles.ReadFrom(Path.Combine(root, "W38"))(ContentFiles.Balance);
-            }
-            data = ContentData.Read(file => file == ContentFiles.Balance ? balance : read(file));
+            data = ContentData.Read(ContentFiles.ReadFrom(Path.Combine(root, "Production")));
         }
 
         [Test]
@@ -43,13 +33,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             };
             Assert.That(names.Keys, Is.EquivalentTo(DishIds.Concat(steps)));
             Assert.That(data.Visuals.Dish.Keys, Is.EquivalentTo(DishIds));
-            if (hasProductionBalance)
-            {
-                var dishes = data.Balance.Core.Dishes;
-                Assert.That(dishes.Select(d => d.Id), Is.EquivalentTo(DishIds));
-                var actualSteps = dishes.SelectMany(d => d.Steps.Select(s => $"{d.Id}.{s.Id}"));
-                Assert.That(actualSteps, Is.EquivalentTo(steps));
-            }
+            var dishes = data.Balance.Core.Dishes;
+            Assert.That(dishes.Select(d => d.Id), Is.EquivalentTo(DishIds));
+            var actualSteps = dishes.SelectMany(d => d.Steps.Select(s => $"{d.Id}.{s.Id}"));
+            Assert.That(actualSteps, Is.EquivalentTo(steps));
             foreach (var pair in names) CheckText(pair.Key, pair.Value);
         }
 
