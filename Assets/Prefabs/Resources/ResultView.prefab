@@ -482,7 +482,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u55B6\u696D\u7D50\u679C"
+  m_Text: ""
 --- !u!1 &928846696066340542
 GameObject:
   m_ObjectHideFlags: 0
@@ -1206,6 +1206,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9b6ee6be5be9ce144aeea107c2136e92, type: 3}
   m_Name:
   m_EditorClassIdentifier: Hackathon26Win07.Result::Hackathon26Win07.Result.ResultView
+  titleLabel: {fileID: 5777660285246175552}
+  successLabel: {fileID: 6804800348079179795}
+  failureLabel: {fileID: 5680159311103321010}
+  averageQualityLabel: {fileID: 2808408979440353618}
   scoreLabel: {fileID: 2065403272613306530}
   highScoreLabel: {fileID: 8355428847795632299}
   score: {fileID: 8092408512357157541}
@@ -1213,7 +1217,7 @@ MonoBehaviour:
   success: {fileID: 2994930276840034147}
   failure: {fileID: 4554872403456898359}
   averageQuality: {fileID: 1636259875394475516}
-  saveWarning: {fileID: 4988271278248065526}
+  saveWarning: {fileID: 5137949163331782723}
   back: {fileID: 5481985078483439885}
   backLabel: {fileID: 3935867404265251565}
 --- !u!1 &2314202483807444609
@@ -1523,7 +1527,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u5E73\u5747\u54C1\u8CEA"
+  m_Text: ""
 --- !u!1 &3485443673362186876
 GameObject:
   m_ObjectHideFlags: 0
@@ -1602,7 +1606,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u6700\u9AD8\u5F97\u70B9"
+  m_Text: ""
 --- !u!1 &3530013217717620135
 GameObject:
   m_ObjectHideFlags: 0
@@ -2181,7 +2185,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u6700\u9AD8\u5F97\u70B9\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F"
+  m_Text: ""
 --- !u!1 &5073909952344035157
 GameObject:
   m_ObjectHideFlags: 0
@@ -2260,7 +2264,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u6210\u529F\u6570"
+  m_Text: ""
 --- !u!1 &5152181784899995608
 GameObject:
   m_ObjectHideFlags: 0
@@ -2339,7 +2343,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u5931\u6557\u6570"
+  m_Text: ""
 --- !u!1 &5388662145930374493
 GameObject:
   m_ObjectHideFlags: 0
@@ -2493,7 +2497,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u4ECA\u56DE\u306E\u5F97\u70B9"
+  m_Text: ""
 --- !u!1 &5816336957219450299
 GameObject:
   m_ObjectHideFlags: 0
@@ -2880,7 +2884,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u30BF\u30A4\u30C8\u30EB\u3078\u623B\u308B"
+  m_Text: ""
 --- !u!1 &7390212061843638020
 GameObject:
   m_ObjectHideFlags: 0

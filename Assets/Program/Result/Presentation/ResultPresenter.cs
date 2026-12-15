@@ -27,8 +27,15 @@ namespace Hackathon26Win07.Result
         {
             if (disposed || initialized) return;
             initialized = true;
-            view.ShowLabels(texts.GetText(GameUiTextKeys.Score), texts.GetText(CommonUiTextKeys.HighScore),
-                texts.GetText(GameUiTextKeys.ReturnToTitle));
+            view.ShowLabels(
+                title: texts.GetText(GameUiTextKeys.ResultTitle),
+                current: texts.GetText(GameUiTextKeys.Score),
+                best: texts.GetText(CommonUiTextKeys.HighScore),
+                successes: texts.GetText(GameUiTextKeys.SuccessCount),
+                failures: texts.GetText(GameUiTextKeys.FailureCount),
+                quality: texts.GetText(GameUiTextKeys.AverageQuality),
+                warning: texts.GetText(GameUiTextKeys.HighScoreSaveFailed),
+                returnToTitle: texts.GetText(GameUiTextKeys.ReturnToTitle));
             Refresh();
             view.Back.onClick.AddListener(OnBack);
             onDestroy = view.destroyCancellationToken.Register(Dispose);

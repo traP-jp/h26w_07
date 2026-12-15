@@ -45,6 +45,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             public string GetText(string key) => key switch
             {
+                GameUiTextKeys.ResultTitle => "集計",
+                GameUiTextKeys.SuccessCount => "成功した件数",
+                GameUiTextKeys.FailureCount => "失敗した件数",
+                GameUiTextKeys.AverageQuality => "品質の平均",
+                GameUiTextKeys.HighScoreSaveFailed => "記録の保存に失敗",
                 GameUiTextKeys.Score => "今回",
                 CommonUiTextKeys.HighScore => "記録",
                 GameUiTextKeys.ReturnToTitle => "戻る",
@@ -101,12 +106,25 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test, Description("W23-01")]
+        public void PrefabLeavesCatalogLabelsEmpty()
+        {
+            var labels = Resources.Load<ResultView>("ResultView").GetComponentsInChildren<Text>(true);
+            foreach (var name in new[] { "Title", "ScoreLabel", "HighScoreLabel", "SuccessLabel",
+                         "FailureLabel", "AverageQualityLabel", "SaveWarning", "BackLabel" })
+                Assert.That(labels.Single(t => t.name == name).text, Is.Empty, name);
+        }
+
+        [Test, Description("W23-01")]
         public void RefreshReplacesAllFieldsAndClearsMissingResults()
         {
             var handler = new Handler { Latest = First() };
             using var scope = Mount(handler);
             var presenter = (ResultPresenter)scope.Resolve<IInitializable>();
             presenter.Initialize();
+            Assert.That(Value("Title"), Is.EqualTo("集計"));
+            Assert.That(Value("SuccessLabel"), Is.EqualTo("成功した件数"));
+            Assert.That(Value("FailureLabel"), Is.EqualTo("失敗した件数"));
+            Assert.That(Value("AverageQualityLabel"), Is.EqualTo("品質の平均"));
             Assert.That(Value("ScoreLabel"), Is.EqualTo("今回"));
             Assert.That(Value("HighScoreLabel"), Is.EqualTo("記録"));
             Assert.That(Value("BackLabel"), Is.EqualTo("戻る"));
@@ -136,6 +154,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             handler.Latest = new ResultDisplay(First().Statistics, new HighScoreUpdate(12, 166, true, true));
             presenter.Refresh();
             Check("166", "166", "2", "1", "55%", true);
+            Assert.That(Value("SaveWarning"), Is.EqualTo("記録の保存に失敗"));
             handler.Latest = Second();
             presenter.Refresh();
             Check("381", "381", "5", "0", "92%");

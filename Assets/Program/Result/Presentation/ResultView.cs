@@ -7,6 +7,10 @@ namespace Hackathon26Win07.Result
 {
     public sealed class ResultView : MonoBehaviour
     {
+        [SerializeField] Text titleLabel;
+        [SerializeField] Text successLabel;
+        [SerializeField] Text failureLabel;
+        [SerializeField] Text averageQualityLabel;
         [SerializeField] Text scoreLabel;
         [SerializeField] Text highScoreLabel;
         [SerializeField] Text score;
@@ -14,7 +18,7 @@ namespace Hackathon26Win07.Result
         [SerializeField] Text success;
         [SerializeField] Text failure;
         [SerializeField] Text averageQuality;
-        [SerializeField] GameObject saveWarning;
+        [SerializeField] Text saveWarning;
         [SerializeField] Button back;
         [SerializeField] Text backLabel;
         Font font;
@@ -38,8 +42,14 @@ namespace Hackathon26Win07.Result
                 label.font = font;
         }
 
-        internal void ShowLabels(string current, string best, string returnToTitle)
+        internal void ShowLabels(string title, string current, string best, string successes, string failures,
+            string quality, string warning, string returnToTitle)
         {
+            titleLabel.text = title;
+            successLabel.text = successes;
+            failureLabel.text = failures;
+            averageQualityLabel.text = quality;
+            saveWarning.text = warning;
             scoreLabel.text = current;
             highScoreLabel.text = best;
             backLabel.text = returnToTitle;
@@ -53,7 +63,7 @@ namespace Hackathon26Win07.Result
             success.text = stats?.SuccessCount.ToString() ?? "--";
             failure.text = stats?.FailureCount.ToString() ?? "--";
             averageQuality.text = display?.AverageQualityText ?? "--%";
-            saveWarning.SetActive(display?.HighScore.SaveFailed == true);
+            saveWarning.gameObject.SetActive(display?.HighScore.SaveFailed == true);
         }
 
         void OnDestroy()
