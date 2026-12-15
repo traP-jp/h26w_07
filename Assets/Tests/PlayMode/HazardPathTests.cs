@@ -140,13 +140,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             _player.PickUp();
             _player.SetPower(1f);
             var warning = WaitForIceWarning();
+            // 鍋は氷にも火の熱にも届かない端へ離す。温度が変われば、鍋まで冷えたとわかる
+            _player.MovePot(FarEdgeX(warning.Position), _player.World.Pot.Position.Z);
             _player.MoveFire(warning.Position.X, warning.Position.Z);
             WaitUntilJustBeforeImpact();
             Assert.That(_player.World.Fire.FlameStage, Is.EqualTo(MaxStage));
             AssertFire(weakened: false);
+            float potTemperature = _player.World.Pot.Temperature;
+            Assert.That(potTemperature, Is.EqualTo(_rules.AmbientTemperature).Within(0.01f), "前提：鍋に火の熱が届いていない");
             _player.Tick();
             var hit = _iceHits.Single();
             Assert.That(hit.HitFire, Is.True);
+            Assert.That(hit.HitPot, Is.False);
+            Assert.That(_player.World.Pot.Temperature, Is.EqualTo(potTemperature).Within(0.01f), "火だけに当たったときの鍋の温度");
             Assert.That(hit.Tick, Is.EqualTo(PlayedTicks));
             Assert.That(_player.World.Fire.Power, Is.EqualTo(1f));
             Assert.That(_player.World.Fire.EffectivePower, Is.EqualTo(ice.PowerMultiplier));
@@ -291,7 +297,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 FallIntervalSec = 600,
                 WarningSec = 8,
                 ArrivalSec = 0.5m,
-                Ice = new IceData { PowerMultiplierPct = 50, FireSec = 30, Cooling = 30, PotSec = 30 }
+                // 火の弱体と鍋の冷却の長さを変え、取り違えを見つけられるようにする
+                Ice = new IceData { PowerMultiplierPct = 50, FireSec = 30, Cooling = 30, PotSec = 40 }
             };
             return new GameContent(data, "normal");
         }
@@ -312,11 +319,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             const float step = 0.1f;
             const float margin = 0.5f; // 火が目標の手前で止まっても重ならないための余裕
-            var area = _game.Resolve<LayoutRule>().MovableArea;
-            float left = area.Min(v => v.X);
-            float right = area.Max(v => v.X);
-            float side = ice.X < (left + right) / 2f ? 1f : -1f;
-            float limit = side > 0f ? right - ice.X : ice.X - left;
+            float edge = FarEdgeX(ice);
+            float side = Mathf.Sign(edge - ice.X);
+            float limit = Mathf.Abs(edge - ice.X);
             float distance = 0f;
             while (IceOverlapsFire(ice, new Vec2(ice.X + side * distance, ice.Z)))
             {
@@ -325,6 +330,15 @@ namespace Hackathon26Win07.Tests.PlayMode
                 if (distance > limit) Assert.Fail("移動可能範囲の端まで離しても、火が氷の当たり判定に重なります。");
             }
             return ice.X + side * (distance + margin);
+        }
+
+        // 移動可能範囲の左右の端のうち、氷から遠いほうの X
+        float FarEdgeX(Vec2 ice)
+        {
+            var area = _game.Resolve<LayoutRule>().MovableArea;
+            float left = area.Min(v => v.X);
+            float right = area.Max(v => v.X);
+            return ice.X < (left + right) / 2f ? right : left;
         }
 
         bool IceOverlapsFire(Vec2 ice, Vec2 fire)
