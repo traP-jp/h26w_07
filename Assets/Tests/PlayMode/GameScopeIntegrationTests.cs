@@ -398,6 +398,98 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W33_02_調理中の停止と再開で最新入力を反映し_退出後の営業でも調理音は一つだけ鳴る()
+        {
+            var clip = Resources.Load<AudioClip>("Audio/" + AudioIds.Cooking);
+            Assert.That(clip, Is.Not.Null);
+            AudioSource first = null;
+            const double period = 1d / GameRules.TicksPerSecond;
+
+            for (int visit = 0; visit < 2; visit++)
+            {
+                Build(new GameContent(ContentData.Read(ReadSample), "normal"), stage =>
+                {
+                    stage.PotSpawn = stage.FireSpawn = new Vector2(0.5f, 4);
+                });
+                yield return null;
+                var driver = Get<FixedTickDriver>();
+                var writer = Get<IInputSessionWriter>();
+                var world = Get<IGameOutput>().World;
+                var audioRoot = Object.FindFirstObjectByType<RootLifetimeScope>();
+                AudioSource[] CookingSources() => audioRoot.GetComponentsInChildren<AudioSource>()
+                    .Where(source => source.loop && source.clip == clip).ToArray();
+
+                Assert.That(CookingSources().Any(source => source.isPlaying), Is.False);
+                driver.Advance(period);
+                writer.PressInteract();
+                driver.Advance(period);
+                writer.SetPowerTarget(0.5f);
+                driver.Advance(period);
+                Assert.That(world.CurrentValue.Order.Heating, Is.True);
+                var loop = CookingSources().Single();
+                Assert.That(loop.isPlaying, Is.True);
+                if (visit == 1)
+                {
+                    Assert.That(loop, Is.SameAs(first));
+                    // 加熱をやめてから一時停止すると、再開だけでは音は戻らない。
+                    writer.SetPowerTarget(0f);
+                    driver.Advance(period);
+                    Assert.That(world.CurrentValue.Order.Heating, Is.False);
+                    Assert.That(loop.isPlaying, Is.False);
+                    driver.Request(ControlRequest.Pause);
+                    driver.Advance(0);
+                    Assert.That(world.CurrentValue.Status, Is.EqualTo(GameStatus.Paused));
+                    menu.ResumeButton.onClick.Invoke();
+                    driver.Advance(0);
+                    Assert.That(world.CurrentValue.Status, Is.EqualTo(GameStatus.Running));
+                    Assert.That(loop.isPlaying, Is.False);
+
+                    writer.SetPowerTarget(0.5f);
+                    driver.Advance(period);
+                    Assert.That(loop.isPlaying, Is.True);
+                    scope.Dispose();
+                    Assert.That(loop.isPlaying, Is.False);
+                    break;
+                }
+
+                first = loop;
+                // 再開時に一時停止位置から続く場合と、先頭から再生する場合を区別する。
+                loop.timeSamples = clip.samples / 2;
+                Assert.That(loop.timeSamples, Is.GreaterThan(clip.samples / 4));
+                long ticks = world.CurrentValue.Statistics.PlayedTicks;
+                driver.Request(ControlRequest.Pause);
+                driver.Advance(0);
+                Assert.That(world.CurrentValue.Status, Is.EqualTo(GameStatus.Paused));
+                Assert.That(loop.isPlaying, Is.False);
+                writer.SetPotMove(new Vector2F(0, -1));
+                writer.SetPowerTarget(0.2f);
+                writer.SetPotMove(new Vector2F(1, 0));
+                writer.SetPowerTarget(0.48f);
+                driver.Advance(period);
+                Assert.That(world.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(ticks));
+                Assert.That(loop.isPlaying, Is.False);
+
+                menu.ResumeButton.onClick.Invoke();
+                driver.Advance(0);
+                Assert.That(world.CurrentValue.Status, Is.EqualTo(GameStatus.Running));
+                Assert.That(loop.isPlaying, Is.True);
+                Assert.That(loop.timeSamples, Is.LessThan(clip.samples / 4));
+                driver.Advance(period);
+                Assert.That(world.CurrentValue.Pot.Position.X, Is.GreaterThan(0.5f));
+                Assert.That(world.CurrentValue.Pot.Position.Z, Is.EqualTo(4));
+                Assert.That(world.CurrentValue.Fire.Power, Is.EqualTo(0.48f));
+                Assert.That(loop.isPlaying, Is.True);
+
+                // テストから音声サービスを停止せず、退出要求だけで破棄前に止まることを確かめる。
+                driver.Exit();
+                Assert.That(loop.isPlaying, Is.False);
+                Assert.That(root.Starts, Is.EqualTo(1));
+                scope.Dispose();
+                yield return null;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator W33_02_05_停止中の設定保存と入力の破棄を実経路で確認する()
         {
             Build();
