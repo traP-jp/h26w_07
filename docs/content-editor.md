@@ -80,7 +80,7 @@ flowchart LR
 | # | 議題 | 決める人 | 案 |
 |---|---|---|---|
 | 1 | Editor のツールを置くアセンブリ | 統合担当 | 決定。Editor 専用の asmdef を1つ、`Hackathon26Win07.EditorTools`（`Assets/Program/EditorTools/`、Editor プラットフォームのみ）として置く。CompositionRoot と同じく、すべての自作アセンブリを参照してよい。実行時のアセンブリからは参照せず、ビルドにも入らないので、実行時の依存の向き（アーキテクチャ設計書 2.0 3.2）は変わらない。Infrastructure の下に置かないので、「Infrastructure は Game に依存しない」とも食い違わない |
-| 2 | Newtonsoft Json の導入 | 統合担当 | `com.unity.nuget.newtonsoft-json` を `Packages/manifest.json` に書く。いまはほかのパッケージの依存で入っているだけ |
+| 2 | Newtonsoft Json の導入 | 統合担当 | 決定。`com.unity.nuget.newtonsoft-json`（3.2.2）を `Packages/manifest.json` に直接書いた（[W38 #108](https://github.com/traP-jp/h26w_07/pull/108)）。実行時の `Infrastructure.Content` も Editor のツールも、このパッケージを使う |
 | 3 | CI への追加 | 統合担当 | `ci.yml` に、`Tests/Content.Tests` の `dotnet test` と、制作データの検証のコマンドを足す |
 | 4 | 表示用データの契約の置き場所 | 統合担当・該当 Issue の作業者 | 決定（[D05](design/D05_制作データ取得契約.md)）。Unity に依存しない `PresentationCatalog` を `Contracts.Game` に置き、実行時のSprite取得とダミー生成は [D04](design/D04_共通サービス契約.md) の共通契約を通じて Infrastructure.Content が行う |
 | 5 | モードごとの違いの持ち方 | 該当 Issue の作業者 | 保留。チュートリアル・練習モードは実装しない（仕様書 15）ので、いまのモードは通常営業だけ。モードが増えたら、`IGameRulesProvider.GetRules(GameMode)` の中でコードで違いを決め、値を調整したくなったら `balance.json` に区分を足す |
@@ -603,8 +603,8 @@ public sealed class ContentUndoState : ScriptableObject
 - 判定形状のハンドル（`HitShapeAuthoring` の CustomEditor の `OnSceneGUI`）は、中央の四角でずれ、輪郭上の点で大きさを動かす。四角と楕円は幅と奥行きを別々に動かす。値は 0.01 単位に丸める。動かした画面の位置は 12.3 の式の逆（`WorldToLocal`）で判定の座標に戻す。値は `Undo.RecordObject` を通してシーンかプレハブに保存し、プレハブのインスタンスでは `PrefabUtility.RecordPrefabInstancePropertyModifications` で上書きとして記録する。
 - 四隅のハンドルは調理台の絵（`FieldAuthoring`）を選んだときに出す。作画の基準点は紫の十字で示し、同じく動かせる。
 - 配置（`StageLayout`）は選んでいないときも Scene ビューに描く（`[DrawGizmo]`）。移動可能範囲は水色の線、初期位置と受け渡し口はラベルで示す。誤りがあれば範囲の線を赤にし、Inspector に `FindProblems` の結果を出す。
-- `StageLayout` を選んでいるあいだは、範囲の頂点・初期位置・受け渡し口をハンドルで動かせる。動かした位置は 12.1 の逆投影で論理座標に戻し、調理台の範囲に収め、0.01 単位に丸める。値は `Undo.RecordObject` を通してシーンに保存するので、Unity の Undo がそのまま効く。受け渡し口の判定形状は Inspector で直す。受け渡し口の絵（13.2）も、ハンドルと一緒に動く。
-- 開いているシーンに `StageLayout` が無ければ、メニュー「デモ/配置（StageLayout）を置く」で置く。
+- `StageLayout` を選んでいるあいだは、範囲の頂点・初期位置・受け渡し口をハンドルで動かせる。動かした位置は 12.1 の逆投影で論理座標に戻し、調理台の範囲に収め、0.01 単位に丸める。値は `Undo.RecordObject` を通してシーンに保存するので、Unity の Undo がそのまま効く。受け渡し口の判定形状は、Inspector か、受け渡し口の判定輪郭の上のつまみで直す。どの受け渡し口も同じ形なので、1つのつまみを動かすとすべての受け渡し口が変わる。円は半径を、四角と楕円は幅と奥行きを別々に動かし、0.01 単位に丸める。受け渡し口の絵（13.2）も、ハンドルと一緒に動く。
+- 開いているシーンに `StageLayout` が無ければ、Game のシーン所有者が GameObject に `StageLayout` を足す（Add Component）。初期値は [D09](design/D09_調理台の配置と当たり判定.md) 2章の検証用の配置で、鍋・火・虫・落下物への参照は Inspector で割り当てる。
 
 ```csharp
 // 本制作では Game.TypeII（モックでは Workbench）。Game のシーンに1つ置く
@@ -647,6 +647,31 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 - ラベルのない `EditorGUILayout.DelayedDoubleField` などにはラベルに `GUIContent.none` を渡す。ラベルを省くと例外が出る。
 - `EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single)` のあとは、それより前に読んだアセットの参照が無効になることがある。パスから読み直してから使う。
 
+### 13.10 操作の手順
+
+本制作では、メニュー「パラメータ・画像の調整/調整ウィンドウを開く」で調整ウィンドウを開く。この文書の「Content ウィンドウ」は調整ウィンドウのことである。
+
+**調理台の四隅と作画の基準点を合わせる（制作データに保存する）**
+
+1. 調理台の絵（`FieldAuthoring` を付けた GameObject）を選ぶ。絵は原点 (0, 0, 0) に置く。
+2. Scene ビューで四隅の点を絵の角までドラッグし、紫の十字（作画の基準点）も合わせる。投影を作れない位置（四隅がへこむなど）には動かず、元の値のままコンソールに警告が出る。
+3. 動かした点は黄色になり、未保存の変更になる。Scene ビュー左上のバーに件数が出る。
+4. 「一覧を開く」で調整ウィンドウを開き、変更ごとに「保存」か「戻す」を選ぶ。まとめて扱うときは「すべて保存」か「すべて取り消し」を使う。取り消しは確かめてから行う。
+5. 保存すると、8.3 の整形で `Assets/Content/Resources/` のファイルに書き込む。保存の直前にファイルが外で変わっていたら書き込まず、読み込み直すかを確かめる（13.4）。
+
+**配置を直す（Game のシーンに保存する）**
+
+1. Game のシーン所有者が Game のシーンを開き、`StageLayout` を選ぶ。
+2. 移動可能範囲の頂点、鍋と火の初期位置、受け渡し口をドラッグする。値は論理座標に戻り、調理台に収まり、0.01 単位に丸まる。受け渡し口の判定形状は、Inspector か判定輪郭の上のつまみで直す（13.6）。
+3. Inspector に `FindProblems` の結果が出る。誤りがあれば、移動可能範囲の線が赤くなる。
+4. シーンを保存する。配置は未保存の変更の一覧に載らず、制作データのファイルも変わらない。
+
+**どちらにも共通すること**
+
+- Ctrl+Z（Mac では Cmd+Z）で戻せる。1回のドラッグが1つの Undo になる。
+- 制作データを読めないときや、四隅か作画の基準点が不正なときは、D09 の仮の四隅で描き、Inspector に理由を出す。
+- 保存したら、`dotnet run --project Tools/ContentTool -- validate` と `dotnet test Tests/Content.Tests` で確かめる（15.2）。
+
 ## 14. シーンとプレハブの規則
 
 シーンとプレハブの決まり（シーン所有者、シーンに直接置くもの、インスタンスで上書きしてよい値、プレハブに保存してよい仮の値）は、チーム開発の決定事項 6.1 に従う。この章には、判定と配置に関わることだけを書く。
@@ -655,7 +680,7 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 - データで決まるもの（画像・文言）はプレハブにもシーンにも保存せず、13.2 のプレビューで見せる。
 - 判定の重なりは、Game のシーン所有者が Edit モードで確かめる。鍋・火・虫を移動ツールで動かすと、重なった組の輪郭が赤くなる。
 - モックのメニュー「デモ/セットアップ」は、ゲームのシーンの代わり（`Assets/Scenes/Game.unity`）と虫のプレハブ（`Assets/Prefabs/Bug.prefab`）を作る、モックだけの機能である。本制作には持ち込まない。実リポジトリにはすでに `Assets/Scenes/Game.unity` があり、上書きしてしまうためである。Game のシーンへの配置は、シーン所有者が手で行う。
-- この文書のメニュー名の「デモ/」はモックのもので、本制作では使わない。本制作の名前は、Editor のツールを移すときに決める。
+- この文書のメニュー名の「デモ/」はモックのもので、本制作では使わない。本制作のメニューは「パラメータ・画像の調整」、ウィンドウは「調整ウィンドウ」（タブの名前は「パラメータ・画像・文言」）とする（13.10）。
 
 ## 15. 検証とテスト
 

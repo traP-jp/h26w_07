@@ -17,6 +17,20 @@ namespace Hackathon26Win07.Game.Core.Tests
             0.75f, 0.25f, 2, 0.3f, 0.1f, 0.35f, 0.05f, 0.25f, 0.25f, 0.25f,
             180, 120, 30, new IceRule(0.5f, 120, 30, 120));
 
+        [Test, Category("C06-05")]
+        public void GameRulesRejectUnknownDishBeforeTheFirstDraw()
+        {
+            // 抽選候補は easy と hard。先頭の候補だけが定義済みでも構築時に検出する。
+            var easy = new DishRule("easy", 100, 480, new[] { new StepRule("fry", 120, 120, 145) });
+            var error = Assert.Throws<ArgumentException>(() => new GameRules(
+                600, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, new[] { easy },
+                new[] { new FlameStageRule(0f, false) }, 90, 0.5f, 1.25f, 0.75m, 2,
+                new BugRule(120, 90, 0.05f), Rules));
+
+            Assert.That(error.ParamName, Is.EqualTo("difficulty"));
+            Assert.That(error.Message, Does.Contain("hard"));
+        }
+
         [Test, Category("C06-01")]
         public void ProductionDishesFollowTheFiveSpecifiedRecipesInAscendingScoreOrder()
         {
