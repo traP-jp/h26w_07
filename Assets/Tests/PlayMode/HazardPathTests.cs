@@ -316,12 +316,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             float left = area.Min(v => v.X);
             float right = area.Max(v => v.X);
             float side = ice.X < (left + right) / 2f ? 1f : -1f;
+            float limit = side > 0f ? right - ice.X : ice.X - left;
             float distance = 0f;
             while (IceOverlapsFire(ice, new Vec2(ice.X + side * distance, ice.Z)))
             {
                 distance += step;
                 // 上限がないと、離しても重なり続けるときに理由が出ないまま止まる
-                if (distance > right - left) Assert.Fail("移動可能範囲の幅だけ離しても、火が氷の当たり判定に重なります。");
+                if (distance > limit) Assert.Fail("移動可能範囲の端まで離しても、火が氷の当たり判定に重なります。");
             }
             return ice.X + side * (distance + margin);
         }
