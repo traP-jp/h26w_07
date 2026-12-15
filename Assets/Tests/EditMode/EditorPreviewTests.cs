@@ -704,6 +704,28 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Shadow(pot).enabled, Is.False);
         }
 
+        // 非有限の値は == だと同じ値でも偽なので、== で比べると毎回「変わった」になり、Scene ビューの描き直しが止まらない
+        [TestCase(float.NaN, 0f)]
+        [TestCase(float.PositiveInfinity, 0f)]
+        [TestCase(0f, float.NegativeInfinity)]
+        [Description("B14-28")]
+        public void 口の座標が非有限でも描き直しが続かない(float x, float z)
+        {
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+            var port = EditorPreview.PortsOf(layout)[0];
+            var before = (Vector2)port.transform.position;
+
+            layout.SetPort(0, new Vector2(x, z));
+            EditorPreview.UpdatePlacements();
+            AssertAt(port, before);
+            Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
+
+            layout.SetPort(0, new Vector2(1f, 2.5f));
+            Assert.That(EditorPreview.UpdatePlacements(), Is.True);
+            AssertAt(port, Sample.ToWorld(new Vector2(1f, 2.5f)));
+        }
+
         // Scene ビューを描くたびに全員の Editor で動くので、変わっていないときはメモリを確保しない
         [Test, Description("B14-27")]
         public void 変わっていない配置の確認ではメモリを確保しない()
