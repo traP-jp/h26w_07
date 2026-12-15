@@ -41,6 +41,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             _disposables = new CompositeDisposable();
             _timeScale = Time.timeScale;
+            // 演出は拡大縮小される時間で消える。前のテストの値に左右されないよう、開始時の値をそろえる
+            Time.timeScale = 1f;
             _sound = new SoundProbe();
             _burned = new List<BugBurned>();
             _iceHits = new List<IceHit>();
@@ -112,13 +114,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             _game.Resolve<IGameOutput>().Events.Subscribe(_ => replayed++).AddTo(_disposables);
             _game.Resolve<IEffectHandler>().Effects.Subscribe(_ => replayed++).AddTo(_disposables);
             Assert.That(replayed, Is.Zero, "再購読で過去の事象か要求が届きました。");
-            using var second = new EffectPresenter(_game.Resolve<IEffectHandler>(), _game.Resolve<IGameStatusReader>(),
+            using (var second = new EffectPresenter(_game.Resolve<IEffectHandler>(), _game.Resolve<IGameStatusReader>(),
                 _game.Resolve<IBoardHandler>(), new EffectView(_game.Resolve<BoardView>(),
-                    _game.Resolve<PresentationCatalog>(), _game.Resolve<ISpriteResolver>()), _sound);
-            second.Initialize();
-            AssertBurnCount(1);
-            _player.Tick();
-            AssertBurnCount(1);
+                    _game.Resolve<PresentationCatalog>(), _game.Resolve<ISpriteResolver>()), _sound))
+            {
+                second.Initialize();
+                AssertBurnCount(1);
+                _player.Tick();
+                AssertBurnCount(1);
+            }
+
+            // 破棄した Presenter の購読が残っていれば、次の虫の焼却が二重に再生される
+            _player.ChaseBugs(() => _burned.Count > 1, 3000, "次の虫が焼けません。");
+            AssertBurnCount(2);
         }
 
         [UnityTest]

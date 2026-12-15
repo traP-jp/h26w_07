@@ -37,7 +37,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             return new GameContent(data, "normal");
         }
 
-        // 後片付け。失敗したテストの後でも呼ばれるので、待ちきれなくても Assert しない
+        // 後片付け。失敗したテストの後でも呼ばれるので、待ちきれなくても Assert しない。
+        // 代わりに作る空のシーンは、次のテストが Single でシーンを読み込むときに消える
         internal static IEnumerator CloseScenes()
         {
             IEnumerable<Scene> Scenes() => Enumerable.Range(0, SceneManager.sceneCount).Select(i => SceneManager.GetSceneAt(i));

@@ -104,6 +104,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(output.World.CurrentValue.Statistics.Score, Is.Zero);
             WorldState lastB = null;
             output.World.Subscribe(world => lastB = world).AddTo(_disposables);
+            var qualities = new List<float>();
+            output.Events.Subscribe(e =>
+            {
+                if (e is DeliverySucceeded delivery) qualities.Add(delivery.Quality);
+            }).AddTo(_disposables);
 
             var player = new GamePlayer(second);
             player.PickUp();
@@ -128,11 +133,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(b.FailureCount, Is.Not.EqualTo(a.FailureCount));
             Assert.That(b.AverageQuality, Is.Not.EqualTo(a.AverageQuality));
             Assert.That(b.PlayedTicks, Is.Not.EqualTo(a.PlayedTicks));
+            // 平均品質は、成功した皿の品質の合計を、失敗した1皿も含む完了注文数で割る（D06 3章）
+            Assert.That(qualities, Has.Count.EqualTo(2));
+            Assert.That(b.AverageQuality, Is.EqualTo(qualities.Sum() / 3).Within(0.0001f), "B の平均品質");
             string qualityB = AssertResult(query, b, a.Score, a.Score, false);
             Assert.That(qualityB, Is.Not.EqualTo(qualityA));
             Assert.That(best.Get(), Is.EqualTo(a.Score));
 
-            // A は終了しているので、Core の側でも止まる。Driver の停止の抜けは W30-02 の再開要求で検出する
+            // A は終了しているので、Driver の停止が抜けていても Core の側で止まり、ここは落ちない。
+            // 停止の抜けは、停止中に退出した営業へ再開要求を送る W30-02 で検出する
             for (int i = 0; i < 2; i++) oldDriver.Advance(1d / GameRules.TicksPerSecond);
             Assert.That(updatesA, Is.EqualTo(updatesAtEnd), "破棄した A の World が配信されました。");
             Assert.That(oldSimulation.Current, Is.SameAs(finishedA), "破棄した A の Core が更新されました。");
@@ -356,8 +365,12 @@ namespace Hackathon26Win07.Tests.PlayMode
                 yield return null; // 表示値の反映と、ボタンのレイキャストが有効になるまで待つ
             }
 
-            internal static string Value(string name) =>
-                View.GetComponentsInChildren<Text>().Single(text => text.name == name).text;
+            internal static string Value(string name)
+            {
+                var text = View.GetComponentsInChildren<Text>().SingleOrDefault(t => t.name == name);
+                Assert.That(text != null, Is.True, $"結果画面に {name} の Text がありません。");
+                return text.text;
+            }
 
             internal static void ReturnToTitle() =>
                 GameSceneSteps.ClickAtCenter(View.GetComponentInChildren<Button>());
