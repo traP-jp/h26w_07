@@ -70,7 +70,9 @@ namespace Hackathon26Win07.Game.TypeIII
                 slot.Elevation, SortingLayers.Effect, dish == null ? Color.white : Color.clear));
             if (dish != null) entity.ShowContent(content);
             entity.transform.position = new Vector3(foot.x, foot.y, board.transform.position.z);
-            entity.SetDistortion(projection.Distortion(logical));
+            entity.SetDistortion(id == GameSlotIds.PortHighlight
+                ? projection.PortDistortion(logical)
+                : projection.Distortion(logical));
             entity.SetSortingOrder(SortingLayers.OrderFor(SortingLayers.Effect, position.Z, slot.Elevation, slot.Order));
             active.Add(new Playing { Entity = entity, Dish = dish != null });
         }
