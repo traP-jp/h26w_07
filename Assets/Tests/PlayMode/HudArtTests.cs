@@ -97,6 +97,16 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
+        public void W48_完成の光はバーの枠と同じ絵を使う()
+        {
+            // 光は色を付けて使うので、色が白の条件とは分けて絵だけを見る
+            Show(DishCookState.Completed, Row(1f, true));
+            var glow = _hud.transform.Find(LargeGauge + "/Glow").GetComponent<Image>();
+            Assert.That(glow.gameObject.activeInHierarchy, Is.True);
+            Assert.That(glow.sprite, Is.SameAs(_images.GetSprite(GameSlotIds.GaugeFrame)));
+        }
+
+        [Test]
         public void W48_停止メニューの枠とボタンに絵が入り_選択_押下_無効の絵が替わる()
         {
             Assert.That(_menu.transform.Find("Panel/Box").GetComponent<Image>().sprite,
@@ -178,6 +188,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(lit.fillClockwise, Is.True);
             // 目盛りの境目（真下から 30° + 30° × 個数）で切る
             Assert.That(lit.fillAmount * 360f, Is.EqualTo(30f + 30f * expected).Within(0.01f));
+        }
+
+        [TestCase(0f, 135f)]
+        [TestCase(0.5f, 0f)]
+        [TestCase(0.75f, -67.5f)]
+        [TestCase(1f, -135f)]
+        public void W48_境目の印は握りと同じ決まりで境目の位置へ回る(float burnMark, float expectedZ)
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(burnMark: burnMark);
+
+            var mark = _hud.Knob.transform.Find("BurnMark");
+            Assert.That(Mathf.DeltaAngle(mark.localEulerAngles.z, expectedZ), Is.EqualTo(0f).Within(0.01f));
         }
 
         [Test]
