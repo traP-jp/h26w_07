@@ -78,6 +78,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             _handler.HudValue.Value = Display(face: PotFace.Completed);
             _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            // 出ていた台詞が消えたことを言うために、まず出たことを確かめる
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
             // 虫が混ざった納品は、得点があっても客の反応は怒りになる。同じフレームでも台詞を残さない
             _handler.HudValue.Value = Display(remainingTicks: 12, reactionId: ReactionIds.Angry);
             _handler.Events.OnNext(new DeliverySucceeded(8, 50, 0.5f));
