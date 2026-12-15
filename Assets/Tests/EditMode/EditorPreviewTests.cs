@@ -636,9 +636,57 @@ namespace Hackathon26Win07.Tests.EditMode
             }
             AssertOnce();
 
+            // 複製で残った、記録に無い口の絵
+            var leftover = Object.Instantiate(EditorPreview.PortsOf(layout)[0].gameObject, layout.transform);
+            leftover.name = "__port0";
             EditorPreview.Clear();
-            Create("__port0").transform.SetParent(layout.transform, false);
+            Assert.That(leftover != null, Is.True, "前提: 記録に無い絵は後始末では消えない");
             AssertOnce();
+            Assert.That(leftover == null, Is.True);
+
+            // StageLayout ごと複製すると、口の絵も一緒に複製される。複製の方法によっては hideFlags が外れる
+            var copy = Object.Instantiate(layout);
+            Assert.That(Children(copy, "__").Count, Is.EqualTo(6), "前提");
+            foreach (var child in Children(copy, "__")) child.gameObject.hideFlags = HideFlags.None;
+            AssertOnce();
+            Assert.That(Children(copy, "__").Count, Is.EqualTo(6));
+        }
+
+        // 名前・スロット・画像と影の子のどれか1つでもプレビューの口の絵と違えば、消さない
+        [TestCase("__portal", null, false)]
+        [TestCase("__portGuide", null, false)]
+        [TestCase("__port0", null, false)]
+        [TestCase("__port0", GameSlotIds.Port, false)]
+        [TestCase("__port0", null, true)]
+        [TestCase("__port0", GameSlotIds.Pot, true)]
+        [TestCase("__port", GameSlotIds.Port, true)]
+        [TestCase("__port0a", GameSlotIds.Port, true)]
+        [Description("B14-31")]
+        public void 管理外の子は作り直しても後始末をしても残る(string name, string slotId, bool hasPicture)
+        {
+            var layout = PlaceLayout();
+            var own = Create(name);
+            if (slotId != null) own.AddComponent<EntityView>().SlotId = slotId;
+            own.transform.SetParent(layout.transform, false);
+            if (hasPicture)
+                foreach (var child in new[] { EntityView.VisualName, EntityView.ShadowName })
+                    Create(child).transform.SetParent(own.transform, false);
+
+            void AssertKept(string step, int ports)
+            {
+                Assert.That(own != null, Is.True, step);
+                Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(ports), step);
+                Assert.That(layout.transform.childCount, Is.EqualTo(ports + 1), step);
+            }
+            EditorPreview.Refresh();
+            AssertKept("最初の作成", 6);
+            SetPortCount(layout, 4);
+            EditorPreview.Refresh();
+            AssertKept("口の数を変えた作り直し", 4);
+            EditorPreview.Clear();
+            AssertKept("後始末", 0);
+            EditorPreview.Refresh();
+            AssertKept("後始末の後の作り直し", 4);
         }
 
         [Test, Description("B14-19")]

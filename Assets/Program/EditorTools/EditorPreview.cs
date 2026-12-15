@@ -271,12 +271,12 @@ namespace Hackathon26Win07.EditorTools
             if ((target.hideFlags & PreviewFlags) != PreviewFlags) target.hideFlags |= PreviewFlags;
         }
 
-        // 受け渡し口の絵を、今の数で作り直す。複製などで残った管理外の絵もここで消す
+        // 受け渡し口の絵を、今の数で作り直す。複製で残った、記録に無い絵もここで消す
         static void CreatePorts(StageLayout layout)
         {
             RemovePorts(layout);
             foreach (var child in layout.transform.Cast<Transform>().ToList())
-                if (child.name.StartsWith(PortPrefix, StringComparison.Ordinal)) Object.DestroyImmediate(child.gameObject);
+                if (IsGeneratedPort(child.gameObject)) Object.DestroyImmediate(child.gameObject);
 
             var ports = new EntityView[layout.Ports.Count];
             for (int i = 0; i < ports.Length; i++)
@@ -291,6 +291,14 @@ namespace Hackathon26Win07.EditorTools
             }
             Ports[layout] = ports;
         }
+
+        // CreatePorts が作った絵か。StageLayout の下に手で置いた物を消さないように、名前だけでは決めない。
+        // 名前が __port で始まる View には Show を呼ばない（CollectViews）ので、手で置いた物に画像と影の子は付かない。
+        // hideFlags は複製の方法によって外れるので、見分けるのに使わない
+        static bool IsGeneratedPort(GameObject target) =>
+            target.name.Length > PortPrefix.Length && target.name.StartsWith(PortPrefix, StringComparison.Ordinal) &&
+            target.name.Skip(PortPrefix.Length).All(c => c >= '0' && c <= '9') &&
+            target.TryGetComponent<EntityView>(out var view) && view.SlotId == GameSlotIds.Port && HasChildren(view);
 
         static void RemovePorts(StageLayout layout)
         {
