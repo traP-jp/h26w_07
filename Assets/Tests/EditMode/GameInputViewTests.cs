@@ -74,6 +74,16 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(handler.Interacts, Is.EqualTo(2));
         }
 
+        static void QueueScroll(Mouse mouse, float y) =>
+            InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0, y) });
+
+        static float Sum(List<float> values)
+        {
+            var total = 0f;
+            foreach (var value in values) total += value;
+            return total;
+        }
+
         const float Tolerance = 1e-6f;
 
         RecordingInputHandler handler;
@@ -472,6 +482,68 @@ namespace Hackathon26Win07.Tests.EditMode
             // 仮想の値を直接入れるので、OS ごとのスクロール量の差（ScrollDeltaBehavior）はここでは見ない。W30-06 の実機確認で見る。
             Assert.That(handler.Wheels, Has.Count.EqualTo(1));
             Assert.That(handler.Wheels[0], Is.EqualTo(-GameInputPresenter.PowerPerWheelNotch).Within(Tolerance));
+        }
+
+        [Test]
+        public void 同じ更新でホイールの報告が分かれて届いても_量を二重に数えない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            presenter.Start();
+
+            // マウスの scroll は更新の中で足し込まれる。間にキーボードの報告が挟まると、
+            // Input System は2つのマウスの報告を1つにまとめず、1 と 2 の2回 performed になる。
+            QueueScroll(mouse, 1);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow));
+            QueueScroll(mouse, 1);
+            InputSystem.Update();
+
+            Assert.That(Sum(handler.Wheels), Is.EqualTo(GameInputPresenter.PowerPerWheelNotch * 2).Within(Tolerance));
+        }
+
+        [Test]
+        public void 同じ更新でホイールの正負が打ち消し合えば_何も渡さない()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            presenter.Start();
+
+            QueueScroll(mouse, 1);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow));
+            QueueScroll(mouse, -1);
+            InputSystem.Update();
+
+            Assert.That(Sum(handler.Wheels), Is.EqualTo(0f).Within(Tolerance));
+        }
+
+        [Test]
+        public void ホイールの量は次の更新に持ち越さず_受付を止めたときも捨てる()
+        {
+            using var view = new GameInputView(TestInputActions.Create());
+            using var presenter = new GameInputPresenter(view, handler);
+            var mouse = InputSystem.AddDevice<Mouse>();
+            presenter.Start();
+
+            QueueScroll(mouse, 1);
+            InputSystem.Update();
+            InputSystem.Update();
+            Assert.That(Sum(handler.Wheels), Is.EqualTo(GameInputPresenter.PowerPerWheelNotch).Within(Tolerance));
+
+            QueueScroll(mouse, 1);
+            InputSystem.Update();
+            Assert.That(Sum(handler.Wheels), Is.EqualTo(GameInputPresenter.PowerPerWheelNotch * 2).Within(Tolerance));
+
+            // 受付を止めている間の分は、再開後に渡さない。
+            view.Disable();
+            QueueScroll(mouse, 1);
+            InputSystem.Update();
+            view.Enable();
+            InputSystem.Update();
+            Assert.That(Sum(handler.Wheels), Is.EqualTo(GameInputPresenter.PowerPerWheelNotch * 2).Within(Tolerance));
         }
 
         [Test]

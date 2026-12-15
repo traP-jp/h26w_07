@@ -191,6 +191,8 @@ namespace Hackathon26Win07.Game.TypeI
         Vector2 lastPotMove;
         Vector2 lastFireMove;
         float? lastKnob;
+        // この更新でホイールから最後に読んだ累積値。OnAfterUpdate で1回だけ流す。
+        float pendingWheel;
         bool enabled;
         bool disposed;
 
@@ -287,6 +289,7 @@ namespace Hackathon26Win07.Game.TypeI
             interact.performed -= onInteract;
 
             reportedKnobDevices.Clear();
+            pendingWheel = 0;
             // 前回の値は Handler に最後に送った値のまま残す。止めている間に離した方向や外したつまみは、
             // 有効化し直した後の最初の更新で、今の値との差として送る。
         }
@@ -320,10 +323,12 @@ namespace Hackathon26Win07.Game.TypeI
             pressed.OnNext(Unit.Default);
         }
 
+        // マウスの scroll は更新の中で報告のたびに足し込まれる累積値で、performed のたびにその時点の累積が読める。
+        // 間にほかの機器の報告が挟まると報告が1つにまとめられず performed が複数回になるので、
+        // ここでは流さず最後の値だけ覚え（0 でも上書き）、更新の最後に1回だけ流す。
         void OnWheel(InputAction.CallbackContext context)
         {
-            var delta = context.ReadValue<float>();
-            if (delta != 0) wheelTurned.OnNext(delta);
+            pendingWheel = context.ReadValue<float>();
         }
 
         void OnDeviceChange(InputDevice device, InputDeviceChange change)
@@ -345,6 +350,13 @@ namespace Hackathon26Win07.Game.TypeI
         {
             Publish(potMove.ReadValue<Vector2>(), ref lastPotMove, potMoved);
             Publish(fireMove.ReadValue<Vector2>(), ref lastFireMove, fireMoved);
+
+            if (pendingWheel != 0)
+            {
+                var delta = pendingWheel;
+                pendingWheel = 0;
+                wheelTurned.OnNext(delta);
+            }
 
             float? position = HasReportedKnob() ? knob.ReadValue<float>() : (float?)null;
             if (position != lastKnob)
