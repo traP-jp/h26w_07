@@ -25,6 +25,7 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 builder.RegisterInstance<IHighScoreWriter>(scores);
                 builder.RegisterInstance<ISceneNavigator>(scenes);
+                builder.RegisterInstance<IUiTextReader>(new Texts());
                 builder.RegisterResultApplication();
             });
             ResultLifetimeScope result = null;
@@ -43,6 +44,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
                 result = root.CreateChild<ResultLifetimeScope>();
                 result.Build();
+                Assert.That(result.Container.Resolve<ResultView>(), Is.SameAs(result.GetComponentInChildren<ResultView>()));
                 var handler = result.Container.Resolve<IResultHandler>();
                 Assert.That(handler.TryGetLatest(out var display), Is.True);
                 Assert.That(display.Statistics, Is.SameAs(outcome.Result.Statistics));
@@ -204,6 +206,11 @@ namespace Hackathon26Win07.Tests.EditMode
                     new[] { new Vec2(0, 3), new Vec2(16, 3) }), seed: 1);
             var final = simulation.Step(new InputFrame(new PotInput(default, true), default));
             return new GameOutcome(Guid.NewGuid(), final.Result);
+        }
+
+        sealed class Texts : IUiTextReader
+        {
+            public string GetText(string key) => key;
         }
 
         sealed class Scores : IHighScoreWriter

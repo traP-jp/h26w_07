@@ -1,0 +1,308 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Hackathon26Win07.CompositionRoot;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeII;
+using Hackathon26Win07.Game.TypeIII;
+using Hackathon26Win07.Settings;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using UnityEngine.UIElements;
+using VContainer;
+
+namespace Hackathon26Win07.Tests.PlayMode
+{
+    // W45：本番の Game.unity が、B10 の仮の部品ではなく実経路で組み上がり、画面を操作できること。
+    // 保存された内容の検査は EditMode の GameSceneLayoutTests。
+    public sealed class GameSceneTests
+    {
+        GameLifetimeScope _scope;
+        Camera _measure;
+        RenderTexture _screen;
+
+        IEnumerator LoadGame()
+        {
+            yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Single);
+            yield return GameSceneSteps.WaitForGame();
+            _scope = Object.FindFirstObjectByType<GameLifetimeScope>();
+        }
+
+        T Get<T>() => _scope.Container.Resolve<T>();
+
+        // 後のテストに本番シーンの営業と画面を残さない
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            var empty = SceneManager.CreateScene("GameSceneTests.Empty");
+            var game = SceneManager.GetSceneByName("Game");
+            SceneManager.SetActiveScene(empty);
+            if (game.IsValid() && game.isLoaded) yield return SceneManager.UnloadSceneAsync(game);
+            if (_screen == null) yield break;
+            _screen.Release();
+            Object.Destroy(_screen);
+            _screen = null;
+        }
+
+        [UnityTest]
+        public IEnumerator W45_05_本番シーンは実経路で組み上がり配置と判定形状が渡る()
+        {
+            yield return LoadGame();
+            var scene = _scope.gameObject.scene;
+
+            Assert.That(Get<IGameControl>(), Is.SameAs(Get<FixedTickDriver>()));
+            Assert.That(Get<ISettingsScreen>(), Is.SameAs(Get<ISettingsHandler>()));
+            var board = Get<BoardView>();
+            var hud = Get<HudView>();
+            var menu = Get<PauseMenuView>();
+            var settings = Get<SettingsView>();
+            foreach (var view in new Component[] { board, hud, menu, settings })
+                Assert.That(view.gameObject.scene, Is.EqualTo(scene), view.name);
+            Assert.That(Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Include, FindObjectsSortMode.None),
+                Is.Empty, "B10 の仮画面が残っていない");
+
+            var stage = _scope.GetComponent<StageLayout>();
+            Assert.That(stage != null, Is.True);
+            var layout = Get<LayoutRule>();
+            Assert.That(layout.Ports, Is.EqualTo(stage.Ports.Select(StageLayout.ToVec2)));
+            Assert.That(layout.MovableArea, Is.EqualTo(stage.MovableArea.Select(StageLayout.ToVec2)));
+            Assert.That(layout.Spawns[SpawnIds.Pot], Is.EqualTo(StageLayout.ToVec2(stage.PotSpawn)));
+            Assert.That(layout.Spawns[SpawnIds.Fire], Is.EqualTo(StageLayout.ToVec2(stage.FireSpawn)));
+
+            HitShape InScene(string name) => scene.GetRootGameObjects().Single(go => go.name == name)
+                .GetComponent<HitShapeAuthoring>().ToShape();
+            HitShape InPrefab(string name) => AssetDatabase
+                .LoadAssetAtPath<GameObject>($"Assets/Prefabs/Game/{name}.prefab")
+                .GetComponent<HitShapeAuthoring>().ToShape();
+            var shapes = Get<HitShapeSet>();
+            AssertSameShape(shapes.Pot, InScene("Pot"), "鍋");
+            AssertSameShape(shapes.Fire, InScene("Fire"), "火");
+            AssertSameShape(shapes.Bug, InPrefab("Bug"), "虫");
+            AssertSameShape(shapes.Falling, InPrefab("Falling"), "落下物");
+            AssertSameShape(shapes.Port, stage.PortShape.ToShape(), "受け渡し口");
+
+            Assert.That(Camera.main != null, Is.True);
+            foreach (var canvas in new[] { hud.Canvas, menu.Canvas, settings.GetComponent<Canvas>() })
+                Assert.That(canvas.worldCamera, Is.SameAs(Camera.main), canvas.name);
+
+            Assert.That(Get<BoardPresenter>().TryGetView("pot", out _), Is.True);
+            var field = board.FixedViews.Single(view => view.SlotId == GameSlotIds.Board);
+            var art = field.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
+            Assert.That(art != null, Is.True, "調理台の絵が表示されている");
+            Assert.That(art.GetComponent<SpriteRenderer>().sprite != null, Is.True, "調理台の絵が表示されている");
+        }
+
+        [UnityTest]
+        public IEnumerator W45_06_停止メニューと設定のボタンを画面上で押せる()
+        {
+            yield return LoadGame();
+            var events = Object.FindObjectsByType<EventSystem>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Assert.That(events, Has.Length.EqualTo(1));
+            var module = events[0].GetComponent<InputSystemUIInputModule>();
+            Assert.That(module != null, Is.True);
+            Assert.That(module.actionsAsset != null, Is.True);
+            // 下の操作はクリックの処理を直接呼ぶので、実際のマウスに必要な設定はここで確かめる
+            Assert.That(module.point != null, Is.True, "マウスの位置のアクションが未設定");
+            Assert.That(module.leftClick != null, Is.True, "左クリックのアクションが未設定");
+
+            var output = Get<IGameOutput>();
+            var menu = Get<PauseMenuView>();
+            var screen = Get<ISettingsScreen>();
+            yield return GameSceneSteps.OpenPauseMenu(_scope.Container);
+            GameSceneSteps.ClickAtCenter(menu.SettingsButton);
+            Assert.That(screen.IsOpen.CurrentValue, Is.True);
+            Assert.That(menu.ResumeButton.interactable, Is.False);
+            yield return null;
+            GameSceneSteps.ClickAtCenter(GameSceneSteps.SettingsButton(_scope.Container, "Close"));
+            Assert.That(screen.IsOpen.CurrentValue, Is.False);
+            Assert.That(menu.IsVisible && menu.ResumeButton.IsInteractable(), Is.True);
+            yield return null;
+
+            long ticks = output.World.CurrentValue.Statistics.PlayedTicks;
+            GameSceneSteps.ClickAtCenter(menu.ResumeButton);
+            yield return GameSceneSteps.WaitUntil(() => output.Status.CurrentValue == GameStatus.Running &&
+                output.World.CurrentValue.Statistics.PlayedTicks > ticks, "営業が再開しません。");
+            Assert.That(menu.IsVisible, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator W45_07_注文カードは6か所の受け渡し口の強調を隠さない()
+        {
+            yield return LoadGameAt4K();
+            var card = ScreenRect((RectTransform)Get<HudView>().Card.transform);
+            var presenter = Get<BoardPresenter>();
+            var ports = Get<LayoutRule>().Ports;
+            Assert.That(ports, Has.Count.EqualTo(6));
+
+            // 強調が出るのは注文の口だけなので、6か所とも BoardPresenter が置いた口の位置に強調の絵を置いて測る
+            var hidden = new List<string>();
+            for (int i = 0; i < ports.Count; i++)
+            {
+                Assert.That(presenter.TryGetView("port." + i, out var port), Is.True, $"口{i}");
+                var area = ArtOnBoard(GameSlotIds.PortHighlight, new Vector2(ports[i].X, ports[i].Z), port.transform.position);
+                if (area.Overlaps(card)) hidden.Add($"口{i} {area}");
+            }
+            Assert.That(hidden, Is.Empty, $"注文カード {card} に隠れる口");
+        }
+
+        // 受け取り口に寄せた鍋は、絵の上の端がカードの裏に入ることを許しているので、納品口だけを確かめる
+        [UnityTest]
+        public IEnumerator W45_07_注文カードは納品口に触れた鍋を隠さない()
+        {
+            yield return LoadGameAt4K();
+            var card = ScreenRect((RectTransform)Get<HudView>().Card.transform);
+            var ports = Get<LayoutRule>().Ports;
+            Assert.That(ports, Has.Count.EqualTo(6)); // 後半の3つが右の納品口
+            var shapes = Get<HitShapeSet>();
+            var projection = new StageProjection(Get<PresentationCatalog>().Stage);
+            // 鍋が左から近づいて口に触れ始める、口から鍋までの距離
+            float reach = shapes.Pot.Outline().Max(point => point.X) - shapes.Port.Outline().Min(point => point.X);
+            Assert.That(reach, Is.Positive);
+
+            var hidden = new List<string>();
+            for (int i = 3; i < ports.Count; i++)
+            {
+                var logical = new Vector2(ports[i].X - reach, ports[i].Z);
+                var area = ArtOnBoard(GameSlotIds.Pot, logical, projection.ToWorld(logical));
+                if (area.Overlaps(card)) hidden.Add($"口{i}の鍋 {area}");
+            }
+            Assert.That(hidden, Is.Empty, $"注文カード {card} に隠れる鍋");
+        }
+
+        [UnityTest]
+        public IEnumerator W45_07_注文カードは画面に収まり他のHUDの部品と重ならない()
+        {
+            yield return LoadGameAt4K();
+            var hud = Get<HudView>();
+            var cardTransform = hud.Card.transform;
+            var card = ScreenRect((RectTransform)cardTransform);
+            Assert.That(Contains(new Rect(0, 0, _screen.width, _screen.height), card), Is.True, $"画面の外に出ている: {card}");
+
+            // 吹き出し・警告・客の反応のように、今は隠れている部品も含める
+            var others = hud.Canvas.GetComponentsInChildren<Graphic>(true)
+                .Where(graphic => !graphic.transform.IsChildOf(cardTransform)).ToArray();
+            foreach (var part in new Component[]
+            {
+                hud.RemainingTimeText, hud.ScoreText, hud.TemperatureText, hud.SetPowerText, hud.FaceImage, hud.ReactionImage
+            })
+                Assert.That(others, Does.Contain(part), part.name);
+            Assert.That(others.Where(graphic => ScreenRect(graphic.rectTransform).Overlaps(card))
+                .Select(graphic => $"{graphic.name} {ScreenRect(graphic.rectTransform)}"), Is.Empty, $"注文カード {card} と重なる部品");
+        }
+
+        [UnityTest]
+        public IEnumerator W45_07_どの料理の名前と工程と残り時間も注文カードに収まる()
+        {
+            yield return LoadGameAt4K();
+            var hud = Get<HudView>();
+            var names = Get<PresentationCatalog>().Names;
+            var cardTransform = hud.Card.transform;
+            var problems = new List<string>();
+            // HudPresenter が次のフレームで書き換えるので、1フレームの中で全部の料理を測る
+            foreach (var dish in Get<IGameRulesProvider>().GetRules().Dishes.Values)
+            {
+                hud.ShowCard(names[dish.Id]);
+                hud.ShowDishRemaining((dish.TimeLimitTicks / GameRules.TicksPerSecond).ToString());
+                var rows = hud.SetRowCount(dish.Steps.Count);
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    rows[i].Show(names[$"{dish.Id}.{dish.Steps[i].Id}"], Color.white, 1f, true);
+                    rows[i].SetCookEffects(i == rows.Count - 1, false, i == rows.Count - 1); // 光と煙は最後の工程だけ
+                }
+                Canvas.ForceUpdateCanvases();
+
+                var card = ScreenRect((RectTransform)cardTransform);
+                foreach (var graphic in hud.Card.GetComponentsInChildren<Graphic>())
+                {
+                    var rect = ScreenRect(graphic.rectTransform);
+                    if (!Contains(card, rect)) problems.Add($"{dish.Id}: {graphic.name} {rect} がカード {card} の外");
+                    if (graphic is Text text && (text.preferredWidth > text.rectTransform.rect.width ||
+                                                 text.preferredHeight > text.rectTransform.rect.height))
+                        problems.Add($"{dish.Id}: 「{text.text}」が {text.name} の枠に入らない");
+                }
+                var areas = rows.SelectMany(row => new[] { row.NameText.rectTransform, row.Bar })
+                    .Append(hud.DishNameText.rectTransform).Append(hud.DishRemainingText.rectTransform).ToArray();
+                for (int i = 0; i < areas.Length; i++)
+                for (int j = i + 1; j < areas.Length; j++)
+                    if (ScreenRect(areas[i]).Overlaps(ScreenRect(areas[j])))
+                        problems.Add($"{dish.Id}: {areas[i].name} と {areas[j].name} が重なる");
+            }
+            Assert.That(problems, Is.Empty);
+        }
+
+        // バッチ実行時の画面は 16:9 と限らないので、HUD の基準解像度と同じ大きさの描画先で配置する。
+        // -nographics では描画先付きのカメラで描くと Unity が落ちるため、本番のカメラを写した、描画しないカメラで測る
+        IEnumerator LoadGameAt4K()
+        {
+            yield return LoadGame();
+            _screen = new RenderTexture(3840, 2160, 0);
+            _measure = new GameObject("W45_07.Measure", typeof(Camera)).GetComponent<Camera>();
+            _measure.CopyFrom(Camera.main);
+            _measure.enabled = false;
+            _measure.targetTexture = _screen;
+            _measure.rect = new Rect(0, 0, 1, 1); // 写した元の画面の黒帯を除く
+            Get<HudView>().Canvas.worldCamera = _measure;
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            Assert.That(Get<HudView>().Canvas.scaleFactor, Is.EqualTo(1f).Within(0.001f), "HUD が 3840×2160 で配置されている");
+        }
+
+        // BoardPresenter と同じ手順でスロットの絵を足元 foot（論理座標 logical を投影した点）に置き、画面での範囲を測る
+        Rect ArtOnBoard(string slotId, Vector2 logical, Vector3 foot)
+        {
+            var board = Get<BoardView>();
+            var catalog = Get<PresentationCatalog>();
+            var slot = catalog.Slots[slotId];
+            var projection = new StageProjection(catalog.Stage);
+            var view = board.CreateEntity("W45_07." + slotId);
+            view.Show(new EntityVisual(Get<ISpriteResolver>().GetSprite(slotId), slot.Scale,
+                new Vector2(slot.Pivot.X, slot.Pivot.Y), slot.Elevation, SortingLayers.ForSlot(slotId), Color.white));
+            view.transform.position = foot;
+            view.SetDistortion(projection.Distortion(logical));
+            var bounds = view.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}")
+                .GetComponent<SpriteRenderer>().bounds;
+            var area = ScreenRect(bounds.min, bounds.max);
+            Assert.That(area.width * area.height, Is.Positive, $"{slotId} の絵の大きさ");
+            board.Release(view);
+            return area;
+        }
+
+        Rect ScreenRect(RectTransform rect)
+        {
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            return ScreenRect(corners[0], corners[2]);
+        }
+
+        Rect ScreenRect(Vector3 min, Vector3 max)
+        {
+            Vector2 a = _measure.WorldToScreenPoint(min), b = _measure.WorldToScreenPoint(max);
+            return Rect.MinMaxRect(a.x, a.y, b.x, b.y);
+        }
+
+        static bool Contains(Rect outer, Rect inner)
+        {
+            const float tolerance = 0.5f; // 座標の変換の丸め
+            return inner.xMin >= outer.xMin - tolerance && inner.yMin >= outer.yMin - tolerance &&
+                   inner.xMax <= outer.xMax + tolerance && inner.yMax <= outer.yMax + tolerance;
+        }
+
+        static void AssertSameShape(HitShape actual, HitShape expected, string label)
+        {
+            Assert.That(actual.Type, Is.EqualTo(expected.Type), label);
+            Assert.That(actual.Radius, Is.EqualTo(expected.Radius), label);
+            Assert.That(actual.Size, Is.EqualTo(expected.Size), label);
+            Assert.That(actual.Offset, Is.EqualTo(expected.Offset), label);
+        }
+    }
+}
+#endif
