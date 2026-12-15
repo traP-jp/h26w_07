@@ -1,0 +1,677 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "balance.json",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "const": "../Schema/balance.schema.json"
+    },
+    "core": {
+      "$ref": "#/definitions/CoreData"
+    },
+    "presentation": {
+      "$ref": "#/definitions/PresentationData"
+    }
+  },
+  "required": [
+    "$schema",
+    "core",
+    "presentation"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "CoreData": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "$ref": "#/definitions/SessionData"
+        },
+        "board": {
+          "$ref": "#/definitions/BoardData"
+        },
+        "movement": {
+          "$ref": "#/definitions/MovementData"
+        },
+        "heat": {
+          "$ref": "#/definitions/HeatData"
+        },
+        "heatLevels": {
+          "$ref": "#/definitions/HeatLevelsData"
+        },
+        "dishes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DishData"
+          }
+        },
+        "flameStages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FlameStageData"
+          }
+        },
+        "burn": {
+          "$ref": "#/definitions/BurnData"
+        },
+        "overcook": {
+          "$ref": "#/definitions/OvercookData"
+        },
+        "quality": {
+          "$ref": "#/definitions/QualityData"
+        },
+        "customer": {
+          "$ref": "#/definitions/CustomerData"
+        },
+        "bug": {
+          "$ref": "#/definitions/BugData"
+        },
+        "difficulty": {
+          "$ref": "#/definitions/DifficultyData"
+        }
+      },
+      "required": [
+        "session",
+        "board",
+        "movement",
+        "heat",
+        "heatLevels",
+        "dishes",
+        "flameStages",
+        "burn",
+        "overcook",
+        "quality",
+        "customer",
+        "bug"
+      ],
+      "additionalProperties": false
+    },
+    "SessionData": {
+      "type": "object",
+      "properties": {
+        "durationSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "営業時間（秒）"
+        }
+      },
+      "required": [
+        "durationSec"
+      ],
+      "additionalProperties": false
+    },
+    "BoardData": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "調理台の幅（ユニット）"
+        },
+        "depth": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "調理台の奥行き（ユニット）"
+        }
+      },
+      "required": [
+        "width",
+        "depth"
+      ],
+      "additionalProperties": false
+    },
+    "MovementData": {
+      "type": "object",
+      "properties": {
+        "potSpeed": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "鍋の移動速度（ユニット/秒）"
+        },
+        "fireSpeed": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "火の移動速度（ユニット/秒）"
+        }
+      },
+      "required": [
+        "potSpeed",
+        "fireSpeed"
+      ],
+      "additionalProperties": false
+    },
+    "HeatData": {
+      "type": "object",
+      "properties": {
+        "ambientTemp": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "火から遠いときの温度（℃）"
+        },
+        "maxTemp": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "最大火力で重なったときの温度（℃）"
+        },
+        "reachDistance": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "熱が届く距離（ユニット）"
+        }
+      },
+      "required": [
+        "ambientTemp",
+        "maxTemp",
+        "reachDistance"
+      ],
+      "additionalProperties": false
+    },
+    "HeatLevelsData": {
+      "type": "object",
+      "properties": {
+        "low": {
+          "$ref": "#/definitions/HeatRangeData"
+        },
+        "mid": {
+          "$ref": "#/definitions/HeatRangeData"
+        },
+        "high": {
+          "$ref": "#/definitions/HeatRangeData"
+        }
+      },
+      "required": [
+        "low",
+        "mid",
+        "high"
+      ],
+      "additionalProperties": false
+    },
+    "HeatRangeData": {
+      "type": "object",
+      "properties": {
+        "minTemp": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "温度の下限（℃、境界を含む）"
+        },
+        "maxTemp": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "温度の上限（℃、境界を含む）"
+        }
+      },
+      "required": [
+        "minTemp",
+        "maxTemp"
+      ],
+      "additionalProperties": false
+    },
+    "DishData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "料理ID（snake_case）"
+        },
+        "baseScore": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "基礎点"
+        },
+        "timeLimitSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "受け取りからの制限時間（秒）"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/StepData"
+          },
+          "description": "調理順に並べた1〜2工程"
+        }
+      },
+      "required": [
+        "id",
+        "baseScore",
+        "timeLimitSec",
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "StepData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "料理の中で一意な工程ID"
+        },
+        "heat": {
+          "type": "string",
+          "enum": [
+            "low",
+            "mid",
+            "high"
+          ],
+          "description": "適温の区分"
+        },
+        "requiredSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "適温で加熱する時間（秒）"
+        }
+      },
+      "required": [
+        "id",
+        "heat",
+        "requiredSec"
+      ],
+      "additionalProperties": false
+    },
+    "FlameStageData": {
+      "type": "object",
+      "properties": {
+        "minPowerPct": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "炎の段階が切り替わる実効火力の下限（%）"
+        },
+        "burnsBugs": {
+          "type": "boolean",
+          "description": "虫を焼ける段階か"
+        }
+      },
+      "required": [
+        "minPowerPct",
+        "burnsBugs"
+      ],
+      "additionalProperties": false
+    },
+    "BurnData": {
+      "type": "object",
+      "properties": {
+        "limitSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "焦げの上限（秒）"
+        },
+        "recoveryRate": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "焦げが回復する速さ（倍率）"
+        }
+      },
+      "required": [
+        "limitSec",
+        "recoveryRate"
+      ],
+      "additionalProperties": false
+    },
+    "OvercookData": {
+      "type": "object",
+      "properties": {
+        "limitPct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "加熱しすぎになる進捗率（%）"
+        }
+      },
+      "required": [
+        "limitPct"
+      ],
+      "additionalProperties": false
+    },
+    "QualityData": {
+      "type": "object",
+      "properties": {
+        "bugPenaltyPct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "虫1匹あたりの品質低下（%）"
+        }
+      },
+      "required": [
+        "bugPenaltyPct"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerData": {
+      "type": "object",
+      "properties": {
+        "reactionSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "客の反応時間（秒）"
+        }
+      },
+      "required": [
+        "reactionSec"
+      ],
+      "additionalProperties": false
+    },
+    "BugData": {
+      "type": "object",
+      "properties": {
+        "spawnIntervalSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "虫の出現間隔（秒）"
+        },
+        "lifetimeSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "虫が退場するまでの時間（秒）"
+        },
+        "speed": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "虫の移動速度（ユニット/秒）"
+        }
+      },
+      "required": [
+        "spawnIntervalSec",
+        "lifetimeSec",
+        "speed"
+      ],
+      "additionalProperties": false
+    },
+    "DifficultyData": {
+      "type": "object",
+      "properties": {
+        "dishes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/DishWeightData"
+          },
+          "description": "料理IDごとの序盤・終盤の抽選重み"
+        },
+        "timeWeightPct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "経過時間の重み（%）"
+        },
+        "qualityWeightPct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "直近の品質の重み（%）"
+        },
+        "failureThreshold": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "難易度を下げる連続失敗回数"
+        },
+        "failurePenaltyPct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "連続失敗時の難易度の減少量（%）"
+        },
+        "earlyBugChancePct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "序盤に虫が出現する確率（%）"
+        },
+        "lateBugChancePct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "終盤に虫が出現する確率（%）"
+        },
+        "earlyFallChancePct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "序盤に落下物が出現する確率（%）"
+        },
+        "lateFallChancePct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "終盤に落下物が出現する確率（%）"
+        },
+        "oilChancePct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "落下物が油になる確率（%）"
+        },
+        "bugTrackingPct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "虫が鍋を追う強さ（%）"
+        },
+        "fallIntervalSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "落下物の抽選間隔（秒）"
+        },
+        "warningSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "落下地点の予告時間（秒）"
+        },
+        "arrivalSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "食材が受け取り口に到着するまでの時間（秒）"
+        },
+        "ice": {
+          "$ref": "#/definitions/IceData"
+        }
+      },
+      "required": [
+        "dishes",
+        "timeWeightPct",
+        "qualityWeightPct",
+        "failureThreshold",
+        "failurePenaltyPct",
+        "earlyBugChancePct",
+        "lateBugChancePct",
+        "earlyFallChancePct",
+        "lateFallChancePct",
+        "oilChancePct",
+        "bugTrackingPct",
+        "fallIntervalSec",
+        "warningSec",
+        "arrivalSec",
+        "ice"
+      ],
+      "additionalProperties": false
+    },
+    "DishWeightData": {
+      "type": "object",
+      "properties": {
+        "early": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "序盤の重み"
+        },
+        "late": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "終盤の重み"
+        }
+      },
+      "required": [
+        "early",
+        "late"
+      ],
+      "additionalProperties": false
+    },
+    "IceData": {
+      "type": "object",
+      "properties": {
+        "powerMultiplierPct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "弱体化中の実効火力の倍率（%）"
+        },
+        "fireSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "火力低下の持続時間（秒）"
+        },
+        "cooling": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "鍋の冷却量（℃）"
+        },
+        "potSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "冷却の持続時間（秒）"
+        }
+      },
+      "required": [
+        "powerMultiplierPct",
+        "fireSec",
+        "cooling",
+        "potSec"
+      ],
+      "additionalProperties": false
+    },
+    "PresentationData": {
+      "type": "object",
+      "properties": {
+        "thermometer": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/HeatRangeData"
+            }
+          ],
+          "description": "表示専用の温度計の上下端（℃、全工程の適温帯を含む）"
+        },
+        "reactionTiers": {
+          "$ref": "#/definitions/ReactionTiersData"
+        },
+        "nearBurnSmokePct": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "煙を出す焦げの割合（%）"
+        },
+        "chill": {
+          "$ref": "#/definitions/ChillData"
+        },
+        "falling": {
+          "$ref": "#/definitions/FallingData"
+        }
+      },
+      "required": [
+        "thermometer",
+        "reactionTiers",
+        "nearBurnSmokePct",
+        "chill",
+        "falling"
+      ],
+      "additionalProperties": false
+    },
+    "ReactionTiersData": {
+      "type": "object",
+      "properties": {
+        "greatPct": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "最高の反応になる品質（%）"
+        },
+        "goodPct": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "良い反応になる品質（%）"
+        }
+      },
+      "required": [
+        "greatPct",
+        "goodPct"
+      ],
+      "additionalProperties": false
+    },
+    "ChillData": {
+      "type": "object",
+      "properties": {
+        "flameScalePct": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "氷が当たった炎の大きさ（%）"
+        },
+        "flameTint": {
+          "type": "string",
+          "description": "氷が当たった炎の色（#RRGGBB）"
+        }
+      },
+      "required": [
+        "flameScalePct",
+        "flameTint"
+      ],
+      "additionalProperties": false
+    },
+    "FallingData": {
+      "type": "object",
+      "properties": {
+        "warningOpacityPct": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "予告の不透明度（%）"
+        },
+        "dropSec": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "落下演出の時間（秒）"
+        },
+        "dropElevation": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "落下演出の開始高さ（ユニット）"
+        }
+      },
+      "required": [
+        "warningOpacityPct",
+        "dropSec",
+        "dropElevation"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
