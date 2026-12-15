@@ -10,11 +10,13 @@ using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
 using Hackathon26Win07.Infrastructure.Content;
 using NUnit.Framework;
+using NUnit.Framework.Constraints;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using AllocatingGCMemoryConstraint = UnityEngine.TestTools.Constraints.AllocatingGCMemoryConstraint;
 using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Tests.EditMode
@@ -142,10 +144,13 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Visual(view).localScale.y, Is.EqualTo(1f).Within(Tolerance));
         }
 
-        // 影は、足元 foot に置いた半径 radius の円の輪郭を投影し、囲む四角に描く（12.3・12.5）
-        static void AssertShadow(EntityView view, float radius, Vector2 foot, bool prefab = false)
+        static void AssertShadow(EntityView view, float radius, Vector2 foot, bool prefab = false) =>
+            AssertShadow(view, HitShape.Circle(radius, new Vec2(0f, 0f)), foot, prefab);
+
+        // 影は、足元 foot に置いた判定形状の輪郭を投影し、囲む四角に描く（12.3・12.5）
+        static void AssertShadow(EntityView view, HitShape shape, Vector2 foot, bool prefab = false)
         {
-            var outline = HitShape.Circle(radius, new Vec2(0f, 0f)).Outline()
+            var outline = shape.Outline()
                 .Select(point => Sample.LocalToWorld(new Vector2(point.X, point.Z), foot, prefab)).ToList();
             var min = new Vector2(outline.Min(p => p.x), outline.Min(p => p.y));
             var max = new Vector2(outline.Max(p => p.x), outline.Max(p => p.y));
@@ -286,6 +291,8 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 StageUtility.GoToMainStage();
             }
+            // 記録が残っていると、消えた View を片付けるための更新が要る（IsStale が真になる）
+            Assert.That(EditorPreview.IsStale(), Is.False, "Prefab Mode を閉じるときに記録も片付ける");
         }
 
         [Test, Description("B14-07")]
@@ -313,6 +320,21 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Visual(pot).localScale.y, Is.EqualTo(expected.ScaleY).Within(Tolerance));
             AssertDistortion(pot, moved.Distortion(logical));
             Assert.That(ContentStore.AnyDirty, Is.True, "保存はしない");
+
+            // 影の濃さ = 0.8 × (1 − 高さ 1 ÷ 消える高さ 4) = 0.6（12.5）
+            ContentStore.Edit(data =>
+            {
+                data.Visuals.Kitchen["pot"].Elevation = 1f;
+                data.Visuals.Stage.ShadowOpacity = 0.8f;
+                data.Visuals.Stage.ShadowFadeElevation = 4f;
+            });
+            EditorPreview.Refresh();
+            Assert.That(Shadow(pot).enabled, Is.True);
+            Assert.That(Shadow(pot).color.a, Is.EqualTo(0.6f).Within(Tolerance));
+
+            ContentStore.Edit(data => data.Visuals.Stage.ShadowOpacity = 0f);
+            EditorPreview.Refresh();
+            Assert.That(Shadow(pot).enabled, Is.False);
         }
 
         [UnityTest, Description("B14-08")]
@@ -441,7 +463,17 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(6));
             foreach (var port in EditorPreview.PortsOf(layout))
-                Assert.That(SceneVisibilityManager.instance.IsPickingDisabled(port.gameObject, true), Is.True, port.name);
+            {
+                // 絵を持つのは子なので、根元だけでなく子も1つずつ確かめる
+                var targets = port.GetComponentsInChildren<Transform>(true);
+                Assert.That(targets.Select(t => t.name), Is.EquivalentTo(new[]
+                {
+                    port.name, EntityView.VisualName, EntityView.ArtName, EntityView.ContentName, EntityView.ShadowName
+                }));
+                foreach (var target in targets)
+                    Assert.That(SceneVisibilityManager.instance.IsPickingDisabled(target.gameObject, false), Is.True,
+                        $"{port.name}/{target.name}");
+            }
             Assert.That(SceneVisibilityManager.instance.IsPickingDisabled(layout.gameObject, false), Is.False);
         }
 
@@ -475,6 +507,63 @@ namespace Hackathon26Win07.Tests.EditMode
                     Assert.That(text, Does.Not.Contain(name), path);
                 Assert.That(PreviewSaveCheck.FindNames(text), Is.Empty, path);
             }
+        }
+
+        [Test, Description("B14-25")]
+        public void Prefabのインスタンスの変更点にプレビューの子が混ざらない()
+        {
+            var source = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var path = $"{folder}/pot.prefab";
+            var asset = PrefabUtility.SaveAsPrefabAsset(source.gameObject, path);
+            Assert.That(asset, Is.Not.Null);
+            Object.DestroyImmediate(source.gameObject);
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(asset, scene);
+            Assert.That(EditorSceneManager.SaveScene(scene, $"{folder}/instance.unity"), Is.True);
+
+            EditorPreview.Refresh();
+
+            Assert.That(Children(instance.transform, "__").Count, Is.EqualTo(2));
+            Assert.That(PrefabUtility.GetAddedGameObjects(instance), Is.Empty);
+            Assert.That(PrefabUtility.HasPrefabInstanceAnyOverrides(instance, false), Is.False);
+            Assert.That(scene.isDirty, Is.False);
+
+            // Overrides の Apply All と同じ操作をしても、Prefab に書かれない
+            PrefabUtility.ApplyPrefabInstance(instance, InteractionMode.AutomatedAction);
+            AssertNotSaved(path);
+        }
+
+        [UnityTest, Description("B14-26")]
+        public IEnumerator PrefabModeで保存してもプレビューの子が混ざらない()
+        {
+            var source = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var path = $"{folder}/pot.prefab";
+            Assert.That(PrefabUtility.SaveAsPrefabAsset(source.gameObject, path), Is.Not.Null);
+            Object.DestroyImmediate(source.gameObject);
+            try
+            {
+                var root = PrefabStageUtility.OpenPrefab(path).prefabContentsRoot;
+                yield return null;
+                EditorPreview.Refresh();
+                Assert.That(Children(root.transform, "__").Count, Is.EqualTo(2));
+
+                root.GetComponent<HitShapeAuthoring>().Shape = new HitShapeData { type = HitShapeType.Circle, radius = 0.75f };
+                Assert.That(PrefabUtility.SaveAsPrefabAsset(root, path), Is.Not.Null);
+                Assert.That(File.ReadAllText(path), Does.Contain("radius: 0.75"), "編集した内容は保存される");
+                AssertNotSaved(path);
+            }
+            finally
+            {
+                StageUtility.GoToMainStage();
+            }
+        }
+
+        static void AssertNotSaved(string path)
+        {
+            var text = File.ReadAllText(path);
+            Assert.That(text, Does.Contain("slotId: " + GameSlotIds.Pot), path);
+            foreach (var name in new[] { "__visual", "__art", "__content", "__shadow", "__port" })
+                Assert.That(text, Does.Not.Contain(name), path);
+            Assert.That(PreviewSaveCheck.FindNames(text), Is.Empty, path);
         }
 
         [UnityTest, Description("B14-17")]
@@ -537,6 +626,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
             CloseScene();
 
+            // 絵は閉じたシーンと一緒に Unity が消す。閉じる前の後始末が無いと、このテストでは記録だけが残る
             Assert.That(EditorPreview.PortsOf(layout), Is.Empty, "閉じるときに記録も片付ける");
             Assert.That(ports.All(p => p == null), Is.True);
             Assert.That(Resources.FindObjectsOfTypeAll<EntityView>()
@@ -587,14 +677,45 @@ namespace Hackathon26Win07.Tests.EditMode
             var authoring = pot.GetComponent<HitShapeAuthoring>();
             EditorPreview.Refresh();
 
-            authoring.Shape = new HitShapeData { type = HitShapeType.Circle, radius = 1f };
-            Assert.That(EditorPreview.UpdatePlacements(), Is.True);
-            AssertShadow(pot, 1f, pot.transform.position);
-            Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
+            void AssertFollows(HitShapeData shape, HitShape expected, string change)
+            {
+                authoring.Shape = shape;
+                Assert.That(EditorPreview.UpdatePlacements(), Is.True, change);
+                AssertShadow(pot, expected, pot.transform.position);
+                Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない: " + change);
+            }
+
+            // 1回に1つの項目だけを変え、どの項目の変更にも気づくことを確かめる
+            var size = new Vector2(1f, 0.5f);
+            authoring.Shape = new HitShapeData { type = HitShapeType.Circle, radius = 0.5f, size = size };
+            EditorPreview.UpdatePlacements();
+            AssertFollows(new HitShapeData { type = HitShapeType.Circle, radius = 1f, size = size },
+                HitShape.Circle(1f, new Vec2(0f, 0f)), "半径");
+            AssertFollows(new HitShapeData { type = HitShapeType.Box, radius = 1f, size = size },
+                HitShape.Box(new Vec2(1f, 0.5f), new Vec2(0f, 0f)), "形の種類");
+            size = new Vector2(1.6f, 0.8f);
+            AssertFollows(new HitShapeData { type = HitShapeType.Box, radius = 1f, size = size },
+                HitShape.Box(new Vec2(1.6f, 0.8f), new Vec2(0f, 0f)), "大きさ");
+            AssertFollows(new HitShapeData { type = HitShapeType.Box, radius = 1f, size = size, offset = new Vector2(0.4f, 0.3f) },
+                HitShape.Box(new Vec2(1.6f, 0.8f), new Vec2(0.4f, 0.3f)), "ずれ");
 
             Object.DestroyImmediate(authoring);
             Assert.That(EditorPreview.UpdatePlacements(), Is.True);
             Assert.That(Shadow(pot).enabled, Is.False);
+        }
+
+        // Scene ビューを描くたびに全員の Editor で動くので、変わっていないときはメモリを確保しない
+        [Test, Description("B14-27")]
+        public void 変わっていない配置の確認ではメモリを確保しない()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+            Assert.That(Visual(pot) != null && EditorPreview.PortsOf(layout).Count == 6, Is.True);
+            Assert.That(EditorPreview.UpdatePlacements(), Is.False);
+
+            Assert.That(() => { EditorPreview.UpdatePlacements(); },
+                new NotConstraint(new AllocatingGCMemoryConstraint()));
         }
 
         // Scene ビューの描画は、IsStale が真のあいだ Refresh を予約し続ける。1回の Refresh で必ず偽に戻す

@@ -315,7 +315,7 @@ namespace Hackathon26Win07.EditorTools
             var shape = view.TryGetComponent<HitShapeAuthoring>(out var authoring) ? authoring.Shape : (HitShapeData?)null;
             bool prefab = EditorSceneManager.IsPreviewScene(view.gameObject.scene);
             if (shown.Placed && shown.Catalog == catalog && shown.Position == position && shown.Prefab == prefab &&
-                Nullable.Equals(shown.Shape, shape)) return false;
+                SameShape(shown.Shape, shape)) return false;
             shown.Placed = true;
             shown.Catalog = catalog;
             shown.Position = position;
@@ -340,6 +340,13 @@ namespace Hackathon26Win07.EditorTools
             if (hitShape?.FindProblem() != null) hitShape = null;
             BoardShadow.Draw(view, Shadows, catalog.Stage, projection, hitShape, logical, position, slot.Elevation, prefab);
             return true;
+        }
+
+        // Nullable.Equals は、比べるたびに View ごとのメモリを確保するので使わない。HitShapeData の項目を増やしたら、ここにも足す
+        static bool SameShape(HitShapeData? a, HitShapeData? b)
+        {
+            if (!(a is HitShapeData x) || !(b is HitShapeData y)) return a.HasValue == b.HasValue;
+            return x.type == y.type && x.radius.Equals(y.radius) && x.size.Equals(y.size) && x.offset.Equals(y.offset);
         }
 
         // 受け渡し口の絵。実行時の Presenter と同じく、論理座標の位置を投影して歪みをかける。StageLayout の位置は使わない
