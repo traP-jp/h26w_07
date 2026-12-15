@@ -110,6 +110,114 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(EffectSeIds.CookingLoop, Is.EqualTo(AudioIds.Cooking));
         }
 
+        // 対応表の確認に使う、今ある事象型ごとの代表の事象（型の一覧の確認とも共有する）
+        static readonly Vec2 SamplePoint = new Vec2(2, 3);
+
+        static GameEvent[] OneOfEachEvent() => new GameEvent[]
+        {
+            new BugBurned(9, 5, new Vector2F(2, 3)),
+            new DeliverySucceeded(9, 100, 1f),
+            new OrderArrived(9, "rice", 2),
+            new DishPickedUp(9, "rice", 2),
+            new FallingWarned(9, 6, HazardKinds.Oil, SamplePoint),
+            new IceHit(9, 7, SamplePoint, true, false),
+            new OilHitFire(9, 8, SamplePoint),
+            new BugMixedIn(9, 10, SamplePoint),
+            new StepAdvanced(9, "rice", 1),
+            new DishCompleted(9, "rice", SamplePoint),
+            new DishFailed(9, "rice", SamplePoint, DishFailureReason.Burn),
+        };
+
+        [Test]
+        public void W17_事象の型ごとに演出の種類とTickを渡す()
+        {
+            var useCase = UseCase();
+            var expected = new[]
+            {
+                EffectKind.BugBurned, EffectKind.DeliverySucceeded, EffectKind.OrderArrived, EffectKind.DishPickedUp,
+                EffectKind.FallingWarned, EffectKind.IceHit, EffectKind.OilHitFire, EffectKind.BugMixedIn,
+                EffectKind.StepAdvanced, EffectKind.DishCompleted, EffectKind.DishFailed,
+            };
+            var events = OneOfEachEvent();
+            for (var i = 0; i < events.Length; i++)
+            {
+                var request = useCase.Translate(events[i]).Single();
+                Assert.That(request.Kind, Is.EqualTo(expected[i]), events[i].GetType().Name);
+                Assert.That(request.Tick, Is.EqualTo(9L), events[i].GetType().Name);
+            }
+        }
+
+        [Test]
+        public void W17_事象の地点を要求に渡す()
+        {
+            var useCase = UseCase();
+            // 地点を持つ事象：事象の地点がそのまま要求に届く。完成と失敗は鍋の地点
+            foreach (var gameEvent in new GameEvent[] {
+                new FallingWarned(1, 6, HazardKinds.Oil, SamplePoint), new IceHit(1, 7, SamplePoint, true, false),
+                new OilHitFire(1, 8, SamplePoint), new BugMixedIn(1, 10, SamplePoint),
+                new DishCompleted(1, "rice", SamplePoint),
+                new DishFailed(1, "rice", SamplePoint, DishFailureReason.Burn) })
+            {
+                Assert.That(useCase.Translate(gameEvent).Single().Position, Is.EqualTo(SamplePoint),
+                    gameEvent.GetType().Name);
+            }
+            // 地点を持たない事象
+            foreach (var gameEvent in new GameEvent[] {
+                new DeliverySucceeded(1, 100, 1f), new OrderArrived(1, "rice", 2),
+                new DishPickedUp(1, "rice", 2), new StepAdvanced(1, "rice", 1) })
+            {
+                Assert.That(useCase.Translate(gameEvent).Single().Position, Is.Null, gameEvent.GetType().Name);
+            }
+        }
+
+        [Test]
+        public void W17_事象の対象のIDを要求に渡す()
+        {
+            var useCase = UseCase();
+            var falling = useCase.Translate(new FallingWarned(1, 6, HazardKinds.Oil, SamplePoint)).Single();
+            var ice = useCase.Translate(new IceHit(1, 7, SamplePoint, true, false)).Single();
+            var oil = useCase.Translate(new OilHitFire(1, 8, SamplePoint)).Single();
+            var bug = useCase.Translate(new BugMixedIn(1, 10, SamplePoint)).Single();
+            Assert.That(new[] { falling.TargetId, ice.TargetId, oil.TargetId, bug.TargetId },
+                Is.EqualTo(new int?[] { 6, 7, 8, 10 }));
+            // 対象の ID を持たない事象
+            foreach (var gameEvent in new GameEvent[] {
+                new DeliverySucceeded(1, 100, 1f), new OrderArrived(1, "rice", 2), new DishPickedUp(1, "rice", 2),
+                new StepAdvanced(1, "rice", 1), new DishCompleted(1, "rice", SamplePoint),
+                new DishFailed(1, "rice", SamplePoint, DishFailureReason.Burn) })
+            {
+                Assert.That(useCase.Translate(gameEvent).Single().TargetId, Is.Null, gameEvent.GetType().Name);
+            }
+        }
+
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        [TestCase(false, false)]
+        public void W17_氷の命中が火と鍋のどちらに当たったかを取り違えずに渡す(bool hitFire, bool hitPot)
+        {
+            var request = UseCase().Translate(new IceHit(1, 7, SamplePoint, hitFire, hitPot)).Single();
+            Assert.That(request.HitFire, Is.EqualTo(hitFire));
+            Assert.That(request.HitPot, Is.EqualTo(hitPot));
+        }
+
+        [Test]
+        public void W17_Coreの事象型がすべて対応表にある()
+        {
+            // Core に事象型を足したのに対応表に足し忘れると、対応表は何も出さない（例外もログも出ない）ので、型の一覧で気づく。
+            // このテストが落ちたら、EffectKind と EffectUseCase の対応表に足し、OneOfEachEvent にも足す
+            var inCore = typeof(GameEvent).Assembly.GetTypes()
+                .Where(t => !t.IsAbstract && typeof(GameEvent).IsAssignableFrom(t))
+                .Select(t => t.Name).OrderBy(n => n).ToArray();
+            var mapped = OneOfEachEvent().Select(e => e.GetType().Name).OrderBy(n => n).ToArray();
+            Assert.That(mapped, Is.EqualTo(inCore));
+            var useCase = UseCase();
+            foreach (var gameEvent in OneOfEachEvent())
+            {
+                Assert.That(useCase.Translate(gameEvent), Is.Not.Empty, gameEvent.GetType().Name + " が対応表にない");
+            }
+        }
+
         [Test]
         public void W17_01_同じTickの虫2匹の焼却が対象と地点の対応した演出として入力順に1件ずつ届く()
         {
@@ -511,7 +619,7 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        // 今ある事象型はすべて対応表にあり、テストから新しい事象型は作れないので、null だけを確かめる。
+        // テストから新しい事象型は作れないので、null だけを確かめる。足し忘れは「Coreの事象型がすべて対応表にある」で確かめる
         public void 事象がnullなら要求にしない()
         {
             Assert.That(UseCase().Translate(null), Is.Empty);
