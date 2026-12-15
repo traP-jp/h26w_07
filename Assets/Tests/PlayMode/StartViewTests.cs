@@ -146,27 +146,114 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W20_03_TitleAndButtonsFollowTheCameraViewportAfterResize()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            var canvas = view.GetComponent<Canvas>();
+            Assert.That(canvas.renderMode, Is.EqualTo(RenderMode.ScreenSpaceCamera));
+            Assert.That(canvas.worldCamera, Is.SameAs(Camera.main));
+
+            // 実ウィンドウを変更せず、1600×900・960×1600・2400×900 の黒帯を除いた表示領域を再現する。
+            var display = new GameObject("Resize Test Camera", typeof(Camera)).GetComponent<Camera>();
+            try
+            {
+                canvas.worldCamera = display;
+                // バッチ実行時の画面が検査対象より小さければ、座標を一様に縮小して収める。
+                float scale = Mathf.Min(1f, Screen.width / 2400f, Screen.height / 1600f);
+                var viewports = new[]
+                {
+                    new Rect(0, 0, 1600 * scale, 900 * scale),
+                    new Rect(0, 530 * scale, 960 * scale, 540 * scale),
+                    new Rect(400 * scale, 0, 1600 * scale, 900 * scale)
+                };
+                var corners = new Vector3[4];
+                for (int i = 0; i < viewports.Length; i++)
+                {
+                    display.pixelRect = viewports[i];
+                    yield return null;
+                    Canvas.ForceUpdateCanvases();
+                    Assert.That(Score(), Is.EqualTo("850"));
+                    var graphics = view.GetComponentsInChildren<Graphic>();
+                    foreach (var name in new[] { "Logo", "High Score", "Score", "Play", "Settings" })
+                    {
+                        var item = graphics.Single(g => g.name == name);
+                        item.rectTransform.GetWorldCorners(corners);
+                        foreach (var corner in corners)
+                        {
+                            var point = display.WorldToScreenPoint(corner);
+                            Assert.That(viewports[i].Contains(point), Is.True,
+                                $"{name} の頂点 {point} が表示範囲 {viewports[i]} の外にあります。");
+                        }
+                    }
+                    Click("Play");
+                    Click("Settings");
+                    Assert.That(handler.StartCalls, Is.EqualTo(i + 1));
+                    Assert.That(handler.OpenCalls, Is.EqualTo(i + 1));
+                    handler.Score.ForceNotify();
+                }
+            }
+            finally
+            {
+                Object.Destroy(display.gameObject);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator W20_04_ButtonGlyphsStayAboveTheDummySlotId()
         {
             using var handler = new Handler(850);
             using var scope = Mount(handler);
-            yield return null;
-            Canvas.ForceUpdateCanvases();
-            var buttons = view.GetComponentsInChildren<Button>();
-            Assert.That(buttons, Has.Length.EqualTo(2));
-            foreach (var button in buttons)
+            var canvas = view.GetComponent<Canvas>();
+            // バッチ実行時の小さな画面では文字の大きさが丸められるため、描画しないカメラで実際の画面の大きさに配置する。
+            var measure = new GameObject("Glyph Measure Camera", typeof(Camera)).GetComponent<Camera>();
+            measure.enabled = false;
+            RenderTexture texture = null;
+            try
             {
-                // フォントによって文字の下端がアンカーを越えるため、実際の描画頂点で比較する。
-                var label = button.GetComponentInChildren<Text>();
-                var mesh = label.canvasRenderer.GetMesh();
-                Assert.That(mesh, Is.Not.Null, button.name);
-                Assert.That(mesh.vertexCount, Is.Positive, button.name);
-                var rect = ((RectTransform)button.transform).rect;
-                foreach (var vertex in mesh.vertices)
+                canvas.worldCamera = measure;
+                foreach (var size in new[] { new Vector2Int(3840, 2160), new Vector2Int(1920, 1080), new Vector2Int(1600, 900), new Vector2Int(1280, 720) })
                 {
-                    var point = button.transform.InverseTransformPoint(label.rectTransform.TransformPoint(vertex));
-                    Assert.That((point.y - rect.yMin) / rect.height, Is.InRange(0.22f, 1f), button.name);
+                    measure.targetTexture = null;
+                    if (texture != null)
+                    {
+                        texture.Release();
+                        Object.Destroy(texture);
+                    }
+                    texture = new RenderTexture(size.x, size.y, 0);
+                    measure.targetTexture = texture;
+                    yield return null;
+                    Assert.That(canvas.scaleFactor, Is.EqualTo(size.x / 3840f).Within(0.001f), $"{size.x}x{size.y}");
+                    var buttons = view.GetComponentsInChildren<Button>();
+                    Assert.That(buttons, Has.Length.EqualTo(2));
+                    foreach (var button in buttons)
+                        button.GetComponentInChildren<Text>().SetAllDirty();
+                    Canvas.ForceUpdateCanvases();
+                    foreach (var button in buttons)
+                    {
+                        // フォントによって文字の下端がアンカーを越えるため、実際の描画頂点で比較する。
+                        var label = button.GetComponentInChildren<Text>();
+                        var mesh = label.canvasRenderer.GetMesh();
+                        Assert.That(mesh, Is.Not.Null, $"{button.name} {size.x}x{size.y}");
+                        Assert.That(mesh.vertexCount, Is.Positive, $"{button.name} {size.x}x{size.y}");
+                        var rect = ((RectTransform)button.transform).rect;
+                        foreach (var vertex in mesh.vertices)
+                        {
+                            var point = button.transform.InverseTransformPoint(label.rectTransform.TransformPoint(vertex));
+                            Assert.That((point.y - rect.yMin) / rect.height, Is.InRange(0.22f, 1f), $"{button.name} {size.x}x{size.y}");
+                        }
+                    }
                 }
+            }
+            finally
+            {
+                measure.targetTexture = null;
+                if (texture != null)
+                {
+                    texture.Release();
+                    Object.Destroy(texture);
+                }
+                Object.Destroy(measure.gameObject);
             }
         }
 
