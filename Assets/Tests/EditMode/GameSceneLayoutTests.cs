@@ -216,6 +216,43 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(yaml, Does.Not.Contain(generated), "実行時に作る子をシーンに保存しない");
         }
 
+        [Test]
+        public void W48_固定の絵は背景_ベルト_調理台の順に重なり_口と強調はその手前に出る()
+        {
+            Assert.That(Only<BoardView>().FixedViews.Select(view => view.SlotId), Is.EquivalentTo(new[]
+            {
+                GameSlotIds.Backdrop, GameSlotIds.LeftBelt, GameSlotIds.RightBelt, GameSlotIds.Board
+            }));
+
+            var slots = Catalog().Slots;
+            // どれも Field の Layer なので、前後は order だけで決まる
+            foreach (var belt in new[] { GameSlotIds.LeftBelt, GameSlotIds.RightBelt })
+                Assert.That(new[] { GameSlotIds.Backdrop, belt, GameSlotIds.Board, GameSlotIds.Port, GameSlotIds.PortHighlight }
+                    .Select(id => slots[id].Order), Is.Ordered.Ascending.And.Unique, belt);
+        }
+
+        [Test]
+        public void W48_割り当てた画像は分割も縮小もされず元の大きさの1枚の絵で読める()
+        {
+            var images = Catalog().Slots.Values.Select(slot => slot.Image).Where(path => path != null).Distinct().ToArray();
+            Assert.That(images, Is.Not.Empty);
+            foreach (var image in images)
+            {
+                var path = $"{ContentFiles.ResourcesDirectory}/art/{image}";
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                Assert.That(importer != null, Is.True, path);
+                importer.GetSourceTextureWidthAndHeight(out int width, out int height);
+
+                var sprites = Resources.LoadAll<Sprite>("art/" + Path.ChangeExtension(image, null));
+                Assert.That(sprites, Has.Length.EqualTo(1), $"{path} が分割されている");
+                Assert.That(sprites[0].rect, Is.EqualTo(new Rect(0, 0, width, height)), $"{path} が縮小されている");
+                Assert.That(sprites[0].pixelsPerUnit, Is.EqualTo(100f), path);
+            }
+        }
+
+        static PresentationCatalog Catalog() => new GameContent(ContentData.Read(file =>
+            Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes), "normal").Catalog;
+
         // 子の位置や大きさの上書きは、プレハブの担当の変更が届かなくなるので許可しない
         static bool IsAllowed(PropertyModification modification, GameObject root)
         {

@@ -7,16 +7,16 @@
         0
       ],
       "frontRight": [
-        16,
+        29.13,
         0
       ],
       "backRight": [
-        13.6,
-        3.6
+        24.72,
+        9.02
       ],
       "backLeft": [
-        2.4,
-        3.6
+        4.4,
+        9.02
       ]
     },
     "artAnchor": [
@@ -28,7 +28,18 @@
   },
   "field": {
     "backdrop": {
-      "image": null,
+      "image": "field/backdrop_b_mock.jpg",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": -3,
+      "elevation": 0,
+      "shadow": false
+    },
+    "belt.left": {
+      "image": "field/belt_left.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -38,56 +49,45 @@
       "elevation": 0,
       "shadow": false
     },
-    "belt.left": {
-      "image": null,
-      "scale": 1,
-      "pivot": [
-        0.5,
-        0.5
-      ],
-      "order": 0,
-      "elevation": 0,
-      "shadow": false
-    },
     "belt.right": {
-      "image": null,
+      "image": "field/belt_right.png",
       "scale": 1,
       "pivot": [
         0.5,
         0.5
       ],
-      "order": 0,
+      "order": -2,
       "elevation": 0,
       "shadow": false
     },
     "board": {
-      "image": null,
+      "image": "field/field_board.png",
       "scale": 1,
       "pivot": [
-        0.5,
-        0.5
+        0.008,
+        0.2357
       ],
       "order": -1,
       "elevation": 0,
       "shadow": false
     },
     "port": {
-      "image": null,
-      "scale": 1,
+      "image": "field/belt_box_right.png",
+      "scale": 0.6,
       "pivot": [
-        0.5,
-        0.5
+        0.4329,
+        0.1319
       ],
       "order": 1,
       "elevation": 0,
       "shadow": false
     },
     "port_highlight": {
-      "image": null,
+      "image": "field/port_highlight_mock.png",
       "scale": 1,
       "pivot": [
-        0.5,
-        0.5
+        0.4189,
+        0.0495
       ],
       "order": 2,
       "elevation": 0,
@@ -328,75 +328,75 @@
   },
   "kitchen": {
     "fire.0": {
-      "image": null,
+      "image": "kitchen/kitchen_fire_0.png",
       "scale": 1,
       "pivot": [
-        0.5,
-        0.5
+        0.4818,
+        0.1333
       ],
       "order": 0,
       "elevation": 0,
       "shadow": false
     },
     "fire.1": {
-      "image": null,
+      "image": "kitchen/kitchen_fire_1.png",
       "scale": 1,
       "pivot": [
-        0.5,
-        0.5
+        0.5023,
+        0.1593
       ],
       "order": 0,
       "elevation": 0,
       "shadow": false
     },
     "fire.2": {
-      "image": null,
-      "scale": 1,
+      "image": "kitchen/fire_2_mock.png",
+      "scale": 0.92,
       "pivot": [
-        0.5,
-        0.5
+        0.4913,
+        0.0962
       ],
       "order": 0,
       "elevation": 0,
       "shadow": false
     },
     "fire.3": {
-      "image": null,
-      "scale": 1,
+      "image": "kitchen/fire_3_mock.png",
+      "scale": 0.92,
       "pivot": [
-        0.5,
-        0.5
+        0.4913,
+        0.0962
       ],
       "order": 0,
       "elevation": 0,
       "shadow": false
     },
     "pot": {
-      "image": null,
-      "scale": 1,
+      "image": "kitchen/kitchen_pot.png",
+      "scale": 0.6,
       "pivot": [
-        0.5,
-        0.35
+        0.4154,
+        0.5455
       ],
       "order": 0,
-      "elevation": 0.5,
+      "elevation": 0.2,
       "shadow": true
     }
   },
   "hazard": {
     "bug": {
-      "image": null,
-      "scale": 1,
+      "image": "hazard/hazard_bug.png",
+      "scale": 1.45,
       "pivot": [
-        0.5,
-        0.5
+        0.5312,
+        0.4571
       ],
       "order": 0,
       "elevation": 0,
       "shadow": true
     },
     "ice": {
-      "image": null,
+      "image": "hazard/hazard_ice.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -407,7 +407,7 @@
       "shadow": false
     },
     "oil": {
-      "image": null,
+      "image": "hazard/hazard_oil.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -418,8 +418,8 @@
       "shadow": false
     },
     "warning": {
-      "image": null,
-      "scale": 1,
+      "image": "hazard/hazard_warning.png",
+      "scale": 0.61,
       "pivot": [
         0.5,
         0.5
@@ -431,36 +431,36 @@
   },
   "effect": {
     "chill": {
-      "image": null,
-      "scale": 1,
+      "image": "effect/chill_mock.png",
+      "scale": 0.92,
       "pivot": [
-        0.5,
-        0.5
+        0.4913,
+        0.0962
       ],
       "order": 0,
       "elevation": 0,
       "shadow": false
     },
     "flare": {
-      "image": null,
-      "scale": 1,
+      "image": "effect/flare_mock.png",
+      "scale": 0.92,
       "pivot": [
-        0.5,
-        0.5
+        0.478,
+        0.052
       ],
       "order": 0,
       "elevation": 0,
       "shadow": false
     },
     "smoke": {
-      "image": null,
+      "image": "effect/smoke_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
-        0.5
+        0
       ],
       "order": 0,
-      "elevation": 0,
+      "elevation": 0.4,
       "shadow": false
     }
   },

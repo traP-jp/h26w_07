@@ -154,6 +154,32 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(hidden, Is.Empty, $"注文カード {card} に隠れる口");
         }
 
+        [UnityTest]
+        public IEnumerator W48_左の受け取り口の絵だけが接地点を軸に左右反転する()
+        {
+            yield return LoadGame();
+            var presenter = Get<BoardPresenter>();
+            var ports = Get<LayoutRule>().Ports;
+            var catalog = Get<PresentationCatalog>();
+            var pivot = catalog.Slots[GameSlotIds.Port].Pivot;
+            var projection = new StageProjection(catalog.Stage);
+            Assert.That(ports, Has.Count.EqualTo(6));
+            for (int i = 0; i < ports.Count; i++)
+            {
+                Assert.That(presenter.TryGetView("port." + i, out var port), Is.True, $"口{i}");
+                var art = port.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
+                // 画像の右と上が画面でどちらを向くかで、裏返しを見分ける
+                Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
+                Assert.That(Mathf.Sign(right.x * up.y - right.y * up.x), Is.EqualTo(i < 3 ? -1f : 1f), $"口{i} の裏返し");
+                Assert.That(up.y, Is.Positive, $"口{i} は上下には裏返らない");
+
+                var bounds = art.GetComponent<SpriteRenderer>().sprite.bounds;
+                var ground = art.TransformPoint(bounds.min + Vector3.Scale(bounds.size, new Vector3(pivot.X, pivot.Y)));
+                var foot = projection.ToWorld(new Vector2(ports[i].X, ports[i].Z));
+                Assert.That(Vector2.Distance(ground, foot), Is.LessThan(1e-3f), $"口{i} の接地点は動かない");
+            }
+        }
+
         // 受け取り口に寄せた鍋は、絵の上の端がカードの裏に入ることを許しているので、納品口だけを確かめる
         [UnityTest]
         public IEnumerator W45_07_注文カードは納品口に触れた鍋を隠さない()
@@ -267,7 +293,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             view.Show(new EntityVisual(Get<ISpriteResolver>().GetSprite(slotId), slot.Scale,
                 new Vector2(slot.Pivot.X, slot.Pivot.Y), slot.Elevation, SortingLayers.ForSlot(slotId), Color.white));
             view.transform.position = foot;
-            view.SetDistortion(projection.Distortion(logical));
+            view.SetDistortion(slotId == GameSlotIds.Port || slotId == GameSlotIds.PortHighlight
+                ? projection.PortDistortion(logical) // 左の口は左右反転する
+                : projection.Distortion(logical));
             var bounds = view.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}")
                 .GetComponent<SpriteRenderer>().bounds;
             var area = ScreenRect(bounds.min, bounds.max);
