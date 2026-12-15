@@ -294,12 +294,15 @@ namespace Hackathon26Win07.Tests.EditMode
             var art = ReadArt(warning.Image);
             var projection = new StageProjection(catalog.Stage);
             var foot = projection.ToWorld(projection.ArtAnchor); // 絵が歪まない位置
-            var outline = Only<StageLayout>().ToShapeSet().Falling.Outline()
+            var shape = Only<StageLayout>().ToShapeSet().Falling;
+            var outline = shape.Outline()
                 .Select(point => projection.LocalToWorld(new Vector2(point.X, point.Z), foot, true)).ToArray();
 
             float width = art.Width * warning.Scale / 100f, height = art.Height * warning.Scale / 100f;
             Assert.That(outline.Max(point => point.x) - outline.Min(point => point.x), Is.EqualTo(width).Within(5).Percent, "幅");
             Assert.That(outline.Max(point => point.y) - outline.Min(point => point.y), Is.EqualTo(height).Within(5).Percent, "高さ");
+            // 同じ寸法の四角でも幅と高さは合うが、予告の楕円の外の四隅で当たってしまう
+            Assert.That(shape.Type, Is.EqualTo(HitShapeType.Ellipse), "形の種類");
         }
 
         // この位置は Core に渡らないが、Edit モードで判定の輪郭を見る場所になる（content-editor.md 11.4）
