@@ -30,6 +30,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 左右対称でない接地点。反転の軸が画像の中心か接地点かを区別できる
         static readonly Vector2F PortPivot = new Vector2F(0.3f, 0.1f);
 
+        // 左の口用の▼の絵は初めから左向きに描いてあるので、接地点も左右が逆になる
+        static readonly Vector2F MirroredPortPivot = new Vector2F(0.7f, 0.1f);
+
         ReactiveProperty<BoardDisplay> _board;
         StubHandler _handler;
         StubSprites _sprites;
@@ -316,6 +319,119 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test, Description("W48")]
+        public void 指定口の矢印は指定口にだけ出て_左の口と右の口で別の絵を使う()
+        {
+            var ports = new[]
+            {
+                new PortDisplay(new Vec2(0, 5), false), new PortDisplay(new Vec2(0, 1), true),
+                new PortDisplay(new Vec2(12, 5), true), new PortDisplay(new Vec2(12, 1), false),
+            };
+            _board.Value = Display(ports: ports);
+
+            Assert.That(Markers(), Is.EquivalentTo(new[] { "port.1.marker", "port.2.marker" }));
+            Assert.That(View("port.1.marker").SlotId, Is.EqualTo("field.port_marker_left"), "左の受け取り口");
+            Assert.That(View("port.2.marker").SlotId, Is.EqualTo("field.port_marker"), "右の納品口");
+            Assert.That(Art(View("port.1.marker")).sprite, Is.SameAs(_sprites.Get("field.port_marker_left")));
+            Assert.That(Art(View("port.2.marker")).sprite, Is.SameAs(_sprites.Get("field.port_marker")));
+            Assert.That(Art(View("port.2.marker")).sortingOrder, Is.GreaterThan(Art(View("port.2.highlight")).sortingOrder),
+                "▼は強調の手前");
+
+            // 指定が移れば、元の口の▼は消え、新しい口に出る
+            _board.Value = Display(ports: new[]
+            {
+                new PortDisplay(new Vec2(0, 5), true), new PortDisplay(new Vec2(0, 1), false),
+                new PortDisplay(new Vec2(12, 5), false), new PortDisplay(new Vec2(12, 1), false),
+            });
+            Assert.That(Markers(), Is.EquivalentTo(new[] { "port.0.marker" }));
+
+            _board.Value = Display(ports: ports.Select(port => new PortDisplay(port.Position, false)));
+            Assert.That(Markers(), Is.Empty, "指定が無ければ▼は出ない");
+        }
+
+        // 100×100 px の絵（1ユニット四方）に、KURABE.md 5章のパンチ（28.8px 上・1.28倍 → 0.126秒で 9.6px 下・横0.92縦1.04 → 0.324秒で元）をかける。
+        // 軸（▼の枠の下の中央）は、拡大しても動かず、上下にだけ動く
+        [TestCase(false)]
+        [TestCase(true)]
+        [Description("W48")]
+        public void 矢印は始まり_0_126秒_0_324秒で軸を動かさずに拡大し_上下に動く(bool left)
+        {
+            var at = left ? new Vec2(0, 3) : new Vec2(12, 3);
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            var key = "port.0.marker";
+            // 左の絵は軸が (132, 156)、右の絵は (218, 156)（350×384 px の絵の左上から）
+            var axis = new Vector2((left ? 132f : 218f) / 350f, 1f - 156f / 384f);
+            var pivot = left ? MirroredPortPivot : PortPivot;
+
+            // 絵の大きさ 1 ユニット = 100px、スロットの scale は 1
+            var steps = new[]
+            {
+                (seconds: 0f, lift: 28.8f, sx: 1.28f, sy: 1.28f),
+                (seconds: 0.126f, lift: -9.6f, sx: 0.92f, sy: 1.04f),
+                (seconds: 0.198f, lift: 0f, sx: 1f, sy: 1f), // 累計 0.324 秒
+            };
+            foreach (var step in steps)
+            {
+                _presenter.Advance(step.seconds);
+                var depth = Projection().Distortion(left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker,
+                    new Vector2(at.X, at.Z)).M11;
+                var foot = Projection().ToWorld(new Vector2(at.X, at.Z));
+                var art = Art(View(key)).transform;
+
+                // 軸の位置 = 足元 + 奥行きの拡大 ×（接地点から軸までのずれ）+ 上へのずれ
+                var expectedAxis = foot + depth * (axis - new Vector2(pivot.X, pivot.Y))
+                    + new Vector2(0f, depth * step.lift / 100f);
+                var actualAxis = art.TransformPoint(axis - new Vector2(0.5f, 0.5f)); // 取り込みの接地点は中央
+                Assert.That(Vector2.Distance(actualAxis, expectedAxis), Is.LessThan(1e-3f), $"{step.seconds} 秒の軸の位置");
+
+                var width = Vector2.Distance(art.TransformPoint(new Vector2(0.5f, 0f)), art.TransformPoint(new Vector2(-0.5f, 0f)));
+                var height = Vector2.Distance(art.TransformPoint(new Vector2(0f, 0.5f)), art.TransformPoint(new Vector2(0f, -0.5f)));
+                Assert.That(width, Is.EqualTo(depth * step.sx).Within(1e-3f), $"{step.seconds} 秒の横の大きさ");
+                Assert.That(height, Is.EqualTo(depth * step.sy).Within(1e-3f), $"{step.seconds} 秒の縦の大きさ");
+                // 横幅が縦より小さくなる姿勢でも、傾かない
+                Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
+                Assert.That(right.y, Is.EqualTo(0f).Within(1e-4f), $"{step.seconds} 秒 横軸は水平");
+                Assert.That(up.x, Is.EqualTo(0f).Within(1e-4f), $"{step.seconds} 秒 縦軸は垂直");
+                Assert.That(right.x, Is.Positive, $"{step.seconds} 秒 左右に裏返らない");
+            }
+        }
+
+        [UnityTest, Description("W48")]
+        public IEnumerator 矢印の動きは一時停止中は進まず_再開すると進む()
+        {
+            _board.Value = Display(ports: new[] { new PortDisplay(new Vec2(12, 3), true) });
+            var art = Art(View("port.0.marker")).transform;
+            var axis = new Vector2(218f / 350f, 1f - 156f / 384f) - new Vector2(0.5f, 0.5f);
+            var start = art.TransformPoint(axis);
+            var scale = Time.timeScale;
+            try
+            {
+                Time.timeScale = 0f;
+                for (var i = 0; i < 5; i++)
+                {
+                    yield return null;
+                    _presenter.Tick();
+                }
+                Assert.That(Vector2.Distance(art.TransformPoint(axis), start), Is.LessThan(1e-5f), "止まっている間は始まりの姿勢のまま");
+                Assert.That(art.lossyScale.x, Is.EqualTo(Projection().Distortion(GameSlotIds.PortMarker, new Vector2(12, 3)).M11 * 1.28f).Within(1e-3f));
+
+                // 再開すると 0.126 秒を過ぎるまで進める。始まりの 28.8px 上より下がる
+                Time.timeScale = 1f;
+                var elapsed = 0f;
+                while (elapsed < 0.15f)
+                {
+                    yield return null;
+                    _presenter.Tick();
+                    elapsed += Time.deltaTime;
+                }
+                Assert.That(start.y - art.TransformPoint(axis).y, Is.GreaterThan(0.05f), "動き出して始まりより下がる");
+            }
+            finally
+            {
+                Time.timeScale = scale;
+            }
+        }
+
+        [Test, Description("W48")]
         public void 左の受け取り口の絵と強調だけが接地点を軸に左右反転する()
         {
             var positions = new[]
@@ -326,12 +442,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             _board.Value = Display(ports: positions.Select(position => new PortDisplay(position, true)),
                 hazards: new[] { Bug(1, 0.5f, 3) }, fire: fire);
 
+            _presenter.Advance(0.5f); // ▼のパンチが終わった元の姿勢にする
             for (var i = 0; i < positions.Length; i++)
             {
                 foreach (var key in new[] { $"port.{i}", $"port.{i}.highlight" })
                 {
                     AssertArt(key, positions[i], PortPivot, mirrored: i < 3, upright: true);
                 }
+                // ▼だけの絵は、左の口にも左向きの別の絵を使うので、裏返さない
+                AssertArt($"port.{i}.marker", positions[i], i < 3 ? MirroredPortPivot : PortPivot, mirrored: false, upright: true);
             }
             // 鍋・火・虫は、左半分にあっても反転せず、今までどおり位置に応じて歪む
             AssertArt("pot", PotAt, DefaultPivot, mirrored: false, elevation: 0.5f);
@@ -416,6 +535,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             return view;
         }
 
+        IEnumerable<string> Markers() => _presenter.Keys.Where(k => k.EndsWith(".marker", StringComparison.Ordinal));
+
         IEnumerable<string> HazardKeys() => _presenter.Keys.Where(k => k.StartsWith("hazard.", StringComparison.Ordinal));
 
         // 名前が prefix で始まる、まだ破棄されていない子の数
@@ -492,6 +613,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 ["dish.mapo_tofu.cooking"] = Slot(),
                 [GameSlotIds.Port] = Slot(pivot: PortPivot),
                 [GameSlotIds.PortHighlight] = Slot(order: 1, pivot: PortPivot),
+                [GameSlotIds.PortMarker] = Slot(order: 2, pivot: PortPivot),
+                [GameSlotIds.PortMarkerLeft] = Slot(order: 2, pivot: MirroredPortPivot),
                 [GameSlotIds.Bug] = Slot(shadow: true),
                 [GameSlotIds.Ice] = Slot(),
                 [GameSlotIds.Warning] = Slot(),

@@ -227,8 +227,10 @@ namespace Hackathon26Win07.Tests.EditMode
             var slots = Catalog().Slots;
             // どれも Field の Layer なので、前後は order だけで決まる
             foreach (var belt in new[] { GameSlotIds.LeftBelt, GameSlotIds.RightBelt })
-                Assert.That(new[] { GameSlotIds.Backdrop, belt, GameSlotIds.Board, GameSlotIds.Port, GameSlotIds.PortHighlight }
+                Assert.That(new[] { GameSlotIds.Backdrop, belt, GameSlotIds.Board, GameSlotIds.Port, GameSlotIds.PortHighlight, GameSlotIds.PortMarker }
                     .Select(id => slots[id].Order), Is.Ordered.Ascending.And.Unique, belt);
+            // ▼は強調の手前。左右の口のどちらか一方だけが出るので、同じ重なり順でよい
+            Assert.That(slots[GameSlotIds.PortMarkerLeft].Order, Is.EqualTo(slots[GameSlotIds.PortMarker].Order));
         }
 
         // カメラの Size・背景とベルトの位置・四隅のどれかを片方だけ変えると、画面の端や調理台との間に隙間ができる。
@@ -289,37 +291,59 @@ namespace Hackathon26Win07.Tests.EditMode
             }
         }
 
-        // 強調が隣の箱の上に出ると、どの口が指定されたのか分からなくなる。絵の不透明な画素どうしで確かめる
+        // 強調や▼が隣の箱の上に出ると、どの口が指定されたのか分からなくなる。絵の不透明な画素どうしで確かめる。
+        // ▼は動くので、パンチの動きの間の姿勢（上に跳ね上がる最初、沈む0.126秒、行き過ぎて戻る間）をすべて確かめる
         [Test]
-        public void W48_口の強調は隣の受け渡し口の箱に重ならない()
+        public void W48_口の強調と矢印は動いている間も隣の受け渡し口の箱に重ならない()
         {
             var catalog = Catalog();
             var projection = new StageProjection(catalog.Stage);
-            SlotVisual highlight = catalog.Slots[GameSlotIds.PortHighlight], box = catalog.Slots[GameSlotIds.Port];
-            var highlightArt = ReadArt(highlight.Image);
+            var box = catalog.Slots[GameSlotIds.Port];
             var boxArt = ReadArt(box.Image);
             var ports = Only<StageLayout>().Ports;
             var overlaps = new List<string>();
             for (int i = 0; i < ports.Count; i++)
-            for (int j = 0; j < ports.Count; j++)
             {
-                if (i == j) continue;
-                // 強調の画素 → ワールド座標 → 隣の箱の画素
-                Vector2 from = projection.ToWorld(ports[i]), to = projection.ToWorld(ports[j]);
-                var draw = projection.Distortion(GameSlotIds.PortHighlight, ports[i]);
-                var undraw = projection.Distortion(GameSlotIds.Port, ports[j]).Inverse();
-                int count = 0;
-                for (int y = 0; y < highlightArt.Height; y++)
-                for (int x = 0; x < highlightArt.Width; x++)
+                bool left = projection.IsLeftHalf(ports[i]);
+                var marker = left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker;
+                var drawings = new List<(string Name, string SlotId, float Seconds)> { ("強調", GameSlotIds.PortHighlight, -1f) };
+                for (float seconds = 0f; seconds < PortMarkerMotion.SettleSeconds + 0.001f; seconds += 0.018f)
+                    drawings.Add(($"▼({seconds:0.000}秒)", marker, seconds));
+
+                foreach (var (name, slotId, seconds) in drawings)
                 {
-                    if (!highlightArt.IsOpaque(x, y)) continue;
-                    var offset = new Vector2(x + 0.5f - highlight.Pivot.X * highlightArt.Width,
-                        y + 0.5f - highlight.Pivot.Y * highlightArt.Height) * highlight.Scale / 100f;
-                    var pixel = undraw.Apply(from + draw.Apply(offset) - to) * 100f / box.Scale;
-                    if (boxArt.IsOpaque(Mathf.FloorToInt(pixel.x + box.Pivot.X * boxArt.Width),
-                            Mathf.FloorToInt(pixel.y + box.Pivot.Y * boxArt.Height))) count++;
+                    var slot = catalog.Slots[slotId];
+                    var art = ReadArt(slot.Image);
+                    var draw = projection.Distortion(slotId, ports[i]);
+                    var shift = Vector2.zero;
+                    if (seconds >= 0f)
+                    {
+                        var axisOffset = Vector2.Scale(PortMarkerMotion.AxisUv(left) - new Vector2(slot.Pivot.X, slot.Pivot.Y),
+                            new Vector2(art.Width, art.Height)) * slot.Scale / 100f;
+                        var placement = PortMarkerMotion.Place(PortMarkerMotion.Evaluate(seconds), draw, axisOffset, slot.Scale / 100f);
+                        draw = placement.Distortion;
+                        shift = placement.FootShift;
+                    }
+                    for (int j = 0; j < ports.Count; j++)
+                    {
+                        if (i == j) continue;
+                        // 強調の画素 → ワールド座標 → 隣の箱の画素
+                        Vector2 from = projection.ToWorld(ports[i]) + shift, to = projection.ToWorld(ports[j]);
+                        var undraw = projection.Distortion(GameSlotIds.Port, ports[j]).Inverse();
+                        int count = 0;
+                        for (int y = 0; y < art.Height; y++)
+                        for (int x = 0; x < art.Width; x++)
+                        {
+                            if (!art.IsOpaque(x, y)) continue;
+                            var offset = new Vector2(x + 0.5f - slot.Pivot.X * art.Width,
+                                y + 0.5f - slot.Pivot.Y * art.Height) * slot.Scale / 100f;
+                            var pixel = undraw.Apply(from + draw.Apply(offset) - to) * 100f / box.Scale;
+                            if (boxArt.IsOpaque(Mathf.FloorToInt(pixel.x + box.Pivot.X * boxArt.Width),
+                                    Mathf.FloorToInt(pixel.y + box.Pivot.Y * boxArt.Height))) count++;
+                        }
+                        if (count > 0) overlaps.Add($"口{i} の{name}が口{j} の箱に {count} 画素重なる");
+                    }
                 }
-                if (count > 0) overlaps.Add($"口{i} の強調が口{j} の箱に {count} 画素重なる");
             }
             Assert.That(overlaps, Is.Empty);
         }
