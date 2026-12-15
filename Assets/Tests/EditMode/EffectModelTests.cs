@@ -604,7 +604,8 @@ namespace Hackathon26Win07.Tests.EditMode
                     current.Pot, current.Fire, current.Order, current.Customer, current.Hazards);
             }
 
-            // Type II の GameOutput.Publish（#147、fken_57/simulation）と StubGameOutput.Publish と同じく、
+            // Type II の GameOutput.Publish（Assets/Program/Game/TypeII/GameOutput.cs、main）と
+            // StubGameOutput.Publish（Assets/Program/CompositionRoot/Stubs/StubGameOutput.cs）と同じく、
             // World を流してから World.Status を流す
             public void PublishState(WorldState state)
             {
