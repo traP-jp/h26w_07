@@ -406,6 +406,61 @@
       "elevation": 0,
       "shadow": false
     },
+    "balloon.wide": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "check": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "gauge.fill": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "gauge.fill_done": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "gauge.frame": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "heat_icon.high": {
       "image": null,
       "scale": 1,
@@ -450,7 +505,106 @@
       "elevation": 0,
       "shadow": false
     },
+    "knob.grip": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "knob.grip_side": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "menu_card": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "panel.customer": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "panel.score": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "panel.window": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "select_marker": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "star": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "step_row": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "tape": {
       "image": null,
       "scale": 1,
       "pivot": [
@@ -475,6 +629,39 @@
   },
   "title": {
     "button": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "button.disabled": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "button.pressed": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "button.selected": {
       "image": null,
       "scale": 1,
       "pivot": [
