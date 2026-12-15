@@ -108,15 +108,16 @@ namespace Hackathon26Win07.Game.Core
             warnings.Clear();
         }
 
-        static string FallName(FallingKind kind) => kind == FallingKind.Ice ? "ice" : "oil";
+        static string FallName(FallingKind kind) => kind == FallingKind.Ice ? HazardKinds.Ice : HazardKinds.Oil;
 
         IEnumerable<HazardState> PublishHazards(long tick)
         {
             foreach (var bug in bugs)
-                yield return new HazardState(bug.Id, "bug", bug.Position, "moving", bug.ExitTick - tick);
+                yield return new HazardState(bug.Id, HazardKinds.Bug, bug.Position,
+                    HazardStates.Moving, bug.ExitTick - tick);
             foreach (var item in warnings)
                 yield return new HazardState(item.Id, FallName(item.Kind),
-                    item.Position, "warning", item.ImpactTick - tick);
+                    item.Position, HazardStates.Warning, item.ImpactTick - tick);
         }
     }
 }

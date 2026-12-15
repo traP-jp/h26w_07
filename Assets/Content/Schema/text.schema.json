@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "text.json",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "const": "../Schema/text.schema.json"
+    },
+    "names": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "料理・工程の名前"
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "UIの文言"
+    },
+    "lines": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": "台詞の候補"
+    }
+  },
+  "required": [
+    "$schema",
+    "names",
+    "ui",
+    "lines"
+  ],
+  "additionalProperties": false,
+  "definitions": {}
+}

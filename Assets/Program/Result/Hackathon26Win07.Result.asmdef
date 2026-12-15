@@ -7,6 +7,8 @@
         "Hackathon26Win07.Game.Core",
         "VContainer",
         "UniTask",
+        "UnityEngine.UI",
+        "Unity.InputSystem",
         "R3.Unity"
     ],
     "includePlatforms": [],
