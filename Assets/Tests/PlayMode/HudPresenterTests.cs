@@ -31,6 +31,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         const float Tolerance = 1e-4f;
 
         StubHudHandler _handler;
+        StubSprites _images;
         HudView _hud;
         PauseMenuView _menu;
         HudPresenter _hudPresenter;
@@ -52,7 +53,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(text.font, Is.Not.Null);
             Assert.That(_hud.ActiveRows(), Is.Empty);
             _hudPresenter.Dispose();
-            using var again = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events));
+            using var again = CreateHudPresenter();
             again.Initialize();
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
         }
@@ -113,7 +114,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
             _hudPresenter.Dispose();
-            using var again = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events));
+            using var again = CreateHudPresenter();
             again.Initialize();
             _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
@@ -128,11 +129,12 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             _timeScale = Time.timeScale;
             _handler = new StubHudHandler(Display());
+            _images = new StubSprites();
             _hud = Instantiate<HudView>(HudPrefabPath);
             _menu = Instantiate<PauseMenuView>(PauseMenuPrefabPath);
             _eventSystem = new GameObject("EventSystem", typeof(EventSystem));
-            _hudPresenter = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events));
-            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts());
+            _hudPresenter = CreateHudPresenter();
+            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts(), _images);
             _hudPresenter.Initialize();
             _menuPresenter.Initialize();
         }
@@ -147,6 +149,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             Object.Destroy(_menu.gameObject);
             Object.Destroy(_eventSystem);
             _handler.Dispose();
+            _images.Dispose();
+        }
+
+        HudPresenter CreateHudPresenter() => new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events),
+            _images, new PauseMenuTexts(), new ReactionSlots(Rules()));
+
+        // 客の反応の境目は 0.9 と 0.7
+        internal static PresentationRules Rules() => new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 200);
+
+        void AssertArt(Image image, string slotId)
+        {
+            Assert.That(image.sprite, Is.SameAs(_images.GetSprite(slotId)), $"{image.name} に {slotId} の絵");
+            Assert.That(image.color, Is.EqualTo(Color.white), $"{image.name} の絵を色で染めない");
         }
 
         [UnityTest, Description("W16-01")]
@@ -155,18 +170,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.4f);
             yield return null;
 
-            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0.8f).Within(Tolerance));
-            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(0.4f).Within(Tolerance));
+            Assert.That(_hud.Knob.GripAngle, Is.EqualTo(81f).Within(0.01f), "握りは設定 80%");
+            Assert.That(_hud.Knob.LitCount, Is.EqualTo(4), "点いた目盛りは実効 40%");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"));
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("40%"));
-            Assert.That(_hud.SetPowerFill, Is.Not.SameAs(_hud.EffectivePowerFill), "設定と実効は別の部品");
 
             _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.25f);
             yield return null;
 
-            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0.8f).Within(Tolerance), "設定の表示は変わらない");
+            Assert.That(_hud.Knob.GripAngle, Is.EqualTo(81f).Within(0.01f), "設定の表示は変わらない");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"));
-            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(0.25f).Within(Tolerance));
+            Assert.That(_hud.Knob.EffectivePower01, Is.EqualTo(0.25f).Within(Tolerance));
+            Assert.That(_hud.Knob.LitCount, Is.EqualTo(2));
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("25%"));
         }
 
@@ -217,22 +232,23 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 0.5f, weakened: true, flameStage: 3, burnMark: 0.75f);
             yield return null;
             Assert.That(_hud.WeakenedMark.activeSelf, Is.True);
-            Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0.75f).Within(Tolerance));
-            Assert.That(_hud.BurnMark.anchorMax.x, Is.EqualTo(0.75f).Within(Tolerance));
+            Assert.That(_hud.Knob.BurnMarkAngle, Is.EqualTo(67.5f).Within(0.01f));
+            Assert.That(_hud.Knob.BurnMarkLit, Is.False, "実効 50% は境目に届かない");
             Assert.That(_hud.FlameStageText.text, Is.EqualTo("3"));
 
             _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 1f, weakened: false, flameStage: 4, burnMark: 0.75f);
             yield return null;
             Assert.That(_hud.WeakenedMark.activeSelf, Is.False, "解除すると弱体の表示が消える");
+            Assert.That(_hud.Knob.BurnMarkLit, Is.True, "実効 100% は境目に届く");
             Assert.That(_hud.FlameStageText.text, Is.EqualTo("4"));
         }
 
         [UnityTest]
-        public IEnumerator 鍋側の表情を3通りに色分けし_表情が焦げ警告か完成のときに吹き出しを出す()
+        public IEnumerator 鍋側の表情を3通りの絵で出し_表情が焦げ警告か完成のときに吹き出しを出す()
         {
             _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
             yield return null;
-            Assert.That(_hud.FaceImage.color, Is.EqualTo(_hud.FaceColor(PotFace.NearBurnWarning)));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotPanic);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
             Assert.That(_hud.WarningMark.activeSelf, Is.True);
 
@@ -240,19 +256,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "表情だけでは完成の台詞を再生しない");
             _handler.Events.OnNext(new DishCompleted(8, "rice", default));
             yield return null;
-            Assert.That(_hud.FaceImage.color, Is.EqualTo(_hud.FaceColor(PotFace.Completed)));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
             Assert.That(_hud.WarningMark.activeSelf, Is.False);
 
             _handler.HudValue.Value = Display(face: PotFace.Normal);
             yield return null;
-            Assert.That(_hud.FaceImage.color, Is.EqualTo(_hud.FaceColor(PotFace.Normal)));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
             Assert.That(_hud.WarningMark.activeSelf, Is.False);
-
-            Assert.That(_hud.FaceColor(PotFace.Normal), Is.Not.EqualTo(_hud.FaceColor(PotFace.Completed)));
-            Assert.That(_hud.FaceColor(PotFace.Normal), Is.Not.EqualTo(_hud.FaceColor(PotFace.NearBurnWarning)));
-            Assert.That(_hud.FaceColor(PotFace.Completed), Is.Not.EqualTo(_hud.FaceColor(PotFace.NearBurnWarning)));
         }
 
         [UnityTest]
@@ -274,10 +286,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(rows[0].NameText.text, Is.EqualTo("stir"));
             Assert.That(rows[0].Fill.anchorMax.x, Is.EqualTo(1f).Within(Tolerance), "1行目は満タンを保つ");
             Assert.That(rows[0].Highlight.activeSelf, Is.False);
-            Assert.That(rows[0].HeatImage.color, Is.EqualTo(_hud.HeatColor(HeatLevel.High)));
+            AssertArt(rows[0].HeatImage, GameSlotIds.HeatHigh);
             Assert.That(rows[1].Fill.anchorMax.x, Is.EqualTo(0.5f).Within(Tolerance));
             Assert.That(rows[1].Highlight.activeSelf, Is.True, "今の工程だけを強調する");
-            Assert.That(rows[1].HeatImage.color, Is.EqualTo(_hud.HeatColor(HeatLevel.Low)));
+            AssertArt(rows[1].HeatImage, GameSlotIds.HeatLow);
 
             // 受け取る前は皿の残り時間を出さない。行が減れば余った行を隠す
             _handler.HudValue.Value = Display(card: Card(currentRow: 0, dishRemainingTicks: null,
@@ -287,6 +299,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             rows = _hud.ActiveRows();
             Assert.That(rows.Count, Is.EqualTo(1));
             Assert.That(rows[0].NameText.text, Is.EqualTo("fry"));
+            AssertArt(rows[0].HeatImage, GameSlotIds.HeatMid);
             Assert.That(rows[0].Highlight.activeSelf, Is.True);
             var previousRow = rows[0];
 
@@ -353,21 +366,26 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator 客の反応は種類で色分けし_品質があれば百分率で出し_反応なしでは隠す()
+        public IEnumerator 客の反応は段階ごとの絵で出し_品質があれば百分率で出し_反応なしでは隠す()
         {
-            _handler.HudValue.Value = Display(reactionId: ReactionIds.Success, reactionQuality: 0.85f);
-            yield return null;
-            Assert.That(_hud.Reaction.activeSelf, Is.True);
-            Assert.That(_hud.ReactionImage.color, Is.EqualTo(_hud.ReactionColor(true)));
-            Assert.That(_hud.ReactionQualityText.gameObject.activeSelf, Is.True);
-            Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("85%"));
+            foreach (var (quality, slotId, text) in new[]
+            {
+                (0.95f, GameSlotIds.ReactionGreat, "95%"), (0.8f, GameSlotIds.ReactionGood, "80%"), (0.5f, GameSlotIds.ReactionMeh, "50%")
+            })
+            {
+                _handler.HudValue.Value = Display(reactionId: ReactionIds.Success, reactionQuality: quality);
+                yield return null;
+                Assert.That(_hud.Reaction.activeSelf, Is.True);
+                AssertArt(_hud.ReactionImage, slotId);
+                Assert.That(_hud.ReactionQualityText.gameObject.activeSelf, Is.True);
+                Assert.That(_hud.ReactionQualityText.text, Is.EqualTo(text));
+            }
 
             _handler.HudValue.Value = Display(reactionId: ReactionIds.Angry, reactionQuality: null);
             yield return null;
             Assert.That(_hud.Reaction.activeSelf, Is.True);
-            Assert.That(_hud.ReactionImage.color, Is.EqualTo(_hud.ReactionColor(false)));
+            AssertArt(_hud.ReactionImage, GameSlotIds.ReactionAngry);
             Assert.That(_hud.ReactionQualityText.gameObject.activeSelf, Is.False);
-            Assert.That(_hud.ReactionColor(true), Is.Not.EqualTo(_hud.ReactionColor(false)));
 
             _handler.HudValue.Value = Display(reactionId: null);
             yield return null;
@@ -485,12 +503,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(setPower: float.NaN, effectivePower: float.NaN, burnMark: float.NaN,
                 card: Card(0, 60, rows), reactionId: ReactionIds.Success, reactionQuality: float.NaN);
             yield return null;
-            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0f), "設定の NaN は 0");
+            Assert.That(_hud.Knob.GripAngle, Is.EqualTo(-135f), "設定の NaN は 0");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("--"));
-            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(0f), "実効の NaN は 0");
+            Assert.That(_hud.Knob.EffectivePower01, Is.EqualTo(0f), "実効の NaN は 0");
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("--"));
-            Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0f), "焼却目盛りの NaN は 0");
-            Assert.That(_hud.BurnMark.anchorMax.x, Is.EqualTo(0f));
+            Assert.That(_hud.Knob.BurnMarkAngle, Is.EqualTo(-135f), "焼却目盛りの NaN は 0");
             var active = _hud.ActiveRows();
             Assert.That(active[0].Fill.anchorMax.x, Is.EqualTo(0f), "行のバーの NaN は 0");
             Assert.That(active[1].Fill.anchorMax.x, Is.EqualTo(1f), "行のバーの無限大は端");
@@ -499,11 +516,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(setPower: float.NegativeInfinity, effectivePower: float.PositiveInfinity,
                 burnMark: float.NegativeInfinity, reactionId: ReactionIds.Success, reactionQuality: float.PositiveInfinity);
             yield return null;
-            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0f), "負の無限大は下の端");
+            Assert.That(_hud.Knob.GripAngle, Is.EqualTo(-135f), "負の無限大は下の端");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("--"));
-            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(1f), "実効の無限大は端");
+            Assert.That(_hud.Knob.EffectivePower01, Is.EqualTo(1f), "実効の無限大は端");
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("--"));
-            Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0f));
+            Assert.That(_hud.Knob.BurnMarkAngle, Is.EqualTo(-135f));
             Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("--"));
 
             _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.4f, burnMark: 0.75f,
@@ -511,7 +528,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"), "数に戻れば普通に出る");
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("40%"));
-            Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0.75f).Within(Tolerance));
+            Assert.That(_hud.Knob.BurnMarkAngle, Is.EqualTo(67.5f).Within(0.01f));
             Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("85%"));
         }
 
@@ -522,9 +539,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(setPower: -1e30f, effectivePower: 1e30f);
             yield return null;
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("--"), "負の側に溢れる百分率も伏せる");
-            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0f));
+            Assert.That(_hud.Knob.GripAngle, Is.EqualTo(-135f));
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("--"), "正の側に溢れる百分率も伏せる");
-            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(1f));
+            Assert.That(_hud.Knob.EffectivePower01, Is.EqualTo(1f));
         }
 
         [UnityTest]
@@ -681,7 +698,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.MenuOpenValue.Value = false;
             yield return null;
 
-            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0.8f).Within(Tolerance));
+            Assert.That(_hud.Knob.GripAngle, Is.EqualTo(81f).Within(0.01f));
             Assert.That(_hud.ScoreText.text, Is.EqualTo("10"));
             Assert.That(_hud.Card.activeSelf, Is.False);
             Assert.That(_menu.IsVisible, Is.True);
@@ -818,7 +835,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             return new PresentationCatalog(
                 new StageVisualRule(rules, new Vector2F(0, 0), new Vector2F(16, 0), new Vector2F(13.6f, 3.6f),
                     new Vector2F(2.4f, 3.6f), new Vec2(8, 3), 0.35f, 3),
-                new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 200),
+                HudPresenterTests.Rules(),
                 new Dictionary<string, SlotVisual>(), new Dictionary<string, string>(),
                 new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<string>>
                 {
@@ -880,6 +897,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             SceneManager.SetActiveScene(_scene);
             var handler = new HudPresenterTests.StubHudHandler(HudPresenterTests.Display(score: 7));
             _disposables.Add(handler);
+            var images = new StubSprites();
+            _disposables.Add(images);
             _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
             handler.MenuOpenValue.Value = true;
@@ -887,6 +906,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 builder.RegisterInstance<IHudHandler>(handler);
                 builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
+                builder.RegisterInstance<ISpriteResolver>(images);
                 builder.RegisterInstance<IGameOutput>(new SpeechOutput(handler.Events));
                 builder.RegisterInstance(Catalog());
                 builder.RegisterHudView();

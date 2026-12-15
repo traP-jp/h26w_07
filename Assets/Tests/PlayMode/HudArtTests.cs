@@ -1,0 +1,297 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeIII;
+using Hackathon26Win07.Infrastructure.Content;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using HeatLevel = Hackathon26Win07.Game.Core.HeatLevel;
+
+namespace Hackathon26Win07.Tests.PlayMode
+{
+    // W48：HUD と停止メニューの絵の受け渡しと、バー・つまみ・工程の行の形。View は実 Prefab から作る。
+    public sealed class HudArtTests
+    {
+        const float Tolerance = 1e-4f;
+
+        HudPresenterTests.StubHudHandler _handler;
+        StubSprites _images;
+        HudView _hud;
+        PauseMenuView _menu;
+        HudPresenter _hudPresenter;
+        PauseMenuPresenter _menuPresenter;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _handler = new HudPresenterTests.StubHudHandler(HudPresenterTests.Display());
+            _images = new StubSprites();
+            _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
+            _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
+            _hudPresenter = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events), _images,
+                new PauseMenuTexts(), new ReactionSlots(HudPresenterTests.Rules()));
+            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts(), _images);
+            _hudPresenter.Initialize();
+            _menuPresenter.Initialize();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _hudPresenter.Dispose();
+            _menuPresenter.Dispose();
+            Object.Destroy(_hud.gameObject);
+            Object.Destroy(_menu.gameObject);
+            _handler.Dispose();
+            _images.Dispose();
+        }
+
+        const string Large = "MenuCard/Rows/Row0/Large";
+        const string Small = "MenuCard/Rows/Row1/Small";
+        const string LargeGauge = Large + "/BarArea/Bar";
+        const string SmallGauge = Small + "/BarArea/Bar";
+        const string GaugeContent = "/FillArea/Mask/Content";
+
+        [TestCase(GameSlotIds.PanelScore, "ScorePanel")]
+        [TestCase(GameSlotIds.LabelTime, "ScorePanel/TimeLabel")]
+        [TestCase(GameSlotIds.LabelScore, "ScorePanel/ScoreLabel")]
+        [TestCase(GameSlotIds.Thermometer, "Thermometer")]
+        [TestCase(GameSlotIds.ThermometerBracket, "Thermometer/Scale/TargetBand/Bracket")]
+        [TestCase(GameSlotIds.BalloonWide, "Face/SpeechBubble")]
+        [TestCase(GameSlotIds.Knob, "PowerGauge")]
+        [TestCase(GameSlotIds.KnobLit, "PowerGauge/Lit")]
+        [TestCase(GameSlotIds.KnobGripSide, "PowerGauge/GripSide")]
+        [TestCase(GameSlotIds.KnobGrip, "PowerGauge/Grip")]
+        [TestCase(GameSlotIds.Chill, "PowerGauge/WeakenedMark/ChillIcon")]
+        [TestCase(GameSlotIds.MenuCard, "MenuCard")]
+        [TestCase(GameSlotIds.StepRow, Large)]
+        [TestCase(GameSlotIds.GaugeFrame, LargeGauge + "/Frame")]
+        [TestCase(GameSlotIds.GaugeFill, LargeGauge + GaugeContent + "/Fill")]
+        [TestCase(GameSlotIds.GaugeFillDone, LargeGauge + GaugeContent + "/FillDone")]
+        [TestCase(GameSlotIds.Smoke, LargeGauge + "/Smoke")]
+        [TestCase(GameSlotIds.StepRowDone, Small)]
+        [TestCase(GameSlotIds.GaugeSmallFrame, SmallGauge + "/Frame")]
+        [TestCase(GameSlotIds.GaugeSmallFillDone, SmallGauge + GaugeContent + "/Fill")]
+        [TestCase(GameSlotIds.GaugeSmallFillDone, SmallGauge + GaugeContent + "/FillDone")]
+        [TestCase(GameSlotIds.Check, Small + "/Check")]
+        [TestCase(GameSlotIds.Star, Small + "/Check/Star")]
+        [TestCase(GameSlotIds.PanelCustomer, "CustomerPanel")]
+        [TestCase(GameSlotIds.CustomerBody, "CustomerPanel/CustomerBody")]
+        [TestCase(GameSlotIds.Balloon, "CustomerPanel/Reaction/Balloon")]
+        public void W48_HUDの絵はスロットごとに決まった場所へ入る(string slotId, string path)
+        {
+            // 行は型から複製されるので、2行のカードを出してから見る
+            Show(Row(0.5f, true), Row(0f, false));
+            var target = _hud.transform.Find(path);
+            Assert.That(target != null, Is.True, path);
+            var image = target.GetComponent<Image>();
+            Assert.That(image.sprite, Is.SameAs(_images.GetSprite(slotId)), path);
+            Assert.That(image.color, Is.EqualTo(Color.white), "絵を色で染めない");
+        }
+
+        [Test]
+        public void W48_停止メニューの枠とボタンに絵が入り_選択_押下_無効の絵が替わる()
+        {
+            Assert.That(_menu.transform.Find("Panel/Box").GetComponent<Image>().sprite,
+                Is.SameAs(_images.GetSprite(CommonSlotIds.PanelWindow)));
+            foreach (var button in new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton })
+            {
+                Assert.That(button.transition, Is.EqualTo(Selectable.Transition.SpriteSwap), button.name);
+                Assert.That(button.image.sprite, Is.SameAs(_images.GetSprite(CommonSlotIds.TitleButton)), button.name);
+                Assert.That(button.image.color, Is.EqualTo(Color.white), button.name);
+                var states = button.spriteState;
+                var selected = _images.GetSprite(CommonSlotIds.TitleButtonSelected);
+                Assert.That(states.highlightedSprite, Is.SameAs(selected), button.name);
+                Assert.That(states.selectedSprite, Is.SameAs(selected), button.name);
+                Assert.That(states.pressedSprite, Is.SameAs(_images.GetSprite(CommonSlotIds.TitleButtonPressed)), button.name);
+                Assert.That(states.disabledSprite, Is.SameAs(_images.GetSprite(CommonSlotIds.TitleButtonDisabled)), button.name);
+            }
+        }
+
+        [Test]
+        public void W48_残り時間と得点の札はUI文言から出す()
+        {
+            Assert.That(_hud.TimeLabelText.text, Is.EqualTo("残り時間"));
+            Assert.That(_hud.ScoreLabelText.text, Is.EqualTo("得点"));
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPresenterTests.HudPrefabPath).GetComponent<HudView>();
+            Assert.That(prefab.TimeLabelText.text, Is.Empty, "文言は Prefab に保存しない");
+            Assert.That(prefab.ScoreLabelText.text, Is.Empty);
+        }
+
+        [TestCase(0f, -135f)]
+        [TestCase(0.5f, 0f)]
+        [TestCase(1f, 135f)]
+        public void W48_握りは0で左下_半分で真上_1で右下を向き_2枚が同じ角度で回る(float power, float expected)
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: power, effectivePower: 0.3f);
+
+            Assert.That(_hud.Knob.GripAngle, Is.EqualTo(expected).Within(0.01f));
+            var grip = (RectTransform)_hud.Knob.transform.Find("Grip");
+            var side = (RectTransform)_hud.Knob.transform.Find("GripSide");
+            foreach (var part in new[] { grip, side })
+                Assert.That(Mathf.DeltaAngle(part.localEulerAngles.z, -expected), Is.EqualTo(0f).Within(0.01f), part.name + " は時計回り");
+            // 側面は、握りの厚みの分だけ下にずれた軸で回る
+            var center = ((RectTransform)_hud.Knob.transform).rect.center;
+            Assert.That((Vector2)grip.localPosition - center, Is.EqualTo(Vector2.zero).Using(Near));
+            Assert.That((Vector2)side.localPosition - center, Is.EqualTo(new Vector2(0f, -26.4f)).Using(Near));
+        }
+
+        static readonly System.Comparison<Vector2> Near = (a, b) => Vector2.Distance(a, b) < 0.01f ? 0 : 1;
+
+        [TestCase(0f, 0)]
+        [TestCase(0.09f, 0)]
+        [TestCase(0.1f, 1)]
+        [TestCase(0.3f, 3)]
+        [TestCase(0.7f, 7)]
+        [TestCase(0.99f, 9)]
+        [TestCase(1f, 10)]
+        public void W48_点いた目盛りは実効火力の1割ごとに1個ずつ増え_途中で切れない(float power, int expected)
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: power);
+
+            Assert.That(_hud.Knob.LitCount, Is.EqualTo(expected));
+            var lit = _hud.Knob.transform.Find("Lit").GetComponent<Image>();
+            Assert.That(lit.type, Is.EqualTo(Image.Type.Filled));
+            Assert.That(lit.fillMethod, Is.EqualTo(Image.FillMethod.Radial360));
+            Assert.That(lit.fillOrigin, Is.EqualTo((int)Image.Origin360.Bottom));
+            Assert.That(lit.fillClockwise, Is.True);
+            // 目盛りの境目（真下から 30° + 30° × 個数）で切る
+            Assert.That(lit.fillAmount * 360f, Is.EqualTo(30f + 30f * expected).Within(0.01f));
+        }
+
+        [Test]
+        public void W48_境目の印は実効火力が境目に届いたときだけ色が変わる()
+        {
+            var mark = _hud.Knob.transform.Find("BurnMark/Mark").GetComponent<Image>();
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: 0.74f, burnMark: 0.75f);
+            Assert.That(_hud.Knob.BurnMarkLit, Is.False, "設定ではなく実効で決める");
+            var idle = mark.color;
+            // 点いた目盛りは 7 個のままでも、届いたことが分かる
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: 0.75f, burnMark: 0.75f);
+            Assert.That(_hud.Knob.BurnMarkLit, Is.True);
+            Assert.That(_hud.Knob.LitCount, Is.EqualTo(7));
+            Assert.That(mark.color, Is.Not.EqualTo(idle));
+        }
+
+        [Test]
+        public void W48_進捗を変えてもしまの絵は動かず_見える幅だけが変わる()
+        {
+            foreach (var current in new[] { true, false })
+            {
+                Show(Row(0.3f, current));
+                var row = _hud.ActiveRows()[0];
+                var area = Corners(row.Fill.parent);
+                var content = row.Fill.Find("Content");
+                foreach (var (value, expected) in new[] { (0.3f, 0.3f), (0.7f, 0.7f), (-0.5f, 0f), (1.5f, 1f) })
+                {
+                    // 範囲外の値は Presenter も止めるので、View に直接渡して確かめる
+                    row.Show("step", null, value, current);
+                    Canvas.ForceUpdateCanvases();
+                    var label = $"今の工程 {current}、割合 {value}";
+                    var shown = Corners(content);
+                    for (var i = 0; i < 4; i++)
+                        Assert.That(Vector3.Distance(shown[i], area[i]), Is.LessThan(0.01f), label + " で中身の絵が動かない");
+                    Assert.That(Corners(row.Fill)[2].x, Is.EqualTo(Mathf.Lerp(area[0].x, area[2].x, expected)).Within(0.01f), label);
+                }
+            }
+        }
+
+        [Test]
+        public void W48_行は今の工程だけ大きく_終わった工程だけチェックが付き_完成で中身の絵が替わる()
+        {
+            Show(Row(0.5f, true), Row(0f, false));
+            var rows = _hud.ActiveRows();
+            Assert.That(rows.Select(row => row.Highlight.activeInHierarchy), Is.EqualTo(new[] { true, false }));
+            Assert.That(rows.Select(row => row.Check.activeInHierarchy), Is.EqualTo(new[] { false, false }), "まだの工程に印を付けない");
+            Assert.That(rows[1].Fill.anchorMax.x, Is.EqualTo(0f).Within(Tolerance));
+
+            Show(Row(1f, false), Row(0.5f, true));
+            rows = _hud.ActiveRows();
+            Assert.That(rows.Select(row => row.Highlight.activeInHierarchy), Is.EqualTo(new[] { false, true }));
+            Assert.That(rows.Select(row => row.Check.activeInHierarchy), Is.EqualTo(new[] { true, false }));
+
+            bool ShowsDone(StepRowView row) => row.Fill.Find("Content/FillDone").gameObject.activeInHierarchy;
+            bool ShowsNormal(StepRowView row) => row.Fill.Find("Content/Fill").gameObject.activeInHierarchy;
+            Assert.That(ShowsDone(rows[1]), Is.False);
+            foreach (var (state, done) in new[] { (DishCookState.Completed, true), (DishCookState.Overheated, false) })
+            {
+                Show(state, Row(1f, false), Row(1f, true));
+                rows = _hud.ActiveRows();
+                Assert.That(ShowsDone(rows[1]), Is.EqualTo(done), state.ToString());
+                Assert.That(ShowsNormal(rows[1]), Is.EqualTo(!done), state.ToString());
+            }
+        }
+
+        // W45_07 は全部の行を今の工程として測る。ここでは実際に起きる組（今の工程1つと、終わった・まだの工程）で測る
+        [Test]
+        public void W48_どの料理でも実際の工程の並びで注文カードに収まる()
+        {
+            var content = new GameContent(ContentData.Read(file =>
+                Resources.Load<TextAsset>(System.IO.Path.GetFileNameWithoutExtension(file)).bytes), "normal");
+            var names = content.Catalog.Names;
+            var problems = new List<string>();
+            var card = (RectTransform)_hud.Card.transform;
+            foreach (var dish in content.GetRules().Dishes.Values)
+            for (var current = 0; current < dish.Steps.Count; current++)
+            {
+                var rows = dish.Steps.Select((step, i) => new StepRowDisplay(step.Id, names[$"{dish.Id}.{step.Id}"], step.Heat,
+                    i < current ? 1f : i == current ? 0.5f : 0f, i == current)).ToArray();
+                _handler.HudValue.Value = HudPresenterTests.Display(card: new MenuCardDisplay(dish.Id, names[dish.Id], rows, current,
+                    dish.TimeLimitTicks, DishCookState.Cooking));
+                Canvas.ForceUpdateCanvases();
+                var label = $"{dish.Id} の {current + 1} 番目";
+                // 見えない切り抜きの枠は、割合の分だけ左へはみ出すので除く
+                foreach (var graphic in card.GetComponentsInChildren<Graphic>()
+                             .Where(graphic => !(graphic.TryGetComponent<Mask>(out var mask) && !mask.showMaskGraphic)))
+                {
+                    var rect = LocalRect(graphic.rectTransform, card);
+                    if (rect.xMin < card.rect.xMin - 0.5f || rect.xMax > card.rect.xMax + 0.5f ||
+                        rect.yMin < card.rect.yMin - 0.5f || rect.yMax > card.rect.yMax + 0.5f)
+                        problems.Add($"{label}: {graphic.name} {rect} がカードの外");
+                    if (graphic is Text text && (text.preferredWidth > text.rectTransform.rect.width ||
+                                                 text.preferredHeight > text.rectTransform.rect.height))
+                        problems.Add($"{label}: 「{text.text}」が {text.name} の枠に入らない");
+                }
+                var areas = _hud.ActiveRows().SelectMany(row => new[] { row.NameText.rectTransform, row.Bar })
+                    .Append(_hud.DishNameText.rectTransform).Append(_hud.DishRemainingText.rectTransform).ToArray();
+                for (var i = 0; i < areas.Length; i++)
+                for (var j = i + 1; j < areas.Length; j++)
+                    if (LocalRect(areas[i], card).Overlaps(LocalRect(areas[j], card)))
+                        problems.Add($"{label}: {areas[i].name} と {areas[j].name} が重なる");
+            }
+            Assert.That(problems, Is.Empty);
+        }
+
+        void Show(params StepRowDisplay[] rows) => Show(DishCookState.Cooking, rows);
+
+        void Show(DishCookState state, params StepRowDisplay[] rows)
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(card: new MenuCardDisplay("fried_rice", "Fried Rice", rows,
+                System.Array.FindIndex(rows, row => row.IsCurrent), 60, state));
+            Canvas.ForceUpdateCanvases();
+        }
+
+        static StepRowDisplay Row(float bar, bool current) => new StepRowDisplay("step", "step", HeatLevel.Mid, bar, current);
+
+        static Vector3[] Corners(Transform transform)
+        {
+            var corners = new Vector3[4];
+            ((RectTransform)transform).GetWorldCorners(corners);
+            return corners;
+        }
+
+        static Rect LocalRect(RectTransform rect, RectTransform parent)
+        {
+            var corners = Corners(rect).Select(corner => parent.InverseTransformPoint(corner)).ToArray();
+            return Rect.MinMaxRect(corners.Min(c => c.x), corners.Min(c => c.y), corners.Max(c => c.x), corners.Max(c => c.y));
+        }
+    }
+}
+#endif

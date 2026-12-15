@@ -1,4 +1,5 @@
 using System;
+using Hackathon26Win07.Contracts.Common;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -12,6 +13,7 @@ namespace Hackathon26Win07.Game.TypeIII
         [SerializeField] Canvas canvas;
         // メニューの見た目の根。GameObject 自体は常に有効にしておき、ここだけを出し入れする
         [SerializeField] GameObject panel;
+        [SerializeField] Image window;
         [SerializeField] Button resumeButton;
         [SerializeField] Button settingsButton;
         [SerializeField] Button exitButton;
@@ -36,6 +38,26 @@ namespace Hackathon26Win07.Game.TypeIII
             if (canvas != null && canvas.worldCamera == null)
             {
                 canvas.worldCamera = Camera.main;
+            }
+        }
+
+        // 画像は Root が共有しているので、ここでは破棄しない
+        public void ShowArtwork(ISpriteResolver images)
+        {
+            window.sprite = images.GetSprite(CommonSlotIds.PanelWindow);
+            var normal = images.GetSprite(CommonSlotIds.TitleButton);
+            var selected = images.GetSprite(CommonSlotIds.TitleButtonSelected);
+            var states = new SpriteState
+            {
+                highlightedSprite = selected,
+                selectedSprite = selected,
+                pressedSprite = images.GetSprite(CommonSlotIds.TitleButtonPressed),
+                disabledSprite = images.GetSprite(CommonSlotIds.TitleButtonDisabled)
+            };
+            foreach (var button in new[] { resumeButton, settingsButton, exitButton })
+            {
+                button.image.sprite = normal;
+                button.spriteState = states;
             }
         }
 

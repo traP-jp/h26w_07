@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Collections.Generic;
+using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using R3;
@@ -26,7 +27,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
     // HUD の Presenter（W16）。IHudHandler.Hud（W15 の表示値）を購読し、HudView の部品に写す。
     // 値は Core と W15 の Model が決めたものをそのまま使い、ゲームルールを計算し直さない。
-    // ここでするのは、表示の形（文字列・目盛りの上の位置・どの部品を出すか）を決めることだけ。
+    // ここでするのは、表示の形（文字列・目盛りの上の位置・どの部品と画像を出すか）を決めることだけ。
     // 表示できない数（NaN・無限大）の守りは、View に渡す前にここで1か所にまとめる（Position01・Percent・Round）。
     public sealed class HudPresenter : IInitializable, IDisposable
     {
@@ -35,11 +36,18 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly CompositeDisposable _subscriptions = new CompositeDisposable();
 
         readonly PotSpeechSource _speech;
+        readonly ISpriteResolver _images;
+        readonly IUiTextReader _texts;
+        readonly ReactionSlots _reactions;
         PotFace? _previousFace;
         int? _completionFrame;
 
-        public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech)
+        public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech,
+            ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions)
         {
+            _images = images ?? throw new ArgumentNullException(nameof(images));
+            _texts = texts ?? throw new ArgumentNullException(nameof(texts));
+            _reactions = reactions ?? throw new ArgumentNullException(nameof(reactions));
             _speech = speech ?? throw new ArgumentNullException(nameof(speech));
             _handler = handler ?? throw new ArgumentNullException(nameof(handler));
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
@@ -47,6 +55,8 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Initialize()
         {
+            _view.ShowArtwork(_images);
+            _view.ShowLabels(_texts.GetText(GameUiTextKeys.TimeLeft), _texts.GetText(GameUiTextKeys.Score));
             _view.ShowSpeech(null);
             _handler.Hud.Subscribe(Apply).AddTo(_subscriptions);
             _speech.Events.Subscribe(OnEvent).AddTo(_subscriptions);
@@ -81,7 +91,7 @@ namespace Hackathon26Win07.Game.TypeIII
             ApplyPower(hud);
 
             var warning = hud.Face == PotFace.NearBurnWarning;
-            _view.ShowFace(hud.Face, warning);
+            _view.ShowFace(_images.GetSprite(FaceSlot(hud.Face)), warning);
             // 反応が0 Tickでも、同じ描画フレームの次の注文通知で完成台詞を消さない。
             // 次の皿を受け取った場合と警告への切り替えは即時に反映する。
             bool keepCompletion = _completionFrame == Time.frameCount && hud.Card?.DishRemainingTicks == null;
@@ -106,7 +116,7 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             else
             {
-                _view.ShowReaction(hud.ReactionId == ReactionIds.Success,
+                _view.ShowReaction(_images.GetSprite(_reactions.SlotFor(hud.ReactionId, hud.ReactionQuality)),
                     hud.ReactionQuality.HasValue ? Percent(hud.ReactionQuality.Value) : null);
             }
         }
@@ -160,13 +170,33 @@ namespace Hackathon26Win07.Game.TypeIII
             for (var i = 0; i < rows.Count; i++)
             {
                 var row = card.Rows[i];
-                rows[i].Show(row.Name, _view.HeatColor(row.Heat), Position01(row.Bar), row.IsCurrent);
+                rows[i].Show(row.Name, _images.GetSprite(HeatSlot(row.Heat)), Position01(row.Bar), row.IsCurrent);
                 // 完成は最後の工程のバーを光らせ、加熱しすぎは最後の工程のバーを振動させて煙を出す（仕様書 12.2）
                 var isLast = i == last;
                 rows[i].SetCookEffects(
                     isLast && card.CookState == DishCookState.Completed,
                     isLast && card.CookState == DishCookState.Overheated,
                     isLast && card.CookState == DishCookState.Overheated);
+            }
+        }
+
+        static string FaceSlot(PotFace face)
+        {
+            switch (face)
+            {
+                case PotFace.Completed: return GameSlotIds.PotHappy;
+                case PotFace.NearBurnWarning: return GameSlotIds.PotPanic;
+                default: return GameSlotIds.PotCalm;
+            }
+        }
+
+        static string HeatSlot(HeatLevel heat)
+        {
+            switch (heat)
+            {
+                case HeatLevel.Low: return GameSlotIds.HeatLow;
+                case HeatLevel.High: return GameSlotIds.HeatHigh;
+                default: return GameSlotIds.HeatMid;
             }
         }
 

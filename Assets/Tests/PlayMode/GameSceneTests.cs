@@ -245,7 +245,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var rows = hud.SetRowCount(dish.Steps.Count);
                 for (int i = 0; i < rows.Count; i++)
                 {
-                    rows[i].Show(names[$"{dish.Id}.{dish.Steps[i].Id}"], Color.white, 1f, true);
+                    rows[i].Show(names[$"{dish.Id}.{dish.Steps[i].Id}"], Get<ISpriteResolver>().GetSprite(GameSlotIds.HeatHigh), 1f, true);
                     rows[i].SetCookEffects(i == rows.Count - 1, false, i == rows.Count - 1); // 光と煙は最後の工程だけ
                 }
                 Canvas.ForceUpdateCanvases();
