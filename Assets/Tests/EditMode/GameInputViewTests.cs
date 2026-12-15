@@ -7,6 +7,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.HID;
 using UnityEngine.InputSystem.Layouts;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.InputSystem.Utilities;
@@ -87,6 +88,118 @@ namespace Hackathon26Win07.Tests.EditMode
         const float Tolerance = 1e-6f;
 
         RecordingInputHandler handler;
+
+        // Windows で実測した #81 の HID と同じ X / Y / ボタンの並び。
+        static InputDevice AddPico()
+        {
+            var descriptor = new HID.HIDDeviceDescriptorBuilder(HID.GenericDesktop.Joystick)
+                .StartReport(HID.HIDReportType.Input, 4)
+                .AddElement(HID.GenericDesktop.X, 16).WithLogicalMinMax(0, 4095)
+                .AddElement(HID.GenericDesktop.Y, 16).WithLogicalMinMax(0, 4095)
+                .AddElement(HID.UsagePage.Button, 1, 1).Finish();
+            descriptor.vendorId = 0x239a;
+            descriptor.productId = 0x80f4;
+            descriptor.inputReportSize = 6;
+            return InputSystem.AddDevice(new InputDeviceDescription
+            {
+                interfaceName = "HID", manufacturer = "Raspberry Pi", product = "CircuitPython HID",
+                capabilities = descriptor.ToJson()
+            });
+        }
+
+        [StructLayout(LayoutKind.Explicit, Size = 6)]
+        struct PicoReport : IInputStateTypeInfo
+        {
+            [FieldOffset(0)] public byte id;
+            [FieldOffset(1)] public ushort x;
+            [FieldOffset(3)] public ushort y;
+            public FourCC format => new FourCC('H', 'I', 'D');
+        }
+
+        static void Report(InputDevice pico, ushort x)
+        {
+            InputSystem.QueueStateEvent(pico, new PicoReport { id = 4, x = x, y = 2048 });
+            InputSystem.Update();
+        }
+
+        [Test]
+        public void H01_Picoだけを複製に割り当てて中央を含む全域を読み直す()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            var actions = Object.Instantiate(source);
+            using var view = new GameInputView(actions, null);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            var other = InputSystem.AddDevice<Joystick>();
+            Set(other.stick, Vector2.right);
+            var pico = AddPico();
+            InputSystem.Update();
+            Assert.That(source.FindAction("Fire/Knob").bindings.Count, Is.Zero);
+            Assert.That(actions.FindAction("Fire/Knob").controls, Has.Count.EqualTo(1));
+            Assert.That(handler.KnobPositions, Is.Empty);
+            foreach (ushort x in new ushort[] { 0, 1229, 1792, 2047, 2048, 2088, 2303, 2867, 4095 })
+            {
+                Report(pico, x);
+                Assert.That(handler.KnobPositions[handler.KnobPositions.Count - 1],
+                    Is.EqualTo(x / 4095f).Within(Tolerance), $"X={x}");
+            }
+            InputSystem.RemoveDevice(pico);
+            InputSystem.Update();
+            InputSystem.AddDevice(pico);
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions[handler.KnobPositions.Count - 1], Is.Null);
+            Report(pico, 0);
+            Assert.That(handler.KnobPositions[handler.KnobPositions.Count - 1], Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void H01_Pico切断で共通Keyboardに残った方向だけを除き別の入力を受け取る()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var pico = AddPico();
+            presenter.Start();
+            Report(pico, 3276);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.RightArrow));
+            InputSystem.Update();
+            InputSystem.RemoveDevice(pico);
+            InputSystem.Update();
+            var right = new Vector2F(1, 0);
+            var up = new Vector2F(0, 1);
+            var left = new Vector2F(-1, 0);
+            var stop = new Vector2F(0, 0);
+            Assert.That(keyboard.rightArrowKey.isPressed, Is.True);
+            AssertDirections(handler.FireMoves, right, stop);
+            Press(keyboard.leftArrowKey);
+            Release(keyboard.leftArrowKey);
+            AssertDirections(handler.FireMoves, right, stop, left, stop);
+            InputSystem.AddDevice(pico);
+            Report(pico, 1229);
+            AssertDirections(handler.FireMoves, right, stop, left, stop);
+            Release(keyboard.rightArrowKey);
+            Press(keyboard.upArrowKey);
+            Release(keyboard.upArrowKey);
+            Press(keyboard.rightArrowKey);
+            AssertDirections(handler.FireMoves, right, stop, left, stop, up, stop, right);
+            AssertDirections(handler.PotMoves, up);
+        }
+
+        [Test]
+        public void H01_Scopeの開始前に届いたPicoの静止位置を取得する()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            var pico = AddPico();
+            Report(pico, 2867);
+            using var view = new GameInputView(Object.Instantiate(source), history);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(2867f / 4095).Within(Tolerance));
+        }
 
         // View と Presenter は各テストで using を使って作り、InputTestFixture の後始末より先に破棄する。
         public override void Setup()
