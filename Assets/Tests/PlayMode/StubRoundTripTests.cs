@@ -85,7 +85,12 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             var resultView = Object.FindFirstObjectByType<ResultView>();
             var labels = resultView.GetComponentsInChildren<UnityEngine.UI.Text>();
-            string Value(string name) => System.Array.Find(labels, text => text.name == name).text;
+            string Value(string name)
+            {
+                var label = System.Array.Find(labels, text => text.name == name);
+                Assert.That(label, Is.Not.Null, $"ResultView に {name} が見つかりません。");
+                return label.text;
+            }
             Assert.That(Value("Score"), Is.EqualTo(result.Result.Statistics.Score.ToString()));
             Assert.That(Value("HighScore"), Is.EqualTo(result.HighScore.Current.ToString()));
             var texts = root.Container.Resolve<IUiTextReader>();
