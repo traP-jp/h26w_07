@@ -47,14 +47,17 @@ namespace Hackathon26Win07.Tests.EditMode
             CleanUp();
         }
 
+        // 3つの削除をすべて試してから、失敗したパスをまとめて知らせる（途中で止めると残りの削除が動かない）
         void CleanUp()
         {
-            if (!string.IsNullOrEmpty(_inArt)) AssetDatabase.DeleteAsset(_inArt);
-            if (!string.IsNullOrEmpty(_outside)) AssetDatabase.DeleteAsset(_outside);
+            var failed = new System.Collections.Generic.List<string>();
+            if (!string.IsNullOrEmpty(_inArt) && !AssetDatabase.DeleteAsset(_inArt)) failed.Add(_inArt);
+            if (!string.IsNullOrEmpty(_outside) && !AssetDatabase.DeleteAsset(_outside)) failed.Add(_outside);
             _inArt = null;
             _outside = null;
             string art = ArtTexturePostprocessor.ArtDirectory;
-            if (!_artExisted && Directory.Exists(art) && IsEmptyDirectory(art)) AssetDatabase.DeleteAsset(art);
+            if (!_artExisted && Directory.Exists(art) && IsEmptyDirectory(art) && !AssetDatabase.DeleteAsset(art)) failed.Add(art);
+            if (failed.Count > 0) Assert.Fail("テスト用のフォルダを消せませんでした: " + string.Join(", ", failed));
         }
 
         static bool IsEmptyDirectory(string path)
@@ -182,6 +185,23 @@ namespace Hackathon26Win07.Tests.EditMode
             importer.SetTextureSettings(settings);
         }
 
+        // SetStaleSettings で入れた古い値がすべて残っていること
+        static void AssertStaleSettings(TextureImporter importer)
+        {
+            Assert.AreEqual(TextureImporterType.Sprite, importer.textureType);
+            Assert.AreEqual(SpriteImportMode.Multiple, importer.spriteImportMode);
+            Assert.AreEqual(50f, importer.spritePixelsPerUnit);
+            Assert.AreEqual(2048, importer.maxTextureSize);
+            Assert.IsTrue(importer.mipmapEnabled);
+            Assert.IsFalse(importer.alphaIsTransparency);
+            Assert.AreEqual(FilterMode.Point, importer.filterMode);
+            Assert.AreEqual(TextureWrapMode.Repeat, importer.wrapMode);
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            Assert.AreEqual((int)SpriteAlignment.BottomLeft, settings.spriteAlignment);
+            Assert.AreEqual(SpriteMeshType.Tight, settings.spriteMeshType);
+        }
+
         // ---- テスト ----
 
         [Test]
@@ -221,10 +241,9 @@ namespace Hackathon26Win07.Tests.EditMode
             string path = ImportIntoArtWithMeta("stale.png", 2100, 8, importer =>
             {
                 SetStaleSettings(importer);
-                Assert.AreEqual(SpriteImportMode.Multiple, importer.spriteImportMode);
-                Assert.AreEqual(50f, importer.spritePixelsPerUnit);
-                Assert.AreEqual(2048, importer.maxTextureSize);
-                Assert.IsTrue(importer.mipmapEnabled);
+                importer.SaveAndReimport();
+                // 保存後に取り直して、古い値がすべて .meta に残っていることを確かめる（準備の失敗で通るのを防ぐ）
+                AssertStaleSettings((TextureImporter)AssetImporter.GetAtPath(importer.assetPath));
             });
 
             AssertFixed(path, 2100, 8);
