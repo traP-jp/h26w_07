@@ -286,7 +286,7 @@ GameObject:
   - component: {fileID: 7133964355258253395}
   - component: {fileID: 5948775788917374652}
   - component: {fileID: 454857519767328515}
-  - component: {fileID: 3017542681400507486}
+  - component: {fileID: 1215158126005256046}
   m_Layer: 5
   m_Name: Label
   m_TagString: Untagged
@@ -355,7 +355,7 @@ MonoBehaviour:
     m_VerticalOverflow: 0
     m_LineSpacing: 1
   m_Text: 
---- !u!114 &3017542681400507486
+--- !u!114 &1215158126005256046
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -368,7 +368,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Outline
   m_EffectColor: {r: 0.22745098, g: 0.13333334, b: 0.6509804, a: 1}
-  m_EffectDistance: {x: 7.2, y: -7.2}
+  m_EffectDistance: {x: 5.1, y: -5.1}
   m_UseGraphicAlpha: 0
 --- !u!1 &3481784177096891934
 GameObject:
@@ -381,7 +381,7 @@ GameObject:
   - component: {fileID: 4399561730259402180}
   - component: {fileID: 5561505905705064690}
   - component: {fileID: 8906249332313470398}
-  - component: {fileID: 8639043927470278585}
+  - component: {fileID: 2926996634503884481}
   m_Layer: 5
   m_Name: Label
   m_TagString: Untagged
@@ -450,7 +450,7 @@ MonoBehaviour:
     m_VerticalOverflow: 0
     m_LineSpacing: 1
   m_Text: 
---- !u!114 &8639043927470278585
+--- !u!114 &2926996634503884481
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -463,7 +463,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Outline
   m_EffectColor: {r: 0.22745098, g: 0.13333334, b: 0.6509804, a: 1}
-  m_EffectDistance: {x: 7.2, y: -7.2}
+  m_EffectDistance: {x: 5.1, y: -5.1}
   m_UseGraphicAlpha: 0
 --- !u!1 &4857057576686588278
 GameObject:
@@ -839,7 +839,7 @@ GameObject:
   - component: {fileID: 1861562432863009097}
   - component: {fileID: 8060453721181709973}
   - component: {fileID: 4515766888995111970}
-  - component: {fileID: 1333776983724576790}
+  - component: {fileID: 8120087031843200456}
   m_Layer: 5
   m_Name: Label
   m_TagString: Untagged
@@ -908,7 +908,7 @@ MonoBehaviour:
     m_VerticalOverflow: 0
     m_LineSpacing: 1
   m_Text: 
---- !u!114 &1333776983724576790
+--- !u!114 &8120087031843200456
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -921,5 +921,5 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Outline
   m_EffectColor: {r: 0.22745098, g: 0.13333334, b: 0.6509804, a: 1}
-  m_EffectDistance: {x: 7.2, y: -7.2}
+  m_EffectDistance: {x: 5.1, y: -5.1}
   m_UseGraphicAlpha: 0

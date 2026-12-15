@@ -115,6 +115,20 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
+        [TestCase(50f, 0.25f)]
+        [TestCase(-30f, 0f)]
+        [TestCase(999f, 1f)]
+        public void W48_温度計の中身は目印と同じ高さまで上がり_端で止まる(float temperature, float expected)
+        {
+            // 目盛りは 0〜200
+            _handler.HudValue.Value = HudPresenterTests.Display(temperature: temperature);
+
+            var fill = (RectTransform)_hud.transform.Find("Thermometer/Scale/TemperatureFill");
+            Assert.That(fill.anchorMin.y, Is.EqualTo(0f), "下の端は動かない");
+            Assert.That(fill.anchorMax.y, Is.EqualTo(expected).Within(Tolerance));
+            Assert.That(Corners(fill)[1].y, Is.EqualTo(_hud.TemperatureMarker.position.y).Within(0.01f));
+        }
+
         [Test]
         public void W48_残り時間と得点の札はUI文言から出す()
         {
