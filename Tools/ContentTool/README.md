@@ -24,10 +24,8 @@ dotnet run --project Tools/ContentTool -- validate
   validate は DTO の読込、ID の重複、数値の範囲、ファイル間の参照、整形を検査します。
   温度計の上下端は必須の数値です。上下端の順序と全工程の適温帯の包含は RulesBuilder が検査します。
 - 画像の未割当は情報、未納・大文字小文字の不一致・未使用は警告、未知のスロットや文言はエラーです。
-  #155 の合流前は visuals.json と text.json が両方とも未配置の場合に限り、両方を警告として扱います。
-  片方だけがない場合と balance.json の欠落はエラーです。
-  #155 の本番配置時に統合担当 fken57 が ValidateDirectory の waiting 分岐を削除し、
-  両方を削除した場合も含めて missing-file が常にエラーになるようにテストと一緒に更新します。
+- 本番データの検証では `balance.json`、`visuals.json`、`text.json` の3ファイルが必須です。
+  複数が同時に欠けていても、ファイルごとに `missing-file` エラーを報告します。
 
 CLI と Editor の検証タブからは ContentValidator.ValidateDirectory に Resources フォルダのパスを渡します。
 ValidateCatalog はディスクへの保存前にデータ自体を調べるための部分検査です。

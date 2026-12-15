@@ -1,3 +1,6 @@
+using Hackathon26Win07.Settings;
+using Hackathon26Win07.Start;
+using UnityEngine;
 using VContainer;
 using VContainer.Unity;
 
@@ -7,9 +10,13 @@ namespace Hackathon26Win07.CompositionRoot
     // 各パッケージの登録メソッド（builder.Register〜()）を呼ぶだけにする。
     public sealed class StartLifetimeScope : LifetimeScope
     {
+        [SerializeField] StartView startView;
+
         protected override void Configure(IContainerBuilder builder)
         {
-            builder.RegisterStubStartView();
+            builder.RegisterSettingsUI();
+            builder.RegisterStart();
+            builder.RegisterStartView(startView);
         }
     }
 }

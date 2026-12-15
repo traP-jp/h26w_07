@@ -1,0 +1,984 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Linq;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using System.Collections.Generic;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeIII;
+using NUnit.Framework;
+using R3;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using VContainer;
+using VContainer.Unity;
+using Object = UnityEngine.Object;
+
+namespace Hackathon26Win07.Tests.PlayMode
+{
+    // W16：HUD と一時停止メニューの Presenter・View（Type III・HUD View）。
+    // Handler の代役から表示値と停止状態を流し、設定画面の開閉も代役で返す（presentation.md の単体確認）。
+    // View は実 Prefab から作る。
+    public sealed class HudPresenterTests
+    {
+        internal const string HudPrefabPath = "Assets/Prefabs/Game/Hud.prefab";
+        internal const string PauseMenuPrefabPath = "Assets/Prefabs/Game/PauseMenu.prefab";
+        const float Tolerance = 1e-4f;
+
+        StubHudHandler _handler;
+        HudView _hud;
+        PauseMenuView _menu;
+        HudPresenter _hudPresenter;
+        PauseMenuPresenter _menuPresenter;
+        GameObject _eventSystem;
+        float _timeScale;
+
+        [UnityTest]
+        public IEnumerator W16_04_完成と納品が同じTickでも台詞が見え_再購読では繰り返さない()
+        {
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Success);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Success);
+            yield return null;
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            var text = _hud.SpeechBubble.GetComponentInChildren<Text>();
+            Assert.That(text.text, Is.EqualTo("できた！"));
+            Assert.That(text.font, Is.Not.Null);
+            Assert.That(_hud.ActiveRows(), Is.Empty);
+            _hudPresenter.Dispose();
+            using var again = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events));
+            again.Initialize();
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator W16_04_次フレームも成功反応中は完成台詞を保ち_反応が終わると消す()
+        {
+            _handler.HudValue.Value = Display(remainingTicks: 12, reactionId: ReactionIds.Success);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            yield return null;
+
+            _handler.HudValue.Value = Display(remainingTicks: 11, reactionId: ReactionIds.Success);
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("できた！"));
+
+            _handler.HudValue.Value = Display(remainingTicks: 10, reactionId: null);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator W16_04_客の反応が失敗なら完成台詞を消し_反応中も出さない()
+        {
+            _handler.HudValue.Value = Display(face: PotFace.Completed);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            // 出ていた台詞が消えたことを言うために、まず出たことを確かめる
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            // 虫が混ざった納品は、得点があっても客の反応は怒りになる。同じフレームでも台詞を残さない
+            _handler.HudValue.Value = Display(remainingTicks: 12, reactionId: ReactionIds.Angry);
+            _handler.Events.OnNext(new DeliverySucceeded(8, 50, 0.5f));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            // 前のフレームから出ている台詞も、失敗の反応が始まれば消す
+            _handler.HudValue.Value = Display(face: PotFace.Completed);
+            _handler.Events.OnNext(new DishCompleted(20, "rice", default));
+            yield return null;
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            _handler.HudValue.Value = Display(remainingTicks: 11, reactionId: ReactionIds.Angry);
+            _handler.Events.OnNext(new DishFailed(22, "rice", default, DishFailureReason.Oil));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator W16_04_失敗の表示の後に完成の事象が届いても台詞を出さず_次の皿では出す()
+        {
+            // Type II は公開状態を配信してから事象を流すので、完成と失敗が同じ Tick のときはこの順になる
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Angry);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.Events.OnNext(new DishFailed(8, "rice", default, DishFailureReason.Oil));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            yield return null;
+            _handler.HudValue.Value = Display(remainingTicks: 11, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            _handler.HudValue.Value = Display(remainingTicks: 10);
+            _handler.Events.OnNext(new DishCompleted(20, "rice", default));
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("できた！"));
+        }
+
+        [Test]
+        public void W16_04_焦げて失敗すると鍋が空になり表情が通常に戻るので警告の台詞も消える()
+        {
+            // Core は失敗が確定すると鍋の皿を空にし、HudUseCase.Face は通常の表情を返す。
+            // 実際の流れは「警告 → 通常の表情＋怒りの反応」の順になる
+            _handler.HudValue.Value = Display(face: PotFace.Normal);
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            _handler.HudValue.Value = Display(remainingTicks: 11, face: PotFace.Normal,
+                reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void W16_04_客の反応が失敗でも焦げ警告の台詞は消さない()
+        {
+            // 表示値の組が警告の表情＋失敗の反応になったときの念のための守り（実際の Core からは出ない）
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            _handler.HudValue.Value = Display(remainingTicks: 11, face: PotFace.NearBurnWarning,
+                reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+        }
+
+        [UnityTest]
+        public IEnumerator W16_04_反応が0Tickでも同一フレームの再通知で完成台詞を消さない()
+        {
+            _handler.HudValue.Value = Display();
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            // 客の反応を挟まず次の注文が届く。受取前のカードには料理の残り時間がない。
+            var next = Card(0, null, new[] { Row("fry", HeatLevel.Mid, 0f, true) });
+            _handler.HudValue.Value = Display(card: next);
+            _handler.HudValue.Value = Display(card: next);
+            yield return null;
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("できた！"));
+
+            _handler.HudValue.Value = Display(card: next);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void W16_04_同じフレームでも次の皿の受取と警告を優先する()
+        {
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            _handler.HudValue.Value = Display(card: Card(0, 60, new[] { Row("fry", HeatLevel.Mid, 0f, true) }));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            _handler.Events.OnNext(new DishCompleted(10, "rice", default));
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+            _handler.HudValue.Value = Display();
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator W16_04_警告を優先し_初期表示と同じ状態の再通知では再生しない()
+        {
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            yield return null;
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+            _hudPresenter.Dispose();
+            using var again = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events));
+            again.Initialize();
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            Assert.That(_hud.WarningMark.activeSelf, Is.True);
+            _handler.HudValue.Value = Display();
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+        }
+
+        [SetUp]
+        public void SetUp()
+        {
+            _timeScale = Time.timeScale;
+            _handler = new StubHudHandler(Display());
+            _hud = Instantiate<HudView>(HudPrefabPath);
+            _menu = Instantiate<PauseMenuView>(PauseMenuPrefabPath);
+            _eventSystem = new GameObject("EventSystem", typeof(EventSystem));
+            _hudPresenter = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events));
+            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts());
+            _hudPresenter.Initialize();
+            _menuPresenter.Initialize();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.timeScale = _timeScale;
+            _hudPresenter.Dispose();
+            _menuPresenter.Dispose();
+            Object.Destroy(_hud.gameObject);
+            Object.Destroy(_menu.gameObject);
+            Object.Destroy(_eventSystem);
+            _handler.Dispose();
+        }
+
+        [UnityTest, Description("W16-01")]
+        public IEnumerator W16_01_設定80と実効40は別の部品に出て_実効だけを変えても設定の表示は変わらない()
+        {
+            _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.4f);
+            yield return null;
+
+            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0.8f).Within(Tolerance));
+            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(0.4f).Within(Tolerance));
+            Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"));
+            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("40%"));
+            Assert.That(_hud.SetPowerFill, Is.Not.SameAs(_hud.EffectivePowerFill), "設定と実効は別の部品");
+
+            _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.25f);
+            yield return null;
+
+            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0.8f).Within(Tolerance), "設定の表示は変わらない");
+            Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"));
+            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(0.25f).Within(Tolerance));
+            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("25%"));
+        }
+
+        [UnityTest]
+        public IEnumerator 残り時間は分と秒で_端数の秒は切り上げ_得点は数で出る()
+        {
+            _handler.HudValue.Value = Display(remainingTicks: 135L * GameRules.TicksPerSecond, score: 1234);
+            yield return null;
+            Assert.That(_hud.RemainingTimeText.text, Is.EqualTo("2:15"));
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("1234"));
+
+            _handler.HudValue.Value = Display(remainingTicks: GameRules.TicksPerSecond + 1, score: 0);
+            yield return null;
+            Assert.That(_hud.RemainingTimeText.text, Is.EqualTo("0:02"));
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("0"));
+
+            _handler.HudValue.Value = Display(remainingTicks: 0);
+            yield return null;
+            Assert.That(_hud.RemainingTimeText.text, Is.EqualTo("0:00"));
+        }
+
+        [UnityTest]
+        public IEnumerator 温度計は温度と適温帯を目盛りの範囲で写し_範囲外の温度は端に止める()
+        {
+            _handler.HudValue.Value = Display(temperature: 100f, band: true, bandMin: 60f, bandMax: 120f);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0.5f).Within(Tolerance));
+            Assert.That(_hud.TemperatureMarker.anchorMax.y, Is.EqualTo(0.5f).Within(Tolerance));
+            Assert.That(_hud.TemperatureText.text, Is.EqualTo("100"));
+            Assert.That(_hud.TargetBand.gameObject.activeSelf, Is.True);
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0.3f).Within(Tolerance));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0.6f).Within(Tolerance));
+
+            _handler.HudValue.Value = Display(temperature: 250f, band: false);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(1f).Within(Tolerance), "上の端に止める");
+            Assert.That(_hud.TemperatureText.text, Is.EqualTo("250"), "数は Core の値のまま");
+            Assert.That(_hud.TargetBand.gameObject.activeSelf, Is.False, "注文のカードがない間は適温帯を出さない");
+
+            _handler.HudValue.Value = Display(temperature: -30f);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f).Within(Tolerance), "下の端に止める");
+        }
+
+        [UnityTest]
+        public IEnumerator 弱体と焼却の目盛りと炎の段階をつまみの部品に写す()
+        {
+            _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 0.5f, weakened: true, flameStage: 3, burnMark: 0.75f);
+            yield return null;
+            Assert.That(_hud.WeakenedMark.activeSelf, Is.True);
+            Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0.75f).Within(Tolerance));
+            Assert.That(_hud.BurnMark.anchorMax.x, Is.EqualTo(0.75f).Within(Tolerance));
+            Assert.That(_hud.FlameStageText.text, Is.EqualTo("3"));
+
+            _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 1f, weakened: false, flameStage: 4, burnMark: 0.75f);
+            yield return null;
+            Assert.That(_hud.WeakenedMark.activeSelf, Is.False, "解除すると弱体の表示が消える");
+            Assert.That(_hud.FlameStageText.text, Is.EqualTo("4"));
+        }
+
+        [UnityTest]
+        public IEnumerator 鍋側の表情を3通りに色分けし_表情が焦げ警告か完成のときに吹き出しを出す()
+        {
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            yield return null;
+            Assert.That(_hud.FaceImage.color, Is.EqualTo(_hud.FaceColor(PotFace.NearBurnWarning)));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.WarningMark.activeSelf, Is.True);
+
+            _handler.HudValue.Value = Display(face: PotFace.Completed);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "表情だけでは完成の台詞を再生しない");
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            yield return null;
+            Assert.That(_hud.FaceImage.color, Is.EqualTo(_hud.FaceColor(PotFace.Completed)));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.WarningMark.activeSelf, Is.False);
+
+            _handler.HudValue.Value = Display(face: PotFace.Normal);
+            yield return null;
+            Assert.That(_hud.FaceImage.color, Is.EqualTo(_hud.FaceColor(PotFace.Normal)));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            Assert.That(_hud.WarningMark.activeSelf, Is.False);
+
+            Assert.That(_hud.FaceColor(PotFace.Normal), Is.Not.EqualTo(_hud.FaceColor(PotFace.Completed)));
+            Assert.That(_hud.FaceColor(PotFace.Normal), Is.Not.EqualTo(_hud.FaceColor(PotFace.NearBurnWarning)));
+            Assert.That(_hud.FaceColor(PotFace.Completed), Is.Not.EqualTo(_hud.FaceColor(PotFace.NearBurnWarning)));
+        }
+
+        [UnityTest]
+        public IEnumerator メニューカードは工程の行と今の工程の強調と皿の残り時間を写し_注文がなければ隠す()
+        {
+            _handler.HudValue.Value = Display(card: null);
+            yield return null;
+            Assert.That(_hud.Card.activeSelf, Is.False);
+
+            _handler.HudValue.Value = Display(card: Card(currentRow: 1, dishRemainingTicks: 5L * GameRules.TicksPerSecond,
+                rows: new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 0.5f, true) }));
+            yield return null;
+            Assert.That(_hud.Card.activeSelf, Is.True);
+            Assert.That(_hud.DishNameText.text, Is.EqualTo("Fried Rice"));
+            Assert.That(_hud.DishRemainingText.gameObject.activeSelf, Is.True);
+            Assert.That(_hud.DishRemainingText.text, Is.EqualTo("5"));
+            var rows = _hud.ActiveRows();
+            Assert.That(rows.Count, Is.EqualTo(2));
+            Assert.That(rows[0].NameText.text, Is.EqualTo("stir"));
+            Assert.That(rows[0].Fill.anchorMax.x, Is.EqualTo(1f).Within(Tolerance), "1行目は満タンを保つ");
+            Assert.That(rows[0].Highlight.activeSelf, Is.False);
+            Assert.That(rows[0].HeatImage.color, Is.EqualTo(_hud.HeatColor(HeatLevel.High)));
+            Assert.That(rows[1].Fill.anchorMax.x, Is.EqualTo(0.5f).Within(Tolerance));
+            Assert.That(rows[1].Highlight.activeSelf, Is.True, "今の工程だけを強調する");
+            Assert.That(rows[1].HeatImage.color, Is.EqualTo(_hud.HeatColor(HeatLevel.Low)));
+
+            // 受け取る前は皿の残り時間を出さない。行が減れば余った行を隠す
+            _handler.HudValue.Value = Display(card: Card(currentRow: 0, dishRemainingTicks: null,
+                rows: new[] { Row("fry", HeatLevel.Mid, 0f, true) }));
+            yield return null;
+            Assert.That(_hud.DishRemainingText.gameObject.activeSelf, Is.False);
+            rows = _hud.ActiveRows();
+            Assert.That(rows.Count, Is.EqualTo(1));
+            Assert.That(rows[0].NameText.text, Is.EqualTo("fry"));
+            Assert.That(rows[0].Highlight.activeSelf, Is.True);
+            var previousRow = rows[0];
+
+            // 工程の行が0行のカードでは、前に作った行を残さない
+            _handler.HudValue.Value = Display(card: Card(currentRow: 0, dishRemainingTicks: null,
+                rows: new StepRowDisplay[0]));
+            yield return null;
+            Assert.That(_hud.ActiveRows().Count, Is.EqualTo(0));
+            Assert.That(previousRow.gameObject.activeSelf, Is.False, "前の注文の行が残って見えない");
+        }
+
+        [UnityTest]
+        public IEnumerator 完成で最後の行が光り_加熱しすぎで最後の行が振動して煙が出る()
+        {
+            var twoRows = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 1f, true) };
+
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Completed));
+            yield return null;
+            var rows = _hud.ActiveRows();
+            Assert.That(rows[1].Glow.activeSelf, Is.True);
+            Assert.That(rows[0].Glow.activeSelf, Is.False);
+            Assert.That(rows[1].IsShaking, Is.False);
+            Assert.That(rows[1].Smoke.activeSelf, Is.False);
+            var barOrigin = rows[1].Bar.anchoredPosition;
+            var rows0Origin = rows[0].Bar.anchoredPosition;
+
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Overheated));
+            yield return null;
+            rows = _hud.ActiveRows();
+            Assert.That(rows[1].Fill.anchorMax.x, Is.EqualTo(1f).Within(Tolerance), "バーは伸びない");
+            Assert.That(rows[1].IsShaking, Is.True);
+            Assert.That(rows[1].Smoke.activeSelf, Is.True);
+            // 加熱しすぎの間はバーの位置が動く
+            var moved = false;
+            for (var frame = 0; frame < 10 && !moved; frame++)
+            {
+                yield return null;
+                moved = (rows[1].Bar.anchoredPosition - barOrigin).sqrMagnitude > Tolerance;
+            }
+            Assert.That(moved, Is.True, "加熱しすぎの間はバーが振動する");
+            // 一時停止（timeScale 0）の間は振動も止まる（architecture.md 8.2）
+            Time.timeScale = 0f;
+            yield return null;
+            var pausedPosition = rows[1].Bar.anchoredPosition;
+            for (var frame = 0; frame < 5; frame++)
+            {
+                yield return null;
+                Assert.That(rows[1].Bar.anchoredPosition, Is.EqualTo(pausedPosition), "停止中はバーが動かない");
+            }
+            Assert.That(rows[1].IsShaking, Is.True, "止まっても加熱しすぎの状態は残る");
+            Time.timeScale = _timeScale;
+            Assert.That(rows[0].Bar.anchoredPosition, Is.EqualTo(rows0Origin), "最後の行でないバーは動かない");
+            Assert.That(rows[1].Glow.activeSelf, Is.False);
+            Assert.That(rows[0].IsShaking, Is.False);
+            Assert.That(rows[0].Smoke.activeSelf, Is.False);
+
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Cooking));
+            yield return null;
+            rows = _hud.ActiveRows();
+            Assert.That(rows[1].IsShaking, Is.False);
+            Assert.That(rows[1].Bar.anchoredPosition, Is.EqualTo(barOrigin), "振動をやめると元の位置に戻る");
+            Assert.That(rows[1].Smoke.activeSelf, Is.False);
+            Assert.That(rows[1].Glow.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator 客の反応は種類で色分けし_品質があれば百分率で出し_反応なしでは隠す()
+        {
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Success, reactionQuality: 0.85f);
+            yield return null;
+            Assert.That(_hud.Reaction.activeSelf, Is.True);
+            Assert.That(_hud.ReactionImage.color, Is.EqualTo(_hud.ReactionColor(true)));
+            Assert.That(_hud.ReactionQualityText.gameObject.activeSelf, Is.True);
+            Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("85%"));
+
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Angry, reactionQuality: null);
+            yield return null;
+            Assert.That(_hud.Reaction.activeSelf, Is.True);
+            Assert.That(_hud.ReactionImage.color, Is.EqualTo(_hud.ReactionColor(false)));
+            Assert.That(_hud.ReactionQualityText.gameObject.activeSelf, Is.False);
+            Assert.That(_hud.ReactionColor(true), Is.Not.EqualTo(_hud.ReactionColor(false)));
+
+            _handler.HudValue.Value = Display(reactionId: null);
+            yield return null;
+            Assert.That(_hud.Reaction.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator 残り時間は負の値なら0で止まり_10分以上でも分をそのまま出す()
+        {
+            _handler.HudValue.Value = Display(remainingTicks: -5L * GameRules.TicksPerSecond);
+            yield return null;
+            Assert.That(_hud.RemainingTimeText.text, Is.EqualTo("0:00"));
+
+            _handler.HudValue.Value = Display(remainingTicks: 600L * GameRules.TicksPerSecond);
+            yield return null;
+            Assert.That(_hud.RemainingTimeText.text, Is.EqualTo("10:00"));
+
+            _handler.HudValue.Value = Display(remainingTicks: 754L * GameRules.TicksPerSecond - 1);
+            yield return null;
+            Assert.That(_hud.RemainingTimeText.text, Is.EqualTo("12:34"), "端数の秒は切り上げ");
+        }
+
+        [UnityTest]
+        public IEnumerator 皿の残り時間は端数の秒を切り上げる()
+        {
+            var rows = new[] { Row("fry", HeatLevel.Mid, 0f, true) };
+            _handler.HudValue.Value = Display(card: Card(0, 4L * GameRules.TicksPerSecond + 1, rows));
+            yield return null;
+            Assert.That(_hud.DishRemainingText.text, Is.EqualTo("5"));
+
+            _handler.HudValue.Value = Display(card: Card(0, 1, rows));
+            yield return null;
+            Assert.That(_hud.DishRemainingText.text, Is.EqualTo("1"), "残りがあれば 0 と出さない");
+
+            _handler.HudValue.Value = Display(card: Card(0, 0, rows));
+            yield return null;
+            Assert.That(_hud.DishRemainingText.text, Is.EqualTo("0"));
+        }
+
+        [UnityTest]
+        public IEnumerator 適温帯が目盛りの範囲をはみ出すときは端で止める()
+        {
+            // 目盛りは 0〜200
+            _handler.HudValue.Value = Display(band: true, bandMin: -40f, bandMax: 260f);
+            yield return null;
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(1f).Within(Tolerance));
+
+            _handler.HudValue.Value = Display(band: true, bandMin: 150f, bandMax: 260f);
+            yield return null;
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0.75f).Within(Tolerance));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(1f).Within(Tolerance));
+        }
+
+        [UnityTest]
+        public IEnumerator 適温帯の下限と上限が逆に来ても_小さいほうを下にして帯を出す()
+        {
+            // 正本では読み込むときにエラーにする（制作データ管理 8.2・15.1）。検査が入るまでの表示の守りとして並べ替える
+            _handler.HudValue.Value = Display(band: true, bandMin: 120f, bandMax: 60f);
+            yield return null;
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0.3f).Within(Tolerance));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0.6f).Within(Tolerance));
+        }
+
+        [UnityTest]
+        public IEnumerator 温度計の目盛りの幅が0か逆のときは_目印と適温帯を下の端に出す()
+        {
+            _handler.HudValue.Value = Display(temperature: 100f, band: true, bandMin: 60f, bandMax: 120f,
+                thermometerMin: 100f, thermometerMax: 100f);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f), "幅が0なら0で割らずに下の端");
+            Assert.That(_hud.TemperatureMarker.anchorMax.y, Is.EqualTo(0f));
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0f));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0f));
+            Assert.That(_hud.TemperatureText.text, Is.EqualTo("100"), "数は Core の値のまま");
+
+            _handler.HudValue.Value = Display(temperature: 100f, band: true, bandMin: 60f, bandMax: 120f,
+                thermometerMin: 200f, thermometerMax: 0f);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f), "逆の目盛りも下の端");
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0f));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0f));
+        }
+
+        [UnityTest]
+        public IEnumerator 温度が数でないときは_目印と適温帯を下の端に出し_温度の文字を伏せる()
+        {
+            // Core は NaN を出さない前提。来ても NaN の位置や化けた数（int に丸めた結果は環境で変わる）を表示しないための表示の守り
+            _handler.HudValue.Value = Display(temperature: float.NaN, band: true, bandMin: float.NaN, bandMax: 120f);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f), "NaN は下の端");
+            Assert.That(_hud.TemperatureMarker.anchorMax.y, Is.EqualTo(0f));
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0f));
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0.6f).Within(Tolerance));
+            Assert.That(_hud.TemperatureText.text, Is.EqualTo("--"));
+
+            _handler.HudValue.Value = Display(temperature: float.PositiveInfinity);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(1f), "無限大は上の端に止める");
+            Assert.That(_hud.TemperatureText.text, Is.EqualTo("--"));
+
+            _handler.HudValue.Value = Display(temperature: float.NegativeInfinity);
+            yield return null;
+            Assert.That(_hud.TemperatureMarker.anchorMin.y, Is.EqualTo(0f), "負の無限大は下の端に止める");
+            Assert.That(_hud.TemperatureText.text, Is.EqualTo("--"));
+        }
+
+        [UnityTest]
+        public IEnumerator 表示できない数が来ても_位置はNaNにならず_百分率の文字は伏せる()
+        {
+            // Core は NaN や無限大を出さない前提。来ても NaN の位置や化けた数（"-2147483648%" など）を出さないための表示の守り（B2）。
+            // 位置は NaN なら 0、無限大なら端。文字は「--」。
+            // View の Clamp01 は無限大を端に止めるが NaN は通すので、Presenter の守りは NaN を入れて確かめる
+            var rows = new[] { Row("A", HeatLevel.Mid, float.NaN, true), Row("B", HeatLevel.Low, float.PositiveInfinity, false) };
+            _handler.HudValue.Value = Display(setPower: float.NaN, effectivePower: float.NaN, burnMark: float.NaN,
+                card: Card(0, 60, rows), reactionId: ReactionIds.Success, reactionQuality: float.NaN);
+            yield return null;
+            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0f), "設定の NaN は 0");
+            Assert.That(_hud.SetPowerText.text, Is.EqualTo("--"));
+            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(0f), "実効の NaN は 0");
+            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("--"));
+            Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0f), "焼却目盛りの NaN は 0");
+            Assert.That(_hud.BurnMark.anchorMax.x, Is.EqualTo(0f));
+            var active = _hud.ActiveRows();
+            Assert.That(active[0].Fill.anchorMax.x, Is.EqualTo(0f), "行のバーの NaN は 0");
+            Assert.That(active[1].Fill.anchorMax.x, Is.EqualTo(1f), "行のバーの無限大は端");
+            Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("--"), "品質の NaN は伏せる");
+
+            _handler.HudValue.Value = Display(setPower: float.NegativeInfinity, effectivePower: float.PositiveInfinity,
+                burnMark: float.NegativeInfinity, reactionId: ReactionIds.Success, reactionQuality: float.PositiveInfinity);
+            yield return null;
+            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0f), "負の無限大は下の端");
+            Assert.That(_hud.SetPowerText.text, Is.EqualTo("--"));
+            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(1f), "実効の無限大は端");
+            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("--"));
+            Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0f));
+            Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("--"));
+
+            _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.4f, burnMark: 0.75f,
+                reactionId: ReactionIds.Success, reactionQuality: 0.85f);
+            yield return null;
+            Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"), "数に戻れば普通に出る");
+            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("40%"));
+            Assert.That(_hud.BurnMark.anchorMin.x, Is.EqualTo(0.75f).Within(Tolerance));
+            Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("85%"));
+        }
+
+        [UnityTest]
+        public IEnumerator intに収まらない百分率は_正でも負でも文字を伏せる()
+        {
+            // int に丸めた結果が環境で変わる（"-2147483648%" などになる）数を伏せる守り。正の側も負の側も確かめる（B2）
+            _handler.HudValue.Value = Display(setPower: -1e30f, effectivePower: 1e30f);
+            yield return null;
+            Assert.That(_hud.SetPowerText.text, Is.EqualTo("--"), "負の側に溢れる百分率も伏せる");
+            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0f));
+            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("--"), "正の側に溢れる百分率も伏せる");
+            Assert.That(_hud.EffectivePowerFill.anchorMax.x, Is.EqualTo(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator 適温帯の上限が数でないときも_帯の端はNaNにならない()
+        {
+            // 上限の NaN は Presenter の Position01 で 0 になり、View が小さいほうを下にして 0〜下限の帯になる
+            _handler.HudValue.Value = Display(band: true, bandMin: 60f, bandMax: float.NaN);
+            yield return null;
+            Assert.That(_hud.TargetBand.anchorMin.y, Is.EqualTo(0f), "NaN の上限は 0 として扱う");
+            Assert.That(_hud.TargetBand.anchorMax.y, Is.EqualTo(0.3f).Within(Tolerance));
+        }
+
+        [UnityTest]
+        public IEnumerator HUDが隠れている間に作った行でも_バーの元の位置は型の位置のまま()
+        {
+            // 画像を割り当てたときにバーの位置を動かしても、振動の後で型の位置に戻ること
+            var template = _hud.GetComponentsInChildren<StepRowView>(true)[0];
+            var origin = new Vector2(30f, 5f);
+            template.Bar.anchoredPosition = origin;
+            var twoRows = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 1f, true) };
+
+            // HUD が隠れている間は、作った行の Awake が呼ばれない
+            _hud.gameObject.SetActive(false);
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Cooking));
+            yield return null;
+            _hud.gameObject.SetActive(true);
+            yield return null;
+            var rows = _hud.ActiveRows();
+            Assert.That(rows[1].Bar.anchoredPosition, Is.EqualTo(origin), "隠れている間に作っても型の位置");
+
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Overheated));
+            yield return null;
+            yield return null;
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Cooking));
+            yield return null;
+            Assert.That(rows[1].Bar.anchoredPosition, Is.EqualTo(origin), "振動をやめると型の位置に戻る");
+        }
+
+        [UnityTest]
+        public IEnumerator 行を2から1から2に変えても_使い直した行に古い光と振動と煙が残らない()
+        {
+            var twoRows = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 1f, true) };
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Cooking));
+            yield return null;
+            var rows = _hud.ActiveRows();
+            var barOrigin = rows[1].Bar.anchoredPosition;
+
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows, DishCookState.Overheated));
+            yield return null;
+            yield return null;
+            rows = _hud.ActiveRows();
+            Assert.That(rows[1].IsShaking, Is.True);
+
+            _handler.HudValue.Value = Display(card: Card(0, 60, new[] { Row("fry", HeatLevel.Mid, 1f, true) },
+                DishCookState.Completed));
+            yield return null;
+            rows = _hud.ActiveRows();
+            Assert.That(rows.Count, Is.EqualTo(1));
+            Assert.That(rows[0].Glow.activeSelf, Is.True);
+
+            _handler.HudValue.Value = Display(card: Card(0, 60,
+                new[] { Row("boil", HeatLevel.Mid, 0.2f, true), Row("steam", HeatLevel.Low, 0f, false) }));
+            yield return null;
+            rows = _hud.ActiveRows();
+            Assert.That(rows.Count, Is.EqualTo(2));
+            for (var i = 0; i < rows.Count; i++)
+            {
+                Assert.That(rows[i].Glow.activeSelf, Is.False, "行 " + i + " に光が残らない");
+                Assert.That(rows[i].IsShaking, Is.False, "行 " + i + " に振動が残らない");
+                Assert.That(rows[i].Smoke.activeSelf, Is.False, "行 " + i + " に煙が残らない");
+            }
+            Assert.That(rows[0].Highlight.activeSelf, Is.True);
+            Assert.That(rows[1].Highlight.activeSelf, Is.False, "使い直した行に古い強調が残らない");
+            Assert.That(rows[1].NameText.text, Is.EqualTo("steam"));
+            Assert.That(rows[1].Fill.anchorMax.x, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(rows[1].Bar.anchoredPosition, Is.EqualTo(barOrigin), "使い直した行のバーは元の位置");
+        }
+
+        [UnityTest, Description("W16-02")]
+        public IEnumerator W16_02_停止中に設定を開いて戻る_再開_タイトルへ戻るを別々に押すと各要求が1回ずつ届く()
+        {
+            _handler.MenuOpenValue.Value = true;
+            Time.timeScale = 0f;
+            yield return null;
+            Assert.That(_menu.IsVisible, Is.True, "停止中はメニューを出す");
+
+            Button ByLabel(string label) => _menu.GetComponentsInChildren<Button>()
+                .Single(button => button.GetComponentInChildren<Text>().text == label);
+            void CheckLabels()
+            {
+                Assert.That(ByLabel("再開"), Is.SameAs(_menu.ResumeButton));
+                Assert.That(ByLabel("設定"), Is.SameAs(_menu.SettingsButton));
+                Assert.That(ByLabel("タイトルへ戻る"), Is.SameAs(_menu.ExitButton));
+            }
+
+            CheckLabels();
+            Click(ByLabel("設定"));
+            yield return null;
+            Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1));
+            Assert.That(_handler.SettingsOpenValue.Value, Is.True);
+            // 設定画面を開いている間はメニューの3つのボタンを押せない。再開と途中退出を受け付けないのは
+            // Handler（#144 の 8f85ff9）で、View の interactable は見た目の上での二重の守り
+            Assert.That(_menu.ResumeButton.interactable, Is.False);
+            Assert.That(_menu.SettingsButton.interactable, Is.False);
+            Assert.That(_menu.ExitButton.interactable, Is.False);
+            Click(_menu.ResumeButton);
+            Click(_menu.SettingsButton);
+            Click(_menu.ExitButton);
+            Assert.That(_handler.ResumeCount, Is.EqualTo(0), "設定画面の裏から再開しない");
+            Assert.That(_handler.ExitCount, Is.EqualTo(0), "設定画面の裏からタイトルへ戻らない");
+            Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1), "設定画面を重ねて開かない");
+
+            _handler.SettingsOpenValue.Value = false;
+            yield return null;
+            Assert.That(_menu.IsVisible, Is.True, "設定を閉じた時点では、まだ停止中");
+            Assert.That(_menu.ResumeButton.interactable, Is.True);
+            Assert.That(_handler.ResumeCount, Is.EqualTo(0));
+            Assert.That(_handler.ExitCount, Is.EqualTo(0));
+            Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1));
+
+            // 再開。メニューを閉じるのは確定した営業状態（MenuOpen）だけ
+            CheckLabels();
+            Click(ByLabel("再開"));
+            yield return null;
+            Assert.That(_handler.ExitCount, Is.Zero);
+            Assert.That(_handler.ResumeCount, Is.EqualTo(1));
+            Assert.That(_menu.IsVisible, Is.True, "再開を要求しただけでは閉じない");
+
+            // タイトルへ戻る
+            Click(ByLabel("タイトルへ戻る"));
+            yield return null;
+            Assert.That(_handler.ExitCount, Is.EqualTo(1));
+
+            Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1));
+            Assert.That(_handler.ResumeCount, Is.EqualTo(1));
+            Assert.That(Time.timeScale, Is.EqualTo(0f), "メニューは timeScale を変えない");
+
+            _handler.MenuOpenValue.Value = false;
+            yield return null;
+            Assert.That(_menu.IsVisible, Is.False, "営業状態が戻るとメニューを閉じる");
+        }
+
+        [UnityTest]
+        public IEnumerator Disposeの後は値を流してもViewが変わらず_ボタンも要求を送らない()
+        {
+            _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.4f, score: 10);
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+
+            _hudPresenter.Dispose();
+            _menuPresenter.Dispose();
+            _handler.HudValue.Value = Display(setPower: 0.1f, effectivePower: 0.1f, score: 99, card: Card(0, 60,
+                new[] { Row("fry", HeatLevel.Mid, 0f, true) }));
+            _handler.MenuOpenValue.Value = false;
+            yield return null;
+
+            Assert.That(_hud.SetPowerFill.anchorMax.x, Is.EqualTo(0.8f).Within(Tolerance));
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("10"));
+            Assert.That(_hud.Card.activeSelf, Is.False);
+            Assert.That(_menu.IsVisible, Is.True);
+
+            Click(_menu.ResumeButton);
+            Click(_menu.SettingsButton);
+            Click(_menu.ExitButton);
+            Assert.That(_handler.ResumeCount + _handler.OpenSettingsCount + _handler.ExitCount, Is.EqualTo(0));
+
+            Assert.DoesNotThrow(() => _hudPresenter.Dispose(), "2回目の Dispose で例外を出さない");
+            Assert.DoesNotThrow(() => _menuPresenter.Dispose());
+        }
+
+        [Test]
+        public void Prefabのキャンバスは画面比率の規約に従う()
+        {
+            foreach (var path in new[] { HudPrefabPath, PauseMenuPrefabPath })
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                var canvas = prefab.GetComponent<Canvas>();
+                var scaler = prefab.GetComponent<CanvasScaler>();
+                // カメラが空の Screen Space - Camera は renderMode が Overlay を返すので、保存された値を読む
+                var renderMode = new SerializedObject(canvas).FindProperty("m_RenderMode").intValue;
+                Assert.That((RenderMode)renderMode, Is.EqualTo(RenderMode.ScreenSpaceCamera), path);
+                Assert.That(canvas.worldCamera, Is.Null, "シーンのカメラは Prefab に保存しない");
+                Assert.That(scaler.uiScaleMode, Is.EqualTo(CanvasScaler.ScaleMode.ScaleWithScreenSize), path);
+                Assert.That(scaler.referenceResolution, Is.EqualTo(new Vector2(3840, 2160)), path);
+                Assert.That(scaler.matchWidthOrHeight, Is.EqualTo(0.5f), path);
+                Assert.That(prefab.GetComponent<GraphicRaycaster>(), Is.Not.Null, path);
+            }
+            var menu = AssetDatabase.LoadAssetAtPath<GameObject>(PauseMenuPrefabPath).GetComponent<PauseMenuView>();
+            foreach (var button in new[] { menu.ResumeButton, menu.SettingsButton, menu.ExitButton })
+            {
+                foreach (var text in button.GetComponentsInChildren<Text>(true))
+                {
+                    Assert.That(text.text, Is.Empty, "ボタンの文言は Prefab に保存しない");
+                }
+            }
+        }
+
+        internal static T Instantiate<T>(string path) where T : Component
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            Assert.That(prefab, Is.Not.Null, path);
+            var view = Object.Instantiate(prefab).GetComponent<T>();
+            Assert.That(view, Is.Not.Null, path);
+            return view;
+        }
+
+        // EventSystem を通して押す。押せない（非表示・非活性の）ボタンには届かない
+        static void Click(Button button)
+        {
+            ExecuteEvents.Execute(button.gameObject, new PointerEventData(EventSystem.current), ExecuteEvents.pointerClickHandler);
+        }
+
+        internal static HudDisplay Display(long remainingTicks = 3600, int score = 0,
+            float temperature = 20f, bool band = false, float bandMin = 0f, float bandMax = 0f, PotFace face = PotFace.Normal,
+            float setPower = 0f, float effectivePower = 0f, bool weakened = false, int flameStage = 0, float burnMark = 0.75f,
+            MenuCardDisplay card = null, string reactionId = null, float? reactionQuality = null,
+            float thermometerMin = 0f, float thermometerMax = 200f)
+        {
+            return new HudDisplay(remainingTicks, score, temperature, thermometerMin, thermometerMax, band, bandMin, bandMax, face,
+                setPower, effectivePower, weakened, flameStage, burnMark, card, card != null, 0, 1, reactionId, reactionQuality);
+        }
+
+        static MenuCardDisplay Card(int currentRow, long? dishRemainingTicks, IEnumerable<StepRowDisplay> rows,
+            DishCookState state = DishCookState.Cooking)
+        {
+            return new MenuCardDisplay("fried_rice", "Fried Rice", rows, currentRow, dishRemainingTicks, state);
+        }
+
+        static StepRowDisplay Row(string name, HeatLevel heat, float bar, bool current)
+        {
+            return new StepRowDisplay(name, name, heat, bar, current);
+        }
+
+        // IHudHandler の代役。値を ReactiveProperty で流し、操作の回数を数える。
+        // 設定画面は開く操作で開いた状態にし、閉じるのはテストが行う（設定画面の代役）
+        internal sealed class StubHudHandler : IHudHandler, IDisposable
+        {
+            public readonly Subject<GameEvent> Events = new Subject<GameEvent>();
+            public readonly ReactiveProperty<HudDisplay> HudValue;
+            public readonly ReactiveProperty<bool> MenuOpenValue = new ReactiveProperty<bool>(false);
+            public readonly ReactiveProperty<bool> SettingsOpenValue = new ReactiveProperty<bool>(false);
+
+            public StubHudHandler(HudDisplay initial)
+            {
+                HudValue = new ReactiveProperty<HudDisplay>(initial);
+            }
+
+            public int ResumeCount { get; private set; }
+            public int OpenSettingsCount { get; private set; }
+            public int ExitCount { get; private set; }
+
+            public ReadOnlyReactiveProperty<HudDisplay> Hud => HudValue;
+            public ReadOnlyReactiveProperty<bool> MenuOpen => MenuOpenValue;
+            public ReadOnlyReactiveProperty<bool> SettingsOpen => SettingsOpenValue;
+
+            public void Resume() => ResumeCount++;
+
+            public void OpenSettings()
+            {
+                OpenSettingsCount++;
+                SettingsOpenValue.Value = true;
+            }
+
+            public void ExitToTitle() => ExitCount++;
+
+            public void Dispose()
+            {
+                Events.Dispose();
+                HudValue.Dispose();
+                MenuOpenValue.Dispose();
+                SettingsOpenValue.Dispose();
+            }
+        }
+    }
+
+    // RegisterHudView() で、シーンに置いた HUD・メニューの Prefab と Presenter が Scope に組み上がり、
+    // Scope の破棄で Presenter の購読が解除されること（補足 8.4）。
+    public sealed class HudViewRegistrationTests
+    {
+        sealed class SpeechOutput : IGameOutput
+        {
+            public SpeechOutput(Observable<GameEvent> events) => Events = events;
+            public Observable<GameEvent> Events { get; }
+            public ReadOnlyReactiveProperty<WorldState> World => throw new NotSupportedException();
+            public ReadOnlyReactiveProperty<GameStatus> Status => throw new NotSupportedException();
+        }
+
+        static PresentationCatalog Catalog()
+        {
+            var rules = new GameRules(180 * GameRules.TicksPerSecond, "none", 16, 6);
+            return new PresentationCatalog(
+                new StageVisualRule(rules, new Vector2F(0, 0), new Vector2F(16, 0), new Vector2F(13.6f, 3.6f),
+                    new Vector2F(2.4f, 3.6f), new Vec2(8, 3), 0.35f, 3),
+                new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 200),
+                new Dictionary<string, SlotVisual>(), new Dictionary<string, string>(),
+                new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<string>>
+                {
+                    [GameLineKeys.PotDone] = new[] { "カタログの完成台詞" },
+                    [GameLineKeys.PotBurnWarning] = new[] { "カタログの警告台詞" }
+                });
+        }
+
+        Scene _previous;
+        Scene _scene;
+        // 代役と Scope は TearDown で片付ける。破棄の対象はリストと GameObject で持つ
+        readonly List<IDisposable> _disposables = new List<IDisposable>();
+        GameObject _scopeObject;
+        HudView _hud;
+        PauseMenuView _menu;
+
+        // assert が失敗しても、作ったシーンと Scope を後のテストに残さない
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            if (_scopeObject != null)
+            {
+                Object.Destroy(_scopeObject);
+            }
+            if (_hud != null)
+            {
+                Object.Destroy(_hud.gameObject);
+            }
+            if (_menu != null)
+            {
+                Object.Destroy(_menu.gameObject);
+            }
+            foreach (var disposable in _disposables)
+            {
+                disposable.Dispose();
+            }
+            _disposables.Clear();
+            if (_previous.IsValid())
+            {
+                SceneManager.SetActiveScene(_previous);
+            }
+            if (_scene.IsValid() && _scene.isLoaded)
+            {
+                yield return SceneManager.UnloadSceneAsync(_scene);
+            }
+        }
+
+        T Resolve<T>()
+        {
+            return _scopeObject.GetComponent<LifetimeScope>().Container.Resolve<T>();
+        }
+
+        [UnityTest]
+        public IEnumerator RegisterHudViewでシーンのViewとPresenterが組み上がり_Scopeの破棄で購読を解除する()
+        {
+            // ほかのテストが読み込んだシーンの HUD を拾わないよう、空のシーンで確かめる
+            _previous = SceneManager.GetActiveScene();
+            _scene = SceneManager.CreateScene("HudViewRegistrationTests");
+            SceneManager.SetActiveScene(_scene);
+            var handler = new HudPresenterTests.StubHudHandler(HudPresenterTests.Display(score: 7));
+            _disposables.Add(handler);
+            _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
+            _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
+            handler.MenuOpenValue.Value = true;
+            _scopeObject = LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance<IHudHandler>(handler);
+                builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
+                builder.RegisterInstance<IGameOutput>(new SpeechOutput(handler.Events));
+                builder.RegisterInstance(Catalog());
+                builder.RegisterHudView();
+            }).gameObject;
+            yield return null;
+
+            Assert.That(Resolve<HudView>(), Is.SameAs(_hud));
+            Assert.That(Resolve<PauseMenuView>(), Is.SameAs(_menu));
+            Assert.That(Resolve<HudPresenter>(), Is.Not.Null);
+            Assert.That(Resolve<PauseMenuPresenter>(), Is.Not.Null);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("7"), "Initialize で購読を始める");
+            handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("カタログの完成台詞"));
+            handler.HudValue.Value = HudPresenterTests.Display(score: 7, face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("カタログの警告台詞"));
+            Assert.That(_menu.IsVisible, Is.True);
+
+            Object.Destroy(_scopeObject);
+            yield return null;
+
+            handler.HudValue.Value = HudPresenterTests.Display(score: 99);
+            handler.Events.OnNext(new DishCompleted(10, "rice", default));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            handler.MenuOpenValue.Value = false;
+            yield return null;
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("7"), "Scope の破棄で購読を解除する");
+            Assert.That(_menu.IsVisible, Is.True);
+        }
+    }
+}
+#endif

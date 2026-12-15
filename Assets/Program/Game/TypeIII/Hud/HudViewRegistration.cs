@@ -1,0 +1,37 @@
+using Hackathon26Win07.Contracts.Game;
+using VContainer;
+using VContainer.Unity;
+
+namespace Hackathon26Win07.Game.TypeIII
+{
+    // HUD と一時停止メニューの View・Presenter を Game Scope に登録する（W16）。
+    // 呼ぶのは Game の配線（W33 #73）。GameLifetimeScope の Configure で、RegisterTypeIII() の後に
+    // builder.RegisterHudView() を呼ぶ（W14 の RegisterBoard() と同じ）。呼び忘れても、コンパイルでも
+    // コンテナの組み立てでもエラーにならず、HUD が出ないだけになるので注意する。
+    // IHudHandler は RegisterTypeIII()（W15）、IUiTextReader は Root で登録されている前提。
+    // HudView・PauseMenuView は Game のシーンに1つだけ置く Prefab のインスタンスなので、Scope と同じシーンから探す（補足 8.4）。
+    // シーンから探すには LifetimeScope が要るので、Scope なしで組み立てる RegisterTypeIII() には入れない
+    public static class HudViewRegistration
+    {
+        public static void RegisterHudView(this IContainerBuilder builder)
+        {
+            builder.Register(resolver => new PotSpeechSource(resolver.Resolve<IGameOutput>().Events,
+                resolver.Resolve<PresentationCatalog>().Lines), Lifetime.Scoped);
+            RegisterViews(builder);
+        }
+
+        public static void RegisterHudView(this IContainerBuilder builder, PotSpeechSource speech)
+        {
+            builder.RegisterInstance(speech);
+            RegisterViews(builder);
+        }
+
+        static void RegisterViews(IContainerBuilder builder)
+        {
+            builder.RegisterComponentInHierarchy<HudView>();
+            builder.RegisterComponentInHierarchy<PauseMenuView>();
+            builder.RegisterEntryPoint<HudPresenter>().AsSelf();
+            builder.RegisterEntryPoint<PauseMenuPresenter>().AsSelf();
+        }
+    }
+}

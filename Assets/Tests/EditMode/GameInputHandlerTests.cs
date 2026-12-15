@@ -116,7 +116,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(game.WriteCount, Is.Zero);
         }
 
-        sealed class RecordingGame : IInputSessionWriter, ISettingsReader, IGameStatusReader, IGameControl, IDisposable
+        internal sealed class RecordingGame : IInputSessionWriter, ISettingsReader, IGameStatusReader, IGameControl, IDisposable
         {
             public readonly ReactiveProperty<float> Sensitivity = new(1f);
             public readonly ReactiveProperty<GameStatus> State = new(GameStatus.Running);

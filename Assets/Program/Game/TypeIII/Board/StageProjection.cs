@@ -181,6 +181,15 @@ namespace Hackathon26Win07.Game.TypeIII
             return new Vector2((float)(x - originX), (float)(z - originZ));
         }
 
+        // 論理座標 logical が地平線の手前（射影の分母が正）にあり、投影できるか。調理台の中の点は常に投影できる。
+        // 地平線にちょうど乗る（射影の分母が 0）と投影が無限大に、向こう側では反対側に裏返った有限の点になるので、
+        // 調理台の外へはみ出しうる点（判定の輪郭など）を投影する前にこれで確かめる
+        public bool CanProject(Vector2 logical)
+        {
+            var w = _g * (logical.x / _width) + _h * (logical.y / _depth) + 1d;
+            return w > 0d;
+        }
+
         // 投影の微分 J(p)。列0 は右へ1ユニット、列1 は奥へ1ユニット動いたときのワールド座標での移動。
         // 設計書のモックは ±0.01 ユニットの中心差分で求めていたが、ここでは式を微分して求める
         public Linear2 Jacobian(Vector2 logical)
