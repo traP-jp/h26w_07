@@ -689,6 +689,29 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertKept("後始末の後の作り直し", 4);
         }
 
+        // 別の名前のあいだに表示した View は、画像と影の子を持ったまま、口の絵と同じ名前になることがある
+        [Test, Description("B14-31")]
+        public void 表示した後に口の絵と同じ名前へ変えたViewは作り直しても残る()
+        {
+            var layout = PlaceLayout();
+            var own = Place(GameSlotIds.Port, new Vector2(3f, 2f));
+            own.transform.SetParent(layout.transform, true);
+            EditorPreview.Refresh();
+            Assert.That(Children(own, "__").Count, Is.EqualTo(2), "前提: 画像と影の子が付いている");
+
+            own.name = "__port7";
+            SetPortCount(layout, 4);
+            EditorPreview.Refresh();
+            Assert.That(own != null, Is.True, "口の数を変えた作り直し");
+            Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(4));
+            Assert.That(layout.transform.childCount, Is.EqualTo(5));
+
+            EditorPreview.Clear();
+            EditorPreview.Refresh();
+            Assert.That(own != null, Is.True, "後始末の後の作り直し");
+            Assert.That(layout.transform.childCount, Is.EqualTo(5));
+        }
+
         [Test, Description("B14-19")]
         public void シーンを閉じると口の絵が残らない()
         {

@@ -294,11 +294,13 @@ namespace Hackathon26Win07.EditorTools
 
         // CreatePorts が作った絵か。StageLayout の下に手で置いた物を消さないように、名前だけでは決めない。
         // 名前が __port で始まる View には Show を呼ばない（CollectViews）ので、手で置いた物に画像と影の子は付かない。
+        // 別の名前で表示した後に改名した View には付いているが、記録に残っているので見分けられる（自分の絵は RemovePorts が先に外す）。
         // hideFlags は複製の方法によって外れるので、見分けるのに使わない
         static bool IsGeneratedPort(GameObject target) =>
             target.name.Length > PortPrefix.Length && target.name.StartsWith(PortPrefix, StringComparison.Ordinal) &&
             target.name.Skip(PortPrefix.Length).All(c => c >= '0' && c <= '9') &&
-            target.TryGetComponent<EntityView>(out var view) && view.SlotId == GameSlotIds.Port && HasChildren(view);
+            target.TryGetComponent<EntityView>(out var view) && view.SlotId == GameSlotIds.Port &&
+            HasChildren(view) && !ShownViews.ContainsKey(view);
 
         static void RemovePorts(StageLayout layout)
         {
