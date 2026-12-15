@@ -25,8 +25,8 @@ namespace Hackathon26Win07.Tests.EditMode
         const string BugPath = "Assets/Prefabs/Game/Bug.prefab";
         const string FallingPath = "Assets/Prefabs/Game/Falling.prefab";
 
-        // ルートの Transform の上書きのうち、許可する項目。シーン所有者が決めてよいのは位置だけ（team-development.md 6.1）。
-        // 倍率・大きさ・アンカー・Pivot・回転も許可するのは、ルートの Canvas が自動で決め、Unity が必ず上書きとして保存するため。
+        // ルートの Transform の上書きのうち、許可する項目。シーン所有者が決めてよいのは位置・親・シーンの中の参照の接続だけ（team-development.md 6.1）。
+        // 倍率・大きさ・アンカー・Pivot・回転も例外として許可するのは、ルートの Canvas が自動で決め、Unity が必ず上書きとして保存するため。
         // 手で値を書いても、シーンを開くと Canvas が決めた値に戻り、表示には効かない
         static readonly string[] AllowedRootTransformOverrides =
         {

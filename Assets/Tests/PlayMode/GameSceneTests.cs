@@ -161,6 +161,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return LoadGameAt4K();
             var card = ScreenRect((RectTransform)Get<HudView>().Card.transform);
             var ports = Get<LayoutRule>().Ports;
+            Assert.That(ports, Has.Count.EqualTo(6)); // 後半の3つが右の納品口
             var shapes = Get<HitShapeSet>();
             var projection = new StageProjection(Get<PresentationCatalog>().Stage);
             // 鍋が左から近づいて口に触れ始める、口から鍋までの距離
