@@ -373,7 +373,7 @@
     },
     "pot": {
       "image": "kitchen/kitchen_pot.png",
-      "scale": 0.6,
+      "scale": 0.66,
       "pivot": [
         0.4154,
         0.5455
