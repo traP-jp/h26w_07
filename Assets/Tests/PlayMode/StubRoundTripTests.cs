@@ -6,6 +6,7 @@ using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeIII;
+using Hackathon26Win07.Result;
 using Hackathon26Win07.Settings;
 using Hackathon26Win07.Start;
 using NUnit.Framework;
@@ -14,13 +15,12 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-using UnityEngine.UIElements;
 using VContainer;
 using VContainer.Unity;
 
 namespace Hackathon26Win07.Tests.PlayMode
 {
-    // Start・Game は実画面、Result は B10 の仮画面。
+    // Start・Game・Result の実画面を往復する。
     public sealed class StubRoundTripTests
     {
         // 入れ子の待ちの中で失敗すると、テスト本体の using は実行されない。
@@ -113,7 +113,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(delivered, Is.EqualTo(1));
             yield return GameSceneSteps.OpenPauseMenu(second.Container);
             GameSceneSteps.ClickAtCenter(second.Container.Resolve<PauseMenuView>().ResumeButton);
-            yield return WaitForButton("return-start");
+            yield return GameSceneSteps.WaitUntil(() => Object.FindFirstObjectByType<ResultView>() != null,
+                "結果画面が見つかりません。");
+            yield return null; // 結果画面の描画とボタンのレイキャストが有効になるまで待つ。
             Assert.That(second == null, Is.True);
             Assert.That(query.TryGetLatest(out var result), Is.True);
             Assert.That(result.Result.Statistics.PlayedTicks, Is.EqualTo(durationSec * GameRules.TicksPerSecond));
@@ -123,7 +125,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(result.HighScore.Previous, Is.EqualTo(initialBest));
             Assert.That(score.Get(), Is.EqualTo(result.HighScore.Current));
 
-            Click("return-start");
+            var resultView = Object.FindFirstObjectByType<ResultView>();
+            var labels = resultView.GetComponentsInChildren<UnityEngine.UI.Text>();
+            string Value(string name) => System.Array.Find(labels, text => text.name == name).text;
+            Assert.That(Value("Score"), Is.EqualTo(result.Result.Statistics.Score.ToString()));
+            Assert.That(Value("HighScore"), Is.EqualTo(result.HighScore.Current.ToString()));
+            var texts = root.Container.Resolve<IUiTextReader>();
+            Assert.That(Value("Title"), Is.EqualTo(texts.GetText(GameUiTextKeys.ResultTitle)));
+            Assert.That(Value("BackLabel"), Is.EqualTo(texts.GetText(GameUiTextKeys.ReturnToTitle)));
+            GameSceneSteps.ClickAtCenter(resultView.GetComponentInChildren<UnityEngine.UI.Button>());
             yield return WaitForTitle();
             StartSceneTests.Click<StartView>("Play");
             yield return GameSceneSteps.WaitForGame();
@@ -156,42 +166,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             // StartView は EventSystem が無いときだけ作る。Game から戻った後も、ボタンを押せる状態であること
             Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Count(e => e.isActiveAndEnabled),
                 Is.EqualTo(1), "タイトル画面で有効な EventSystem は1つ");
-        }
-
-        static Button FindButton(string name)
-        {
-            var document = Object.FindFirstObjectByType<UIDocument>();
-            return document == null ? null : document.rootVisualElement?.Q<Button>(name);
-        }
-
-        static IEnumerator WaitForButton(string name)
-        {
-            float deadline = Time.realtimeSinceStartup + 30;
-            while (FindButton(name) is not { } button || !IsVisible(button))
-            {
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline),
-                    $"Scene {SceneManager.GetActiveScene().name} で {name} が見つかりません。");
-                yield return null;
-            }
-            yield return null;
-        }
-
-        static bool IsVisible(Button button)
-        {
-            var bounds = button.worldBound;
-            if (button.panel == null || !(bounds.width > 0 && bounds.height > 0)) return false;
-            var target = button.panel.Pick(bounds.center);
-            return target == button || (target != null && button.Contains(target));
-        }
-
-        static void Click(string name)
-        {
-            var button = FindButton(name);
-            Assert.That(button, Is.Not.Null, name);
-            Assert.That(button.enabledInHierarchy, Is.True, name);
-            using var submit = NavigationSubmitEvent.GetPooled();
-            submit.target = button;
-            button.SendEvent(submit);
         }
     }
 }
