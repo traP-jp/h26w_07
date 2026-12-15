@@ -353,8 +353,9 @@ namespace Hackathon26Win07.EditorTools
         static bool PlacePort(EntityView view, Shown shown)
         {
             var logical = shown.Layout.Ports[shown.PortIndex];
-            // 置いた後の実際の位置と比べる。StageLayout を動かすと子も動くので、元の位置に直す
-            if (shown.Placed && shown.Catalog == catalog && shown.Port == logical &&
+            // 置いた後の実際の位置と比べる。StageLayout を動かすと子も動くので、元の位置に直す。
+            // 口の座標は Equals で比べる。== は、非有限の値どうしだと同じ値でも偽になり、描き直しが止まらない
+            if (shown.Placed && shown.Catalog == catalog && shown.Port.Equals(logical) &&
                 shown.Position == view.transform.position) return false;
             var slot = catalog.Slots[shown.SlotId];
             var world = projection.ToWorld(logical);
