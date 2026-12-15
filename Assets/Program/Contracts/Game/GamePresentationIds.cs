@@ -35,6 +35,17 @@ namespace Hackathon26Win07.Contracts.Game
         public const string HeatHigh = "ui.heat_icon.high";
         public const string MenuCard = "ui.menu_card";
         public const string Balloon = "ui.balloon";
+        public const string PanelScore = "ui.panel.score";
+        public const string PanelCustomer = "ui.panel.customer";
+        public const string BalloonWide = "ui.balloon.wide";
+        public const string StepRow = "ui.step_row";
+        public const string GaugeFrame = "ui.gauge.frame";
+        public const string GaugeFill = "ui.gauge.fill";
+        public const string GaugeFillDone = "ui.gauge.fill_done";
+        public const string KnobGripSide = "ui.knob.grip_side";
+        public const string KnobGrip = "ui.knob.grip";
+        public const string Check = "ui.check";
+        public const string Star = "ui.star";
 
         public static string Fire(int stage) => "kitchen.fire." + stage.ToString(CultureInfo.InvariantCulture);
         public static string DishIngredients(string dishId) => $"dish.{dishId}.ingredients";
