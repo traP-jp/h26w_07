@@ -198,11 +198,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             _player.SetPower(1f);
             var warning = WaitForIceWarning();
             _player.MovePot(warning.Position.X, warning.Position.Z);
-            // 火は、氷には当たらず鍋を温められる距離に置く
-            var area = _game.Resolve<LayoutRule>().MovableArea;
-            float center = (area.Min(v => v.X) + area.Max(v => v.X)) / 2f;
-            _player.MoveFire(warning.Position.X + (warning.Position.X < center ? 2f : -2f), warning.Position.Z);
+            _player.MoveFire(FireXClearOfIce(warning.Position), warning.Position.Z);
             WaitUntilJustBeforeImpact();
+            Assert.That(IceOverlapsFire(warning.Position, _player.World.Fire.Position), Is.False,
+                "前提：火が氷の落下地点に重なっていない");
 
             var before = _player.World;
             _player.Tick();
@@ -306,6 +305,26 @@ namespace Hackathon26Win07.Tests.PlayMode
         void WaitUntilJustBeforeImpact() =>
             _player.Advance(() => _player.Find(HazardKinds.Ice) is HazardState ice && ice.RemainingTicks <= 1,
                 (int)_rules.Difficulty.WarningTicks, "氷が落ちる直前まで進みません。");
+
+        // 氷には当たらず、鍋を温められるよう近くに置く火の X。広い側へ、重ならなくなるまで離す。
+        // 形の大きさは #76 で調整するので、距離は当たり判定から求める
+        float FireXClearOfIce(Vec2 ice)
+        {
+            const float step = 0.1f;
+            const float margin = 0.5f; // 火が目標の手前で止まっても重ならないための余裕
+            var area = _game.Resolve<LayoutRule>().MovableArea;
+            float center = (area.Min(v => v.X) + area.Max(v => v.X)) / 2f;
+            float side = ice.X < center ? 1f : -1f;
+            float distance = 0f;
+            while (IceOverlapsFire(ice, new Vec2(ice.X + side * distance, ice.Z))) distance += step;
+            return ice.X + side * (distance + margin);
+        }
+
+        bool IceOverlapsFire(Vec2 ice, Vec2 fire)
+        {
+            var shapes = _game.Resolve<HitShapeSet>();
+            return HitShape.Overlaps(shapes.Falling, ice, shapes.Fire, fire);
+        }
 
         // 虫が退場する前に確かめ終わるよう、残りが1秒を超える虫だけを選ぶ
         bool IsTouchingBug() => _player.Find(HazardKinds.Bug) is HazardState bug && _player.FireTouches(bug) &&
