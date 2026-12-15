@@ -148,8 +148,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             for (int i = 0; i < ports.Count; i++)
             {
                 Assert.That(presenter.TryGetView("port." + i, out var port), Is.True, $"口{i}");
-                var area = ArtOnBoard(GameSlotIds.PortHighlight, new Vector2(ports[i].X, ports[i].Z), port.transform.position);
+                var logical = new Vector2(ports[i].X, ports[i].Z);
+                var area = ArtOnBoard(GameSlotIds.PortHighlight, logical, port.transform.position);
                 if (area.Overlaps(card)) hidden.Add($"口{i} {area}");
+                // ▼は跳ね上がって大きくなる動きの間も、カードの裏に入らない
+                var arrow = ArrowOnBoard(logical, port.transform.position);
+                if (arrow.Overlaps(card)) hidden.Add($"口{i}の▼ {arrow}");
             }
             Assert.That(hidden, Is.Empty, $"注文カード {card} に隠れる口");
         }
@@ -182,6 +186,45 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var foot = projection.ToWorld(new Vector2(ports[i].X, ports[i].Z));
                 Assert.That(Vector2.Distance(ground, foot), Is.LessThan(1e-3f), $"口{i} の接地点は動かない");
             }
+        }
+
+        // テストからは Tick も Advance も呼ばず、VContainer の更新と、実際の停止・再開の経路だけで確かめる
+        [UnityTest]
+        public IEnumerator W48_指定口の矢印は本番の更新で動き_停止メニューの間は止まり_再開すると動く()
+        {
+            yield return LoadGame();
+            var presenter = Get<BoardPresenter>();
+            string key = null;
+            yield return GameSceneSteps.WaitUntil(
+                () => (key = presenter.Keys.FirstOrDefault(k => k.EndsWith(".marker", System.StringComparison.Ordinal))) != null,
+                "注文が届いても、指定口に▼が出ません。");
+
+            (Vector3 position, Vector3 scale) Pose()
+            {
+                Assert.That(presenter.TryGetView(key, out var view), Is.True, key);
+                var art = view.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
+                return (art.position, art.lossyScale);
+            }
+            bool Moved((Vector3 position, Vector3 scale) from)
+            {
+                var now = Pose();
+                return Vector3.Distance(now.position, from.position) > 0.01f || Vector3.Distance(now.scale, from.scale) > 0.01f;
+            }
+
+            var start = Pose();
+            yield return GameSceneSteps.WaitUntil(() => Moved(start), $"{key} が動きません。");
+
+            yield return GameSceneSteps.OpenPauseMenu(_scope.Container);
+            var paused = Pose();
+            // ▼は周期 0.9 秒のうち 0.576 秒は元の姿勢で止まっているので、1周期より長く見る
+            for (float waited = 0; waited < 1.2f; waited += Time.unscaledDeltaTime)
+            {
+                yield return null;
+                Assert.That(Moved(paused), Is.False, $"停止メニューを開いて {waited} 秒後に {key} が動いた");
+            }
+
+            GameSceneSteps.ClickAtCenter(Get<PauseMenuView>().ResumeButton);
+            yield return GameSceneSteps.WaitUntil(() => Moved(paused), $"再開しても {key} が動きません。");
         }
 
         // 受け取り口に寄せた鍋は、絵の上の端がカードの裏に入ることを許しているので、納品口だけを確かめる
@@ -304,6 +347,39 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(area.width * area.height, Is.Positive, $"{slotId} の絵の大きさ");
             board.Release(view);
             return area;
+        }
+
+        // 口の▼のパンチの動き（跳ね上がる最初から元に戻るまで）で絵が占める範囲の和。ArtOnBoard と同じく絵の四角で測る
+        Rect ArrowOnBoard(Vector2 logical, Vector3 foot)
+        {
+            var board = Get<BoardView>();
+            var catalog = Get<PresentationCatalog>();
+            var projection = new StageProjection(catalog.Stage);
+            var left = projection.IsLeftHalf(logical);
+            var slotId = left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker;
+            var slot = catalog.Slots[slotId];
+            var sprite = Get<ISpriteResolver>().GetSprite(slotId);
+            var view = board.CreateEntity("W45_07." + slotId);
+            view.Show(new EntityVisual(sprite, slot.Scale, new Vector2(slot.Pivot.X, slot.Pivot.Y), slot.Elevation,
+                SortingLayers.ForSlot(slotId), Color.white));
+            var depth = projection.Distortion(slotId, logical);
+            var unitsPerPixel = slot.Scale / sprite.pixelsPerUnit;
+            var axisOffset = Vector2.Scale(PortMarkerMotion.AxisUv(left) - new Vector2(slot.Pivot.X, slot.Pivot.Y),
+                sprite.rect.size) * unitsPerPixel;
+            var union = Rect.zero;
+            for (float seconds = 0f; seconds < PortMarkerMotion.SettleSeconds + 0.001f; seconds += 0.018f)
+            {
+                var placement = PortMarkerMotion.Place(PortMarkerMotion.Evaluate(seconds), depth, axisOffset, unitsPerPixel);
+                view.transform.position = foot + (Vector3)placement.FootShift;
+                view.SetDistortion(placement.Distortion);
+                var bounds = view.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}")
+                    .GetComponent<SpriteRenderer>().bounds;
+                var area = ScreenRect(bounds.min, bounds.max);
+                union = union == Rect.zero ? area : Rect.MinMaxRect(Mathf.Min(union.xMin, area.xMin), Mathf.Min(union.yMin, area.yMin),
+                    Mathf.Max(union.xMax, area.xMax), Mathf.Max(union.yMax, area.yMax));
+            }
+            board.Release(view);
+            return union;
         }
 
         Rect ScreenRect(RectTransform rect)
