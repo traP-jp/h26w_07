@@ -43,7 +43,6 @@ namespace Hackathon26Win07.EditorTools
 
         // 次の Refresh で内容を読み直し、表示済みの View にも Show を呼び直す
         static bool showAll = true;
-        static bool scheduled;
 
         static EditorPreview()
         {
@@ -65,16 +64,12 @@ namespace Hackathon26Win07.EditorTools
 
         static bool Suspended => EditorApplication.isPlayingOrWillChangePlaymode || BuildPipeline.isBuildingPlayer;
 
-        // 次の Editor の更新で Refresh を1回だけ呼ぶ
+        // 次の Editor の更新で Refresh を1回だけ呼ぶ。ほかのツールの処理が例外を出すと、delayCall の残りは呼ばれずに捨てられる。
+        // 予約済みかを自分で覚えると、捨てられた後に予約できなくなるので、毎回登録し直す
         internal static void Schedule()
         {
-            if (scheduled) return;
-            scheduled = true;
-            EditorApplication.delayCall += () =>
-            {
-                scheduled = false;
-                Refresh();
-            };
+            EditorApplication.delayCall -= Refresh;
+            EditorApplication.delayCall += Refresh;
         }
 
         static void ScheduleAll()
@@ -314,7 +309,7 @@ namespace Hackathon26Win07.EditorTools
             var position = view.transform.position;
             var shape = view.TryGetComponent<HitShapeAuthoring>(out var authoring) ? authoring.Shape : (HitShapeData?)null;
             bool prefab = EditorSceneManager.IsPreviewScene(view.gameObject.scene);
-            if (shown.Placed && shown.Catalog == catalog && shown.Position == position && shown.Prefab == prefab &&
+            if (shown.Placed && shown.Catalog == catalog && SamePosition(shown.Position, position) && shown.Prefab == prefab &&
                 SameShape(shown.Shape, shape)) return false;
             shown.Placed = true;
             shown.Catalog = catalog;
@@ -342,6 +337,9 @@ namespace Hackathon26Win07.EditorTools
             return true;
         }
 
+        // Vector3 の == は非有限の値どうし、Equals は NaN どうしを違う値とみなし、描き直しが止まらない
+        static bool SamePosition(Vector3 a, Vector3 b) => a.x.Equals(b.x) && a.y.Equals(b.y) && a.z.Equals(b.z);
+
         // Nullable.Equals は、比べるたびに View ごとのメモリを確保するので使わない。HitShapeData の項目を増やしたら、ここにも足す
         static bool SameShape(HitShapeData? a, HitShapeData? b)
         {
@@ -360,7 +358,7 @@ namespace Hackathon26Win07.EditorTools
             // 口の座標は成分ごとに float.Equals で比べる。Vector2 の == と Equals は、NaN どうしを違う値とみなし、描き直しが止まらない
             if (shown.Placed && shown.Catalog == catalog &&
                 shown.Port.x.Equals(logical.x) && shown.Port.y.Equals(logical.y) &&
-                shown.Position == view.transform.position) return false;
+                SamePosition(shown.Position, view.transform.position)) return false;
             var slot = catalog.Slots[shown.SlotId];
             var world = projection.ToWorld(logical);
             if (float.IsFinite(world.x) && float.IsFinite(world.y))

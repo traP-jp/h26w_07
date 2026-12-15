@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.EditorTools;
 using Hackathon26Win07.Game.Core;
@@ -261,6 +262,31 @@ namespace Hackathon26Win07.Tests.EditMode
                 EditorApplication.hierarchyChanged -= Count;
             }
             Assert.That(count, Is.Zero);
+        }
+
+        // delayCall は、途中の処理が例外を出すと、残りを呼ばずに捨てる。捨てられても、次の通知で予約し直す
+        [UnityTest, Description("B14-29")]
+        public IEnumerator ほかの処理の例外で予約が捨てられても次の通知で表示する()
+        {
+            LogAssert.Expect(LogType.Exception, new Regex("B14-29"));
+            bool thrown = false;
+            // 前から残っている予約を済ませてから、例外を出す処理を EditorPreview より先に登録する
+            EditorApplication.delayCall += () =>
+            {
+                EditorApplication.delayCall += () =>
+                {
+                    thrown = true;
+                    throw new InvalidOperationException("B14-29");
+                };
+                EditorPreview.Schedule();
+            };
+            for (double end = After(MaxWaitSeconds); !thrown && Before(end);) yield return null;
+            Assert.That(thrown, Is.True, "前提: 例外を出した");
+
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            for (double end = After(MaxWaitSeconds); Visual(pot) == null && Before(end);) yield return null;
+
+            Assert.That(Visual(pot) != null, Is.True, "例外の後に置いた View");
         }
 
         [UnityTest, Description("B14-06")]
@@ -735,6 +761,22 @@ namespace Hackathon26Win07.Tests.EditMode
         [Description("B14-28")]
         public void 判定形状がNaNでも描き直しが続かない(float width, float height, float offsetX, float offsetY)
         {
+            AssertNoShadowFor(new HitShapeData
+                { type = HitShapeType.Box, size = new Vector2(width, height), offset = new Vector2(offsetX, offsetY) });
+        }
+
+        [Test, Description("B14-28")]
+        public void 判定形状の半径がNaNでも描き直しが続かない() =>
+            AssertNoShadowFor(new HitShapeData { type = HitShapeType.Circle, radius = float.NaN });
+
+        // NaN の形は、輪郭を投影できないことでも影が消える。輪郭が有限な形で、形の検査そのものを確かめる
+        [Test, Description("B14-30")]
+        public void 大きさが負の判定形状には影を出さない() =>
+            AssertNoShadowFor(new HitShapeData { type = HitShapeType.Box, size = new Vector2(-1.6f, 0.8f) });
+
+        // 正しい形 → 不正な形 → 正しい形と変え、不正なあいだだけ影が消えることと、描き直しが止まることを確かめる
+        void AssertNoShadowFor(HitShapeData invalid)
+        {
             var valid = new HitShapeData
                 { type = HitShapeType.Box, size = new Vector2(1.6f, 0.8f), offset = new Vector2(0.4f, 0.3f) };
             var expected = HitShape.Box(new Vec2(1.6f, 0.8f), new Vec2(0.4f, 0.3f));
@@ -744,8 +786,7 @@ namespace Hackathon26Win07.Tests.EditMode
             EditorPreview.Refresh();
             AssertShadow(pot, expected, pot.transform.position);
 
-            authoring.Shape = new HitShapeData
-                { type = HitShapeType.Box, size = new Vector2(width, height), offset = new Vector2(offsetX, offsetY) };
+            authoring.Shape = invalid;
             Assert.That(EditorPreview.UpdatePlacements(), Is.True);
             Assert.That(Shadow(pot).enabled, Is.False, "不正な形の影は出さない");
             Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
@@ -753,6 +794,32 @@ namespace Hackathon26Win07.Tests.EditMode
             authoring.Shape = valid;
             Assert.That(EditorPreview.UpdatePlacements(), Is.True);
             AssertShadow(pot, expected, pot.transform.position);
+        }
+
+        // 親の拡大と子の位置がどちらも有限でも、掛け合わせて float の範囲を超えると、ワールド座標は NaN になる
+        [Test, Description("B14-28")]
+        public void ワールド座標がNaNでも描き直しが続かない()
+        {
+            void Overflow(Component target)
+            {
+                var parent = Create("B14_Parent").transform;
+                target.transform.SetParent(parent, false);
+                target.transform.localPosition = new Vector3(1e30f, 1e30f, 0f);
+                parent.localScale = new Vector3(1e30f, 1e30f, 1f);
+            }
+            void AssertNaN(Component target) =>
+                Assert.That(float.IsNaN(target.transform.position.x), Is.True, "前提: " + target.name);
+
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            Overflow(pot);
+            Overflow(layout);
+            EditorPreview.Refresh();
+
+            AssertNaN(pot);
+            AssertNaN(EditorPreview.PortsOf(layout)[0]);
+            Assert.That(Shadow(pot).enabled, Is.False);
+            Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
         }
 
         // Scene ビューを描くたびに全員の Editor で動くので、変わっていないときはメモリを確保しない
