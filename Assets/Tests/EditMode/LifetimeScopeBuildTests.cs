@@ -3,6 +3,7 @@ using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeIII;
 using Hackathon26Win07.Infrastructure;
 using Hackathon26Win07.Infrastructure.Content;
 using Hackathon26Win07.Result;
@@ -39,7 +40,8 @@ namespace Hackathon26Win07.Tests.EditMode
                 {
                     scope.DisposeCore();
                 }
-                EditorSceneManager.CloseScene(scene, true);
+                if (EditorSceneManager.IsPreviewScene(scene)) EditorSceneManager.ClosePreviewScene(scene);
+                else EditorSceneManager.CloseScene(scene, true);
             }
             foreach (var go in _createdObjects)
             {
@@ -109,6 +111,55 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(root.Container.TryResolve(typeof(IInputSessionWriter), out _), Is.False);
             Assert.That(root.Container.TryResolve(typeof(IGameOutput), out _), Is.False);
             Assert.That(root.Container.TryResolve(typeof(ISettingsScreen), out _), Is.False);
+        }
+
+        [Test]
+        public void W33_01_GameScopesConsumeOnlyTheirOwnMovementAndPress()
+        {
+            var root = BuildRoot();
+            var first = BuildGamePreview(root);
+            var second = BuildGamePreview(root);
+            var writer = first.Resolve<IInputSessionWriter>();
+            var reader = first.Resolve<IInputSessionReader>();
+            var other = second.Resolve<IInputSessionReader>();
+            Assert.That(reader, Is.SameAs(writer));
+            Assert.That(other, Is.SameAs(second.Resolve<IInputSessionWriter>()));
+            Assert.That(other, Is.Not.SameAs(reader));
+
+            writer.SetPotMove(new Vector2F(1, 0));
+            writer.SetFireMove(new Vector2F(0, -1));
+            writer.PressInteract();
+            Assert.That(other.TryTake(out var idle), Is.True);
+            Assert.That(idle.Pot.Move, Is.EqualTo(default(Vector2F)));
+            Assert.That(idle.Fire.Move, Is.EqualTo(default(Vector2F)));
+            Assert.That(idle.Pot.Interact, Is.False);
+
+            Assert.That(reader.TryTake(out var frame), Is.True);
+            Assert.That(frame.Pot.Move, Is.EqualTo(new Vector2F(1, 0)));
+            Assert.That(frame.Fire.Move, Is.EqualTo(new Vector2F(0, -1)));
+            Assert.That(frame.Pot.Interact, Is.True);
+            Assert.That(reader.TryTake(out var next), Is.True);
+            Assert.That(next.Pot.Interact, Is.False);
+        }
+
+        IObjectResolver BuildGamePreview(RootLifetimeScope root)
+        {
+            // 本番シーンの配置に依存せず、StageLayout のある Game Scope を同じ Root の下に作る。
+            var scene = EditorSceneManager.NewPreviewScene();
+            _openedScenes.Add(scene);
+            var stage = PortSceneSetup.CreateStage(scene);
+            SceneManager.MoveGameObjectToScene(new GameObject("Board", typeof(BoardView)), scene);
+            foreach (string path in new[] { "Game/Hud", "Game/PauseMenu", "Resources/SettingsView" })
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Prefabs/{path}.prefab");
+                Assert.That(prefab, Is.Not.Null, path);
+                PrefabUtility.InstantiatePrefab(prefab, scene);
+            }
+            var scope = stage.gameObject.AddComponent<GameLifetimeScope>();
+            scope.parentReference.Object = root;
+            scope.Build();
+            Assert.That(scope.Container.Resolve<LayoutRule>().Ports[0].Z, Is.EqualTo(stage.Ports[0].y));
+            return scope.Container;
         }
 
         static void AssertSharedServices(IObjectResolver root, IObjectResolver child)

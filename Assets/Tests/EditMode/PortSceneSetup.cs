@@ -15,6 +15,25 @@ namespace Hackathon26Win07.Tests.EditMode
     {
         const string Prefix = "Assets/Tests/EditMode/W33_Port_";
 
+        internal static StageLayout CreateStage(Scene scene)
+        {
+            var go = new GameObject("Game");
+            SceneManager.MoveGameObjectToScene(go, scene);
+            go.SetActive(false);
+            var layout = go.AddComponent<StageLayout>();
+            layout.PotSpawn = new Vector2(0.5f, 5);
+            layout.PortShape = new HitShapeData { type = HitShapeType.Circle, radius = 0.35f };
+            using var serialized = new SerializedObject(layout);
+            foreach (string name in new[] { "pot", "fire", "bugPrefab", "fallingPrefab" })
+            {
+                var shape = new GameObject(name).AddComponent<HitShapeAuthoring>();
+                SceneManager.MoveGameObjectToScene(shape.gameObject, scene);
+                serialized.FindProperty(name).objectReferenceValue = shape;
+            }
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return layout;
+        }
+
         public void Setup()
         {
             var previous = SceneManager.GetActiveScene();
@@ -25,19 +44,7 @@ namespace Hackathon26Win07.Tests.EditMode
             try
             {
                 SceneManager.SetActiveScene(scene);
-                var go = new GameObject("Game");
-                go.SetActive(false);
-                var layout = go.AddComponent<StageLayout>();
-                layout.PotSpawn = new Vector2(0.5f, 5);
-                layout.PortShape = new HitShapeData { type = HitShapeType.Circle, radius = 0.35f };
-                using var serialized = new SerializedObject(layout);
-                foreach (string name in new[] { "pot", "fire", "bugPrefab", "fallingPrefab" })
-                {
-                    var shape = new GameObject(name).AddComponent<HitShapeAuthoring>();
-                    serialized.FindProperty(name).objectReferenceValue = shape;
-                }
-                serialized.ApplyModifiedPropertiesWithoutUndo();
-
+                var layout = CreateStage(scene);
                 if (layout.Ports[0] != new Vector2(0, 5)) throw new InvalidOperationException("旧受取口の位置が異なります");
                 StageLayoutEditor.Move(layout, StageLayoutEditor.Point.Port, 0, new Vector2(0, 4));
                 var path = Prefix + Guid.NewGuid().ToString("N") + ".unity";
