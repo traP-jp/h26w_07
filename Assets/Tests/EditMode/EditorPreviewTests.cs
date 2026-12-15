@@ -710,14 +710,14 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(float.PositiveInfinity, 0f)]
         [TestCase(0f, float.NegativeInfinity)]
         [Description("B14-28")]
-        public void 口の座標が非有限でも描き直しが続かない(float x, float z)
+        public void 口の座標が非有限でも描き直しが続かない(float x, float y)
         {
             var layout = PlaceLayout();
             EditorPreview.Refresh();
             var port = EditorPreview.PortsOf(layout)[0];
             var before = (Vector2)port.transform.position;
 
-            layout.SetPort(0, new Vector2(x, z));
+            layout.SetPort(0, new Vector2(x, y));
             EditorPreview.UpdatePlacements();
             AssertAt(port, before);
             Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
@@ -725,6 +725,34 @@ namespace Hackathon26Win07.Tests.EditMode
             layout.SetPort(0, new Vector2(1f, 2.5f));
             Assert.That(EditorPreview.UpdatePlacements(), Is.True);
             AssertAt(port, Sample.ToWorld(new Vector2(1f, 2.5f)));
+        }
+
+        // 1つの成分だけを NaN にし、どの成分の変更にも気づくことと、そのあと描き直しが止まることを確かめる
+        [TestCase(float.NaN, 0.8f, 0.4f, 0.3f)]
+        [TestCase(1.6f, float.NaN, 0.4f, 0.3f)]
+        [TestCase(1.6f, 0.8f, float.NaN, 0.3f)]
+        [TestCase(1.6f, 0.8f, 0.4f, float.NaN)]
+        [Description("B14-28")]
+        public void 判定形状がNaNでも描き直しが続かない(float width, float height, float offsetX, float offsetY)
+        {
+            var valid = new HitShapeData
+                { type = HitShapeType.Box, size = new Vector2(1.6f, 0.8f), offset = new Vector2(0.4f, 0.3f) };
+            var expected = HitShape.Box(new Vec2(1.6f, 0.8f), new Vec2(0.4f, 0.3f));
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var authoring = pot.GetComponent<HitShapeAuthoring>();
+            authoring.Shape = valid;
+            EditorPreview.Refresh();
+            AssertShadow(pot, expected, pot.transform.position);
+
+            authoring.Shape = new HitShapeData
+                { type = HitShapeType.Box, size = new Vector2(width, height), offset = new Vector2(offsetX, offsetY) };
+            Assert.That(EditorPreview.UpdatePlacements(), Is.True);
+            Assert.That(Shadow(pot).enabled, Is.False, "不正な形の影は出さない");
+            Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
+
+            authoring.Shape = valid;
+            Assert.That(EditorPreview.UpdatePlacements(), Is.True);
+            AssertShadow(pot, expected, pot.transform.position);
         }
 
         // Scene ビューを描くたびに全員の Editor で動くので、変わっていないときはメモリを確保しない
