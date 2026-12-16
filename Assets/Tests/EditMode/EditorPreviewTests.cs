@@ -300,11 +300,10 @@ namespace Hackathon26Win07.Tests.EditMode
             try
             {
                 var stage = PrefabStageUtility.OpenPrefab(path);
-                yield return null;
-                EditorPreview.Refresh();
-
                 var view = stage.prefabContentsRoot.GetComponentInChildren<EntityView>(true);
-                Assert.That(Visual(view) != null, Is.True);
+                var deadline = After(MaxWaitSeconds);
+                while (Visual(view) == null && Before(deadline)) yield return null;
+                Assert.That(Visual(view) != null, Is.True, "Prefab Mode を開くだけで自動表示する");
                 Assert.That(Art(view).sprite.name, Is.EqualTo(GameSlotIds.Bug));
                 AssertNoDistortion(view);
                 // 作画の基準点 (6, 3) の奥行き 3 → −300
@@ -503,6 +502,50 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(SceneVisibilityManager.instance.IsPickingDisabled(layout.gameObject, false), Is.False);
         }
 
+        [UnityTest, Description("B14-36")]
+        public IEnumerator 口数をUndoしても次の更新やRedoまで口の絵を選択できない()
+        {
+            var layout = PlaceLayout();
+            void AssertPicking(int count, string step)
+            {
+                var ports = EditorPreview.PortsOf(layout);
+                Assert.That(ports.Count, Is.EqualTo(count), step);
+                var targets = ports.SelectMany(port => port.GetComponentsInChildren<Transform>(true)).ToArray();
+                Assert.That(targets.Length, Is.EqualTo(count * 5), step);
+                foreach (var t in targets)
+                    Assert.That(SceneVisibilityManager.instance.IsPickingDisabled(t.gameObject, false), Is.True,
+                        $"{step}: {t.name}");
+            }
+
+            EditorPreview.Refresh();
+            AssertPicking(6, "初回");
+            Undo.IncrementCurrentGroup();
+            using var serialized = new SerializedObject(layout);
+            serialized.FindProperty("ports").arraySize = 4;
+            serialized.ApplyModifiedProperties();
+            Undo.FlushUndoRecordObjects();
+            Undo.IncrementCurrentGroup();
+            EditorPreview.Refresh();
+            AssertPicking(4, "口数変更後");
+
+            Undo.PerformUndo();
+            AssertPicking(4, "Undo 直後");
+            Assert.That(layout.Ports.Count, Is.EqualTo(6));
+            // バッチモードでは Scene ビューの再描画が来ないため、OnSceneGUI と同じ遅延更新を予約する。
+            if (EditorPreview.IsStale()) EditorPreview.Schedule();
+            var deadline = After(MaxWaitSeconds);
+            while (EditorPreview.PortsOf(layout).Count != 6 && Before(deadline)) yield return null;
+            AssertPicking(6, "Undo の次の更新後");
+
+            Undo.PerformRedo();
+            AssertPicking(6, "Redo 直後");
+            Assert.That(layout.Ports.Count, Is.EqualTo(4));
+            if (EditorPreview.IsStale()) EditorPreview.Schedule();
+            deadline = After(MaxWaitSeconds);
+            while (EditorPreview.PortsOf(layout).Count != 4 && Before(deadline)) yield return null;
+            AssertPicking(4, "Redo の次の更新後");
+        }
+
         [Test, Description("B14-14")]
         public void プレビューの子は保存されない()
         {
@@ -535,7 +578,65 @@ namespace Hackathon26Win07.Tests.EditMode
             }
         }
 
-        // 複製などで DontSave が落ちた子は、Show が付け直す。EntityView は既にある子の hideFlags を直さないので、Show の後始末が無いと残る
+        [Test, Description("B14-37")]
+        public void 手で置いた同名の子孫はプレビューを消しても保存して開き直しても残る()
+        {
+            var view = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var shadow = Create("__shadow");
+            shadow.transform.SetParent(view.transform, false);
+            shadow.AddComponent<SpriteRenderer>().color = Color.magenta;
+            var decoration = Create("Decoration");
+            decoration.transform.SetParent(view.transform, false);
+            var content = Create("__content");
+            content.transform.SetParent(decoration.transform, false);
+
+            void CheckManualChildren()
+            {
+                Assert.That(shadow != null && content != null, Is.True);
+                Assert.That(shadow.hideFlags, Is.EqualTo(HideFlags.None));
+                Assert.That(content.hideFlags, Is.EqualTo(HideFlags.None));
+                Assert.That(shadow.GetComponent<SpriteRenderer>().color, Is.EqualTo(Color.magenta));
+            }
+
+            EditorPreview.Refresh();
+            view.transform.position += Vector3.right;
+            EditorPreview.UpdatePlacements();
+            CheckManualChildren();
+            EditorPreview.Clear();
+            CheckManualChildren();
+            Assert.That(view.transform.childCount, Is.EqualTo(2));
+            EditorPreview.Refresh();
+            var path = $"{folder}/manual.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            bool onlyScene = SceneManager.sceneCount == 1;
+            if (!onlyScene) CloseScene();
+            scene = EditorSceneManager.OpenScene(path, onlyScene ? OpenSceneMode.Single : OpenSceneMode.Additive);
+            var root = scene.GetRootGameObjects().Single().transform;
+            Assert.That(root.childCount, Is.EqualTo(2), "生成物だけ保存しない");
+            shadow = root.Find("__shadow").gameObject;
+            content = root.Find("Decoration/__content").gameObject;
+            CheckManualChildren();
+        }
+
+        [TestCase("__visual/__art")]
+        [TestCase("__visual/__art/__content")]
+        [TestCase("__shadow")]
+        [Description("B14-38")]
+        public void Rendererだけを失ったら配置を保留して次の更新で直す(string path)
+        {
+            var view = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+            Object.DestroyImmediate(view.transform.Find(path).GetComponent<SpriteRenderer>());
+            view.transform.position += Vector3.right;
+            Assert.That(EditorPreview.IsStale(), Is.True);
+            Assert.That(EditorPreview.UpdatePlacements(), Is.False);
+            EditorPreview.Refresh();
+            Assert.That(view.transform.Find(path).GetComponent<SpriteRenderer>() != null, Is.True);
+            Assert.That(EditorPreview.IsStale(), Is.False);
+            Assert.That(Art(view).sprite.name, Is.EqualTo(GameSlotIds.Pot));
+        }
+
+        // 複製で DontSave が落ちても、手動の子に影響を与えずにプレビューを復旧する
         [Test, Description("B14-32")]
         public void 複製で目印が落ちた子にも保存除けの目印を付け直す()
         {
@@ -724,6 +825,12 @@ namespace Hackathon26Win07.Tests.EditMode
             }
             AssertOnce();
 
+            var duplicate = Object.Instantiate(EditorPreview.PortsOf(layout)[0].gameObject, layout.transform);
+            duplicate.name = "__port0 (1)";
+            duplicate.hideFlags = HideFlags.None;
+            AssertOnce();
+            Assert.That(duplicate == null, Is.True);
+
             // 複製で残った、記録に無い口の絵
             var leftover = Object.Instantiate(EditorPreview.PortsOf(layout)[0].gameObject, layout.transform);
             leftover.name = "__port0";
@@ -736,8 +843,11 @@ namespace Hackathon26Win07.Tests.EditMode
             var copy = Object.Instantiate(layout);
             Assert.That(Children(copy, "__").Count, Is.EqualTo(6), "前提");
             foreach (var child in Children(copy, "__")) child.gameObject.hideFlags = HideFlags.None;
+            Object.DestroyImmediate(copy.transform.Find("__port0/__visual/__art/__content").gameObject);
             AssertOnce();
             Assert.That(Children(copy, "__").Count, Is.EqualTo(6));
+            EditorPreview.Clear();
+            Assert.That(Children(copy, "__"), Is.Empty);
         }
 
         // 名前・スロット・画像と影の子のどれか1つでもプレビューの口の絵と違えば、消さない
@@ -745,6 +855,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase("__portGuide", null, false)]
         [TestCase("__port0", null, false)]
         [TestCase("__port0", GameSlotIds.Port, false)]
+        [TestCase("__port0", GameSlotIds.Port, true)]
         [TestCase("__port0", null, true)]
         [TestCase("__port0", GameSlotIds.Pot, true)]
         [TestCase("__port", GameSlotIds.Port, true)]

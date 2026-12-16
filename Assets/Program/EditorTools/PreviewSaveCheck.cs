@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Hackathon26Win07.EditorTools
 {
     // プレビューの子がシーンと Prefab のファイルに保存されていないかを調べる（制作データ管理設計書 13.2）。
-    // 保存形式は Force Text なので、ファイルの文字を探せば分かる。未保存のシーンは対象外
+    // 保存済みのファイルから名前の候補を拾う。手動配置の同名オブジェクトも含む。
     static class PreviewSaveCheck
     {
         static readonly string[] Names = { EntityView.VisualName, EntityView.ShadowName, EditorPreview.PortPrefix };
@@ -45,7 +45,9 @@ namespace Hackathon26Win07.EditorTools
                 EditorUtility.DisplayDialog(title, message, "OK");
                 return;
             }
-            var problem = "プレビューの絵が保存されています。\n" + string.Join("\n", found);
+            var problem = "プレビューで使う名前を含むファイルがあります。\n" +
+                "手で配置した同名のオブジェクトも検出します。名前だけで削除せず、配置元を確認してください。\n" +
+                string.Join("\n", found);
             Debug.LogError("[Preview] " + problem);
             EditorUtility.DisplayDialog(title, problem, "OK");
         }
