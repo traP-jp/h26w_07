@@ -25,7 +25,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase("ui/step_row_done_kurabe_mock", 28, 28, 28, 28)]
         [TestCase("ui/gauge_frame_kurabe_mock", 52, 0, 52, 0)]
         [TestCase("ui/gauge_small_frame_kurabe_mock", 28, 0, 28, 0)]
-        [TestCase("ui/thermometer_bracket_kurabe_mock", 0, 20, 0, 20)]
+        [TestCase("ui/ui_thermometer_mark", 0, 820, 0, 213)]
         [TestCase("title/button_kurabe_normal_mock", 48, 0, 64, 0)]
         [TestCase("title/button_kurabe_selected_mock", 48, 0, 64, 0)]
         [TestCase("title/button_kurabe_pressed_mock", 48, 0, 64, 0)]
@@ -61,6 +61,34 @@ namespace Hackathon26Win07.Tests.EditMode
             // 停止メニューで受け取るのは、後ろの画面を押させない暗幕と3つのボタンだけ
             Assert.That(Parts(PauseMenuPath, "m_RaycastTarget", property => property.boolValue),
                 Is.EquivalentTo(new[] { "Panel", "ResumeButton", "SettingsButton", "ExitButton" }));
+        }
+
+        [Test]
+        public void W48_つまみは下から炎_台_握り_境目の印の順に重なる()
+        {
+            var gauge = (RectTransform)FindPart(HudPath, "PowerGauge");
+            Assert.That(gauge.GetComponent<Image>() == null, Is.True, "親の絵は子の炎より下になるので、台は子に分ける");
+            var order = new[] { "Lit", "Base", "GripSide", "Grip", "BurnMark", "SetPower" };
+            Assert.That(order.Select(name => FindPart(HudPath, "PowerGauge/" + name).GetSiblingIndex()), Is.Ordered.Ascending.And.Unique);
+
+            // 3枚は同じキャンバスに描いてあるので、同じ大きさ・同じ中心で重ねる
+            var flame = (RectTransform)FindPart(HudPath, "PowerGauge/Lit");
+            foreach (var name in new[] { "Base", "Grip" })
+            {
+                var part = (RectTransform)FindPart(HudPath, "PowerGauge/" + name);
+                Assert.That(part.sizeDelta, Is.EqualTo(flame.sizeDelta), name);
+                Assert.That(part.anchorMin, Is.EqualTo(flame.anchorMin), name);
+                Assert.That(part.anchorMax, Is.EqualTo(flame.anchorMax), name);
+                Assert.That(part.anchoredPosition, Is.EqualTo(flame.anchoredPosition), name);
+                Assert.That(part.pivot, Is.EqualTo(flame.pivot), name);
+            }
+            using var knob = new SerializedObject(gauge.GetComponent<KnobView>());
+            Assert.That(knob.FindProperty("baseImage").objectReferenceValue,
+                Is.SameAs(FindPart(HudPath, "PowerGauge/Base").GetComponent<Image>()));
+
+            // 炎の絵は、1100px のキャンバスの中心から右へ 546px 張り出す
+            var center = gauge.anchoredPosition.x + gauge.sizeDelta.x / 2f;
+            Assert.That(center + 546f / 1100f * flame.sizeDelta.x, Is.LessThanOrEqualTo(3840f), "炎が画面の右端で切れない");
         }
 
         // ---- 文字（W47、#220 の2章） ----

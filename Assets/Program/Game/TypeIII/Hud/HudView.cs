@@ -31,6 +31,12 @@ namespace Hackathon26Win07.Game.TypeIII
         [SerializeField] RectTransform temperatureMarker;
         [SerializeField] RectTransform temperatureFill;
         [SerializeField] RectTransform targetBand;
+        // 中身の絵は動かさず、temperatureFill（RectMask2D）で見える高さだけを変える
+        [SerializeField] Image liquidImage;
+        [SerializeField] Image targetMarkImage;
+        // 中身と帯の絵が無いときに出す単色の表示
+        [SerializeField] Image[] plainFillImages;
+        [SerializeField] Image plainBandImage;
         [SerializeField] TMP_Text temperatureText;
 
         [Header("火力のつまみ")]
@@ -110,15 +116,18 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
-        // 画像は Root が共有しているので、ここでは破棄しない
-        public void ShowArtwork(ISpriteResolver images)
+        // 画像は Root が共有しているので、ここでは破棄しない。slots は、任意のスロットに画像があるかを見るためだけに使う
+        public void ShowArtwork(ISpriteResolver images, IReadOnlyDictionary<string, SlotVisual> slots)
         {
             scorePanelImage.sprite = images.GetSprite(GameSlotIds.PanelScore);
             timeLabelImage.sprite = images.GetSprite(GameSlotIds.LabelTime);
             scoreLabelImage.sprite = images.GetSprite(GameSlotIds.LabelScore);
             thermometerImage.sprite = images.GetSprite(GameSlotIds.Thermometer);
-            bracketImage.sprite = images.GetSprite(GameSlotIds.ThermometerBracket);
-            knob.ShowArtwork(images);
+            ShowOptional(bracketImage, GameSlotIds.ThermometerBracket, images, slots);
+            var hasLiquid = ShowOptional(liquidImage, GameSlotIds.ThermometerLiquid, images, slots);
+            foreach (var plain in plainFillImages) plain.enabled = !hasLiquid;
+            plainBandImage.enabled = !ShowOptional(targetMarkImage, GameSlotIds.ThermometerMark, images, slots);
+            knob.ShowArtwork(images, slots);
             weakenedIcon.sprite = images.GetSprite(GameSlotIds.Chill);
             speechBubbleImage.sprite = images.GetSprite(GameSlotIds.BalloonWide);
             cardImage.sprite = images.GetSprite(GameSlotIds.MenuCard);
@@ -128,6 +137,16 @@ namespace Hackathon26Win07.Game.TypeIII
             // 後で複製する行は型の絵を引き継ぐ
             rowTemplate.ShowArtwork(images);
             foreach (var row in _rows) row.ShowArtwork(images);
+        }
+
+        // 画像の無い任意のスロットは何も出さない。GetSprite は画像が無いとダミーの四角を返すので、先に有無を見る
+        internal static bool ShowOptional(Image target, string slotId, ISpriteResolver images,
+            IReadOnlyDictionary<string, SlotVisual> slots)
+        {
+            var hasImage = slots.TryGetValue(slotId, out var slot) && slot.Image != null;
+            target.sprite = hasImage ? images.GetSprite(slotId) : null;
+            target.enabled = hasImage;
+            return hasImage;
         }
 
         public void ShowLabels(string timeLeft, string score)

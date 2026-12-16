@@ -218,10 +218,26 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         HudPresenter CreateHudPresenter() => new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events),
-            _images, new PauseMenuTexts(), new ReactionSlots(Rules()));
+            _images, new PauseMenuTexts(), new ReactionSlots(Rules()), Catalog());
 
         // 客の反応の境目は 0.9 と 0.7
         internal static PresentationRules Rules() => new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 200);
+
+        // 画像の有無で見え方が変わる4つのスロットだけを持つ。withoutImage に渡した ID は image: null にする
+        internal static PresentationCatalog Catalog(params string[] withoutImage)
+        {
+            var slots = new[]
+            {
+                GameSlotIds.KnobGripSide, GameSlotIds.ThermometerBracket, GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark
+            }.ToDictionary(id => id, id => new SlotVisual(withoutImage.Contains(id) ? null : "stub.png", 1f,
+                new Vector2F(0.5f, 0.5f), 0, 0f, false, 100, 100));
+            var rules = new GameRules(180 * GameRules.TicksPerSecond, "none", 16, 6);
+            return new PresentationCatalog(
+                new StageVisualRule(rules, new Vector2F(0, 0), new Vector2F(16, 0), new Vector2F(13.6f, 3.6f),
+                    new Vector2F(2.4f, 3.6f), new Vec2(8, 3), 0.35f, 3),
+                Rules(), slots, new Dictionary<string, string>(), new Dictionary<string, string>(),
+                new Dictionary<string, IReadOnlyList<string>>());
+        }
 
         void AssertArt(Image image, string slotId)
         {
@@ -236,7 +252,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
 
             Assert.That(_hud.Knob.GripAngle, Is.EqualTo(81f).Within(0.01f), "握りは設定 80%");
-            Assert.That(_hud.Knob.LitCount, Is.EqualTo(4), "点いた目盛りは実効 40%");
+            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(0.425f).Within(Tolerance), "炎は実効 40%");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"));
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("40%"));
 
@@ -246,7 +262,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.Knob.GripAngle, Is.EqualTo(81f).Within(0.01f), "設定の表示は変わらない");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"));
             Assert.That(_hud.Knob.EffectivePower01, Is.EqualTo(0.25f).Within(Tolerance));
-            Assert.That(_hud.Knob.LitCount, Is.EqualTo(2));
+            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(0.3125f).Within(Tolerance), "炎は実効 25%");
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("25%"));
         }
 

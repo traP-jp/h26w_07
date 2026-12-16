@@ -39,17 +39,19 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly ISpriteResolver _images;
         readonly IUiTextReader _texts;
         readonly ReactionSlots _reactions;
+        readonly PresentationCatalog _catalog;
         PotFace? _previousFace;
         int? _completionFrame;
         // 客の反応が失敗（成功以外）の間は、完成の台詞を出さない（moppu599 の決定。残すのは納品に成功したときだけ）
         bool _failureReaction;
 
         public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech,
-            ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions)
+            ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions, PresentationCatalog catalog)
         {
             _images = images ?? throw new ArgumentNullException(nameof(images));
             _texts = texts ?? throw new ArgumentNullException(nameof(texts));
             _reactions = reactions ?? throw new ArgumentNullException(nameof(reactions));
+            _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             _speech = speech ?? throw new ArgumentNullException(nameof(speech));
             _handler = handler ?? throw new ArgumentNullException(nameof(handler));
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
@@ -57,7 +59,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Initialize()
         {
-            _view.ShowArtwork(_images);
+            _view.ShowArtwork(_images, _catalog.Slots);
             _view.ShowLabels(_texts.GetText(GameUiTextKeys.TimeLeft), _texts.GetText(GameUiTextKeys.Score));
             _view.ShowSpeech(null);
             _handler.Hud.Subscribe(Apply).AddTo(_subscriptions);
