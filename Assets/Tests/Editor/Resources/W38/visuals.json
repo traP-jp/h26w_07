@@ -724,6 +724,28 @@
       "order": 0,
       "elevation": 0,
       "shadow": false
+    },
+    "thermometer.liquid": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "thermometer.mark": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
     }
   },
   "title": {

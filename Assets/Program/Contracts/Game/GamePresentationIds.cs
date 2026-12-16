@@ -55,6 +55,8 @@ namespace Hackathon26Win07.Contracts.Game
         public const string GaugeSmallFillDone = "ui.gauge_small.fill_done";
         public const string KnobLit = "ui.knob.lit";
         public const string ThermometerBracket = "ui.thermometer.bracket";
+        public const string ThermometerLiquid = "ui.thermometer.liquid";
+        public const string ThermometerMark = "ui.thermometer.mark";
 
         public static string Fire(int stage) => "kitchen.fire." + stage.ToString(CultureInfo.InvariantCulture);
         public static string DishIngredients(string dishId) => $"dish.{dishId}.ingredients";
