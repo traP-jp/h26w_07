@@ -600,6 +600,29 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertDistortion(pot, Sample.Distortion(new Vector2(1f, 5f)));
         }
 
+        // __content は __art の下にある。これだけが消えても「表示済み」のままにせず、ほかの View の更新も止めない
+        [Test, Description("B14-35")]
+        public void 中身の部品だけが消えたViewは更新で作り直し他のViewの更新を止めない()
+        {
+            var broken = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var other = Place(GameSlotIds.Pot, new Vector2(1f, 5f));
+            EditorPreview.Refresh();
+            Assert.That(EditorPreview.IsStale(), Is.False, "前提: 表示した直後は更新の必要が無い");
+            Object.DestroyImmediate(Art(broken).transform.Find(EntityView.ContentName).gameObject);
+
+            Assert.That(EditorPreview.IsStale(), Is.True);
+            ContentStore.Edit(data => data.Visuals.Kitchen["pot"].Scale = 2f);
+            Assert.DoesNotThrow(() => EditorPreview.Refresh());
+
+            Assert.That(EditorPreview.IsStale(), Is.False);
+            Assert.That(Art(broken).transform.Find(EntityView.ContentName), Is.Not.Null);
+            Assert.That(Art(broken).transform.localScale.x, Is.EqualTo(2f).Within(Tolerance));
+            Assert.That(Art(other).transform.localScale.x, Is.EqualTo(2f).Within(Tolerance));
+            broken.transform.position = Sample.ToWorld(new Vector2(1f, 4f));
+            Assert.DoesNotThrow(() => EditorPreview.UpdatePlacements());
+            AssertDistortion(broken, Sample.Distortion(new Vector2(1f, 4f)));
+        }
+
         [Test, Description("B14-25")]
         public void Prefabのインスタンスの変更点にプレビューの子が混ざらない()
         {
