@@ -2,17 +2,66 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Result;
 using NUnit.Framework;
 using VContainer;
+using VContainer.Unity;
+using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
     public sealed class ResultApplicationTests
     {
+        [Test, Description("W34-01")]
+        public void ResultScopeReadsTheCompletedGameAfterGameDisposal()
+        {
+            var scores = new Scores();
+            var scenes = new Navigator();
+            var root = LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance<IHighScoreWriter>(scores);
+                builder.RegisterInstance<ISceneNavigator>(scenes);
+                builder.RegisterInstance<IUiTextReader>(new Texts());
+                builder.RegisterResultApplication();
+            });
+            ResultLifetimeScope result = null;
+            try
+            {
+                // EditMode では Awake が走らないため明示的に構築する。
+                root.Build();
+                var outcome = FinishGame();
+                using (var game = root.Container.CreateScope())
+                {
+                    var registry = game.Resolve<IGameSessionRegistry>();
+                    registry.Begin(outcome.SessionId);
+                    game.Resolve<IGameResultSink>().Submit(outcome);
+                    registry.End(outcome.SessionId);
+                }
+
+                result = root.CreateChild<ResultLifetimeScope>();
+                result.Build();
+                Assert.That(result.Container.Resolve<ResultView>(), Is.SameAs(result.GetComponentInChildren<ResultView>()));
+                var handler = result.Container.Resolve<IResultHandler>();
+                Assert.That(handler.TryGetLatest(out var display), Is.True);
+                Assert.That(display.Statistics, Is.SameAs(outcome.Result.Statistics));
+                Assert.That(display.Statistics.Score, Is.EqualTo(100));
+                Assert.That(display.HighScore, Is.SameAs(scores.Update));
+                Assert.That(display.HighScore.Current, Is.EqualTo(100));
+                Assert.That(scores.Submissions, Has.Count.EqualTo(1));
+                Assert.That(scenes.Calls, Is.EqualTo(1));
+            }
+            finally
+            {
+                result?.DisposeCore();
+                root.DisposeCore();
+                Object.DestroyImmediate(root.gameObject);
+            }
+        }
+
         [Test]
         public void W21_01_PublishesBeforeLoadingAndKeepsOneResultAfterGameScopeDisposal()
         {
@@ -157,6 +206,11 @@ namespace Hackathon26Win07.Tests.EditMode
                     new[] { new Vec2(0, 3), new Vec2(16, 3) }), seed: 1);
             var final = simulation.Step(new InputFrame(new PotInput(default, true), default));
             return new GameOutcome(Guid.NewGuid(), final.Result);
+        }
+
+        sealed class Texts : IUiTextReader
+        {
+            public string GetText(string key) => key;
         }
 
         sealed class Scores : IHighScoreWriter
