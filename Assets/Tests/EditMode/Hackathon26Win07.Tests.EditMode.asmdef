@@ -21,7 +21,9 @@
     "Hackathon26Win07.Game.Session",
     "Hackathon26Win07.Game.TypeIII",
     "VContainer",
-    "Hackathon26Win07.EditorTools"
+    "Hackathon26Win07.EditorTools",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI"
   ],
   "includePlatforms": [
     "Editor"
