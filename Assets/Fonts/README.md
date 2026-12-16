@@ -62,6 +62,7 @@ TMP のふちは字の大きさに比例して太る。決まった見た目で�
 | `Heading SDF - Outline` | 料理名 | 71.8 | 7.2 | 10.2 |
 | `Heading SDF - Outline 91` | 鍋の台詞 | 91.2 | 7.2 | 10.2 |
 | `Heading SDF - Outline 65` | 客の反応 | 64.8 | 7.2 | 10.2 |
+| `Heading SDF - Outline 80` | 停止メニューのボタン | 80 | 7.2 | なし |
 | `HudNumber SDF - Outline` | 得点 | 93.6 | 7.2 | 12 |
 | `HudNumber SDF - Outline 145` | 営業の残り時間 | 145.1 | 7.2 | 12 |
 | `HudNumber SDF - Outline 62` | 注文の残り時間 | 61.8 | 7.2 | 12 |
