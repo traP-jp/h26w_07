@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Hackathon26Win07.Game.Core;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.U2D;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
@@ -49,21 +53,99 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test, Description("W36-01")]
         public void BorrowsTheOpenGameAndRestoresTheInitialSetup()
         {
-            var initial = SceneManager.GetActiveScene();
-            string path = initial.path;
-            int roots = initial.rootCount;
-            W36ProductionStage.WithGame(game =>
+            AssertPreserved(SceneManager.GetActiveScene(), () => W36ProductionStage.WithGame(game =>
             {
-                int count = SceneManager.sceneCount;
-                var active = SceneManager.GetActiveScene();
-                W36ProductionStage.Read();
-                Assert.That(game.IsValid() && game.isLoaded && !game.isDirty, Is.True);
-                Assert.That(SceneManager.sceneCount, Is.EqualTo(count));
-                Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(active));
-            });
-            var restored = SceneManager.GetActiveScene();
-            Assert.That(restored.path, Is.EqualTo(path));
-            Assert.That(restored.rootCount, Is.EqualTo(roots));
+                AssertPreserved(game, () => W36ProductionStage.Read());
+                Assert.That(SceneManager.SetActiveScene(game), Is.True);
+                CheckRoundTrip(game, false);
+                CheckRoundTrip(game, true);
+            }));
+        }
+
+        public enum UntitledCase { Empty, Default, RenamedCamera, ExtraRoot, Dirty, GlobalLight }
+
+        [Test, Description("W36-01")]
+        public void RoundTripPreservesUntitledSceneEvenOnFailure([Values] UntitledCase scenario, [Values] bool fail)
+        {
+            // EditMode Runner の作業用 Scene に限って、旧 Single 分岐の「無題が1つ」を再現する。
+            // dirty だけで判断せず、名前変更やルート追加が既にあれば置き換える前に止める。
+            var initial = SceneManager.GetActiveScene();
+            Assert.That(SceneManager.sceneCount, Is.EqualTo(1));
+            Assert.That(initial.path, Is.Empty);
+            Assert.That(initial.isDirty, Is.False);
+            var initialRoots = initial.GetRootGameObjects();
+            Assert.That(initialRoots.Length, Is.LessThanOrEqualTo(2));
+            foreach (var root in initialRoots)
+            {
+                Assert.That(root.transform.childCount, Is.Zero);
+                Assert.That(root.name == "Main Camera" && root.GetComponent<Camera>() != null ||
+                            root.name == "Directional Light" && root.GetComponent<Light>() != null ||
+                            root.name == "Global Light 2D" && root.GetComponent<Light2DBase>() != null,
+                    Is.True, root.name);
+            }
+            var setup = scenario == UntitledCase.Empty || scenario == UntitledCase.GlobalLight
+                ? NewSceneSetup.EmptyScene : NewSceneSetup.DefaultGameObjects;
+            var original = EditorSceneManager.NewScene(setup, NewSceneMode.Single);
+            try
+            {
+                int rootCount = original.rootCount;
+                switch (scenario)
+                {
+                    case UntitledCase.Empty:
+                        Assert.That(rootCount, Is.Zero);
+                        break;
+                    case UntitledCase.Default:
+                        foreach (var root in original.GetRootGameObjects())
+                        {
+                            string light3D = root.TryGetComponent<Light>(out var light) ? light.type.ToString() : "none";
+                            TestContext.WriteLine($"{root.name} / Light={light3D} / " +
+                                $"Light2D={root.GetComponent<Light2DBase>() != null}");
+                        }
+                        break;
+                    case UntitledCase.RenamedCamera:
+                        original.GetRootGameObjects().Single(r => r.GetComponent<Camera>() != null).name = "変更したカメラ";
+                        break;
+                    case UntitledCase.ExtraRoot:
+                        new GameObject("追加したルート");
+                        Assert.That(original.rootCount, Is.EqualTo(rootCount + 1));
+                        break;
+                    case UntitledCase.Dirty:
+                        new GameObject("未保存のルート");
+                        EditorSceneManager.MarkSceneDirty(original);
+                        break;
+                    case UntitledCase.GlobalLight:
+                        AddGlobalLightOnDefaultLayer();
+                        EditorSceneManager.MarkSceneDirty(original);
+                        break;
+                }
+                Assert.That(SceneManager.sceneCount, Is.EqualTo(1));
+                Assert.That(original.path, Is.Empty);
+                bool dirty = scenario == UntitledCase.Dirty || scenario == UntitledCase.GlobalLight;
+                Assert.That(original.isDirty, Is.EqualTo(dirty));
+                CheckRoundTrip(original, fail);
+            }
+            finally
+            {
+                if (SceneManager.sceneCount == 1 && SceneManager.GetActiveScene() == original)
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+        }
+
+        static void AddGlobalLightOnDefaultLayer()
+        {
+            // テスト asmdef に URP 参照を追加せず、Game と Default だけが重なる条件を作る。
+            var root = new GameObject("Default の Global Light 2D");
+            root.SetActive(false);
+            var type = TypeCache.GetTypesDerivedFrom<Light2DBase>()
+                .Single(t => t.FullName == "UnityEngine.Rendering.Universal.Light2D");
+            using var light = new SerializedObject(root.AddComponent(type));
+            light.FindProperty("m_LightType").intValue = 4;
+            light.FindProperty("m_BlendStyleIndex").intValue = 0;
+            var layers = light.FindProperty("m_ApplyToSortingLayers");
+            layers.arraySize = 1;
+            layers.GetArrayElementAtIndex(0).intValue = SortingLayer.NameToID("Default");
+            light.ApplyModifiedPropertiesWithoutUndo();
+            root.SetActive(true);
         }
 
         [TestCase(false, false), TestCase(false, true)]
@@ -80,12 +162,19 @@ namespace Hackathon26Win07.Tests.EditMode
                     new GameObject("未保存のルート");
                     EditorSceneManager.MarkSceneDirty(original);
                 }
-                string path = original.path;
-                int count = SceneManager.sceneCount;
-                var roots = original.GetRootGameObjects();
                 Assert.That(original.isDirty, Is.EqualTo(dirty));
+                CheckRoundTrip(original, fail);
+            });
+        }
+
+        static void CheckRoundTrip(Scene original, bool fail)
+        {
+            Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(original));
+            AssertPreserved(original, () =>
+            {
                 void BeforeSave(Scene copy)
                 {
+                    Assert.That(original.IsValid() && original.isLoaded, Is.True);
                     Assert.That(copy, Is.Not.EqualTo(original));
                     Assert.That(copy.path, Does.StartWith("Assets/Tests/EditMode/W36_Production_"));
                     if (fail) throw new InvalidOperationException("複製の保存前に中断");
@@ -97,13 +186,34 @@ namespace Hackathon26Win07.Tests.EditMode
                     Assert.That(error.Message, Is.EqualTo("複製の保存前に中断"));
                 }
                 else W36ProductionStage.CheckRoundTrip(BeforeSave);
-
-                Assert.That(SceneManager.sceneCount, Is.EqualTo(count));
-                Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(original));
-                Assert.That(original.path, Is.EqualTo(path));
-                Assert.That(original.GetRootGameObjects(), Is.EqualTo(roots));
-                Assert.That(original.isDirty, Is.EqualTo(dirty));
             });
+        }
+
+        static void AssertPreserved(Scene original, Action run)
+        {
+            int count = SceneManager.sceneCount;
+            var active = SceneManager.GetActiveScene();
+            string path = original.path;
+            bool dirty = original.isDirty;
+            var roots = original.GetRootGameObjects();
+            var names = roots.Select(root => root.name).ToArray();
+            var bytes = path == "" ? null : File.ReadAllBytes(path);
+
+            run();
+
+            Assert.That(SceneManager.sceneCount, Is.EqualTo(count));
+            Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(active));
+            Assert.That(original.IsValid() && original.isLoaded, Is.True);
+            Assert.That(original.path, Is.EqualTo(path));
+            Assert.That(original.isDirty, Is.EqualTo(dirty));
+            var restored = original.GetRootGameObjects();
+            Assert.That(restored.Length, Is.EqualTo(roots.Length));
+            for (int i = 0; i < roots.Length; i++)
+            {
+                Assert.That(restored[i], Is.SameAs(roots[i]), names[i]);
+                Assert.That(restored[i].name, Is.EqualTo(names[i]));
+            }
+            if (bytes != null) Assert.That(File.ReadAllBytes(path).SequenceEqual(bytes), Is.True, path);
         }
 
         static IEnumerable<TestCaseData> PortCases() => W36LayoutHitShapeTests.MakePortCases("W36-02_本番");

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Hackathon26Win07.Game.Core;
@@ -10,6 +11,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.U2D;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
@@ -47,15 +49,15 @@ namespace Hackathon26Win07.Tests.EditMode
                 Prefab("fallingPrefab", fallingPath), layout.PortShape });
         }
 
-        // Single は batchmode 起動直後の未編集の無題 Scene だけ。保存済みの Scene は
-        // dirty でも開いたままにし、既に開いていた Game は借りるだけにする。
+        // 無題で dirty でなくても、スクリプトで変更したオブジェクトがあり得る。
+        // 元の Scene はすべて開いたままにし、既に開いていた Game は借りるだけにする。
         internal static void WithGame(Action<Scene> inspect)
         {
             var original = SceneManager.GetActiveScene();
             var scenes = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt)
-                .Select(s => (Scene: s, Path: s.path, Dirty: s.isDirty, Loaded: s.isLoaded)).ToArray();
-            bool single = scenes.Length == 1 && original.path == "" && !original.isDirty;
-            int roots = original.rootCount;
+                .Select(s => (Scene: s, Path: s.path, Dirty: s.isDirty, Loaded: s.isLoaded,
+                    Roots: s.isLoaded ? s.GetRootGameObjects().Select(r => (Root: r, Name: r.name)).ToArray() : null))
+                .ToArray();
             var game = SceneManager.GetSceneByPath(GamePath);
             bool borrowed = game.IsValid();
             if (borrowed)
@@ -63,12 +65,13 @@ namespace Hackathon26Win07.Tests.EditMode
 
             var paths = new[] { GamePath, BugPath, FallingPath }
                 .Concat(ContentFiles.All.Select(name => $"{ContentFiles.ResourcesDirectory}/{name}"));
-            var files = paths.SelectMany(p => new[] { p, p + ".meta" }).ToDictionary(p => p, File.ReadAllBytes);
+            var files = paths.SelectMany(p => new[] { p, p + ".meta" })
+                .Concat(scenes.Select(s => s.Path).Where(File.Exists)).Distinct()
+                .ToDictionary(p => p, File.ReadAllBytes);
             CheckCleanPrefabs();
             try
             {
-                if (!borrowed)
-                    game = EditorSceneManager.OpenScene(GamePath, single ? OpenSceneMode.Single : OpenSceneMode.Additive);
+                if (!borrowed) game = OpenGameOrCopy(GamePath);
                 Assert.That(game.path, Is.EqualTo(GamePath));
                 Assert.That(game.isDirty, Is.False, GamePath);
                 inspect(game);
@@ -81,34 +84,64 @@ namespace Hackathon26Win07.Tests.EditMode
                 }
                 finally
                 {
-                    if (single && (!original.IsValid() || !original.isLoaded))
-                    {
-                        var setup = roots == 0 ? NewSceneSetup.EmptyScene : NewSceneSetup.DefaultGameObjects;
-                        EditorSceneManager.NewScene(setup, NewSceneMode.Single);
-                    }
-                    else if (!single)
-                    {
-                        if (!borrowed && game.IsValid() && game.isLoaded && game.path == GamePath)
-                            Assert.That(EditorSceneManager.CloseScene(game, true), Is.True);
-                        if (SceneManager.GetActiveScene() != original)
-                            Assert.That(SceneManager.SetActiveScene(original), Is.True);
-                    }
+                    if (!borrowed && game.IsValid() && game.isLoaded && game.path == GamePath)
+                        Assert.That(EditorSceneManager.CloseScene(game, true), Is.True);
+                    if (SceneManager.GetActiveScene() != original)
+                        Assert.That(SceneManager.SetActiveScene(original), Is.True);
                 }
                 Assert.That(SceneManager.sceneCount, Is.EqualTo(scenes.Length));
-                if (single) Assert.That(SceneManager.GetActiveScene().rootCount, Is.EqualTo(roots));
-                else Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(original));
+                Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(original));
                 for (int i = 0; i < scenes.Length; i++)
                 {
                     var current = SceneManager.GetSceneAt(i);
-                    if (!single) Assert.That(current, Is.EqualTo(scenes[i].Scene));
+                    Assert.That(current, Is.EqualTo(scenes[i].Scene));
                     Assert.That(current.path, Is.EqualTo(scenes[i].Path));
                     Assert.That(current.isDirty, Is.EqualTo(scenes[i].Dirty), current.path);
                     Assert.That(current.isLoaded, Is.EqualTo(scenes[i].Loaded), current.path);
+                    if (!current.isLoaded) continue;
+                    var roots = current.GetRootGameObjects();
+                    Assert.That(roots.Length, Is.EqualTo(scenes[i].Roots.Length), current.path);
+                    for (int j = 0; j < roots.Length; j++)
+                    {
+                        var expected = scenes[i].Roots[j];
+                        Assert.That(roots[j], Is.SameAs(expected.Root), expected.Name);
+                        Assert.That(roots[j].name, Is.EqualTo(expected.Name), current.path);
+                    }
                 }
                 CheckCleanPrefabs();
                 foreach (var file in files)
                     Assert.That(File.ReadAllBytes(file.Key).SequenceEqual(file.Value), Is.True, file.Key);
             }
+        }
+
+        static Scene OpenGameOrCopy(string path)
+        {
+            // URP 17.3 の Light2DManager は、登録時に同じスタイルの Global が
+            // 重なるレイヤーごとに一度だけ報告する。複製を開く時点では Game も登録済み。
+            var occupied = new HashSet<int>();
+            var lights = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt)
+                .Where(s => s.isLoaded).SelectMany(s => s.GetRootGameObjects())
+                .SelectMany(root => root.GetComponentsInChildren<Light2DBase>());
+            foreach (var light in lights)
+            {
+                if (!light.isActiveAndEnabled ||
+                    PrefabStageUtility.GetPrefabStage(light.gameObject) != PrefabStageUtility.GetCurrentPrefabStage())
+                    continue;
+                using var data = new SerializedObject(light);
+                const int global = 4;
+                if (data.FindProperty("m_LightType").intValue != global ||
+                    data.FindProperty("m_BlendStyleIndex").intValue != 0) continue;
+                var layers = data.FindProperty("m_ApplyToSortingLayers");
+                for (int i = 0; i < layers.arraySize; i++)
+                    occupied.Add(layers.GetArrayElementAtIndex(i).intValue);
+            }
+
+            // Game.unity の Global Light 2D の対象順。既存の 3D Light は重複に含めない。
+            foreach (var layer in new[] { "Default", "Field", "Entity", "Effect", "UI" })
+                if (occupied.Contains(SortingLayer.NameToID(layer)))
+                    LogAssert.Expect(LogType.Error,
+                        $"More than one global light on layer {layer} for light blend style index 0");
+            return EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
         }
 
         static void CheckCleanPrefabs()
@@ -153,12 +186,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
                     void OpenCopy()
                     {
-                        // 借用中の Game も開いたままにするため、複製の Light2D が有効になるたびに
-                        // URP が報告する同一ブレンドスタイルの重複だけを、レイヤー順に検証する。
-                        foreach (var layer in new[] { "Default", "Field", "Entity", "Effect", "UI" })
-                            LogAssert.Expect(LogType.Error,
-                                $"More than one global light on layer {layer} for light blend style index 0");
-                        copy = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+                        copy = OpenGameOrCopy(scenePath);
                         Assert.That(copy.path, Is.EqualTo(scenePath));
                         Assert.That(copy, Is.Not.EqualTo(game));
                     }
