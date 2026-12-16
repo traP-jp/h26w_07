@@ -197,8 +197,10 @@ namespace Hackathon26Win07.EditorTools
             return !known || shown.SlotId != view.SlotId || !HasChildren(view);
         }
 
+        // 絵の SpriteRenderer は __visual の下の __art にあるので、__art だけが消えた View も作り直す
         static bool HasChildren(EntityView view) =>
-            view.transform.Find(EntityView.VisualName) != null && view.transform.Find(EntityView.ShadowName) != null;
+            view.transform.Find(EntityView.VisualName + "/" + EntityView.ArtName) != null &&
+            view.transform.Find(EntityView.ShadowName) != null;
 
         static bool HasAllPorts(StageLayout layout) =>
             Ports.TryGetValue(layout, out var ports) && ports.Length == layout.Ports.Count &&

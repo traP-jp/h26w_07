@@ -581,6 +581,25 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Shadow(oil).enabled, Is.False);
         }
 
+        // 絵の SpriteRenderer は __visual の下の __art にある。__art だけが消えても「表示済み」のままにしない
+        [Test, Description("B14-34")]
+        public void 絵の部品だけが消えたViewは更新で作り直す()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+            Assert.That(EditorPreview.IsStale(), Is.False, "前提: 表示した直後は更新の必要が無い");
+            Object.DestroyImmediate(Visual(pot).Find(EntityView.ArtName).gameObject);
+
+            Assert.That(EditorPreview.IsStale(), Is.True);
+            EditorPreview.Refresh();
+
+            Assert.That(EditorPreview.IsStale(), Is.False);
+            Assert.That(Art(pot).sprite, Is.Not.Null);
+            pot.transform.position = Sample.ToWorld(new Vector2(1f, 5f));
+            Assert.DoesNotThrow(() => EditorPreview.UpdatePlacements());
+            AssertDistortion(pot, Sample.Distortion(new Vector2(1f, 5f)));
+        }
+
         [Test, Description("B14-25")]
         public void Prefabのインスタンスの変更点にプレビューの子が混ざらない()
         {
