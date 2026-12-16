@@ -32,6 +32,6 @@ joystick = usb_hid.Device(
     report_ids=(4,), in_report_lengths=(5,), out_report_lengths=(0,),
 )
 usb_hid.enable((
-    usb_hid.Device.KEYBOARD, usb_hid.Device.MOUSE,
-    usb_hid.Device.CONSUMER_CONTROL, joystick,
+    joystick, usb_hid.Device.KEYBOARD, usb_hid.Device.MOUSE,
+    usb_hid.Device.CONSUMER_CONTROL,
 ))
