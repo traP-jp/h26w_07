@@ -22,6 +22,16 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test, Description("W36-01")]
         public void ReloadsD09LayoutAndAllFiveShapes()
         {
+            CheckLayout(stage);
+            Assert.That(stage.Shapes.Port.Radius, Is.EqualTo(.25f));
+            Assert.That(stage.Shapes.Pot.Radius, Is.EqualTo(.5f));
+            Assert.That(stage.Shapes.Fire.Offset, Is.EqualTo(new Vec2(0, .25f)));
+            Assert.That(stage.Shapes.Bug.Size, Is.EqualTo(new Vec2(.5f, .25f)));
+            Assert.That(stage.Shapes.Falling.Offset, Is.EqualTo(new Vec2(.25f, 0)));
+        }
+
+        internal static void CheckLayout(W36StageFixture stage)
+        {
             Assert.That(stage.Layout.Spawns[SpawnIds.Pot], Is.EqualTo(new Vec2(5, 3)));
             Assert.That(stage.Layout.Spawns[SpawnIds.Fire], Is.EqualTo(new Vec2(7, 3)));
             Assert.That(stage.Layout.MovableArea, Is.EqualTo(new[]
@@ -33,11 +43,6 @@ namespace Hackathon26Win07.Tests.EditMode
                 new Vec2(0, 5), new Vec2(0, 3), new Vec2(0, 1),
                 new Vec2(12, 5), new Vec2(12, 3), new Vec2(12, 1)
             }));
-            Assert.That(stage.Shapes.Port.Radius, Is.EqualTo(.25f));
-            Assert.That(stage.Shapes.Pot.Radius, Is.EqualTo(.5f));
-            Assert.That(stage.Shapes.Fire.Offset, Is.EqualTo(new Vec2(0, .25f)));
-            Assert.That(stage.Shapes.Bug.Size, Is.EqualTo(new Vec2(.5f, .25f)));
-            Assert.That(stage.Shapes.Falling.Offset, Is.EqualTo(new Vec2(.25f, 0)));
         }
 
         [Test, Description("W36-01")]
@@ -147,7 +152,9 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(error.Message, Does.Contain(reason));
         }
 
-        static IEnumerable<TestCaseData> PortCases()
+        static IEnumerable<TestCaseData> PortCases() => MakePortCases("W36-02");
+
+        internal static IEnumerable<TestCaseData> MakePortCases(string prefix)
         {
             string[] names = { "左奥", "左中央", "左手前", "右奥", "右中央", "右手前" };
             foreach (var (seed, pickup, delivery) in new[] { (69, 0, 5), (41, 1, 3), (1, 2, 4) })
@@ -155,7 +162,7 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 TestCaseData Case(string label, int actual, float gap, bool interact, bool succeeds) =>
                     new TestCaseData(seed, pickup, delivery, actual, gap, interact, succeeds)
-                        .SetName($"W36-02_{names[port]}_{label}");
+                        .SetName($"{prefix}_{names[port]}_{label}");
                 yield return Case("外側", port, .01f, true, false);
                 yield return Case("境界", port, 0, true, true);
                 yield return Case("重なり", port, -.01f, true, true);
@@ -168,6 +175,10 @@ namespace Hackathon26Win07.Tests.EditMode
 
         [TestCaseSource(nameof(PortCases)), Description("W36-02")]
         public void OnlyTheRequestedPortAcceptsAnInteraction(int seed, int pickup, int delivery, int actual,
+            float gap, bool interact, bool succeeds) =>
+            CheckPort(stage, seed, pickup, delivery, actual, gap, interact, succeeds);
+
+        internal static void CheckPort(W36StageFixture stage, int seed, int pickup, int delivery, int actual,
             float gap, bool interact, bool succeeds)
         {
             var trial = new W36Trial(stage, seed);
@@ -177,7 +188,7 @@ namespace Hackathon26Win07.Tests.EditMode
             if (delivering)
             {
                 trial.Pickup();
-                CookForDelivery(trial);
+                CookForDelivery(stage, trial);
             }
             else
             {
@@ -220,7 +231,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 Is.EqualTo(before.Statistics.SuccessCount + (succeeds && delivering ? 1 : 0)), context);
         }
 
-        void CookForDelivery(W36Trial trial)
+        static void CookForDelivery(W36StageFixture stage, W36Trial trial)
         {
             trial.MoveTo(trial.State.Pot.Position, fire: true);
             var order = trial.State.Order;
@@ -256,10 +267,17 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(result.State.Statistics.Score, Is.Zero, trial.Context);
         }
 
-        [TestCase(0, true), TestCase(1, true), TestCase(2, true), TestCase(3, true)]
-        [TestCase(0, false), TestCase(1, false), TestCase(2, false), TestCase(3, false)]
-        [Description("W36-02")]
-        public void PotAndFireCanLeaveTheSameCornerOrEdge(int index, bool corner)
+        internal static IEnumerable<TestCaseData> EdgeCases()
+        {
+            foreach (bool corner in new[] { true, false })
+            for (int i = 0; i < 4; i++)
+                yield return new TestCaseData(i, corner);
+        }
+
+        [TestCaseSource(nameof(EdgeCases)), Description("W36-02")]
+        public void PotAndFireCanLeaveTheSameCornerOrEdge(int index, bool corner) => CheckEdge(stage, index, corner);
+
+        internal static void CheckEdge(W36StageFixture stage, int index, bool corner)
         {
             var trial = new W36Trial(stage, 1);
             var area = stage.Layout.MovableArea;
