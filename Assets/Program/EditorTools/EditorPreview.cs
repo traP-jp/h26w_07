@@ -127,7 +127,7 @@ namespace Hackathon26Win07.EditorTools
             foreach (var pair in ShownViews)
             {
                 var (view, shown) = (pair.Key, pair.Value);
-                if (view == null) continue;
+                if (view == null || !view.HasPreviewParts) continue;
                 if (!shown.IsPort) changed |= PlaceView(view, shown);
                 else if (shown.Layout != null && shown.PortIndex < shown.Layout.Ports.Count) changed |= PlacePort(view, shown);
             }
@@ -194,17 +194,12 @@ namespace Hackathon26Win07.EditorTools
         {
             bool known = ShownViews.TryGetValue(view, out var shown);
             if (string.IsNullOrEmpty(view.SlotId)) return known;
-            return !known || shown.SlotId != view.SlotId || !HasChildren(view);
+            return !known || shown.SlotId != view.SlotId || !view.HasPreviewParts;
         }
-
-        // 絵の SpriteRenderer は __visual の下の __art に、中身は __art の下の __content にあるので、どちらか1つだけが消えた View も作り直す
-        static bool HasChildren(EntityView view) =>
-            view.transform.Find(EntityView.VisualName + "/" + EntityView.ArtName + "/" + EntityView.ContentName) != null &&
-            view.transform.Find(EntityView.ShadowName) != null;
 
         static bool HasAllPorts(StageLayout layout) =>
             Ports.TryGetValue(layout, out var ports) && ports.Length == layout.Ports.Count &&
-            ports.All(port => port != null && HasChildren(port));
+            ports.All(port => port != null && port.HasPreviewParts);
 
         // 編集中の内容を、実行時と同じ検証と変換に通す。読めなければ、最後に読めた内容を使い続ける
         static void ReadCatalog()
@@ -243,7 +238,7 @@ namespace Hackathon26Win07.EditorTools
         static void Show(EntityView view, Shown shown)
         {
             // 片方だけ残っていると EntityView が作り直せないので、そろえて作り直させる
-            if (!HasChildren(view)) RemoveChildren(view.transform);
+            if (!view.HasPreviewParts) RemoveChildren(view.transform);
             var slotId = view.SlotId;
             var layer = SortingLayers.ForSlot(slotId);
             if (catalog.Slots.TryGetValue(slotId, out var slot))
@@ -256,34 +251,23 @@ namespace Hackathon26Win07.EditorTools
                 Warn(Warned, $"{view.name}: visuals.json にスロット {slotId} がありません");
                 view.Show(new EntityVisual(null, 1f, Vector2.zero, 0f, layer));
             }
-            foreach (var child in view.GetComponentsInChildren<Transform>(true))
-                if (IsPreviewChild(child.name)) KeepUnsaved(child.gameObject);
             shown.Transform = view.transform;
             shown.SlotId = slotId;
             shown.Placed = false;
             ShownViews[view] = shown;
         }
 
-        static bool IsPreviewChild(string name) => name == EntityView.VisualName || name == EntityView.ArtName ||
-            name == EntityView.ContentName || name == EntityView.ShadowName;
-
-        // GameObject の複製などで目印が落ちた子が、シーンに保存されるのを防ぐ
-        static void KeepUnsaved(GameObject target)
-        {
-            if ((target.hideFlags & PreviewFlags) != PreviewFlags) target.hideFlags |= PreviewFlags;
-        }
-
         // 受け渡し口の絵を、今の数で作り直す。複製で残った、記録に無い絵もここで消す
         static void CreatePorts(StageLayout layout)
         {
             RemovePorts(layout);
-            foreach (var child in layout.transform.Cast<Transform>().ToList())
-                if (IsGeneratedPort(child.gameObject)) Object.DestroyImmediate(child.gameObject);
+            RemoveChildren(layout.transform, portsOnly: true);
 
             var ports = new EntityView[layout.Ports.Count];
             for (int i = 0; i < ports.Length; i++)
             {
                 var instance = EditorUtility.CreateGameObjectWithHideFlags(PortPrefix + i, PreviewFlags, typeof(EntityView));
+                instance.AddComponent<PreviewPart>().IsPort = true;
                 instance.transform.SetParent(layout.transform, false);
                 ports[i] = instance.GetComponent<EntityView>();
                 ports[i].SlotId = GameSlotIds.Port;
@@ -293,16 +277,6 @@ namespace Hackathon26Win07.EditorTools
             }
             Ports[layout] = ports;
         }
-
-        // CreatePorts が作った絵か。StageLayout の下に手で置いた物を消さないように、名前だけでは決めない。
-        // 名前が __port で始まる View には Show を呼ばない（CollectViews）ので、手で置いた物に画像と影の子は付かない。
-        // 別の名前で表示した後に改名した View には付いているが、記録に残っているので見分けられる（自分の絵は RemovePorts が先に外す）。
-        // hideFlags は複製の方法によって外れるので、見分けるのに使わない
-        static bool IsGeneratedPort(GameObject target) =>
-            target.name.Length > PortPrefix.Length && target.name.StartsWith(PortPrefix, StringComparison.Ordinal) &&
-            target.name.Skip(PortPrefix.Length).All(c => c >= '0' && c <= '9') &&
-            target.TryGetComponent<EntityView>(out var view) && view.SlotId == GameSlotIds.Port &&
-            HasChildren(view) && !ShownViews.ContainsKey(view);
 
         static void RemovePorts(StageLayout layout)
         {
@@ -417,12 +391,13 @@ namespace Hackathon26Win07.EditorTools
             if (target != null) RemoveChildren(target);
         }
 
-        static void RemoveChildren(Transform target)
+        static void RemoveChildren(Transform target, bool portsOnly = false)
         {
-            foreach (var name in new[] { EntityView.VisualName, EntityView.ShadowName })
+            for (int i = target.childCount - 1; i >= 0; i--)
             {
-                var child = target.Find(name);
-                if (child != null) Object.DestroyImmediate(child.gameObject);
+                var child = target.GetChild(i);
+                if (child.TryGetComponent<PreviewPart>(out var part) && part.IsPort == portsOnly)
+                    Object.DestroyImmediate(child.gameObject);
             }
         }
 
