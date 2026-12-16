@@ -502,11 +502,23 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(SceneVisibilityManager.instance.IsPickingDisabled(layout.gameObject, false), Is.False);
         }
 
-        [Test, Description("B14-36")]
-        public void 口の数を変えた後にUndoとRedoで絵も追従する()
+        [UnityTest, Description("B14-36")]
+        public IEnumerator 口数をUndoしても次の更新やRedoまで口の絵を選択できない()
         {
             var layout = PlaceLayout();
+            void AssertPicking(int count, string step)
+            {
+                var ports = EditorPreview.PortsOf(layout);
+                Assert.That(ports.Count, Is.EqualTo(count), step);
+                var targets = ports.SelectMany(port => port.GetComponentsInChildren<Transform>(true)).ToArray();
+                Assert.That(targets.Length, Is.EqualTo(count * 5), step);
+                foreach (var t in targets)
+                    Assert.That(SceneVisibilityManager.instance.IsPickingDisabled(t.gameObject, false), Is.True,
+                        $"{step}: {t.name}");
+            }
+
             EditorPreview.Refresh();
+            AssertPicking(6, "初回");
             Undo.IncrementCurrentGroup();
             using var serialized = new SerializedObject(layout);
             serialized.FindProperty("ports").arraySize = 4;
@@ -514,16 +526,24 @@ namespace Hackathon26Win07.Tests.EditMode
             Undo.FlushUndoRecordObjects();
             Undo.IncrementCurrentGroup();
             EditorPreview.Refresh();
-            Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(4));
+            AssertPicking(4, "口数変更後");
 
             Undo.PerformUndo();
-            EditorPreview.Refresh();
-            Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(6));
+            AssertPicking(4, "Undo 直後");
             Assert.That(layout.Ports.Count, Is.EqualTo(6));
+            // バッチモードでは Scene ビューの再描画が来ないため、OnSceneGUI と同じ遅延更新を予約する。
+            if (EditorPreview.IsStale()) EditorPreview.Schedule();
+            var deadline = After(MaxWaitSeconds);
+            while (EditorPreview.PortsOf(layout).Count != 6 && Before(deadline)) yield return null;
+            AssertPicking(6, "Undo の次の更新後");
+
             Undo.PerformRedo();
-            EditorPreview.Refresh();
-            Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(4));
+            AssertPicking(6, "Redo 直後");
             Assert.That(layout.Ports.Count, Is.EqualTo(4));
+            if (EditorPreview.IsStale()) EditorPreview.Schedule();
+            deadline = After(MaxWaitSeconds);
+            while (EditorPreview.PortsOf(layout).Count != 4 && Before(deadline)) yield return null;
+            AssertPicking(4, "Redo の次の更新後");
         }
 
         [Test, Description("B14-14")]
