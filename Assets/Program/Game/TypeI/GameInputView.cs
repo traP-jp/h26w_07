@@ -87,7 +87,8 @@ namespace Hackathon26Win07.Game.TypeI
 
         void Forget(InputDevice device, InputDeviceChange change)
         {
-            if (change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
+            if (change == InputDeviceChange.HardReset ||
+                change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
                 change == InputDeviceChange.Added || change == InputDeviceChange.Reconnected)
                 reported.RemoveWhere(control => control.device == device);
         }
@@ -245,7 +246,8 @@ namespace Hackathon26Win07.Game.TypeI
         Vector2 lastPotMove;
         Vector2 lastFireMove;
         float? lastKnob;
-        // この更新でホイールから最後に読んだ累積値。OnAfterUpdate で1回だけ流す。
+        // scroll の累積値はマウスごとに更新の先頭でゼロに戻る。
+        readonly Dictionary<InputControl, float> wheelTotals = new Dictionary<InputControl, float>();
         float pendingWheel;
         bool enabled;
         bool disposed;
@@ -313,6 +315,7 @@ namespace Hackathon26Win07.Game.TypeI
             interact.performed += onInteract;
             togglePause.performed += onTogglePause;
             wheel.performed += onWheel;
+            fireMove.performed += RememberArrowDevice;
             InputSystem.onEvent += onEvent;
             InputSystem.onDeviceChange += onDeviceChange;
             InputSystem.onAfterUpdate += onAfterUpdate;
@@ -341,10 +344,12 @@ namespace Hackathon26Win07.Game.TypeI
             InputSystem.onDeviceChange -= onDeviceChange;
             InputSystem.onEvent -= onEvent;
             wheel.performed -= onWheel;
+            fireMove.performed -= RememberArrowDevice;
             togglePause.performed -= onTogglePause;
             interact.performed -= onInteract;
 
             reportedKnobDevices.Clear();
+            wheelTotals.Clear();
             pendingWheel = 0;
             // 前回の値は Handler に最後に送った値のまま残す。止めている間に離した方向や外したつまみは、
             // 有効化し直した後の最初の更新で、今の値との差として送る。
@@ -379,12 +384,19 @@ namespace Hackathon26Win07.Game.TypeI
             pressed.OnNext(Unit.Default);
         }
 
-        // マウスの scroll は更新の中で報告のたびに足し込まれる累積値で、performed のたびにその時点の累積が読める。
-        // 間にほかの機器の報告が挟まると報告が1つにまとめられず performed が複数回になるので、
-        // ここでは流さず最後の値だけ覚え（0 でも上書き）、更新の最後に1回だけ流す。
+        // 切断前の累積分を引くため、つまみ優先中も直前の値だけは覚える。
         void OnWheel(InputAction.CallbackContext context)
         {
-            pendingWheel = context.ReadValue<float>();
+            var total = context.ReadValue<float>();
+            wheelTotals.TryGetValue(context.control, out var previous);
+            wheelTotals[context.control] = total;
+            if (reportedKnobDevices.Count == 0) pendingWheel += total - previous;
+        }
+
+        // 機器の取り外しで activeControl が再解決される前に、同じ更新内の初押下も記録する。
+        void RememberArrowDevice(InputAction.CallbackContext context)
+        {
+            lastArrowDevice = context.control.device as Keyboard;
         }
 
         void OnDeviceChange(InputDevice device, InputDeviceChange change)
@@ -401,7 +413,9 @@ namespace Hackathon26Win07.Game.TypeI
                 blockLeft = disconnectedArrows.leftArrowKey.isPressed;
                 blockRight = disconnectedArrows.rightArrowKey.isPressed;
             }
-            if (change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
+            // HardReset で書かれた既定の中央は、新しい位置の報告ではない。
+            if (change == InputDeviceChange.HardReset ||
+                change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
                 change == InputDeviceChange.Added || change == InputDeviceChange.Reconnected)
                 reportedKnobDevices.Remove(device);
         }
@@ -409,7 +423,11 @@ namespace Hackathon26Win07.Game.TypeI
         void OnEvent(InputEventPtr eventPtr, InputDevice device)
         {
             if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
-            if (ContainsKnobValue(eventPtr, device)) reportedKnobDevices.Add(device);
+            if (ContainsKnobValue(eventPtr, device))
+            {
+                reportedKnobDevices.Add(device);
+                pendingWheel = 0;
+            }
         }
 
         // 方向とつまみは State なので、更新のたびに今の値を読み、変わったときだけ流す。
@@ -423,19 +441,17 @@ namespace Hackathon26Win07.Game.TypeI
             Publish(potMove.ReadValue<Vector2>(), ref lastPotMove, potMoved);
             Publish(ReadFireMove(), ref lastFireMove, fireMoved);
 
-            if (pendingWheel != 0)
-            {
-                var delta = pendingWheel;
-                pendingWheel = 0;
-                wheelTurned.OnNext(delta);
-            }
-
+            // 切断後に届いた差分は、Handler の絶対指定を解除してから渡す。
+            wheelTotals.Clear();
             float? position = ReadKnob();
             if (position != lastKnob)
             {
                 lastKnob = position;
                 knobChanged.OnNext(position);
             }
+            var delta = pendingWheel;
+            pendingWheel = 0;
+            if (!position.HasValue && delta != 0) wheelTurned.OnNext(delta);
         }
 
         Vector2 ReadFireMove()

@@ -96,6 +96,138 @@ namespace Hackathon26Win07.Tests.EditMode
             }
         }
 
+        static void QueueRemoval(InputDevice device)
+        {
+            var removal = DeviceRemoveEvent.Create(device.deviceId);
+            InputSystem.QueueEvent(ref removal);
+        }
+
+        [TestCase(0, -2)]
+        [TestCase(2, 0)]
+        [TestCase(2, -2)]
+        [TestCase(1, 2)]
+        public void H01_同じ更新でも切断後のホイールだけを火力に加える(int before, int after)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var game = new GameInputHandlerTests.RecordingGame();
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var presenter = new GameInputPresenter(view, game.Handler);
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var pico = AddPico();
+            presenter.Start();
+            Report(pico, 3276);
+            Assert.That(game.Targets[0], Is.EqualTo(0.8f).Within(Tolerance));
+
+            if (before != 0) QueueScroll(mouse, before);
+            QueueRemoval(pico);
+            if (after != 0) QueueScroll(mouse, after);
+            InputSystem.Update();
+            Assert.That(game.Targets, Has.Count.EqualTo(2));
+            Assert.That(game.Targets[1], Is.Null);
+            Assert.That(game.Deltas, Has.Count.EqualTo(after == 0 ? 0 : 1));
+            Assert.That(Sum(game.Deltas), Is.EqualTo(after * 0.05f).Within(Tolerance));
+            QueueScroll(mouse, -1);
+            InputSystem.Update();
+            Assert.That(Sum(game.Deltas), Is.EqualTo((after - 1) * 0.05f).Within(Tolerance));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void H01_初押下と切断が同じ更新でも切断前の矢印だけ保留する(bool pressFirst)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var pico = AddPico();
+            presenter.Start();
+            Report(pico, 3276);
+            if (!pressFirst) QueueRemoval(pico);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow, Key.W));
+            if (pressFirst) QueueRemoval(pico);
+            InputSystem.Update();
+            InputSystem.Update();
+            Assert.That(pico.added, Is.False);
+            Assert.That(keyboard.rightArrowKey.isPressed, Is.True);
+            AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+            var right = new Vector2F(1, 0);
+            if (pressFirst) AssertDirections(handler.FireMoves);
+            else AssertDirections(handler.FireMoves, right);
+            Release(keyboard.rightArrowKey);
+            Press(keyboard.rightArrowKey);
+            AssertDirections(handler.FireMoves, pressFirst ? new[] { right } : new[] { right, default, right });
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void H01_軸のリセット後は再報告まで既定の中央を採用しない(bool reenter)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            var pico = AddPico();
+            using var view = new GameInputView(Object.Instantiate(source), history);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            Report(pico, 3276);
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(0.8f).Within(Tolerance));
+            if (reenter) view.Disable();
+            InputSystem.ResetDevice(pico, alsoResetDontResetControls: true);
+            using var next = reenter ? new GameInputView(Object.Instantiate(source), history) : null;
+            using var again = reenter ? new GameInputPresenter(next, handler) : null;
+            again?.Start();
+            InputSystem.Update();
+            if (reenter) Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+            else
+            {
+                Assert.That(handler.KnobPositions, Has.Count.EqualTo(2));
+                Assert.That(handler.KnobPositions[1], Is.Null);
+            }
+            Report(pico, 0);
+            Assert.That(handler.KnobPositions[handler.KnobPositions.Count - 1], Is.Zero);
+        }
+
+        [Test]
+        public void H01_別のマウスの切断前の累積値を引かない()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var game = new GameInputHandlerTests.RecordingGame();
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var presenter = new GameInputPresenter(view, game.Handler);
+            var first = InputSystem.AddDevice<Mouse>();
+            var second = InputSystem.AddDevice<Mouse>();
+            var pico = AddPico();
+            presenter.Start();
+            Report(pico, 3276);
+            QueueScroll(first, 2);
+            QueueRemoval(pico);
+            QueueScroll(second, -1);
+            InputSystem.Update();
+            Assert.That(game.Deltas, Is.EqualTo(new[] { -0.05f }));
+        }
+
+        [Test]
+        public void H01_切断直後に別の軸が有効になれば未消費の差分は捨てる()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var game = new GameInputHandlerTests.RecordingGame();
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var presenter = new GameInputPresenter(view, game.Handler);
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var first = AddPico();
+            var second = AddPico();
+            presenter.Start();
+            Report(first, 3276);
+            QueueRemoval(first);
+            QueueScroll(mouse, -2);
+            Report(second, 1229);
+            Assert.That(game.Targets[1], Is.EqualTo(1229f / 4095f).Within(Tolerance));
+            Assert.That(game.Deltas, Is.Empty);
+            InputSystem.RemoveDevice(second);
+            InputSystem.Update();
+            Assert.That(game.Targets[2], Is.Null);
+            Assert.That(game.Deltas, Is.Empty);
+        }
+
         static int CountActionAssets() => Resources.FindObjectsOfTypeAll<InputActionAsset>().Length;
 
         static void QueueScroll(Mouse mouse, float y) =>
