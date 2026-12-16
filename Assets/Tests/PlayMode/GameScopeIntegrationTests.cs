@@ -41,6 +41,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             public readonly List<Guid> Begun = new List<Guid>();
             public readonly List<Guid> Ended = new List<Guid>();
             public int Starts;
+            public UniTaskCompletionSource<SceneTransitionResult> PendingStart;
+            public IInputSessionWriter InputWriter;
             public int Records;
             public int ResultScenes;
             public readonly Queue<SceneTransitionResult> Transitions = new();
@@ -68,7 +70,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             public UniTask<SceneTransitionResult> GoToStartAsync(CancellationToken ct)
             {
                 Starts++;
-                return UniTask.FromResult(SceneTransitionResult.Success);
+                return PendingStart?.Task ?? UniTask.FromResult(SceneTransitionResult.Success);
             }
 
             public UniTask<SceneTransitionResult> GoToResultAsync(CancellationToken ct)
@@ -137,8 +139,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             using (LifetimeScope.Enqueue(builder =>
             {
                 builder.RegisterInstance<IGameSessionRegistry>(root);
-                builder.RegisterInstance(root.Results).AsSelf().As<IGameResultSink>();
+                builder.RegisterInstance(root.Results).As<IGameResultSink, IResultTransitionRetry>();
                 builder.RegisterInstance<ISceneNavigator>(root);
+                if (root.InputWriter != null) builder.RegisterInstance<IInputSessionWriter>(root.InputWriter);
                 if (audio != null) builder.RegisterInstance<IAudioPlayer>(new AudioPlayer(audio));
                 if (content != null)
                 {
@@ -700,7 +703,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 using (LifetimeScope.Enqueue(builder =>
                 {
                     builder.RegisterInstance<IGameSessionRegistry>(root);
-                    builder.RegisterInstance(root.Results).AsSelf().As<IGameResultSink>();
+                    builder.RegisterInstance(root.Results).As<IGameResultSink, IResultTransitionRetry>();
                 }))
                     yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
 
@@ -710,7 +713,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 yield return null;
 
                 // 通常営業中の押下で遷移しない。終了 Tick は本番の Driver と GameOutput を通す。
-                Assert.That(Get<ResultApplication>(), Is.SameAs(root.Results));
+                Assert.That(Get<IResultTransitionRetry>(), Is.SameAs(root.Results));
                 int presses = 0;
                 using var subscription = Get<GameInputView>().Interacted.Subscribe(_ => presses++);
                 void Interact()
@@ -748,6 +751,65 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 if (scope) scope.Dispose();
                 InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
+        sealed class InputWriteProbe : IInputSessionWriter
+        {
+            public int Writes { get; private set; }
+            public void SetPotMove(Vector2F move) => Writes++;
+            public void SetFireMove(Vector2F move) => Writes++;
+            public void SetPowerTarget(float? target) => Writes++;
+            public void AddPowerDelta(float delta) => Writes++;
+            public void PressInteract() => Writes++;
+        }
+
+        [UnityTest]
+        public IEnumerator W33_途中退出の遷移待ちと失敗後は入力を書き込まず退出を再試行できる()
+        {
+            var fixture = new InputTestFixture();
+            fixture.Setup();
+            try
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                var writer = new InputWriteProbe();
+                root.InputWriter = writer;
+                root.PendingStart = new UniTaskCompletionSource<SceneTransitionResult>();
+                Build();
+                yield return null;
+
+                void Keys(params Key[] keys)
+                {
+                    InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
+                    InputSystem.Update();
+                }
+
+                Assert.That(Get<IInputSessionWriter>(), Is.SameAs(writer));
+                int before = writer.Writes;
+                Keys(Key.D);
+                Assert.That(writer.Writes, Is.GreaterThan(before));
+                var control = Get<IGameControl>();
+                control.Exit();
+                Assert.That(root.Starts, Is.EqualTo(1));
+                int atExit = writer.Writes;
+                Keys(Key.A, Key.LeftArrow, Key.LeftShift);
+                Assert.That(writer.Writes, Is.EqualTo(atExit), "遷移待ち");
+
+                LogAssert.Expect(LogType.Warning, "[Game] タイトル遷移は Failed です。再度退出できます。");
+                root.PendingStart.TrySetResult(SceneTransitionResult.Failed);
+                root.PendingStart = null;
+                yield return null;
+                Keys(Key.W, Key.RightArrow);
+                Assert.That(writer.Writes, Is.EqualTo(atExit), "遷移失敗後");
+                control.Exit();
+                Assert.That(root.Starts, Is.EqualTo(2));
+                Assert.That(root.Ended.Count, Is.EqualTo(1));
+            }
+            finally
+            {
+                root.PendingStart?.TrySetResult(SceneTransitionResult.Success);
+                if (scope) scope.Dispose();
+                fixture.TearDown();
             }
         }
 
