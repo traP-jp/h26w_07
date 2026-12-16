@@ -4,6 +4,7 @@ using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Result;
 using Hackathon26Win07.Settings;
 using Hackathon26Win07.Start;
 using NUnit.Framework;
@@ -17,7 +18,7 @@ using VContainer.Unity;
 
 namespace Hackathon26Win07.Tests.PlayMode
 {
-    // Startは実画面。Game・ResultはB10の仮画面と固定入力を使う。
+    // Start・Result は実画面、Game は B10 の仮画面と固定入力を使う。
     public sealed class StubRoundTripTests
     {
         [UnityTest]
@@ -84,7 +85,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return WaitForButton("resume");
             Click("resume");
             LogAssert.Expect(LogType.Log, "[B10] Status Finished");
-            yield return WaitForButton("return-start");
+            yield return WaitForResult();
             Assert.That(second == null, Is.True);
             Assert.That(query.TryGetLatest(out var result), Is.True);
             Assert.That(result.Result.Statistics.PlayedTicks, Is.EqualTo(10 * GameRules.TicksPerSecond));
@@ -92,7 +93,24 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(result.HighScore.Previous, Is.EqualTo(initialBest));
             Assert.That(score.Get(), Is.EqualTo(result.HighScore.Current));
 
-            Click("return-start");
+            var resultView = Object.FindFirstObjectByType<ResultView>();
+            var labels = resultView.GetComponentsInChildren<UnityEngine.UI.Text>();
+            string Value(string name)
+            {
+                var label = System.Array.Find(labels, text => text.name == name);
+                Assert.That(label, Is.Not.Null, $"ResultView に {name} が見つかりません。");
+                return label.text;
+            }
+            Assert.That(Value("Score"), Is.EqualTo(result.Result.Statistics.Score.ToString()));
+            Assert.That(Value("HighScore"), Is.EqualTo(result.HighScore.Current.ToString()));
+            var texts = root.Container.Resolve<IUiTextReader>();
+            Assert.That(Value("Title"), Is.EqualTo(texts.GetText(GameUiTextKeys.ResultTitle)));
+            Assert.That(Value("BackLabel"), Is.EqualTo(texts.GetText(GameUiTextKeys.ReturnToTitle)));
+            var back = resultView.GetComponentInChildren<UnityEngine.UI.Button>();
+            Assert.That(back.IsInteractable(), Is.True);
+            var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(back.gameObject, pointer,
+                UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
             yield return WaitForTitle();
             StartSceneTests.Click<StartView>("Play");
             yield return WaitForButton("pause");
@@ -128,6 +146,17 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var document = Object.FindFirstObjectByType<UIDocument>();
             return document == null ? null : document.rootVisualElement?.Q<Button>(name);
+        }
+
+        static IEnumerator WaitForResult()
+        {
+            float deadline = Time.realtimeSinceStartup + 30;
+            while (Object.FindFirstObjectByType<ResultView>() == null)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline), "結果画面が見つかりません。");
+                yield return null;
+            }
+            yield return null;
         }
 
         static IEnumerator WaitForButton(string name)
