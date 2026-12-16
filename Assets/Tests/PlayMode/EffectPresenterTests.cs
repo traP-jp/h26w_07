@@ -236,6 +236,29 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active.Any(e => e.SlotId == GameSlotIds.DishBurnt(dish)), Is.False);
         }
 
+        // 料理の絵は鍋と同じ範囲で書き出してある。演出の間に常設の鍋が動いても、もう1つの鍋が見えてはいけない
+        [Test]
+        public void W48_ハンバーグの完成と焦げの演出は鍋を見せず料理だけを残す()
+        {
+            const string hamburg = "hamburg_steak";
+            foreach (var (gameEvent, slotId) in new (GameEvent, string)[]
+            {
+                (new DishCompleted(1, hamburg, Point), GameSlotIds.DishDone(hamburg)),
+                (new DishFailed(2, hamburg, Point, DishFailureReason.Burn), GameSlotIds.DishBurnt(hamburg))
+            })
+            {
+                view.Clear();
+                Publish(gameEvent);
+
+                var entity = Active.Single();
+                var renderers = entity.GetComponentsInChildren<SpriteRenderer>();
+                Assert.That(entity.SlotId, Is.EqualTo(slotId));
+                Assert.That(renderers.Single(r => r.name == EntityView.ArtName).color.a, Is.EqualTo(0f), slotId + " の鍋の絵");
+                var food = renderers.Single(r => r.name == EntityView.ContentName);
+                Assert.That(food.enabled && food.color.a > 0f, Is.True, slotId + " の料理の絵");
+            }
+        }
+
         [Test]
         public void 工程変更は火力を指示しない()
         {
