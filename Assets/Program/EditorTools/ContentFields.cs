@@ -60,7 +60,7 @@ namespace Hackathon26Win07.EditorTools
         void Seconds(VisualElement parent, string key, string label, decimal value, Action<decimal> set)
         {
             // 秒は decimal のまま編集し、float を経由して Tick 境界をずらさない。
-            var field = new TextField(label) { name = key, isDelayed = true };
+            var field = new TextField(label) { name = key, tooltip = key, isDelayed = true };
             var error = new HelpBox("秒数を半角数字で入力してください（例 1.25）。元の値に戻しました。",
                 HelpBoxMessageType.Error) { name = key + ".error" };
             error.style.display = DisplayStyle.None;

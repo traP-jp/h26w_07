@@ -44,11 +44,17 @@ namespace Hackathon26Win07.Tests.EditMode
         [TearDown]
         public void TearDown()
         {
-            Object.DestroyImmediate(window);
-            Object.DestroyImmediate(host);
-            Object.DestroyImmediate(settings);
-            scope.Dispose();
-            Directory.Delete(directory, true);
+            try
+            {
+                Object.DestroyImmediate(window);
+                Object.DestroyImmediate(host);
+                Object.DestroyImmediate(settings);
+            }
+            finally
+            {
+                scope.Dispose();
+                Directory.Delete(directory, true);
+            }
         }
 
         void Click(string name, VisualElement parent = null)
@@ -204,6 +210,37 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(ContentStore.Current.Balance.Core.HeatLevels.Mid.MinTemp, Is.EqualTo(original));
             Assert.That(root.Q<TextField>(NameKey).value, Is.EqualTo("外部の変更"));
             Assert.That(ContentStore.AnyDirty, Is.False);
+        }
+
+        [Test, Description("W39-04、W39-05")]
+        public void CanReloadExternalChangeAfterRevertingEveryFile()
+        {
+            const string heat = "core.heatLevels.mid.minTemp";
+            root.Q<FloatField>(heat).value = 122;
+            Click("文言");
+            root.Q<TextField>(NameKey).value = "未保存";
+            string path = PathOf(ContentFiles.Text);
+            string external = File.ReadAllText(path).Replace("チャーハン", "外部の変更");
+            File.WriteAllText(path, external);
+            ContentStore.OnFilesChanged();
+            Click("cancel");
+            Click("save-all");
+            Click("revert", Row(ContentFiles.Text, NameKey));
+            Click("cancel");
+            Assert.That(ContentStore.Current.Balance.Core.HeatLevels.Mid.MinTemp, Is.EqualTo(122));
+            Click("revert", Row(ContentFiles.Balance, heat));
+
+            Assert.That(ContentStore.AnyDirty, Is.False);
+            Assert.That(ContentStore.HasExternalChange, Is.True);
+            Assert.That(root.Q<Button>("cancel"), Is.Null);
+            Click("料理");
+            Click("文言");
+            Assert.That(root.Q<TextField>(NameKey).value, Is.EqualTo("チャーハン"));
+            Click("reload");
+            Assert.That(root.Q<TextField>(NameKey).value, Is.EqualTo("外部の変更"));
+            Assert.That(ContentStore.HasExternalChange, Is.False);
+            Assert.That(root.Q<Button>("reload"), Is.Null);
+            Assert.That(File.ReadAllText(path), Is.EqualTo(external));
         }
 
         [Test, Description("W39-05")]

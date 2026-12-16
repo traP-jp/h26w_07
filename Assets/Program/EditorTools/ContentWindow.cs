@@ -62,7 +62,14 @@ namespace Hackathon26Win07.EditorTools
                 header.Add(new Button(ContentStore.Reload) { text = "読み込み直す" });
                 return;
             }
-            if (ContentStore.HasExternalChange)
+            if (ContentStore.HasExternalChange && !ContentStore.AnyDirty)
+            {
+                // 個別にすべて戻しても、表示は外部変更前の値。再読込の入口を残す。
+                header.Add(new HelpBox("制作データが外部で変更されています。表示は変更前の値です。",
+                    HelpBoxMessageType.Warning));
+                header.Add(new Button(ContentStore.Reload) { text = "外部変更を再読込", name = "reload" });
+            }
+            else if (ContentStore.HasExternalChange)
             {
                 header.Add(new ContentConflictNotice("制作データ", ContentStore.Reload));
             }

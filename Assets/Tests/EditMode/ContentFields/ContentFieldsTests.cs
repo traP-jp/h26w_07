@@ -171,6 +171,13 @@ namespace Hackathon26Win07.Tests.ContentFields
             return issue;
         }
 
+        [TestCase("core.dishes[0].timeLimitSec")]
+        [TestCase("core.dishes[0].steps[0].requiredSec")]
+        public void SecondsTooltipShowsTheValidationKey(string key)
+        {
+            Assert.That(Root.Q<TextField>(key).tooltip, Is.EqualTo(key));
+        }
+
         [Test]
         public void InvalidSecondsAreExplainedAndThePreviousValueIsKept()
         {
