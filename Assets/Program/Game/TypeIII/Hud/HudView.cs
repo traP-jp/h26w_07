@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -9,16 +10,16 @@ namespace Hackathon26Win07.Game.TypeIII
     // HUD の View（W16）。Game のシーンに1つ置く Prefab（Assets/Prefabs/Game/Hud.prefab）。
     // 部品の参照を持ち、HudPresenter から受け取った値を表示するだけにする。値は計算し直さない。
     // 画像と文言は制作データから受け取る。Prefab には画像も文言も保存しない。
-    // 文字の大きさ・色・ふち・影は Prefab の Text が持ち、ここでは文字だけを書く（W48）。
+    // 文字の大きさ・色・ふち・影は Prefab の TMP の文字が持ち、ここでは文字だけを書く（W48）。
     public sealed class HudView : MonoBehaviour
     {
         [SerializeField] Canvas canvas;
 
         [Header("営業")]
-        [SerializeField] Text remainingTimeText;
-        [SerializeField] Text scoreText;
-        [SerializeField] Text timeLabelText;
-        [SerializeField] Text scoreLabelText;
+        [SerializeField] TMP_Text remainingTimeText;
+        [SerializeField] TMP_Text scoreText;
+        [SerializeField] TMP_Text timeLabelText;
+        [SerializeField] TMP_Text scoreLabelText;
         [SerializeField] Image scorePanelImage;
         [SerializeField] Image timeLabelImage;
         [SerializeField] Image scoreLabelImage;
@@ -30,28 +31,28 @@ namespace Hackathon26Win07.Game.TypeIII
         [SerializeField] RectTransform temperatureMarker;
         [SerializeField] RectTransform temperatureFill;
         [SerializeField] RectTransform targetBand;
-        [SerializeField] Text temperatureText;
+        [SerializeField] TMP_Text temperatureText;
 
         [Header("火力のつまみ")]
         [SerializeField] KnobView knob;
-        [SerializeField] Text setPowerText;
-        [SerializeField] Text effectivePowerText;
+        [SerializeField] TMP_Text setPowerText;
+        [SerializeField] TMP_Text effectivePowerText;
         [SerializeField] GameObject weakenedMark;
         [SerializeField] Image weakenedIcon;
-        [SerializeField] Text flameStageText;
+        [SerializeField] TMP_Text flameStageText;
 
         [Header("鍋側の表情")]
         [SerializeField] Image faceImage;
         [SerializeField] GameObject speechBubble;
         [SerializeField] Image speechBubbleImage;
-        [SerializeField] Text speechText;
+        [SerializeField] TMP_Text speechText;
         [SerializeField] GameObject warningMark;
 
         [Header("メニューカード")]
         [SerializeField] GameObject card;
         [SerializeField] Image cardImage;
-        [SerializeField] Text dishNameText;
-        [SerializeField] Text dishRemainingText;
+        [SerializeField] TMP_Text dishNameText;
+        [SerializeField] TMP_Text dishRemainingText;
         [SerializeField] RectTransform rowContainer;
         // 行の型。非表示のまま rowContainer の子に置き、必要な数だけ複製する
         [SerializeField] StepRowView rowTemplate;
@@ -62,33 +63,33 @@ namespace Hackathon26Win07.Game.TypeIII
         [SerializeField] Image balloonImage;
         [SerializeField] GameObject reaction;
         [SerializeField] Image reactionImage;
-        [SerializeField] Text reactionQualityText;
+        [SerializeField] TMP_Text reactionQualityText;
 
         readonly List<StepRowView> _rows = new List<StepRowView>();
         readonly List<StepRowView> _active = new List<StepRowView>();
 
         public Canvas Canvas => canvas;
-        public Text RemainingTimeText => remainingTimeText;
-        public Text ScoreText => scoreText;
-        public Text TimeLabelText => timeLabelText;
-        public Text ScoreLabelText => scoreLabelText;
+        public TMP_Text RemainingTimeText => remainingTimeText;
+        public TMP_Text ScoreText => scoreText;
+        public TMP_Text TimeLabelText => timeLabelText;
+        public TMP_Text ScoreLabelText => scoreLabelText;
         public RectTransform TemperatureMarker => temperatureMarker;
         public RectTransform TargetBand => targetBand;
-        public Text TemperatureText => temperatureText;
+        public TMP_Text TemperatureText => temperatureText;
         public KnobView Knob => knob;
-        public Text SetPowerText => setPowerText;
-        public Text EffectivePowerText => effectivePowerText;
+        public TMP_Text SetPowerText => setPowerText;
+        public TMP_Text EffectivePowerText => effectivePowerText;
         public GameObject WeakenedMark => weakenedMark;
-        public Text FlameStageText => flameStageText;
+        public TMP_Text FlameStageText => flameStageText;
         public Image FaceImage => faceImage;
         public GameObject SpeechBubble => speechBubble;
         public GameObject WarningMark => warningMark;
         public GameObject Card => card;
-        public Text DishNameText => dishNameText;
-        public Text DishRemainingText => dishRemainingText;
+        public TMP_Text DishNameText => dishNameText;
+        public TMP_Text DishRemainingText => dishRemainingText;
         public GameObject Reaction => reaction;
         public Image ReactionImage => reactionImage;
-        public Text ReactionQualityText => reactionQualityText;
+        public TMP_Text ReactionQualityText => reactionQualityText;
 
         // Render Camera はシーンの Main Camera（補足 6.4）。Prefab からはシーンの物を指せないので、空なら起動時に入れる
         void Awake()

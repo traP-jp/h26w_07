@@ -9,6 +9,7 @@ using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeIII;
 using NUnit.Framework;
 using R3;
+using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -48,7 +49,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(reactionId: ReactionIds.Success);
             yield return null;
             Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
-            var text = _hud.SpeechBubble.GetComponentInChildren<Text>();
+            var text = _hud.SpeechBubble.GetComponentInChildren<TMP_Text>();
             Assert.That(text.text, Is.EqualTo("できた！"));
             Assert.That(text.font, Is.Not.Null);
             Assert.That(_hud.ActiveRows(), Is.Empty);
@@ -68,7 +69,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             _handler.HudValue.Value = Display(remainingTicks: 11, reactionId: ReactionIds.Success);
             Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
-            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("できた！"));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("できた！"));
 
             _handler.HudValue.Value = Display(remainingTicks: 10, reactionId: null);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
@@ -111,7 +112,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(remainingTicks: 10);
             _handler.Events.OnNext(new DishCompleted(20, "rice", default));
             Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
-            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("できた！"));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("できた！"));
         }
 
         [Test]
@@ -135,7 +136,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(remainingTicks: 11, face: PotFace.NearBurnWarning,
                 reactionId: ReactionIds.Angry);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
-            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("焦げそう！"));
         }
 
         [UnityTest]
@@ -150,7 +151,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(card: next);
             yield return null;
             Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
-            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("できた！"));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("できた！"));
 
             _handler.HudValue.Value = Display(card: next);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
@@ -165,7 +166,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             _handler.Events.OnNext(new DishCompleted(10, "rice", default));
             _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
-            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("焦げそう！"));
             _handler.HudValue.Value = Display();
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
         }
@@ -176,7 +177,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
             _handler.Events.OnNext(new DishCompleted(8, "rice", default));
             yield return null;
-            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("焦げそう！"));
             _hudPresenter.Dispose();
             using var again = CreateHudPresenter();
             again.Initialize();
@@ -185,7 +186,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.WarningMark.activeSelf, Is.True);
             _handler.HudValue.Value = Display();
             _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
-            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("焦げそう！"));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("焦げそう！"));
         }
 
         [SetUp]
@@ -695,7 +696,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_menu.IsVisible, Is.True, "停止中はメニューを出す");
 
             Button ByLabel(string label) => _menu.GetComponentsInChildren<Button>()
-                .Single(button => button.GetComponentInChildren<Text>().text == label);
+                .Single(button => button.GetComponentInChildren<TMP_Text>().text == label);
             void CheckLabels()
             {
                 Assert.That(ByLabel("再開"), Is.SameAs(_menu.ResumeButton));
@@ -798,7 +799,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             var menu = AssetDatabase.LoadAssetAtPath<GameObject>(PauseMenuPrefabPath).GetComponent<PauseMenuView>();
             foreach (var button in new[] { menu.ResumeButton, menu.SettingsButton, menu.ExitButton })
             {
-                foreach (var text in button.GetComponentsInChildren<Text>(true))
+                var texts = button.GetComponentsInChildren<TMP_Text>(true);
+                Assert.That(texts, Has.Length.EqualTo(1), button.name + " の文字");
+                foreach (var text in texts)
                 {
                     Assert.That(text.text, Is.Empty, "ボタンの文言は Prefab に保存しない");
                 }
@@ -985,9 +988,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Resolve<PauseMenuPresenter>(), Is.Not.Null);
             Assert.That(_hud.ScoreText.text, Is.EqualTo("7"), "Initialize で購読を始める");
             handler.Events.OnNext(new DishCompleted(8, "rice", default));
-            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("カタログの完成台詞"));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("カタログの完成台詞"));
             handler.HudValue.Value = HudPresenterTests.Display(score: 7, face: PotFace.NearBurnWarning);
-            Assert.That(_hud.SpeechBubble.GetComponentInChildren<Text>().text, Is.EqualTo("カタログの警告台詞"));
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("カタログの警告台詞"));
             Assert.That(_menu.IsVisible, Is.True);
 
             Object.Destroy(_scopeObject);

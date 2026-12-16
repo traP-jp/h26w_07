@@ -1,5 +1,6 @@
 using System;
 using Hackathon26Win07.Contracts.Common;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -63,9 +64,9 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void SetLabels(string resume, string settings, string exit)
         {
-            resumeButton.GetComponentInChildren<Text>(true).text = resume;
-            settingsButton.GetComponentInChildren<Text>(true).text = settings;
-            exitButton.GetComponentInChildren<Text>(true).text = exit;
+            resumeButton.GetComponentInChildren<TMP_Text>(true).text = resume;
+            settingsButton.GetComponentInChildren<TMP_Text>(true).text = settings;
+            exitButton.GetComponentInChildren<TMP_Text>(true).text = exit;
         }
 
         public void SetVisible(bool visible) => panel.SetActive(visible);
