@@ -535,6 +535,52 @@ namespace Hackathon26Win07.Tests.EditMode
             }
         }
 
+        // 複製などで DontSave が落ちた子は、Show が付け直す。EntityView は既にある子の hideFlags を直さないので、Show の後始末が無いと残る
+        [Test, Description("B14-32")]
+        public void 複製で目印が落ちた子にも保存除けの目印を付け直す()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+            var copy = Object.Instantiate(pot.gameObject);
+            SceneManager.MoveGameObjectToScene(copy, scene);
+            copy.name = "B14_copy";
+            var children = copy.GetComponentsInChildren<Transform>(true).Where(t => t != copy.transform).ToList();
+            Assert.That(children.Select(t => t.name), Is.SupersetOf(new[]
+            {
+                EntityView.VisualName, EntityView.ArtName, EntityView.ContentName, EntityView.ShadowName
+            }), "前提: 複製に画像と影の子が付いてくる");
+            foreach (var child in children) child.gameObject.hideFlags = HideFlags.None;
+
+            EditorPreview.Refresh();
+
+            const HideFlags flags = HideFlags.DontSave | HideFlags.NotEditable;
+            foreach (var child in copy.GetComponentsInChildren<Transform>(true).Where(t => t != copy.transform))
+                Assert.That(child.gameObject.hideFlags & flags, Is.EqualTo(flags), child.name);
+
+            var scenePath = $"{folder}/copied.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, scenePath), Is.True);
+            var text = File.ReadAllText(scenePath);
+            Assert.That(text, Does.Contain("B14_copy"));
+            foreach (var name in new[] { "__visual", "__art", "__content", "__shadow", "__port" })
+                Assert.That(text, Does.Not.Contain(name));
+            Assert.That(PreviewSaveCheck.FindNames(text), Is.Empty);
+        }
+
+        // 影を落とすかはスロットの shadow で決める（12.5）。判定形状があり、調理台の上の足元でも、shadow が false なら出さない
+        [Test, Description("B14-33")]
+        public void 影を落とさないスロットには判定形状があっても影を出さない()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var ice = Place(GameSlotIds.Ice, new Vector2(5f, 3f));
+            var oil = Place(GameSlotIds.Oil, new Vector2(7f, 2f));
+
+            EditorPreview.Refresh();
+
+            AssertShadow(pot, 0.5f, pot.transform.position);
+            Assert.That(Shadow(ice).enabled, Is.False);
+            Assert.That(Shadow(oil).enabled, Is.False);
+        }
+
         [Test, Description("B14-25")]
         public void Prefabのインスタンスの変更点にプレビューの子が混ざらない()
         {
