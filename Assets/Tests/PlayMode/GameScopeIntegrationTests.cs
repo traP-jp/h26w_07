@@ -262,7 +262,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(World().Pot.Position.X, Is.EqualTo(11.5f).Within(0.01f));
                 Assert.That(World().Order.Progress, Is.GreaterThanOrEqualTo(1f));
                 Assert.That(World().Statistics.SuccessCount, Is.Zero);
-                Assert.That(audio.Played, Is.Empty);
+                // 注文到着・受取・完成などの音が配置済みでも、納品成功音だけを数える。
+                int DeliverySoundCount() => audio.Played.Count(clip => clip == sound);
+                Assert.That(DeliverySoundCount(), Is.Zero);
                 Keys(Key.LeftShift);
                 Assert.That(World().Pot.HasOrder, Is.False);
                 int score = World().Statistics.Score;
@@ -274,9 +276,10 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(delivered, Is.EqualTo(1));
                 Assert.That(scores, Is.EqualTo(new[] { 0, score }));
                 Assert.That(hud.ScoreText.text, Is.EqualTo(score.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                Assert.That(audio.Played, Is.EqualTo(new[] { sound }));
+                Assert.That(DeliverySoundCount(), Is.EqualTo(1));
                 Assert.That(Get<IHudHandler>().Hud.CurrentValue.Score, Is.EqualTo(score));
 
+                int playedBeforeExit = audio.Played.Count;
                 driver.Exit();
                 Assert.That(root.Ended, Is.EqualTo(root.Begun));
                 var before = World();
@@ -288,7 +291,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(reader.TryTake(out _), Is.False);
                 Assert.That(World(), Is.SameAs(before));
                 Assert.That(hud.ScoreText.text, Is.EqualTo(displayed));
-                Assert.That(audio.Played.Count, Is.EqualTo(1));
+                Assert.That(audio.Played.Count, Is.EqualTo(playedBeforeExit));
             }
             finally
             {
