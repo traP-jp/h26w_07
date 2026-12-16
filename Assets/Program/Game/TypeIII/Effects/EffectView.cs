@@ -51,7 +51,6 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 EffectKind.OilHitFire => GameSlotIds.Flare,
                 EffectKind.IceHit => GameSlotIds.Chill,
-                EffectKind.FallingWarned => GameSlotIds.Warning,
                 EffectKind.OrderArrived or EffectKind.DishPickedUp => GameSlotIds.PortHighlight,
                 EffectKind.DeliverySucceeded => GameSlotIds.PotHappy,
                 EffectKind.StepAdvanced => GameSlotIds.MenuCard,

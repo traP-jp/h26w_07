@@ -6,7 +6,6 @@ using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.TypeI;
 using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
-using Hackathon26Win07.Result;
 using R3;
 using UnityEngine;
 using VContainer.Unity;
@@ -23,14 +22,14 @@ namespace Hackathon26Win07.CompositionRoot
         readonly EffectPresenter effects;
         readonly ISettingsScreen settings;
         readonly GameInputView input;
-        readonly ResultApplication results;
+        readonly IResultTransitionRetry results;
         readonly CompositeDisposable subscriptions = new();
         bool registered;
         bool exiting;
 
         public GameSessionLifetime(Guid sessionId, FixedTickDriver driver, IGameSessionRegistry sessions,
             ISceneNavigator navigator, EffectPresenter effects, ISettingsScreen settings,
-            GameInputView input, ResultApplication results)
+            GameInputView input, IResultTransitionRetry results)
         {
             this.sessionId = sessionId;
             this.driver = driver;
@@ -64,6 +63,8 @@ namespace Hackathon26Win07.CompositionRoot
         {
             if (exiting) return;
             exiting = true;
+            // 途中退出ではスコープ破棄を待たずに停止する。通常終了時は結果画面の再試行に入力を使う。
+            input.Disable();
             effects.Stop();
             End();
             ReturnToStartAsync().Forget();

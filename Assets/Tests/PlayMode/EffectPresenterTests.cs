@@ -99,6 +99,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             foreach (var request in translate.Translate(gameEvent)) source.Requests.OnNext(request);
         }
 
+        [Test]
+        public void W18_落下予告は音だけ鳴らし_同じTickで皿が終了しても予告を描き直さない()
+        {
+            // 事象より先に皿終了後の World が届き、盤面の予告は消えている。
+            Assert.That(source.Board.CurrentValue.Hazards, Is.Empty);
+            Publish(new FallingWarned(1, 7, HazardKinds.Oil, Point));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.FallingWarned }));
+            Assert.That(Active, Is.Empty);
+
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishBurnt(dish)));
+        }
+
         [UnityTest]
         public IEnumerator W18_01_消滅後の焼却は事象の位置に一度だけ出る()
         {
