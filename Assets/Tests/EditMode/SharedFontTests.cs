@@ -101,6 +101,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
             string report = MissingReport(path, listed, new[]
             {
+                ("英数字と基本の記号", Characters(0x20, 0x7E)),
                 ("ひらがな", Characters(0x3041, 0x3096)),
                 ("カタカナ", Characters(0x30A1, 0x30FA)),
                 ("常用漢字", ToText(joyo)),
