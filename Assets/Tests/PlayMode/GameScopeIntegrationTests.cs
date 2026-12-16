@@ -861,6 +861,47 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W33_途中退出の遷移待ち中にスコープを破棄したら失敗しても旧メニューを復帰させない() =>
+            CompleteExitAfterDispose(SceneTransitionResult.Failed);
+
+        [UnityTest]
+        public IEnumerator W33_途中退出の遷移待ち中にスコープを破棄したらキャンセルされても旧メニューを復帰させない() =>
+            CompleteExitAfterDispose(SceneTransitionResult.Canceled);
+
+        IEnumerator CompleteExitAfterDispose(SceneTransitionResult result)
+        {
+            Build();
+            if (EventSystem.current == null) new GameObject("EventSystem", typeof(EventSystem));
+            var session = root.Begun.Single();
+            Get<FixedTickDriver>().Request(ControlRequest.Pause);
+            for (int i = 0; i < 10 && !menu.IsVisible; ++i) yield return null;
+            Assert.That(menu.IsVisible, Is.True);
+
+            root.PendingStart = new UniTaskCompletionSource<SceneTransitionResult>();
+            var exit = menu.ExitButton;
+            ExecuteEvents.Execute(exit.gameObject, new PointerEventData(EventSystem.current),
+                ExecuteEvents.pointerClickHandler);
+            Assert.That(root.Starts, Is.EqualTo(1));
+            Assert.That(root.Ended, Is.EqualTo(new[] { session }));
+            Assert.That(exit.IsInteractable(), Is.False);
+
+            // 旧メニューを残し、遅れて届く遷移結果が次の画面から選択を奪わないことも確認する。
+            scope.Dispose();
+            yield return null;
+            Assert.That(scope == null, Is.True);
+            var nextSelection = new GameObject("NextSelection");
+            EventSystem.current.SetSelectedGameObject(nextSelection);
+            Assert.That(root.PendingStart.TrySetResult(result), Is.True);
+            yield return null;
+
+            Assert.That(exit.IsInteractable(), Is.False);
+            Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(nextSelection));
+            Assert.That(root.Starts, Is.EqualTo(1));
+            Assert.That(root.Ended, Is.EqualTo(new[] { session }));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
         public IEnumerator W33_08_途中退出後の旧結果を拒否し次の営業の結果だけを受理する()
         {
             Build();
