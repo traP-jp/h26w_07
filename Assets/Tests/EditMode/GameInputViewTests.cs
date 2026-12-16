@@ -112,6 +112,89 @@ namespace Hackathon26Win07.Tests.EditMode
 
         RecordingInputHandler handler;
 
+#if UNITY_EDITOR_OSX
+        // macOS は複合 HID 全体を Keyboard (usage 6) で列挙する。
+        static InputDevice AddMacPico()
+        {
+            return InputSystem.AddDevice(new InputDeviceDescription
+            {
+                interfaceName = "HID", manufacturer = "Raspberry Pi", product = "Pico",
+                capabilities = "{\"vendorId\":9114,\"productId\":33012,\"usagePage\":1,\"usage\":6,\"inputReportSize\":9}"
+            });
+        }
+
+        [Test]
+        public void H01_Macの複合Picoはつまみの報告だけを火力に使う()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            var actions = Object.Instantiate(source);
+            using var view = new GameInputView(actions, null);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            var pico = AddMacPico();
+            Assert.That(actions.FindAction("Fire/Knob").controls, Has.Count.EqualTo(1));
+
+            foreach (byte id in new byte[] { 1, 2, 3 })
+                InputSystem.QueueStateEvent(pico, new PicoReport { id = id, x = 1234 });
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Is.Empty);
+
+            foreach (ushort x in new ushort[] { 0, 727, 2048, 2222, 4095 })
+            {
+                Report(pico, x);
+                InputSystem.QueueStateEvent(pico, new PicoReport { id = 1, x = 0 });
+                InputSystem.Update();
+                Assert.That(handler.KnobPositions[handler.KnobPositions.Count - 1],
+                    Is.EqualTo(x / 4095f).Within(Tolerance));
+            }
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(5));
+            InputSystem.RemoveDevice(pico);
+            InputSystem.Update();
+            InputSystem.AddDevice(pico);
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions[5], Is.Null);
+            Report(pico, 0);
+            Assert.That(handler.KnobPositions[6], Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void H01_Macのつまみと併用しても共通Keyboardの四方向を受け取る()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var presenter = new GameInputPresenter(view, handler);
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var pico = AddMacPico();
+            presenter.Start();
+            Report(pico, 2222);
+            foreach (var key in new[] { keyboard.leftArrowKey, keyboard.rightArrowKey,
+                keyboard.upArrowKey, keyboard.downArrowKey })
+            {
+                Press(key);
+                Report(pico, 2222);
+                Release(key);
+            }
+            var stop = new Vector2F(0, 0);
+            AssertDirections(handler.FireMoves, new Vector2F(-1, 0), stop, new Vector2F(1, 0), stop,
+                new Vector2F(0, 1), stop, new Vector2F(0, -1), stop);
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void H01_Macの複合Picoは開始前の静止位置を引き継ぐ()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            var pico = AddMacPico();
+            Report(pico, 2222);
+            using var view = new GameInputView(Object.Instantiate(source), history);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Is.EqualTo(new[] { 2222 / 4095f }).Within(Tolerance));
+        }
+#endif
+
         // Windows で実測した #81 の HID と同じ X / Y / ボタンの並び。
         static InputDevice AddPico()
         {

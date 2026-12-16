@@ -19,11 +19,26 @@ namespace Hackathon26Win07.Game.TypeI
         {
             if (action.bindings.Count != 0) return false;
             action.AddBinding(Path);
+#if UNITY_EDITOR_OSX || (UNITY_STANDALONE_OSX && !UNITY_EDITOR)
+            MacPicoKnob.Register();
+            action.AddBinding("<MacPicoKnob>/knob");
+#endif
             return true;
+        }
+
+        internal static bool IsStateReport(InputEventPtr input, InputDevice device)
+        {
+#if UNITY_EDITOR_OSX || (UNITY_STANDALONE_OSX && !UNITY_EDITOR)
+            if (device is MacPicoKnob pico) return pico.TryReadPosition(input, out _);
+#endif
+            return input.IsA<StateEvent>() || input.IsA<DeltaStateEvent>();
         }
 
         internal static float Read(AxisControl axis)
         {
+#if UNITY_EDITOR_OSX || (UNITY_STANDALONE_OSX && !UNITY_EDITOR)
+            if (axis.device is MacPicoKnob pico) return pico.Position;
+#endif
             // HID の正規化は残し、中央付近 (1792〜2303) を消す axisDeadzone だけを通さない。
             return Mathf.Clamp01((axis.ReadUnprocessedValue() + 1f) * 0.5f);
         }
@@ -69,7 +84,11 @@ namespace Hackathon26Win07.Game.TypeI
             else
             {
                 // 単独の Action も呼び出し側の所有物なので、未割当なら監視用に別途作る。
-                if (knob.bindings.Count == 0) fallback = new InputAction(binding: PicoKnob.Path);
+                if (knob.bindings.Count == 0)
+                {
+                    fallback = new InputAction();
+                    PicoKnob.BindIfEmpty(fallback);
+                }
                 this.knob = fallback ?? knob;
             }
             InputSystem.onEvent += Observe;
@@ -78,7 +97,7 @@ namespace Hackathon26Win07.Game.TypeI
 
         void Observe(InputEventPtr input, InputDevice device)
         {
-            if (!input.IsA<StateEvent>() && !input.IsA<DeltaStateEvent>()) return;
+            if (!PicoKnob.IsStateReport(input, device)) return;
             foreach (var control in knob.controls)
                 if (control.device == device && control is InputControl<float> axis &&
                     !reported.Contains(control) && axis.ReadValueFromEvent(input, out _))
@@ -408,7 +427,7 @@ namespace Hackathon26Win07.Game.TypeI
 
         void OnEvent(InputEventPtr eventPtr, InputDevice device)
         {
-            if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
+            if (!PicoKnob.IsStateReport(eventPtr, device)) return;
             if (ContainsKnobValue(eventPtr, device)) reportedKnobDevices.Add(device);
         }
 
