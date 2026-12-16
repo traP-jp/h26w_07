@@ -29,13 +29,16 @@
 
 | Font Asset | 一覧 | 収録数 | 無い字 |
 |---|---|---|---|
-| `Heading SDF` | `CharacterSets/common.txt`（2,638字） | 2,638 | なし |
-| `HudNumber SDF` | `CharacterSets/number.txt`（96字） | 96 | なし |
-| `Body SDF` | `CharacterSets/common.txt` | 2,628 | `―` `Å`（U+212B） `ゕ` `ゖ` `剝` `塡` `頰` `＄` `－` `～` |
+| `Heading SDF` | `CharacterSets/common.txt`（2,638字） | 2,630 | `‖` `〓` `゛` `゜` `＋` `＾` `｀` `￣` |
+| `HudNumber SDF` | `CharacterSets/number.txt`（95字） | 95 | なし |
+| `Body SDF` | `CharacterSets/common.txt` | 2,628 | `―` `Å`（U+212B） `ゕ` `ゖ` `剝` `塡` `頰` `＄` `－` `～` |
 
 - `common.txt` は、英数字、ひらがな・カタカナ、JIS X 0208 の1区・2区の記号、全角の英数字・記号、常用漢字（2010年）、`text.json` の全文字、料理の文言で使いそうな常用外の字。
-- `number.txt` は、半角の英数字・記号（U+0020〜U+007E）と `×`。
-- 無い字は TMP の Fallback で補う。`HudNumber SDF` → `Heading SDF`、`Body SDF` → `Heading SDF`、`Heading SDF` → なし。
+- `number.txt` は、半角の英数字・記号（U+0020〜U+007E）。
+- 無い字は TMP の Fallback で補う。`HudNumber SDF` → `Heading SDF`、`Body SDF` → `Heading SDF`。
+- `Heading SDF` には Fallback を設定しない。本文と互いに補わせると循環するため。TMP が最後に探す既定フォント（TMP Settings の `Body SDF`）で出る。
+- 見出しの8字と、数字の `×` は、元のファイルに登録はあるが正しく出ない（8字は中身が空、`×` は四角に斜め線の仮の形）。Font Asset に入れると補われなくなるので、入れない。
+- 見出しの8字をふち付きのプリセットで使うと、補う本文の Padding が小さいので、ふちと影が細くなる。ふち付きの `＋` が要るときは、半角の `+` を使う。
 - 常用漢字の `𠮟`（U+20B9F）は3書体のどれにも無い。許容字体の `叱`（U+53F1）を使う。
 - `▶` は3書体のどれにも無い。文字ではなく画像を使う。
 
@@ -66,7 +69,7 @@ TMP のふちは字の大きさに比例して太る。決まった見た目で�
 2. 次のどちらかで作り直す。設定は `Assets/Program/EditorTools/SharedFontDefinition.cs` にある。
    - メニュー「パラメータ・画像の調整 > 共通フォントを作り直す（管理者だけ）」
    - `Unity -batchmode -nographics -quit -projectPath . -executeMethod Hackathon26Win07.EditorTools.SharedFontBuilder.BuildAll`
-3. 書体に無い字やアトラスに入り切らない字があると、その書体のファイルを書き換える前に失敗し、どの字かを表示する。書体に無いだけなら `KnownMissing` に足し、入り切らないなら Sampling を下げる。
+3. 正しく出ない字（書体に無い、中身が空、仮の箱、アトラスに入り切らない）があると、その書体のファイルを書き換える前に失敗し、どの字かを表示する。書体のせいなら `KnownMissing` に足し、入り切らないなら Sampling を下げる。`国` のようにもともと四角い字が箱と判定されたら、形を見てから `SharedFontGlyphCheck` の `SquareCharacters` に足す。
 4. EditMode テストの `SharedFontTests` を通す。
 5. 既にあるアセットは消さない。中身だけを置き換えるので、GUID と fileID は変わらず、Prefab の参照も切れない。
 6. 見出しと本文は1つ約35MBあり、作り直すたびに履歴が増える。値が決まってから1回だけコミットする。

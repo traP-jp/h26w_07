@@ -84,14 +84,53 @@ namespace Hackathon26Win07.Tests.EditMode
             string known = ToText(definition.KnownMissing.Select(c => (uint)c));
             Assert.That(missing, Is.EqualTo(known), $"{fontName} に無い字が、記録（KnownMissing）と違う");
             if (known.Length > 0)
-                AssertCovered(definition.FallbackAssetName, new[] { ($"{fontName} に無い字", known) });
+                AssertCovered(definition.FallbackAssetName ?? Body, new[] { ($"{fontName} に無い字", known) });
+        }
+
+        // 登録があっても、中身が空の字や仮の箱の字は、そのまま描かれてしまう
+        [TestCaseSource(nameof(FontNames))]
+        public void RegisteredCharactersHaveShape(string fontName)
+        {
+            Assert.That(ToText(SharedFontGlyphCheck.FindBroken(LoadFont(fontName))), Is.Empty,
+                $"{fontName} に、中身が空か仮の箱の字がある。SharedFontDefinition の KnownMissing に足して作り直す（Assets/Fonts/README.md）");
+        }
+
+        // 実際に文字を置いて、TMP が選ぶ Font Asset を確かめる。見出しに無い字は、TMP が最後に探す既定フォント（本文）で出る
+        [TestCase(HudNumber, "×", Heading)]
+        [TestCase(Heading, "‖〓゛゜＋＾｀￣", Body)]
+        [TestCase(Body, "―\u212Bゕゖ剝塡頰＄－～", Heading)]
+        public void MissingCharactersAreDrawnByOtherFont(string fontName, string characters, string expectedFont)
+        {
+            var gameObject = new GameObject("W47") { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var label = gameObject.AddComponent<TextMeshPro>();
+                label.font = LoadFont(fontName);
+                label.textWrappingMode = TextWrappingModes.NoWrap;
+                label.text = characters;
+                label.ForceMeshUpdate();
+                Assert.That(label.textInfo.characterCount, Is.EqualTo(characters.Length));
+                for (int i = 0; i < characters.Length; i++)
+                {
+                    TMP_CharacterInfo info = label.textInfo.characterInfo[i];
+                    Assert.That(info.character, Is.EqualTo(characters[i]), "ほかの字（□ など）に置き換わった");
+                    Assert.That(info.fontAsset.name, Is.EqualTo(expectedFont), characters[i].ToString());
+                    Assert.That(info.isVisible, Is.True, characters[i].ToString());
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(gameObject);
+            }
         }
 
         [Test]
         public void NumberFontHasAsciiAndSymbols()
         {
-            string expected = string.Concat(Enumerable.Range(0x20, 0x7E - 0x20 + 1).Select(c => (char)c)) + "×";
+            string expected = string.Concat(Enumerable.Range(0x20, 0x7E - 0x20 + 1).Select(c => (char)c));
             AssertCovered(HudNumber, new[] { ("英数字と基本の記号", expected) });
+            // 書体の × は仮の箱の形なので入れない。入れると、見出しの書体で補われなくなる
+            Assert.That(LoadFont(HudNumber).characterTable.Select(x => x.unicode), Has.No.Member((uint)'×'));
         }
 
         [Test]
@@ -174,7 +213,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var preset = AssetDatabase.LoadAssetAtPath<Material>(path);
             Assert.That(preset != null, Is.True, "プリセットが無い: " + path);
             Assert.That(preset.shader.name, Is.EqualTo("TextMeshPro/Distance Field"));
-            Assert.That(preset.GetTexture("_MainTex"), Is.SameAs(fontAsset.atlasTextures[0]));
+            Assert.That(preset.GetTexture("_MainTex"), Is.EqualTo(fontAsset.atlasTextures[0]));
             Assert.That(preset.GetFloat("_GradientScale"), Is.EqualTo(fontAsset.atlasPadding + 1));
             Assert.That(preset.IsKeywordEnabled("OUTLINE_ON"), Is.True);
             Assert.That(preset.IsKeywordEnabled("UNDERLAY_ON"), Is.True);
@@ -212,7 +251,7 @@ namespace Hackathon26Win07.Tests.EditMode
         public void TmpSettingsAreMinimal()
         {
             Assert.That(TMP_Settings.instance != null, Is.True, "TMP Settings が無いと、エディタが取り込みを促す");
-            Assert.That(TMP_Settings.defaultFontAsset, Is.SameAs(LoadFont(Body)));
+            Assert.That(TMP_Settings.defaultFontAsset, Is.EqualTo(LoadFont(Body)));
             Assert.That(TMP_Settings.defaultSpriteAsset == null, Is.True);
             string[] extra = AssetDatabase.FindAssets("", new[] { TmpDirectory }).Select(AssetDatabase.GUIDToAssetPath)
                 .Where(p => p.Contains("Examples & Extras") || p.Contains("LiberationSans") || p.Contains("EmojiOne")).ToArray();
@@ -233,11 +272,28 @@ namespace Hackathon26Win07.Tests.EditMode
 
         // ---- 作り直し ----
 
+        // 中身が空の字（見出しの ＋）と、仮の箱の字（数字の ×）は、ファイルを作る前に止める
+        [TestCase(Heading, "あ＋", "U+FF0B", "U+3042")]
+        [TestCase(HudNumber, "1×", "U+00D7", "U+0031")]
+        public void BuildRejectsBrokenCharacters(string fontName, string characters, string broken, string sound)
+        {
+            CreateTemporaryFolder();
+            string list = _temporary + "/characters.txt";
+            File.WriteAllText(list, characters);
+            SharedFontDefinition source = Definition(fontName);
+            var definition = new SharedFontDefinition(source.AssetName, source.SourcePath, list, source.SamplingPointSize,
+                source.AtlasPadding, 512, 512, "", source.FamilyNameOverride, null, new SharedFontOutline[0]);
+
+            var exception = Assert.Throws<InvalidOperationException>(() => SharedFontBuilder.Build(definition, _temporary));
+            Assert.That(exception.Message, Does.Contain(broken));
+            Assert.That(exception.Message, Does.Not.Contain(sound), "正しく出る字まで、出ないと書いている");
+            Assert.That(File.Exists(definition.AssetPath(_temporary)), Is.False, "止める前に Font Asset を作っている");
+        }
+
         [Test]
         public void RebuildKeepsGuidAndFileIds()
         {
-            _temporary = AssetDatabase.GUIDToAssetPath(
-                AssetDatabase.CreateFolder(TemporaryParent, "W47_" + Guid.NewGuid().ToString("N")));
+            CreateTemporaryFolder();
             SharedFontDefinition definition = Definition(HudNumber);
 
             string[] first = Identities(definition, SharedFontBuilder.Build(definition, _temporary));
@@ -245,11 +301,15 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Assert.That(Identities(definition, rebuilt), Is.EqualTo(first));
             foreach (Material preset in Presets(definition, _temporary))
-                Assert.That(preset.GetTexture("_MainTex"), Is.SameAs(rebuilt.atlasTextures[0]));
-            Assert.That(rebuilt.material.GetTexture("_MainTex"), Is.SameAs(rebuilt.atlasTextures[0]));
+                Assert.That(preset.GetTexture("_MainTex"), Is.EqualTo(rebuilt.atlasTextures[0]));
+            Assert.That(rebuilt.material.GetTexture("_MainTex"), Is.EqualTo(rebuilt.atlasTextures[0]));
         }
 
         // ---- 共通 ----
+        // 同じアセットでも C# 側のオブジェクトは別になることがあるので、アセットどうしは Is.SameAs でなく Is.EqualTo で比べる
+
+        void CreateTemporaryFolder() => _temporary = AssetDatabase.GUIDToAssetPath(
+            AssetDatabase.CreateFolder(TemporaryParent, "W47_" + Guid.NewGuid().ToString("N")));
 
         static IEnumerable<string> FontNames() => SharedFontDefinition.All.Select(x => x.AssetName);
 
@@ -264,9 +324,13 @@ namespace Hackathon26Win07.Tests.EditMode
             return fontAsset;
         }
 
-        // HasCharacter と characterLookupTable は、補った字のキャッシュを含むことがあるので使わない
+        // HasCharacter と characterLookupTable は、補った字のキャッシュを含むことがあるので使わない。
+        // 登録があっても、空白でないのにグリフの大きさが無い字は、入っていないとみなす
         static ISet<uint> Contained(string fontName) =>
-            new HashSet<uint>(LoadFont(fontName).characterTable.Select(x => x.unicode));
+            new HashSet<uint>(LoadFont(fontName).characterTable
+                .Where(x => char.IsWhiteSpace(char.ConvertFromUtf32((int)x.unicode), 0)
+                    || (x.glyph.glyphRect.width > 0 && x.glyph.glyphRect.height > 0))
+                .Select(x => x.unicode));
 
         static void AssertCovered(string fontName, IEnumerable<(string source, string text)> texts)
         {

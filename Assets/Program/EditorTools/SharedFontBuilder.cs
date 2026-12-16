@@ -58,8 +58,13 @@ namespace Hackathon26Win07.EditorTools
             Material temporaryMaterial = temporary.material;
             try
             {
-                temporary.TryAddCharacters(ReadCharacters(definition.CharacterListPath), out uint[] missing, false);
-                ThrowIfMissingDiffers(definition, missing ?? Array.Empty<uint>());
+                uint[] known = definition.KnownMissing.Select(c => (uint)c).ToArray();
+                uint[] undrawable = AddCharacters(temporary,
+                    ReadCharacters(definition.CharacterListPath).Except(known).ToArray());
+                if (undrawable.Length > 0)
+                    throw new InvalidOperationException($"{definition.AssetName}: 正しく出ない字がある" +
+                        $"（書体に無い、中身が空、仮の箱、アトラスに入り切らない、のどれか）: {Describe(undrawable)}");
+                ThrowIfKnownMissingIsDrawable(definition, font, known);
 
                 // Static にすると、元のフォントへの実行時の参照が外れ、ビルドに入らなくなる
                 temporary.atlasPopulationMode = AtlasPopulationMode.Static;
@@ -203,14 +208,32 @@ namespace Hackathon26Win07.EditorTools
                     $"ふちと影が Padding に収まらない（要る {reach:F2}、使える {room:F2}）。Padding を増やす");
         }
 
-        static void ThrowIfMissingDiffers(SharedFontDefinition definition, uint[] missing)
+        // 字を足し、正しく出ない字を返す
+        static uint[] AddCharacters(TMP_FontAsset fontAsset, uint[] characters)
         {
-            var actual = new HashSet<uint>(missing);
-            var known = new HashSet<uint>(definition.KnownMissing.Select(c => (uint)c));
-            if (actual.SetEquals(known)) return;
-            throw new InvalidOperationException($"{definition.AssetName}: 無い字が KnownMissing と違う。" +
-                $"新しく入らない字（書体に無いか、アトラスに入り切らない）: {Describe(actual.Except(known))}／" +
-                $"入るようになった字: {Describe(known.Except(actual))}");
+            fontAsset.TryAddCharacters(characters, out uint[] missing, false);
+            return (missing ?? Array.Empty<uint>()).Union(SharedFontGlyphCheck.FindBroken(fontAsset)).ToArray();
+        }
+
+        // 元のフォントを新しい版に替えたときに、KnownMissing の消し忘れに気づけるようにする
+        static void ThrowIfKnownMissingIsDrawable(SharedFontDefinition definition, Font font, uint[] known)
+        {
+            if (known.Length == 0) return;
+            TMP_FontAsset probe = TMP_FontAsset.CreateFontAsset(font, 48, 5, GlyphRenderMode.SDFAA, 1024, 1024,
+                AtlasPopulationMode.Dynamic, false);
+            try
+            {
+                uint[] drawable = known.Except(AddCharacters(probe, known)).ToArray();
+                if (drawable.Length > 0)
+                    throw new InvalidOperationException(
+                        $"{definition.AssetName}: KnownMissing に、正しく出る字がある: {Describe(drawable)}");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(probe.atlasTextures[0]);
+                UnityEngine.Object.DestroyImmediate(probe.material);
+                UnityEngine.Object.DestroyImmediate(probe);
+            }
         }
 
         static string Describe(IEnumerable<uint> characters)
