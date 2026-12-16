@@ -319,14 +319,16 @@ namespace Hackathon26Win07.Tests.PlayMode
             var text = ReadContent().Text;
             var problems = new List<string>();
             var measured = 0;
-            void Check(TMP_Text target, string value, bool checkHeight)
+            void Check(TMP_Text target, string value, bool checkHeight, bool wraps = false)
             {
                 Assert.That(target.gameObject.activeInHierarchy, Is.True, target.name);
                 Assert.That(target.text, Is.EqualTo(value), target.name);
                 measured++;
                 var size = target.rectTransform.rect.size;
-                if (target.preferredWidth > size.x || checkHeight && target.preferredHeight > size.y)
-                    problems.Add($"{target.name}「{value}」{target.preferredWidth}×{target.preferredHeight} が枠 {size} に入らない");
+                // preferredWidth は折り返す文字でも1行の幅を返すので、折り返す台詞は描いた後の幅で見る
+                var width = wraps ? target.textBounds.size.x : target.preferredWidth;
+                if (width > size.x || checkHeight && target.preferredHeight > size.y)
+                    problems.Add($"{target.name}「{value}」{width}×{target.preferredHeight} が枠 {size} に入らない");
             }
 
             // 台詞は制作データの全文。字が縮むとふちも細くなるので、大きさが決めたままなことも見る
@@ -339,7 +341,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var speech = _hud.SpeechBubble.GetComponentInChildren<TMP_Text>();
                 speech.ForceMeshUpdate();
                 Assert.That(speech.fontSize, Is.EqualTo(91.2f).Within(0.01f), line);
-                Check(speech, line, true);
+                Check(speech, line, true, true);
             }
 
             var resume = text.Ui[GameUiTextKeys.Resume];

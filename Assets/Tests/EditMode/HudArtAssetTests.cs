@@ -92,6 +92,7 @@ namespace Hackathon26Win07.Tests.EditMode
         const HorizontalAlignmentOptions Right = HorizontalAlignmentOptions.Right;
 
         // 大きさと色は KURABE.md 3章。字間は px の値を字の大きさの 1/100 に直したもの（5.8 ÷ 145.1 など、どれも約4）。
+        // 温度・火力・炎の段階・停止メニューのボタンは3章に無いので、TMP に移す前の Prefab の大きさと色を引き継いだ。
         // 数字の色 #FFD28E はプリセットが持つので、文字の色は白。本文はプリセットが無く、Font Asset の中のマテリアルを使う
         [TestCase(HudPath, "MenuCard/DishName", Heading, "Outline", 71.8f, 0f, White, Left)]
         [TestCase(HudPath, "Face/SpeechBubble/SpeechText", Heading, "Outline 91", 91.2f, 0f, Pink, Center)]
