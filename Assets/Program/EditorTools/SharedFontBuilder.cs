@@ -58,7 +58,7 @@ namespace Hackathon26Win07.EditorTools
             Material temporaryMaterial = temporary.material;
             try
             {
-                uint[] known = definition.KnownMissing.Select(c => (uint)c).ToArray();
+                uint[] known = ToCodePoints(definition.KnownMissing).ToArray();
                 uint[] undrawable = AddCharacters(temporary,
                     ReadCharacters(definition.CharacterListPath).Except(known).ToArray());
                 if (undrawable.Length > 0)
@@ -95,14 +95,17 @@ namespace Hackathon26Win07.EditorTools
         internal static uint[] ReadCharacters(string path)
         {
             string text = File.ReadAllText(path, new UTF8Encoding(false, true));
-            var characters = new SortedSet<uint>();
+            return ToCodePoints(text).Where(c => c != '\r' && c != '\n').Distinct().OrderBy(c => c).ToArray();
+        }
+
+        // 文字列を1字ずつの番号に分ける。𠮟（U+20B9F）のように char 2つで表す字も1字にする
+        internal static IEnumerable<uint> ToCodePoints(string text)
+        {
             for (int i = 0; i < text.Length; i++)
             {
-                if (text[i] == '\r' || text[i] == '\n') continue;
-                characters.Add((uint)char.ConvertToUtf32(text, i));
+                yield return (uint)char.ConvertToUtf32(text, i);
                 if (char.IsHighSurrogate(text[i])) i++;
             }
-            return characters.ToArray();
         }
 
         static TMP_FontAsset Save(SharedFontDefinition definition, TMP_FontAsset temporary, string outputDirectory)
@@ -125,7 +128,8 @@ namespace Hackathon26Win07.EditorTools
             {
                 atlas = fontAsset.atlasTextures[0];
                 material = fontAsset.material;
-                fallback = fontAsset.fallbackFontAssetTable;
+                // 下の CopySerialized は、このリスト自体も書き換えるので、写しを取っておく
+                fallback = fontAsset.fallbackFontAssetTable?.ToList();
             }
 
             EditorUtility.CopySerialized(temporary.atlasTextures[0], atlas);

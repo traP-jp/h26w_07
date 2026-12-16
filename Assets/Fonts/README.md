@@ -25,6 +25,12 @@
 - `Licenses/` はゲームのビルドに入らない。**配布版には、3つの OFL の文を別に添える。**
 - Static の Font Asset は元のファイルを実行時に参照しないので、`Source/` もビルドに入らない。
 
+## TMP の付属ファイル（`Assets/TextMesh Pro/`）
+
+- Unity 6000.3.18f1 の `com.unity.ugui` 2.0.0 に付属する TMP Essential Resources から、使う10ファイルだけを入れた。見本（Examples & Extras）、LiberationSans、EmojiOne などは入れていない。Unity の更新で入れ直すときも、丸ごと取り込まない。
+- 変えたのは `TMP Settings` の2か所だけ。既定フォントを `Body SDF`、既定スプライトをなしにした。
+- ライセンスは3書体の OFL ではなく、`com.unity.ugui` の `LICENSE.md`（Unity Companion License）に従う。
+
 ## 収録している字
 
 | Font Asset | 一覧 | 収録数 | 無い字 |
@@ -37,8 +43,10 @@
 - `number.txt` は、半角の英数字・記号（U+0020〜U+007E）。
 - 無い字は TMP の Fallback で補う。`HudNumber SDF` → `Heading SDF`、`Body SDF` → `Heading SDF`。
 - `Heading SDF` には Fallback を設定しない。本文と互いに補わせると循環するため。TMP が最後に探す既定フォント（TMP Settings の `Body SDF`）で出る。
+- **TMP Settings の既定フォントを `Body SDF` から変えない。** 変えると見出しの8字が出なくなり、`SharedFontTests` が落ちる。
 - 見出しの8字と、数字の `×` は、元のファイルに登録はあるが正しく出ない（8字は中身が空、`×` は四角に斜め線の仮の形）。Font Asset に入れると補われなくなるので、入れない。
 - 見出しの8字をふち付きのプリセットで使うと、補う本文の Padding が小さいので、ふちと影が細くなる。ふち付きの `＋` が要るときは、半角の `+` を使う。
+- 数字の `×` も、ふち付きのプリセットで使うと、補う見出しの書体ではふちと影が少し細くなる（計算では、得点の大きさでふちが 7.2px から約 6.1px、影が 12px から約 10.3px）。欠けたり切れたりはしない。
 - 常用漢字の `𠮟`（U+20B9F）は3書体のどれにも無い。許容字体の `叱`（U+53F1）を使う。
 - `▶` は3書体のどれにも無い。文字ではなく画像を使う。
 

@@ -14,7 +14,8 @@ namespace Hackathon26Win07.EditorTools
     internal static class SharedFontGlyphCheck
     {
         // 輪郭がもともと四角い字。見出しと本文の字の形を目で確かめた（数字の書体には無い）
-        const string SquareCharacters = "□ロ口囚四回因団困囲図固国圏園日田目";
+        static readonly HashSet<uint> SquareCharacters =
+            new HashSet<uint>(SharedFontBuilder.ToCodePoints("□ロ口囚四回因団困囲図固国圏園日田目"));
 
         const byte Inside = 127;         // SDF で、字の内側になる値
         const float EdgeDepth = 0.06f;   // 端からこの割合までに形があれば、その辺に届いているとみなす
@@ -42,7 +43,7 @@ namespace Hackathon26Win07.EditorTools
             bool IsInside(int x, int y) => pixels[(rect.y + y) * atlasWidth + rect.x + x] >= Inside;
             if (CountInside(0, 0) == 0) return true;
 
-            if (SquareCharacters.Contains((char)character.unicode)) return false;
+            if (SquareCharacters.Contains(character.unicode)) return false;
             int trimX = Mathf.Max(1, width / 8), trimY = Mathf.Max(1, height / 8);
             if (CountInside(trimX, trimY) > (width - 2 * trimX) * (height - 2 * trimY) * SolidFill) return false;
 

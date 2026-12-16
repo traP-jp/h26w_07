@@ -81,10 +81,31 @@ namespace Hackathon26Win07.Tests.EditMode
             ISet<uint> contained = Contained(fontName);
             string missing = ToText(SharedFontBuilder.ReadCharacters(definition.CharacterListPath)
                 .Where(c => !contained.Contains(c)));
-            string known = ToText(definition.KnownMissing.Select(c => (uint)c));
+            string known = ToText(SharedFontBuilder.ToCodePoints(definition.KnownMissing));
             Assert.That(missing, Is.EqualTo(known), $"{fontName} に無い字が、記録（KnownMissing）と違う");
             if (known.Length > 0)
                 AssertCovered(definition.FallbackAssetName ?? Body, new[] { ($"{fontName} に無い字", known) });
+        }
+
+        // common.txt から誤って消した字は、一覧と Font Asset の両方から消えるので、上のテストでは分からない。
+        // SharedFontJoyoKanji.txt は、common.txt と別に持つ常用漢字（2010年）の一覧。
+        // Unicode の Unihan（kJoyoKanji）から作り、3書体に無い 𠮟 だけを許容字体の 叱 に替えた
+        [TestCase(Heading)]
+        [TestCase(Body)]
+        public void CharacterListHasKanaAndJoyoKanji(string fontName)
+        {
+            string path = Definition(fontName).CharacterListPath;
+            var listed = new HashSet<uint>(SharedFontBuilder.ReadCharacters(path));
+            uint[] joyo = SharedFontBuilder.ReadCharacters(TemporaryParent + "/SharedFontJoyoKanji.txt");
+            Assert.That(joyo, Has.Length.EqualTo(2136), "常用漢字の一覧が欠けている");
+
+            string report = MissingReport(path, listed, new[]
+            {
+                ("ひらがな", Characters(0x3041, 0x3096)),
+                ("カタカナ", Characters(0x30A1, 0x30FA)),
+                ("常用漢字", ToText(joyo)),
+            });
+            Assert.That(report, Is.Empty, report);
         }
 
         // 登録があっても、中身が空の字や仮の箱の字は、そのまま描かれてしまう
@@ -127,8 +148,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test]
         public void NumberFontHasAsciiAndSymbols()
         {
-            string expected = string.Concat(Enumerable.Range(0x20, 0x7E - 0x20 + 1).Select(c => (char)c));
-            AssertCovered(HudNumber, new[] { ("英数字と基本の記号", expected) });
+            AssertCovered(HudNumber, new[] { ("英数字と基本の記号", Characters(0x20, 0x7E)) });
             // 書体の × は仮の箱の形なので入れない。入れると、見出しの書体で補われなくなる
             Assert.That(LoadFont(HudNumber).characterTable.Select(x => x.unicode), Has.No.Member((uint)'×'));
         }
@@ -166,6 +186,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That((atlas.width, atlas.height), Is.EqualTo((definition.AtlasWidth, definition.AtlasHeight)));
             Assert.That(AssetDatabase.IsSubAsset(atlas), Is.True);
             Assert.That(AssetDatabase.GetAssetPath(atlas), Is.EqualTo(AssetDatabase.GetAssetPath(fontAsset)));
+            Assert.That(atlas.isReadable, Is.False, "ビルドでアトラスがメモリに二重に載る");
 
             // 「Londrina Solid」は予約名なので、作ったものの名前に使わない（OFL 1.1 の条件3）
             IEnumerable<string> names = new[]
@@ -237,6 +258,15 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(preset.GetFloat("_UnderlayOffsetY") * ratioC, Is.EqualTo(-shadow / size).Within(0.002f), "影の下へのずれ");
         }
 
+        // 定義から消したプリセットの .mat は、作り直しても更新されない。画面が古い値のまま使い続けないよう、残りを見つける
+        [Test]
+        public void PresetFilesMatchDefinitions()
+        {
+            Assert.That(PresetPaths(), Is.EquivalentTo(SharedFontDefinition.All.SelectMany(
+                    x => x.Outlines.Select(outline => x.PresetPath(SharedFontDefinition.Directory, outline)))),
+                "Materials/ のプリセットが SharedFontDefinition と違う。余る .mat は、使う画面が無いことを確かめてから消す");
+        }
+
         [Test]
         public void BodyHasNoOutlineAndNoPreset()
         {
@@ -278,11 +308,7 @@ namespace Hackathon26Win07.Tests.EditMode
         public void BuildRejectsBrokenCharacters(string fontName, string characters, string broken, string sound)
         {
             CreateTemporaryFolder();
-            string list = _temporary + "/characters.txt";
-            File.WriteAllText(list, characters);
-            SharedFontDefinition source = Definition(fontName);
-            var definition = new SharedFontDefinition(source.AssetName, source.SourcePath, list, source.SamplingPointSize,
-                source.AtlasPadding, 512, 512, "", source.FamilyNameOverride, null, new SharedFontOutline[0]);
+            SharedFontDefinition definition = TemporaryDefinition(fontName, characters);
 
             var exception = Assert.Throws<InvalidOperationException>(() => SharedFontBuilder.Build(definition, _temporary));
             Assert.That(exception.Message, Does.Contain(broken));
@@ -290,16 +316,47 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(File.Exists(definition.AssetPath(_temporary)), Is.False, "止める前に Font Asset を作っている");
         }
 
+        // 𠮟（U+20B9F）は char 2つで表す字。2つに分けると、書体に無いと書いても除かれない
+        [Test]
+        public void BuildSkipsKnownMissingOutsideBmp()
+        {
+            CreateTemporaryFolder();
+            TMP_FontAsset built = SharedFontBuilder.Build(TemporaryDefinition(HudNumber, "1𠮟", "𠮟"), _temporary);
+            Assert.That(ToText(built.characterTable.Select(x => x.unicode)), Is.EqualTo("1"));
+        }
+
+        // U+256DA は、下の16ビットが 囚（U+56DA）と同じ。囚 と取り違えると、箱の形を見逃す
+        [Test]
+        public void SquareCharacterIsNotConfusedOutsideBmp()
+        {
+            CreateTemporaryFolder();
+            TMP_FontAsset built = SharedFontBuilder.Build(TemporaryDefinition(Heading, "囚"), _temporary);
+            Assert.That(SharedFontGlyphCheck.FindBroken(built), Is.Empty);
+
+            built.characterTable.Single().unicode = 0x256DA;
+            Assert.That(SharedFontGlyphCheck.FindBroken(built), Is.EqualTo(new[] { 0x256DAu }));
+        }
+
+        // 字を足して作り直すと、中身は新しくなり、GUID・fileID・補う先はそのまま残る
         [Test]
         public void RebuildKeepsGuidAndFileIds()
         {
             CreateTemporaryFolder();
-            SharedFontDefinition definition = Definition(HudNumber);
+            SharedFontOutline[] outlines = Definition(HudNumber).Outlines.ToArray();
+            SharedFontDefinition definition = TemporaryDefinition(HudNumber, "12", "", outlines);
+            TMP_FontAsset built = SharedFontBuilder.Build(definition, _temporary);
+            string[] first = Identities(definition, built);
+            built.fallbackFontAssetTable = new List<TMP_FontAsset> { LoadFont(Heading) };
+            EditorUtility.SetDirty(built);
+            AssetDatabase.SaveAssets();
 
-            string[] first = Identities(definition, SharedFontBuilder.Build(definition, _temporary));
+            definition = TemporaryDefinition(HudNumber, "123", "", outlines);
             TMP_FontAsset rebuilt = SharedFontBuilder.Build(definition, _temporary);
 
             Assert.That(Identities(definition, rebuilt), Is.EqualTo(first));
+            Assert.That(ToText(rebuilt.characterTable.Select(x => x.unicode)), Is.EqualTo("123"), "足した字が入っていない");
+            Assert.That(SharedFontGlyphCheck.FindBroken(rebuilt), Is.Empty, "アトラスが古いまま");
+            Assert.That(Fallbacks(rebuilt), Is.EqualTo(new[] { LoadFont(Heading) }), "補う先が消えた");
             foreach (Material preset in Presets(definition, _temporary))
                 Assert.That(preset.GetTexture("_MainTex"), Is.EqualTo(rebuilt.atlasTextures[0]));
             Assert.That(rebuilt.material.GetTexture("_MainTex"), Is.EqualTo(rebuilt.atlasTextures[0]));
@@ -310,6 +367,17 @@ namespace Hackathon26Win07.Tests.EditMode
 
         void CreateTemporaryFolder() => _temporary = AssetDatabase.GUIDToAssetPath(
             AssetDatabase.CreateFolder(TemporaryParent, "W47_" + Guid.NewGuid().ToString("N")));
+
+        // 本物と同じ書体・設定で、収録する字だけを変えた定義。字の一覧は一時フォルダに書く
+        SharedFontDefinition TemporaryDefinition(string fontName, string characters, string knownMissing = "",
+            params SharedFontOutline[] outlines)
+        {
+            string list = _temporary + "/characters.txt";
+            File.WriteAllText(list, characters);
+            SharedFontDefinition source = Definition(fontName);
+            return new SharedFontDefinition(source.AssetName, source.SourcePath, list, source.SamplingPointSize,
+                source.AtlasPadding, 512, 512, knownMissing, source.FamilyNameOverride, null, outlines);
+        }
 
         static IEnumerable<string> FontNames() => SharedFontDefinition.All.Select(x => x.AssetName);
 
@@ -344,11 +412,9 @@ namespace Hackathon26Win07.Tests.EditMode
             var sources = new SortedDictionary<uint, SortedSet<string>>();
             foreach ((string source, string text) in texts)
             {
-                for (int i = 0; i < (text?.Length ?? 0); i++)
+                foreach (uint unicode in SharedFontBuilder.ToCodePoints(text ?? ""))
                 {
-                    if (char.IsControl(text[i])) continue;
-                    uint unicode = (uint)char.ConvertToUtf32(text, i);
-                    if (char.IsHighSurrogate(text[i])) i++;
+                    if (unicode <= char.MaxValue && char.IsControl((char)unicode)) continue;
                     if (contained.Contains(unicode)) continue;
                     if (!sources.TryGetValue(unicode, out SortedSet<string> found))
                         sources.Add(unicode, found = new SortedSet<string>(StringComparer.Ordinal));
@@ -360,6 +426,9 @@ namespace Hackathon26Win07.Tests.EditMode
                 string.Join("\n", sources.Select(x =>
                     $"{char.ConvertFromUtf32((int)x.Key)}（U+{x.Key:X4}） 出どころ: {string.Join("、", x.Value)}"));
         }
+
+        static string Characters(int first, int last) =>
+            string.Concat(Enumerable.Range(first, last - first + 1).Select(c => (char)c));
 
         static string ToText(IEnumerable<uint> characters) =>
             string.Concat(characters.OrderBy(c => c).Select(c => char.ConvertFromUtf32((int)c)));
