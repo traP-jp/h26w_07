@@ -173,6 +173,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         [TestCase(0.09f, 0)]
         [TestCase(0.1f, 1)]
         [TestCase(0.3f, 3)]
+        [TestCase(0.6998f, 6)]
+        [TestCase(0.6999999f, 7)]
         [TestCase(0.7f, 7)]
         [TestCase(0.99f, 9)]
         [TestCase(1f, 10)]
