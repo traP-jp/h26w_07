@@ -113,7 +113,7 @@ namespace Hackathon26Win07.Tests.EditMode
         RecordingInputHandler handler;
 
         // Windows で実測した #81 の HID と同じ X / Y / ボタンの並び。
-        static InputDevice AddPico()
+        static InputDevice AddPico(string product = "CircuitPython HID")
         {
             var descriptor = new HID.HIDDeviceDescriptorBuilder(HID.GenericDesktop.Joystick)
                 .StartReport(HID.HIDReportType.Input, 4)
@@ -125,7 +125,7 @@ namespace Hackathon26Win07.Tests.EditMode
             descriptor.inputReportSize = 6;
             return InputSystem.AddDevice(new InputDeviceDescription
             {
-                interfaceName = "HID", manufacturer = "Raspberry Pi", product = "CircuitPython HID",
+                interfaceName = "HID", manufacturer = "Raspberry Pi", product = product,
                 capabilities = descriptor.ToJson()
             });
         }
@@ -145,8 +145,11 @@ namespace Hackathon26Win07.Tests.EditMode
             InputSystem.Update();
         }
 
-        [Test]
-        public void H01_Picoだけを複製に割り当てて中央を含む全域を読み直す()
+        [TestCase("CircuitPython HID")]
+#if UNITY_EDITOR_OSX
+        [TestCase("Pico")]
+#endif
+        public void H01_Picoだけを複製に割り当てて中央を含む全域を読み直す(string product)
         {
             var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
             var actions = Object.Instantiate(source);
@@ -155,7 +158,7 @@ namespace Hackathon26Win07.Tests.EditMode
             presenter.Start();
             var other = InputSystem.AddDevice<Joystick>();
             Set(other.stick, Vector2.right);
-            var pico = AddPico();
+            var pico = AddPico(product);
             InputSystem.Update();
             Assert.That(source.FindAction("Fire/Knob").bindings.Count, Is.Zero);
             Assert.That(actions.FindAction("Fire/Knob").controls, Has.Count.EqualTo(1));
@@ -209,13 +212,17 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertDirections(handler.PotMoves, up);
         }
 
-        [TestCase(0)]
-        [TestCase(2867)]
-        public void H01_Scopeの開始前に届いたPicoの静止位置を再送なしで取得する(int x)
+        [TestCase(0, "CircuitPython HID")]
+        [TestCase(2867, "CircuitPython HID")]
+#if UNITY_EDITOR_OSX
+        [TestCase(0, "Pico")]
+        [TestCase(2867, "Pico")]
+#endif
+        public void H01_Scopeの開始前に届いたPicoの静止位置を再送なしで取得する(int x, string product)
         {
             var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
             using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
-            var pico = AddPico();
+            var pico = AddPico(product);
             Report(pico, (ushort)x);
             using var view = new GameInputView(Object.Instantiate(source), history);
             using var presenter = new GameInputPresenter(view, handler);
