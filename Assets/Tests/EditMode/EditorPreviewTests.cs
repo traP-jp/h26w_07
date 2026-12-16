@@ -519,9 +519,11 @@ namespace Hackathon26Win07.Tests.EditMode
             Undo.PerformUndo();
             EditorPreview.Refresh();
             Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(6));
+            Assert.That(layout.Ports.Count, Is.EqualTo(6));
             Undo.PerformRedo();
             EditorPreview.Refresh();
             Assert.That(EditorPreview.PortsOf(layout).Count, Is.EqualTo(4));
+            Assert.That(layout.Ports.Count, Is.EqualTo(4));
         }
 
         [Test, Description("B14-14")]
@@ -803,6 +805,12 @@ namespace Hackathon26Win07.Tests.EditMode
             }
             AssertOnce();
 
+            var duplicate = Object.Instantiate(EditorPreview.PortsOf(layout)[0].gameObject, layout.transform);
+            duplicate.name = "__port0 (1)";
+            duplicate.hideFlags = HideFlags.None;
+            AssertOnce();
+            Assert.That(duplicate == null, Is.True);
+
             // 複製で残った、記録に無い口の絵
             var leftover = Object.Instantiate(EditorPreview.PortsOf(layout)[0].gameObject, layout.transform);
             leftover.name = "__port0";
@@ -827,6 +835,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase("__portGuide", null, false)]
         [TestCase("__port0", null, false)]
         [TestCase("__port0", GameSlotIds.Port, false)]
+        [TestCase("__port0", GameSlotIds.Port, true)]
         [TestCase("__port0", null, true)]
         [TestCase("__port0", GameSlotIds.Pot, true)]
         [TestCase("__port", GameSlotIds.Port, true)]

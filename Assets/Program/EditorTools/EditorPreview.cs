@@ -197,9 +197,19 @@ namespace Hackathon26Win07.EditorTools
             return !known || shown.SlotId != view.SlotId || !view.HasPreviewParts;
         }
 
-        static bool HasAllPorts(StageLayout layout) =>
-            Ports.TryGetValue(layout, out var ports) && ports.Length == layout.Ports.Count &&
-            ports.All(port => port != null && port.HasPreviewParts);
+        static bool HasAllPorts(StageLayout layout)
+        {
+            if (!Ports.TryGetValue(layout, out var ports) || ports.Length != layout.Ports.Count ||
+                !ports.All(port => port != null && port.HasPreviewParts)) return false;
+
+            // 口の絵だけが複製されると、既存の記録は正しいまま余分な絵が残る。
+            var parent = layout.transform;
+            if (parent.childCount == ports.Length) return true;
+            int generated = 0;
+            for (int i = 0; i < parent.childCount; i++)
+                if (parent.GetChild(i).TryGetComponent<PreviewPart>(out var part) && part.IsPort) generated++;
+            return generated == ports.Length;
+        }
 
         // 編集中の内容を、実行時と同じ検証と変換に通す。読めなければ、最後に読めた内容を使い続ける
         static void ReadCatalog()
@@ -272,11 +282,31 @@ namespace Hackathon26Win07.EditorTools
                 ports[i] = instance.GetComponent<EntityView>();
                 ports[i].SlotId = GameSlotIds.Port;
                 Show(ports[i], new Shown { Layout = layout, PortIndex = i });
-                // 子を作ってから呼ぶ。中で Undo に記録されるので、作ったときの1回だけにする
-                SceneVisibilityManager.instance.DisablePicking(instance, true);
             }
             Ports[layout] = ports;
+            DisablePicking(ports);
         }
+
+        // DisablePicking は SceneVisibilityState を Undo に記録する。口の自動再生成が
+        // 直前の編集の Undo・Redo を妨げないように、この呼び出し中の表示設定だけを除く。
+        static void DisablePicking(EntityView[] ports)
+        {
+            if (ports.Length == 0) return;
+            Undo.FlushUndoRecordObjects();
+            Undo.postprocessModifications += OmitPicking;
+            try
+            {
+                foreach (var port in ports) SceneVisibilityManager.instance.DisablePicking(port.gameObject, true);
+                Undo.FlushUndoRecordObjects();
+            }
+            finally
+            {
+                Undo.postprocessModifications -= OmitPicking;
+            }
+        }
+
+        static UndoPropertyModification[] OmitPicking(UndoPropertyModification[] changes) =>
+            changes.Where(change => change.currentValue?.target?.GetType().FullName != "UnityEditor.SceneVisibilityState").ToArray();
 
         static void RemovePorts(StageLayout layout)
         {
