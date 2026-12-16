@@ -870,7 +870,16 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         IEnumerator CompleteExitAfterDispose(SceneTransitionResult result)
         {
+            // 試験開始前のフレームを除き、シーン構築から遅延結果の反映まで全スレッドのログを検査する。
+            var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            void Record(string message, string stackTrace, LogType type) => logs.Enqueue($"{type}: {message}");
+            Application.logMessageReceivedThreaded += Record;
+            using var watch = Disposable.Create(() => Application.logMessageReceivedThreaded -= Record);
+
             Build();
+            // 単独実行時も本番と同様に有効なリスナーを1つ置く。テストシーンと一緒に破棄される。
+            if (!Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Any(listener => listener.isActiveAndEnabled))
+                new GameObject("AudioListener", typeof(AudioListener));
             if (EventSystem.current == null) new GameObject("EventSystem", typeof(EventSystem));
             var session = root.Begun.Single();
             Get<FixedTickDriver>().Request(ControlRequest.Pause);
@@ -898,7 +907,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(nextSelection));
             Assert.That(root.Starts, Is.EqualTo(1));
             Assert.That(root.Ended, Is.EqualTo(new[] { session }));
-            LogAssert.NoUnexpectedReceived();
+            Assert.That(logs, Is.Empty);
         }
 
         [UnityTest]
