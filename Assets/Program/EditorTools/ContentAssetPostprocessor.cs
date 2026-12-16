@@ -17,6 +17,8 @@ namespace Hackathon26Win07.EditorTools
                     path.EndsWith(".json", StringComparison.Ordinal));
             if (!changed) return;
             HitShapeStage.Invalidate();
+            // 保存後、次のマウス入力を待たずに新しい投影で判定の輪郭を描き直す。
+            SceneView.RepaintAll();
             ContentStore.OnFilesChanged();
         }
     }
