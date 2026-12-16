@@ -23,6 +23,7 @@ using UnityEngine.InputSystem.LowLevel;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -811,6 +812,93 @@ namespace Hackathon26Win07.Tests.PlayMode
                 if (scope) scope.Dispose();
                 fixture.TearDown();
             }
+        }
+
+        [UnityTest]
+        public IEnumerator W33_途中退出後は再開できず失敗とキャンセルの後はタイトルだけを再試行できる()
+        {
+            Build();
+            if (EventSystem.current == null) new GameObject("EventSystem", typeof(EventSystem));
+            var driver = Get<FixedTickDriver>();
+            driver.Request(ControlRequest.Pause);
+            for (int i = 0; i < 10 && !menu.IsVisible; ++i) yield return null;
+            Assert.That(menu.IsVisible, Is.True);
+            Assert.That(menu.ResumeButton.IsInteractable(), Is.True);
+
+            void Click(Button button) => ExecuteEvents.Execute(button.gameObject,
+                new PointerEventData(EventSystem.current), ExecuteEvents.pointerClickHandler);
+
+            int starts = 0;
+            foreach (var result in new[] { SceneTransitionResult.Failed, SceneTransitionResult.Canceled })
+            {
+                root.PendingStart = new UniTaskCompletionSource<SceneTransitionResult>();
+                Click(menu.ExitButton);
+                starts++;
+                Assert.That(menu.ResumeButton.IsInteractable(), Is.False);
+                Assert.That(menu.SettingsButton.IsInteractable(), Is.False);
+                Assert.That(menu.ExitButton.IsInteractable(), Is.False);
+                Click(menu.ExitButton);
+                Assert.That(root.Starts, Is.EqualTo(starts));
+
+                LogAssert.Expect(LogType.Warning, $"[Game] タイトル遷移は {result} です。再度退出できます。");
+                root.PendingStart.TrySetResult(result);
+                root.PendingStart = null;
+                yield return null;
+                Assert.That(menu.GetComponentsInChildren<Button>(), Is.EquivalentTo(new[] { menu.ExitButton }));
+                Assert.That(menu.ExitButton.IsInteractable(), Is.True);
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(menu.ExitButton.gameObject));
+                Click(menu.ResumeButton);
+                Click(menu.SettingsButton);
+                driver.Advance(1d / GameRules.TicksPerSecond);
+                Assert.That(Get<IGameOutput>().Status.CurrentValue, Is.EqualTo(GameStatus.Paused));
+                Assert.That(Get<ISettingsScreen>().IsOpen.CurrentValue, Is.False);
+            }
+
+            Click(menu.ExitButton);
+            Assert.That(root.Starts, Is.EqualTo(3));
+            Assert.That(root.Ended.Count, Is.EqualTo(1));
+            Assert.That(menu.ExitButton.IsInteractable(), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator W33_途中退出の遷移待ち中にスコープを破棄したら失敗しても旧メニューを復帰させない() =>
+            CompleteExitAfterDispose(SceneTransitionResult.Failed);
+
+        [UnityTest]
+        public IEnumerator W33_途中退出の遷移待ち中にスコープを破棄したらキャンセルされても旧メニューを復帰させない() =>
+            CompleteExitAfterDispose(SceneTransitionResult.Canceled);
+
+        IEnumerator CompleteExitAfterDispose(SceneTransitionResult result)
+        {
+            Build();
+            if (EventSystem.current == null) new GameObject("EventSystem", typeof(EventSystem));
+            var session = root.Begun.Single();
+            Get<FixedTickDriver>().Request(ControlRequest.Pause);
+            for (int i = 0; i < 10 && !menu.IsVisible; ++i) yield return null;
+            Assert.That(menu.IsVisible, Is.True);
+
+            root.PendingStart = new UniTaskCompletionSource<SceneTransitionResult>();
+            var exit = menu.ExitButton;
+            ExecuteEvents.Execute(exit.gameObject, new PointerEventData(EventSystem.current),
+                ExecuteEvents.pointerClickHandler);
+            Assert.That(root.Starts, Is.EqualTo(1));
+            Assert.That(root.Ended, Is.EqualTo(new[] { session }));
+            Assert.That(exit.IsInteractable(), Is.False);
+
+            // 旧メニューを残し、遅れて届く遷移結果が次の画面から選択を奪わないことも確認する。
+            scope.Dispose();
+            yield return null;
+            Assert.That(scope == null, Is.True);
+            var nextSelection = new GameObject("NextSelection");
+            EventSystem.current.SetSelectedGameObject(nextSelection);
+            Assert.That(root.PendingStart.TrySetResult(result), Is.True);
+            yield return null;
+
+            Assert.That(exit.IsInteractable(), Is.False);
+            Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(nextSelection));
+            Assert.That(root.Starts, Is.EqualTo(1));
+            Assert.That(root.Ended, Is.EqualTo(new[] { session }));
+            LogAssert.NoUnexpectedReceived();
         }
 
         [UnityTest]

@@ -23,13 +23,14 @@ namespace Hackathon26Win07.CompositionRoot
         readonly ISettingsScreen settings;
         readonly GameInputView input;
         readonly IResultTransitionRetry results;
+        readonly PauseMenuPresenter menu;
         readonly CompositeDisposable subscriptions = new();
         bool registered;
         bool exiting;
 
         public GameSessionLifetime(Guid sessionId, FixedTickDriver driver, IGameSessionRegistry sessions,
             ISceneNavigator navigator, EffectPresenter effects, ISettingsScreen settings,
-            GameInputView input, IResultTransitionRetry results)
+            GameInputView input, IResultTransitionRetry results, PauseMenuPresenter menu)
         {
             this.sessionId = sessionId;
             this.driver = driver;
@@ -39,6 +40,7 @@ namespace Hackathon26Win07.CompositionRoot
             this.settings = settings;
             this.input = input;
             this.results = results;
+            this.menu = menu;
         }
 
         public void Initialize()
@@ -63,6 +65,7 @@ namespace Hackathon26Win07.CompositionRoot
         {
             if (exiting) return;
             exiting = true;
+            menu.ShowExit(canRetry: false);
             // 途中退出ではスコープ破棄を待たずに停止する。通常終了時は結果画面の再試行に入力を使う。
             input.Disable();
             effects.Stop();
@@ -73,13 +76,16 @@ namespace Hackathon26Win07.CompositionRoot
         async UniTask ReturnToStartAsync()
         {
             var result = await navigator.GoToStartAsync(CancellationToken.None);
-            if (result == SceneTransitionResult.Success) return;
+            if (result == SceneTransitionResult.Success || !exiting) return;
             exiting = false;
+            menu.ShowExit(canRetry: true);
             Debug.LogWarning($"[Game] タイトル遷移は {result} です。再度退出できます。");
         }
 
         public void Dispose()
         {
+            // 遷移結果が破棄後に届いても、以前の画面を操作しない。
+            exiting = false;
             driver.ExitRequested -= Exit;
             driver.Stop();
             End();
