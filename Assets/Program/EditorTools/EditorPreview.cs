@@ -51,6 +51,9 @@ namespace Hackathon26Win07.EditorTools
             EditorApplication.projectChanged += ScheduleAll;
             ContentStore.Changed += ScheduleAll;
             EditorSceneManager.sceneOpened += (scene, mode) => Schedule();
+            // 複製と同じ更新で保存された場合も、保存先のシーンだけを先に掃除する。
+            EditorSceneManager.sceneSaving += (scene, path) => BeforeSave(scene);
+            PrefabStage.prefabSaving += root => BeforeSave(root.scene);
             EditorSceneManager.newSceneCreated += (scene, setup, mode) => Schedule();
             PrefabStage.prefabStageOpened += stage => Schedule();
             // 絵は親の GameObject と一緒に消えるが、記録ごと確実に片付けるため、閉じる前に消す。
@@ -174,7 +177,7 @@ namespace Hackathon26Win07.EditorTools
         internal static bool IsStale() =>
             ShownViews.Keys.Any(IsObsolete) || Ports.Any(pair => pair.Key == null) ||
             CollectViews().Any(NeedsShow) || CollectLayouts().Any(layout => !HasAllPorts(layout)) ||
-            SaveableParts().Any();
+            StrayParts().Any();
 
         // Edit モードには DI のコンテナが無いので、開いているシーンから集める（13.1）。Prefab Mode の中は別に集める
         static IEnumerable<T> EditableComponents<T>() where T : Component
@@ -187,9 +190,33 @@ namespace Hackathon26Win07.EditorTools
             return components;
         }
 
-        // 手配置の枝や別のルートに複製された絵は、元の View の子を数えても見つからない。
-        static IEnumerable<PreviewPart> SaveableParts() =>
-            EditableComponents<PreviewPart>().Where(part => (part.gameObject.hideFlags & HideFlags.DontSaveInEditor) == 0);
+        // FindObjectsByType は DontSave の複製を見落とす。アセットや別のプレビューには触れず、
+        // 開いているシーンと編集中の Prefab の階層だけを調べる。
+        static IEnumerable<PreviewPart> StrayParts()
+        {
+            var stage = PrefabStageUtility.GetCurrentPrefabStage();
+            foreach (var part in Resources.FindObjectsOfTypeAll<PreviewPart>())
+            {
+                var scene = part.gameObject.scene;
+                if (!scene.isLoaded || EditorUtility.IsPersistent(part)) continue;
+                if (EditorSceneManager.IsPreviewScene(scene) &&
+                    (stage == null || stage.prefabContentsRoot == null ||
+                     part.gameObject == stage.prefabContentsRoot || !part.transform.IsChildOf(stage.prefabContentsRoot.transform))) continue;
+
+                // 保存除外が外れた絵は保存される。残った複製の下では逆に手配置の子まで保存されない。
+                if ((part.gameObject.hideFlags & HideFlags.DontSaveInEditor) == 0 || !HasOwner(part))
+                    yield return part;
+            }
+        }
+
+        static bool HasOwner(PreviewPart part)
+        {
+            var parent = part.transform.parent;
+            if (parent == null) return false;
+            if (part.IsPort) return parent.TryGetComponent<StageLayout>(out _);
+            // 絵の中身は生成物の親とまとめて扱う。View 直下の余分な絵は HasAllParts で検出する。
+            return parent.TryGetComponent<PreviewPart>(out _) || parent.TryGetComponent<EntityView>(out _);
+        }
 
         static List<EntityView> CollectViews()
         {
@@ -424,18 +451,30 @@ namespace Hackathon26Win07.EditorTools
         // 部品の並べ替えで先頭でなくなった View も、表示の担当から外す。
         static bool IsObsolete(EntityView view) => view == null || view.GetComponent<EntityView>() != view;
 
+        static void BeforeSave(Scene scene)
+        {
+            if (!Suspended && RemoveStrayParts(StrayParts().Where(part => part.gameObject.scene == scene)))
+                Schedule();
+        }
+
+        static bool RemoveStrayParts(IEnumerable<PreviewPart> parts)
+        {
+            // 親を先に消すと子も消える。列挙を終えてから残っている生成物だけを回収する。
+            var copies = parts.ToList();
+            foreach (var part in copies)
+                if (part != null) DestroyGenerated(part.transform);
+            return copies.Count > 0;
+        }
+
         // 消えた View と StageLayout の分を片付ける。部品だけが消えたときは、絵が残っている
         static bool Prune()
         {
-            // 親を先に消すと子も消える。列挙を終えてから残っている生成物だけを回収する。
-            var copies = SaveableParts().ToList();
-            foreach (var part in copies)
-                if (part != null) DestroyGenerated(part.transform);
+            bool removed = RemoveStrayParts(StrayParts());
             var layouts = Ports.Keys.Where(layout => layout == null).ToList();
             foreach (var layout in layouts) RemovePorts(layout);
             var views = ShownViews.Keys.Where(IsObsolete).ToList();
             foreach (var view in views) Forget(view);
-            return copies.Count > 0 || layouts.Count > 0 || views.Count > 0;
+            return removed || layouts.Count > 0 || views.Count > 0;
         }
 
         static void ClearScene(Scene scene)
