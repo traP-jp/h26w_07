@@ -24,6 +24,8 @@ namespace Hackathon26Win07.Game.TypeI
 
         public void Start()
         {
+            // スコープ初期化直後、Start より先に途中退出する場合がある。
+            if (view.IsDisposed) return;
             view.PotMoved.Subscribe(move => handler.OnPotMove(ToDirection(move))).AddTo(subscriptions);
             view.FireMoved.Subscribe(move => handler.OnFireMove(ToDirection(move))).AddTo(subscriptions);
             view.Interacted.Subscribe(_ => handler.OnInteract()).AddTo(subscriptions);
