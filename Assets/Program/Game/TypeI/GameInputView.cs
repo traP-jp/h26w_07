@@ -214,6 +214,7 @@ namespace Hackathon26Win07.Game.TypeI
         float pendingWheel;
         bool enabled;
         bool disposed;
+        internal bool IsDisposed => disposed;
 
         readonly KnobReportHistory history;
         ButtonReportHistory localButtons;
