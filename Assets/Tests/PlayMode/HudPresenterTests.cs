@@ -85,6 +85,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 虫が混ざった納品は、得点があっても客の反応は怒りになる。同じフレームでも台詞を残さない
             _handler.HudValue.Value = Display(remainingTicks: 12, reactionId: ReactionIds.Angry);
             _handler.Events.OnNext(new DeliverySucceeded(8, 50, 0.5f));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
 
             // 前のフレームから出ている台詞も、失敗の反応が始まれば消す
@@ -115,17 +116,29 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("できた！"));
         }
 
-        [Test]
-        public void W16_04_焦げて失敗すると鍋が空になり表情が通常に戻るので警告の台詞も消える()
+        [TestCase(DishFailureReason.Burn, GameSlotIds.PotPanic)]
+        [TestCase(DishFailureReason.Overcook, GameSlotIds.PotPanic)]
+        [TestCase(DishFailureReason.Oil, GameSlotIds.PotPanic)]
+        [TestCase(DishFailureReason.TimeUp, GameSlotIds.PotCalm)]
+        [TestCase(DishFailureReason.ZeroScore, GameSlotIds.PotCalm)]
+        public void W16_04_焦げ画像の出る失敗だけ反応中に慌て顔を残す(DishFailureReason reason, string expected)
         {
-            // Core は失敗が確定すると鍋の皿を空にし、HudUseCase.Face は通常の表情を返す。
-            // 実際の流れは「警告 → 通常の表情＋怒りの反応」の順になる
-            _handler.HudValue.Value = Display(face: PotFace.Normal);
-            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
-            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
-            _handler.HudValue.Value = Display(remainingTicks: 11, face: PotFace.Normal,
-                reactionId: ReactionIds.Angry);
+            if (reason == DishFailureReason.Burn)
+            {
+                _handler.HudValue.Value = Display(face: PotFace.Normal);
+                _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+                Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            }
+            _handler.HudValue.Value = Display(remainingTicks: 11, reactionId: ReactionIds.Angry);
+            _handler.Events.OnNext(new DishFailed(8, "rice", default, reason));
+            AssertArt(_hud.FaceImage, expected);
+            _handler.HudValue.Value = Display(remainingTicks: 10, reactionId: ReactionIds.Angry);
+            AssertArt(_hud.FaceImage, expected);
+            Assert.That(_hud.WarningMark.activeSelf, Is.False);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            _handler.HudValue.Value = Display(remainingTicks: 9);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
         }
 
         [Test]
