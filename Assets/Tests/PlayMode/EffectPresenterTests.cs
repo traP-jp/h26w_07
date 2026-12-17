@@ -195,6 +195,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             view.Advance(0.35f);
             Assert.That(renderer.color.a, Is.EqualTo(0.5f).Within(0.001f));
             view.Advance(0.15f);
+            Assert.That(renderer.color.a, Is.Zero.Within(0.001f));
+            Assert.That(Smoke(), Has.Length.EqualTo(3));
+            view.Advance(0.5f);
             Assert.That(Active, Is.Empty);
             Publish(new OilHitFire(2, 3, Point));
             presenter.Dispose();
@@ -243,7 +246,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(clouds, Has.Length.EqualTo(5));
             var initialScale = clouds[2].transform.localScale.x;
             var offset = board.transform.position - origin;
-            Assert.That(offset.magnitude, Is.InRange(0.2f, 0.32f));
+            Assert.That(offset.magnitude, Is.InRange(0.5f, 0.54f));
             Publish(new OilHitFire(2, 3, Point));
             var flare = Active.Single(e => e.SlotId == GameSlotIds.Flare);
             var foot = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(Point.X, Point.Z));
@@ -255,17 +258,21 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(board.transform.position, Is.EqualTo(origin + offset));
             Assert.That(clouds[2].transform.localScale.x, Is.EqualTo(initialScale));
             source.State.Value = GameStatus.Running;
-            view.Advance(0.2f);
-            Assert.That(board.transform.position, Is.EqualTo(origin));
-            Assert.That(Vector2.Distance(flare.transform.position, foot), Is.LessThan(0.0001f));
-            Assert.That(clouds[2].transform.localScale.x, Is.GreaterThan(initialScale));
+            view.Advance(0.25f);
+            var moved = board.transform.position - origin;
+            Assert.That(moved.magnitude, Is.GreaterThan(0.2f));
+            Assert.That(Vector2.Distance(flare.transform.position, foot + (Vector2)moved), Is.LessThan(0.0001f));
+            var scale = content.Catalog.Slots[GameSlotIds.Smoke].Scale;
+            Assert.That(clouds[2].transform.localScale.x, Is.EqualTo(scale * 1.55f * 1.5f).Within(0.001f));
             Assert.That(clouds[0].transform.position.x, Is.LessThan(foot.x));
             Assert.That(clouds[4].transform.position.x, Is.GreaterThan(foot.x));
-            view.Advance(0.35f);
+            view.Advance(1.5f);
+            Assert.That(board.transform.position, Is.Not.EqualTo(origin));
             Assert.That(clouds[2].color.a, Is.InRange(0.1f, 0.9f));
-            view.Advance(0.3f);
+            view.Advance(0.25f);
+            Assert.That(board.transform.position, Is.EqualTo(origin));
             Assert.That(Smoke(), Is.Empty);
-            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishBurnt(dish)));
+            Assert.That(Active, Is.Empty);
         }
 
         [Test]

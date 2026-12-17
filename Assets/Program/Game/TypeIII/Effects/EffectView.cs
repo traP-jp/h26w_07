@@ -10,9 +10,9 @@ namespace Hackathon26Win07.Game.TypeIII
     public sealed class EffectView
     {
         const float Duration = 0.45f;
-        const float BurntDuration = 1.5f;
-        const float ShakeDuration = 0.18f;
-        const float SmokeDuration = 0.8f;
+        const float BurntDuration = 2f;
+        const float DishDuration = 1.5f;
+        const float SmokeScale = 1.5f;
         const float FadeDuration = 0.3f;
         readonly BoardView board;
         readonly PresentationCatalog catalog;
@@ -136,29 +136,25 @@ namespace Hackathon26Win07.Game.TypeIII
         void AnimateBurn(Playing effect)
         {
             float seconds = effect.Elapsed;
-            // 基準画面の高さ21.6に対し最大約14px（1080p）。最初に衝撃を出し、減衰させる。
-            float t = Mathf.Clamp01(seconds / ShakeDuration);
-            float phase = t * Mathf.PI * 6f;
-            board.SetShake(new Vector2(0.17f * Mathf.Sin(phase), -0.26f * Mathf.Cos(phase * 1.3f))
-                * ((1f - t) * (1f - t)));
-            effect.Entity.transform.localRotation = Quaternion.Euler(0f, 0f, -12f * (1f - t) * Mathf.Cos(phase));
-            effect.Entity.SetContentAlpha(Mathf.Clamp01((BurntDuration - seconds) / FadeDuration));
+            // 初撃は1080pで縦26px。中盤も揺れを残し、最後の0.4秒で静止する。
+            float rise = seconds / BurntDuration;
+            float phase = seconds * (2f * Mathf.PI * 9f);
+            float strength = Mathf.Lerp(1f, 0.5f, rise)
+                * Mathf.SmoothStep(0f, 1f, (BurntDuration - seconds) / 0.4f);
+            board.SetShake(new Vector2(0.34f * Mathf.Sin(phase), -0.52f * Mathf.Cos(phase * 1.3f)) * strength);
+
+            // 料理自体の傾きは最初だけ。煙と盤面の揺れは料理が消えた後も続ける。
+            float tilt = -12f * Mathf.Clamp01(1f - seconds / 0.18f) * Mathf.Cos(phase);
+            effect.Entity.transform.localRotation = Quaternion.Euler(0f, 0f, tilt);
+            effect.Entity.SetContentAlpha(Mathf.Clamp01((DishDuration - seconds) / FadeDuration));
 
             var clouds = effect.Smoke;
             if (clouds == null) return;
-            if (seconds >= SmokeDuration)
-            {
-                foreach (var cloud in clouds) cloud.enabled = false;
-                effect.Smoke = null;
-                return;
-            }
-
             var slot = catalog.Slots[GameSlotIds.Smoke];
-            float rise = seconds / SmokeDuration;
             float spread = 1f - Mathf.Pow(1f - Mathf.Clamp01(seconds / 0.45f), 3f);
             float x = Mathf.Clamp01(seconds / 0.25f) - 1f;
             float pop = 1f + 0.8f * x * x * (3.6f * x + 2.6f); // OutBack
-            float opacity = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, SmokeDuration, seconds));
+            float opacity = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.25f, BurntDuration, seconds));
             for (int i = 0; i < clouds.Length; i++)
             {
                 // 中央は高く、両端は横へ弾ける。料理の輪郭を早めに見せる。
@@ -166,10 +162,10 @@ namespace Hackathon26Win07.Game.TypeIII
                 float height = 1f - Mathf.Abs(side);
                 var cloud = clouds[i];
                 var tr = cloud.transform;
-                tr.localScale = Vector3.one * (slot.Scale * pop * (1.1f + 0.45f * height));
+                tr.localScale = Vector3.one * (slot.Scale * SmokeScale * pop * (1.1f + 0.45f * height));
                 tr.localRotation = Quaternion.Euler(0f, 0f, -side * (25f + 40f * rise));
-                var center = new Vector3(side * 1.95f * spread,
-                    slot.Elevation + (0.6f + height * 1.3f) * spread + 1.6f * rise, 0f);
+                var center = new Vector3(side * 1.95f * SmokeScale * spread,
+                    slot.Elevation + (0.6f + height * 1.3f) * SmokeScale * spread + 2.4f * rise, 0f);
                 tr.localPosition = center - tr.localRotation * Vector3.Scale(cloud.sprite.bounds.center, tr.localScale);
                 cloud.color = new Color(1f, 1f, 1f, opacity);
             }
