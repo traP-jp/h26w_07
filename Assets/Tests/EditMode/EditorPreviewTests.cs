@@ -770,19 +770,20 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Vector3.Distance(saved.position, position), Is.LessThan(Tolerance));
         }
 
-        [TestCase(HideFlags.None, "ManualGroup")]
-        [TestCase(HideFlags.DontSave | HideFlags.NotEditable, "ManualGroup")]
-        [TestCase(HideFlags.DontSave | HideFlags.NotEditable, "")]
-        [TestCase(HideFlags.DontSave | HideFlags.NotEditable, EntityView.VisualName)]
+        [TestCase(EntityView.VisualName, HideFlags.None, "ManualGroup")]
+        [TestCase(EntityView.ShadowName, HideFlags.None, "ManualGroup")]
+        [TestCase(EntityView.ShadowName, HideFlags.DontSave | HideFlags.NotEditable, "ManualGroup")]
+        [TestCase(EntityView.ShadowName, HideFlags.DontSave | HideFlags.NotEditable, "")]
+        [TestCase(EntityView.ShadowName, HideFlags.DontSave | HideFlags.NotEditable, EntityView.VisualName)]
         [Description("B14-43")]
-        public void 複製直後のシーン保存でも生成物だけを除く(HideFlags flags, string parent)
+        public void 複製直後のシーン保存でも生成物だけを除く(string name, HideFlags flags, string parent)
         {
             var view = Place(GameSlotIds.Pot, Vector2.zero);
             var group = Create("ManualGroup");
             group.transform.SetParent(view.transform, false);
             EditorPreview.Refresh();
             var target = parent == "" ? view.transform : view.transform.Find(parent);
-            var original = view.transform.Find(EntityView.ShadowName);
+            var original = view.transform.Find(name);
             var copy = Object.Instantiate(original.gameObject, target);
             copy.hideFlags = flags;
             var keep = Create("KeepDecoration");
@@ -795,6 +796,28 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(keep.transform.parent, Is.EqualTo(parent == "ManualGroup" ? group.transform : view.transform));
             Assert.That(original != null && copy == null, Is.True);
             Assert.That(view.HasPreviewParts, Is.True);
+        }
+
+        [TestCase(EntityView.VisualName)]
+        [TestCase(EntityView.ShadowName)]
+        [Description("B14-44")]
+        public void 元の絵を別の親に移しても元のViewの絵と影が復旧する(string name)
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            var other = Create("OtherRoot");
+            EditorPreview.Refresh();
+            var moved = view.transform.Find(name);
+            moved.SetParent(other.transform, true);
+            Assert.That(EditorPreview.IsStale(), Is.True);
+
+            EditorPreview.Refresh();
+
+            Assert.That(moved == null, Is.True);
+            Assert.That(other.transform.childCount, Is.Zero);
+            Assert.That(view.HasPreviewParts, Is.True);
+            Assert.That(view.transform.Find(EntityView.VisualName), Is.Not.Null);
+            Assert.That(view.transform.Find(EntityView.ShadowName), Is.Not.Null);
+            Assert.That(EditorPreview.IsStale(), Is.False);
         }
 
         [Test, Description("B14-40")]
