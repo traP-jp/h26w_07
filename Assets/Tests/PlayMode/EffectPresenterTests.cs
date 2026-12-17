@@ -285,6 +285,21 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
+        public void 到着と受取が同じTickでも口の強調をFieldに置き両方の音を鳴らす()
+        {
+            Publish(new OrderArrived(1, dish, 0));
+            Publish(new DishPickedUp(1, dish, 0));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OrderArrived, AudioIds.DishPickedUp }));
+            Assert.That(Active, Has.Length.EqualTo(2));
+            foreach (var entity in Active)
+            {
+                Assert.That(entity.SlotId, Is.EqualTo(GameSlotIds.PortHighlight));
+                var art = entity.GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == EntityView.ArtName);
+                Assert.That(art.sortingLayerName, Is.EqualTo(SortingLayers.Field));
+            }
+        }
+
+        [Test]
         public void 工程変更は盤面にカードを出さず完了音を一度鳴らす()
         {
             Publish(new StepAdvanced(1, dish, 1));
