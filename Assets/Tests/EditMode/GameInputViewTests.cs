@@ -234,29 +234,37 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(game.Deltas, Is.Empty);
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void H01_リセット前の古い軸報告を現在値にも入場履歴にも使わない(bool reenter)
+        [TestCase(false, 3, true)]
+        [TestCase(true, 3, true)]
+        [TestCase(false, 1, true)]
+        [TestCase(true, 1, true)]
+        [TestCase(false, 1, false)]
+        public void H01_リセット前の古い軸報告を現在値にも入場履歴にも使わない(bool reenter, int firstTime, bool track)
         {
             var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
-            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            using var history = track ? new KnobReportHistory(source.FindAction("Fire/Knob")) : null;
             using var view = new GameInputView(Object.Instantiate(source), history);
             using var presenter = new GameInputPresenter(view, handler);
+            var mouse = InputSystem.AddDevice<Mouse>();
             var pico = AddPico();
             presenter.Start();
-            currentTime = 3;
+            currentTime = firstTime;
             Report(pico, 3276);
+            currentTime = 3;
             InputSystem.ResetDevice(pico, alsoResetDontResetControls: true);
             InputSystem.Update();
             Assert.That(handler.KnobPositions[0], Is.EqualTo(0.8f).Within(Tolerance));
             Assert.That(handler.KnobPositions[1], Is.Null);
             if (reenter) view.Disable();
+            if (!reenter) QueueScroll(mouse, 1);
             InputSystem.QueueStateEvent(pico, new PicoReport { id = 4, x = 1229, y = 2048 }, time: 2);
             InputSystem.Update();
             if (reenter) view.Enable();
             InputSystem.Update();
             Assert.That(handler.KnobPositions, Has.Count.EqualTo(2));
-            currentTime = 4;
+            if (!reenter)
+                Assert.That(Sum(handler.Wheels), Is.EqualTo(GameInputPresenter.PowerPerWheelNotch).Within(Tolerance));
+            // 同時刻でもリセット後の報告なら受け付ける。
             Report(pico, 0);
             Assert.That(handler.KnobPositions[2], Is.Zero);
         }
@@ -296,6 +304,35 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
 #if UNITY_EDITOR_WIN
+        [TestCase(false)]
+        [TestCase(true)]
+        public void H01_入場前に報告済みの別のPicoへ切り替えた後は未使用機器の切断で矢印を止めない(bool repeat)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            var keys = AddSystemKeyboard();
+            var first = AddPico();
+            var second = AddPico();
+            Report(first, 3276);
+            Report(second, 1229);
+            InputSystem.RemoveDevice(first);
+            if (repeat) Report(second, 1229);
+            InputSystem.AddDevice(first);
+            Press(keys.rightArrowKey);
+            InputSystem.RemoveDevice(first);
+
+            using var view = new GameInputView(Object.Instantiate(source), history);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(1229f / 4095).Within(Tolerance));
+            var right = new Vector2F(1, 0);
+            AssertDirections(handler.FireMoves, right);
+            InputSystem.RemoveDevice(second);
+            InputSystem.Update();
+            AssertDirections(handler.FireMoves, right, default);
+        }
+
         [Test]
         public void H01_古い解放報告では切断時の矢印を再開しない()
         {

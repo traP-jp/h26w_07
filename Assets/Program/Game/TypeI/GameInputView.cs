@@ -16,6 +16,25 @@ namespace Hackathon26Win07.Game.TypeI
             (input.IsA<StateEvent>() || input.IsA<DeltaStateEvent>()) && input.time >= device.lastUpdateTime;
     }
 
+    // HardReset は lastUpdateTime を進めない。状態報告と同じ時刻系で機器ごとに記録する。
+    internal sealed class KnobResetTimes
+    {
+        readonly Dictionary<InputDevice, double> times = new Dictionary<InputDevice, double>();
+
+        internal void OnDeviceChange(InputDevice device, InputDeviceChange change)
+        {
+            if (change == InputDeviceChange.HardReset)
+                times[device] = InputState.currentTime;
+            else if (change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
+                     change == InputDeviceChange.Added || change == InputDeviceChange.Reconnected)
+                times.Remove(device);
+        }
+
+        internal bool Accepts(InputEventPtr input, InputDevice device) =>
+            InputReport.IsCurrent(input, device) &&
+            (!times.TryGetValue(device, out var reset) || input.time >= reset);
+    }
+
     internal static class PicoKnob
     {
         // #81 で実測した HID の X 軸。汎用 Joystick やマウスには割り当てない。
@@ -44,6 +63,7 @@ namespace Hackathon26Win07.Game.TypeI
         InputActionAsset ownedActions;
         readonly InputAction fallback;
         readonly HashSet<InputControl> reported = new HashSet<InputControl>();
+        internal KnobResetTimes Resets { get; } = new KnobResetTimes();
         internal ButtonReportHistory Buttons { get; }
         internal PicoArrowHistory Arrows { get; }
         internal static KnobReportHistory Current { get; private set; }
@@ -88,7 +108,7 @@ namespace Hackathon26Win07.Game.TypeI
 
         void Observe(InputEventPtr input, InputDevice device)
         {
-            if (!InputReport.IsCurrent(input, device)) return;
+            if (!Resets.Accepts(input, device)) return;
             foreach (var control in knob.controls)
                 if (control.device == device && control is InputControl<float> axis &&
                     !reported.Contains(control) && axis.ReadValueFromEvent(input, out _))
@@ -100,10 +120,15 @@ namespace Hackathon26Win07.Game.TypeI
 
         void Forget(InputDevice device, InputDeviceChange change)
         {
+            Resets.OnDeviceChange(device, change);
             if (change == InputDeviceChange.HardReset ||
                 change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
                 change == InputDeviceChange.Added || change == InputDeviceChange.Reconnected)
-                reported.RemoveWhere(control => control.device == device);
+            {
+                if (reported.RemoveWhere(control => control.device == device) == 0 || Arrows == null) return;
+                // Scope 外では ReadKnob が走らない。再報告を待たずに残った軸を選び直す。
+                foreach (var control in reported) Arrows.ObserveAxis(knob, control.device);
+            }
         }
 
         internal bool Contains(InputControl axis) => reported.Contains(axis);
@@ -404,6 +429,7 @@ namespace Hackathon26Win07.Game.TypeI
         bool disposed;
 
         readonly KnobReportHistory history;
+        readonly KnobResetTimes resets;
         ButtonReportHistory localButtons;
         ButtonReportHistory Buttons => history?.Buttons ?? localButtons;
 
@@ -412,6 +438,7 @@ namespace Hackathon26Win07.Game.TypeI
         public GameInputView(InputActionAsset actions, KnobReportHistory history)
         {
             this.history = history;
+            resets = history?.Resets ?? new KnobResetTimes();
             this.actions = actions ? actions : throw new ArgumentNullException(nameof(actions));
             // Map や Action が見つからず作れないときも、受け取った入力設定はこの View が破棄する。
             // 作れなければ Dispose が呼ばれず、RegisterTypeI で複製した入力設定が残るため。
@@ -439,6 +466,7 @@ namespace Hackathon26Win07.Game.TypeI
             }
 
             if (usePico) arrows = history?.Arrows ?? new PicoArrowHistory();
+            if (history == null) InputSystem.onDeviceChange += resets.OnDeviceChange;
             onInteract = context => Press(context, interacted);
             onTogglePause = context => Press(context, pauseToggled);
             onWheel = OnWheel;
@@ -512,6 +540,7 @@ namespace Hackathon26Win07.Game.TypeI
             Disable();
             disposed = true;
             localButtons?.Dispose();
+            if (history == null) InputSystem.onDeviceChange -= resets.OnDeviceChange;
             if (history?.Arrows == null) arrows?.Dispose();
 
             potMoved.Dispose();
@@ -556,7 +585,7 @@ namespace Hackathon26Win07.Game.TypeI
 
         void OnEvent(InputEventPtr eventPtr, InputDevice device)
         {
-            if (!InputReport.IsCurrent(eventPtr, device)) return;
+            if (!resets.Accepts(eventPtr, device)) return;
             foreach (var control in knob.controls)
             {
                 if (control.device != device || control is not InputControl<float> axis) continue;
