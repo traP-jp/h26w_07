@@ -544,6 +544,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(balloon.anchoredPosition.x, Is.EqualTo(previous.x));
             Assert.That(balloon.Find("Balloon").localScale.x, Is.Negative);
             Assert.That(_hud.ReactionQualityText.transform.localScale.x, Is.Positive);
+            _hud.Advance(0.2f); // 開始から0.30秒。新旧の枠が両方動いている。
             var frame = _hud.transform.Find("OutgoingFrame").GetComponent<Image>();
             var incoming = _hud.transform.Find("IncomingFrame").GetComponent<Image>();
             Assert.That(incoming.isActiveAndEnabled && frame.isActiveAndEnabled, Is.True);
@@ -567,8 +568,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(frame.rectTransform.anchoredPosition, Is.EqualTo(exit));
             Assert.That(incoming.rectTransform.anchoredPosition, Is.EqualTo(entry));
             _handler.MenuOpenValue.Value = false;
-            _hud.Advance(0.28f);
+            _hud.Advance(0.43f); // 0.73秒で旧枠だけ退場
             Assert.That(frame.gameObject.activeSelf, Is.False);
+            Assert.That(incoming.transform.localScale.x, Is.GreaterThan(1f));
+            _hud.Advance(0.24f); // 0.97秒で新枠が定位置に戻る
             Assert.That(Vector2.Distance(incoming.rectTransform.anchoredPosition, center), Is.LessThan(0.01f));
             Assert.That(incoming.transform.localScale, Is.EqualTo(Vector3.one));
             _handler.HudValue.Value = Display(card: next);

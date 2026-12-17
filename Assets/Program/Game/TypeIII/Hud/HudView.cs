@@ -363,8 +363,8 @@ namespace Hackathon26Win07.Game.TypeIII
         float _reactionTime;
         Image _outgoing;
         Image _incoming;
-        const float ExitDuration = 0.24f;
-        const float EnterDuration = 0.32f;
+        const float ExitDuration = 0.72f;
+        const float EnterDuration = 0.96f;
         float _cardTime = EnterDuration;
 
         // 両方とも装飾の枠だけ。注文の中身は次の公開状態が届くまで表示しない。
