@@ -29,6 +29,12 @@ namespace Hackathon26Win07.Contracts.Game
         void Submit(GameOutcome outcome);
     }
 
+    // 受理済みの営業結果を再提出せず、失敗・キャンセルされた画面遷移だけを再試行する。
+    public interface IResultTransitionRetry
+    {
+        bool TryRetryTransition(Guid sessionId);
+    }
+
     public sealed class ResultSnapshot
     {
         public GameResult Result { get; }

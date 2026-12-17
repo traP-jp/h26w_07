@@ -74,6 +74,29 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(handler.Interacts, Is.EqualTo(2));
         }
 
+        [Test]
+        public void 入力の記録を破棄すると_自分の複製だけを破棄し_渡した入力設定は残る()
+        {
+            var original = TestInputActions.Create();
+            try
+            {
+                var before = CountActionAssets();
+                var history = new KnobReportHistory(original.FindAction("Fire/Knob", true));
+                Assert.That(CountActionAssets(), Is.EqualTo(before + 1));
+
+                history.Dispose();
+                Assert.That(CountActionAssets(), Is.EqualTo(before));
+                Assert.That(original != null, Is.True, "渡した入力設定は破棄しない");
+                Assert.DoesNotThrow(history.Dispose);
+            }
+            finally
+            {
+                Object.DestroyImmediate(original);
+            }
+        }
+
+        static int CountActionAssets() => Resources.FindObjectsOfTypeAll<InputActionAsset>().Length;
+
         static void QueueScroll(Mouse mouse, float y) =>
             InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0, y) });
 

@@ -3,6 +3,8 @@ using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.Session;
+using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
 using Hackathon26Win07.Infrastructure;
 using Hackathon26Win07.Infrastructure.Content;
@@ -142,7 +144,41 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(next.Pot.Interact, Is.False);
         }
 
-        IObjectResolver BuildGamePreview(RootLifetimeScope root)
+        [Test]
+        public void W33_01_配置がない営業は仮実装に切り替えず初期化に失敗する()
+        {
+            var root = BuildRoot();
+            var scene = EditorSceneManager.NewPreviewScene();
+            _openedScenes.Add(scene);
+            var go = new GameObject("Game");
+            SceneManager.MoveGameObjectToScene(go, scene);
+            var scope = go.AddComponent<GameLifetimeScope>();
+            scope.parentReference.Object = root;
+
+            var error = Assert.Throws<VContainerException>(() => scope.Build());
+            Assert.That(error.Message, Does.Contain(nameof(StageLayout)));
+        }
+
+        [Test]
+        public void W33_01_本番配置と別オブジェクトの配置で実際の営業を組み立てる()
+        {
+            var root = BuildRoot();
+            var production = BuildScene(root, "Assets/Scenes/Game.unity");
+            var other = BuildGamePreview(root, separateLayout: true);
+            Assert.That(production.Container.Resolve<StageLayout>(),
+                Is.SameAs(production.GetComponent<StageLayout>()));
+            foreach (var game in new[] { production.Container, other })
+            {
+                var input = game.Resolve<IInputSessionReader>();
+                Assert.That(input.GetType().Assembly, Is.EqualTo(typeof(GameSession).Assembly));
+                Assert.That(game.Resolve<IInputSessionWriter>(), Is.SameAs(input));
+                Assert.That(game.Resolve<IGameOutput>(), Is.TypeOf<GameOutput>());
+                Assert.That(game.Resolve<IGameControl>(), Is.TypeOf<FixedTickDriver>());
+                Assert.That(game.Resolve<LayoutRule>().Ports, Has.Count.EqualTo(6));
+            }
+        }
+
+        IObjectResolver BuildGamePreview(RootLifetimeScope root, bool separateLayout = false)
         {
             // 本番シーンの配置に依存せず、StageLayout のある Game Scope を同じ Root の下に作る。
             var scene = EditorSceneManager.NewPreviewScene();
@@ -155,9 +191,16 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(prefab, Is.Not.Null, path);
                 PrefabUtility.InstantiatePrefab(prefab, scene);
             }
-            var scope = stage.gameObject.AddComponent<GameLifetimeScope>();
+            var owner = stage.gameObject;
+            if (separateLayout)
+            {
+                owner = new GameObject("GameScope");
+                SceneManager.MoveGameObjectToScene(owner, scene);
+            }
+            var scope = owner.AddComponent<GameLifetimeScope>();
             scope.parentReference.Object = root;
             scope.Build();
+            Assert.That(scope.Container.Resolve<StageLayout>(), Is.SameAs(stage));
             Assert.That(scope.Container.Resolve<LayoutRule>().Ports[0].Z, Is.EqualTo(stage.Ports[0].y));
             return scope.Container;
         }
