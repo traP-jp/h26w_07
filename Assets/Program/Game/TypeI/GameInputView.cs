@@ -14,6 +14,8 @@ namespace Hackathon26Win07.Game.TypeI
     public sealed class KnobReportHistory : IDisposable
     {
         readonly InputAction knob;
+        // この記録だけが使う入力設定の複製。入力設定に属さない単独の Action を渡されたときは null。
+        InputActionAsset ownedActions;
         readonly HashSet<InputControl> reported = new HashSet<InputControl>();
         internal ButtonReportHistory Buttons { get; }
         internal static KnobReportHistory Current { get; private set; }
@@ -30,10 +32,15 @@ namespace Hackathon26Win07.Game.TypeI
 
         public KnobReportHistory(InputAction knob)
         {
-            this.knob = knob ?? throw new ArgumentNullException(nameof(knob));
+            if (knob == null) throw new ArgumentNullException(nameof(knob));
+            // 渡された Action の controls は読まず、複製のほうを読む。controls は読んだその場で入力設定全体を今の機器に
+            // 結び付けるので、共通の入力設定（InputSystem.actions）を読むと、InputTestFixture が入力を作り直した後も
+            // 古い機器が残り、次に有効化されたときに例外になる。複製は controls を読むだけなので有効化しない。
             var source = knob.actionMap?.asset;
-            var interact = source?.FindAction("Pot/Interact");
-            var pause = source?.FindAction("Control/TogglePause");
+            if (source) ownedActions = Object.Instantiate(source);
+            this.knob = ownedActions ? ownedActions.FindAction(knob.id) : knob;
+            var interact = ownedActions ? ownedActions.FindAction("Pot/Interact") : null;
+            var pause = ownedActions ? ownedActions.FindAction("Control/TogglePause") : null;
             if (interact != null && pause != null) Buttons = new ButtonReportHistory(interact, pause);
             InputSystem.onEvent += Observe;
             InputSystem.onDeviceChange += Forget;
@@ -65,6 +72,12 @@ namespace Hackathon26Win07.Game.TypeI
             Buttons?.Dispose();
             reported.Clear();
             if (Current == this) Current = null;
+            if (ownedActions)
+            {
+                if (Application.isPlaying) Object.Destroy(ownedActions);
+                else Object.DestroyImmediate(ownedActions);
+            }
+            ownedActions = null;
         }
     }
 
@@ -201,6 +214,7 @@ namespace Hackathon26Win07.Game.TypeI
         float pendingWheel;
         bool enabled;
         bool disposed;
+        internal bool IsDisposed => disposed;
 
         readonly KnobReportHistory history;
         ButtonReportHistory localButtons;
