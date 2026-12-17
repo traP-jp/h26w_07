@@ -13,7 +13,14 @@ namespace Hackathon26Win07.EditorTools
                 $"{file} は外部で変更されました。上書きせず保存を保留しています。\n" +
                 ContentStore.ReloadWarning,
                 HelpBoxMessageType.Warning));
-            Add(new Button(RemoveFromHierarchy) { text = "再読込をキャンセル", name = "cancel" });
+            var cancel = new Button { text = "再読込をキャンセル", name = "cancel" };
+            cancel.clicked += () =>
+            {
+                // 警告と再読込の入口を残す。連続クリックで破棄ボタンを押さないよう位置も保つ。
+                cancel.text = "再読込をキャンセルしました";
+                cancel.SetEnabled(false);
+            };
+            Add(cancel);
             Add(new Button(() =>
             {
                 reload();

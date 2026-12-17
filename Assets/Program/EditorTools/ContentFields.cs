@@ -162,14 +162,37 @@ namespace Hackathon26Win07.EditorTools
             return member[0] == '[' ? prefix + member : prefix + "." + member;
         }
 
+        // 変更一覧は JSON の小数を decimal として読み直す。変換できない値は Undo 記録前に除く。
+        static bool CanReadNumber(float value)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            return decimal.TryParse(value.ToString("R", culture), System.Globalization.NumberStyles.Float,
+                culture, out var number) && (value == 0 || number != 0);
+        }
+
         void Add<T>(VisualElement parent, string file, string key, BaseField<T> field, T current, Action<T> set)
         {
             field.name = key;
             field.tooltip = key;
+            HelpBox error = null;
             field.SetValueWithoutNotify(current);
             field.RegisterValueChangedCallback(e =>
             {
                 var value = e.newValue;
+                if ((value is float number && !CanReadNumber(number)) ||
+                    (value is Vector2 point && (!CanReadNumber(point.x) || !CanReadNumber(point.y))))
+                {
+                    field.SetValueWithoutNotify(e.previousValue);
+                    if (error == null)
+                    {
+                        error = new HelpBox("保存できる数値の範囲を超えたため、元の値に戻しました。",
+                            HelpBoxMessageType.Error) { name = key + ".error" };
+                        parent.Insert(parent.IndexOf(field) + 1, error);
+                    }
+                    return;
+                }
+                error?.RemoveFromHierarchy();
+                error = null;
                 edit(file, () => set(value));
             });
             parent.Add(field);

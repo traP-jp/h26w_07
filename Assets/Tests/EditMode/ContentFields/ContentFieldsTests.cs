@@ -272,9 +272,12 @@ namespace Hackathon26Win07.Tests.ContentFields
             Assert.That(Root.Q<ContentConflictNotice>().Q<HelpBox>().text, Does.Contain("text.json"));
             Assert.That(Root.Q<TextField>(NameKey).value, Is.EqualTo("未保存"));
             Choose("cancel");
-            Assert.That(Root.Q<ContentConflictNotice>(), Is.Null);
+            var notice = Root.Q<ContentConflictNotice>();
+            Assert.That(notice, Is.Not.Null);
+            Assert.That(notice.Q<HelpBox>().text, Does.Contain("全ファイル"));
+            Assert.That(notice.Q<Button>("cancel").enabledSelf, Is.False);
+            Assert.That(notice.Q<Button>("reload").enabledInHierarchy, Is.True);
             Assert.That(data.Text.Names["fried_rice"], Is.EqualTo("未保存"));
-            Assert.That(Save(), Is.False);
             Assert.That(File.ReadAllText(Copy(ContentFiles.Text)), Is.EqualTo(originalText.Replace("チャーハン", "外部更新")));
             Choose("reload");
             Assert.That(Root.Q<TextField>(NameKey).value, Is.EqualTo("外部更新"));

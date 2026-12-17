@@ -46,14 +46,17 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             try
             {
-                Object.DestroyImmediate(window);
-                Object.DestroyImmediate(host);
-                Object.DestroyImmediate(settings);
+                try { Object.DestroyImmediate(window); }
+                finally
+                {
+                    try { Object.DestroyImmediate(host); }
+                    finally { Object.DestroyImmediate(settings); }
+                }
             }
             finally
             {
-                scope.Dispose();
-                Directory.Delete(directory, true);
+                try { scope.Dispose(); }
+                finally { Directory.Delete(directory, true); }
             }
         }
 
@@ -71,6 +74,27 @@ namespace Hackathon26Win07.Tests.EditMode
             var row = root.Q(file + ":" + key);
             Assert.That(row, Is.Not.Null, key);
             return row;
+        }
+
+        [Test, Description("W39-01 秒数を丸めずに Undo・Redo・保存する")]
+        public void SecondsKeepDecimalPrecisionThroughWindowUndoAndSave()
+        {
+            using var history = ContentStore.UseDirectoryForTests(directory, recordUndo: true);
+            window.Build(root, directory);
+            const string key = "core.dishes[0].timeLimitSec";
+            const decimal value = 8.0249999999999999999m;
+            root.Q<TextField>(key).value = "8.0249999999999999999";
+            Assert.That(ContentStore.Current.Balance.Core.Dishes[0].TimeLimitSec, Is.EqualTo(value));
+            UnityEditor.Undo.FlushUndoRecordObjects();
+            UnityEditor.Undo.PerformUndo();
+            Assert.That(ContentStore.AnyDirty, Is.False);
+            Assert.That(root.Q<TextField>(key).value, Is.EqualTo("8"));
+            UnityEditor.Undo.PerformRedo();
+            Assert.That(root.Q<TextField>(key).value, Is.EqualTo("8.0249999999999999999"));
+            Click("save", Row(ContentFiles.Balance, key));
+            var core = ContentData.Read(ContentFiles.ReadFrom(directory)).Balance.Core;
+            Assert.That(core.Dishes[0].TimeLimitSec, Is.EqualTo(value));
+            Assert.That(RulesBuilder.Build(core, "normal").Dishes["fried_rice"].TimeLimitTicks, Is.EqualTo(481));
         }
 
         [TestCase(ContentFiles.Balance, "core.heatLevels.mid.minTemp")]
@@ -165,6 +189,96 @@ namespace Hackathon26Win07.Tests.EditMode
                 box.messageType == HelpBoxMessageType.Error && box.text.Contains("kitchen.pot")), Is.True);
         }
 
+        [TestCase(1e29f)]
+        [TestCase(-1e30f)]
+        [TestCase(float.MaxValue)]
+        [TestCase(1e-30f)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NaN)]
+        [Description("W39-02")]
+        public void InvalidScaleDoesNotBreakPendingChanges(float invalid)
+        {
+            root.Q<FloatField>("core.heatLevels.mid.minTemp").value = 122;
+            Click("画像");
+            const string key = "kitchen.pot.scale";
+            var field = root.Q<FloatField>(key);
+            field.value = 1.25f;
+            field.value = invalid;
+            Assert.That(field.value, Is.EqualTo(1.25f));
+            Assert.That(ContentStore.Current.Visuals.Kitchen["pot"].Scale, Is.EqualTo(1.25f));
+            Assert.That(root.Q<HelpBox>(key + ".error"), Is.Not.Null);
+            Assert.That(ContentStore.PendingChanges.Count, Is.EqualTo(2));
+            field.value = 1.5f;
+            Assert.That(root.Q<HelpBox>(key + ".error"), Is.Null);
+            Click("save", Row(ContentFiles.Visuals, key));
+            Assert.That(ContentStore.ReadSaved().Visuals.Kitchen["pot"].Scale, Is.EqualTo(1.5f));
+            Assert.That(ContentStore.PendingChanges.Count, Is.EqualTo(1));
+        }
+
+        [Test, Description("W39-02")]
+        public void NumericFieldsRejectOverflowButKeepRepresentableValues()
+        {
+            const string heat = "core.heatLevels.mid.minTemp";
+            var temperature = root.Q<FloatField>(heat);
+            var original = temperature.value;
+            temperature.value = -1e29f;
+            Assert.That(temperature.value, Is.EqualTo(original));
+            Click("画像");
+            var pivot = root.Q<Vector2Field>("kitchen.pot.pivot");
+            var before = pivot.value;
+            pivot.value = new Vector2(float.NegativeInfinity, 0.25f);
+            Assert.That(pivot.value, Is.EqualTo(before));
+            pivot.value = new Vector2(0.25f, 1e30f);
+            Assert.That(pivot.value, Is.EqualTo(before));
+            Assert.That(ContentStore.AnyDirty, Is.False);
+            var scale = root.Q<FloatField>("kitchen.pot.scale");
+            scale.value = 1e28f;
+            Assert.That(ContentStore.Current.Visuals.Kitchen["pot"].Scale, Is.EqualTo(1e28f));
+            Assert.That(ContentStore.PendingChanges.Count, Is.EqualTo(1));
+        }
+
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NegativeInfinity)]
+        [Description("W39-02、W39-04")]
+        public void NonFiniteInputKeepsUnsavedTextAcrossExternalChange(float invalid)
+        {
+            Click("文言");
+            root.Q<TextField>(NameKey).value = "編集中";
+            Click("料理");
+            var temperature = root.Q<FloatField>("core.heatLevels.mid.minTemp");
+            float previous = temperature.value;
+            temperature.value = invalid;
+            Assert.That(temperature.value, Is.EqualTo(previous));
+            Assert.That(ContentStore.Current.Balance.Core.HeatLevels.Mid.MinTemp, Is.EqualTo(previous));
+            Assert.That(root.Q<HelpBox>(temperature.name + ".error").text, Does.Contain("元の値"));
+
+            Click("画像");
+            var pivot = root.Q<Vector2Field>("kitchen.pot.pivot");
+            var original = pivot.value;
+            foreach (var point in new[] { new Vector2(invalid, 0.25f), new Vector2(0.25f, invalid) })
+            {
+                pivot.value = point;
+                Assert.That(pivot.value, Is.EqualTo(original));
+                Assert.That(ContentStore.Current.Visuals.Kitchen["pot"].Pivot, Is.EqualTo(new[] { original.x, original.y }));
+                Assert.That(root.Q<HelpBox>(pivot.name + ".error").text, Does.Contain("元の値"));
+            }
+            Assert.That(ContentStore.AnyDirty, Is.True);
+            Assert.That(ContentStore.PendingChanges.Single().TokenPath, Is.EqualTo(NameKey));
+
+            var path = PathOf(ContentFiles.Text);
+            var external = File.ReadAllText(path).Replace("チャーハン", "外部の変更");
+            File.WriteAllText(path, external);
+            ContentStore.OnFilesChanged();
+            Assert.That(ContentStore.HasExternalChange, Is.True);
+            Assert.That(ContentStore.AnyDirty, Is.True);
+            Assert.That(ContentStore.PendingChanges.Single().TokenPath, Is.EqualTo(NameKey));
+            Click("文言");
+            Assert.That(root.Q<TextField>(NameKey).value, Is.EqualTo("編集中"));
+            Assert.That(ContentStore.Current.Text.Names["fried_rice"], Is.EqualTo("編集中"));
+            Assert.That(File.ReadAllText(path), Is.EqualTo(external));
+        }
+
         [Test, Description("W39-03 の外部更新")]
         public void CleanWindowReflectsExternalEditAfterSaving()
         {
@@ -186,10 +300,12 @@ namespace Hackathon26Win07.Tests.EditMode
                 .And.Contain("料理・画像・文言").And.Contain("すべての未保存の編集を破棄").And.Contain("全ファイル"));
         }
 
-        [TestCase(true)]
-        [TestCase(false)]
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        [TestCase(true, true)]
+        [TestCase(false, true)]
         [Description("W39-04、W39-05")]
-        public void ExternalChangeSurvivesCancellationAndReload(bool notify)
+        public void ExternalChangeSurvivesCancellationAndReload(bool notify, bool retrySave)
         {
             var original = ContentStore.Current.Balance.Core.HeatLevels.Mid.MinTemp;
             root.Q<FloatField>("core.heatLevels.mid.minTemp").value = 122;
@@ -204,9 +320,15 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(ContentStore.Current.Balance.Core.HeatLevels.Mid.MinTemp, Is.EqualTo(122));
             Assert.That(ContentStore.ReadSaved().Balance.Core.HeatLevels.Mid.MinTemp, Is.EqualTo(original));
             Assert.That(root.Q<TextField>(NameKey).value, Is.EqualTo("未保存"));
-            Click("save-all");
+            Click("料理");
+            Click("文言");
+            Assert.That(root.Q<ContentConflictNotice>(), Is.Not.Null);
+            Assert.That(ContentStore.PendingChanges.Count, Is.EqualTo(2));
+            if (retrySave) Click("save-all");
             Assert.That(File.ReadAllText(path), Is.EqualTo(external));
             Click("reload");
+            Assert.That(root.Q<ContentConflictNotice>(), Is.Null);
+            Assert.That(ContentStore.HasExternalChange, Is.False);
             Assert.That(ContentStore.Current.Balance.Core.HeatLevels.Mid.MinTemp, Is.EqualTo(original));
             Assert.That(root.Q<TextField>(NameKey).value, Is.EqualTo("外部の変更"));
             Assert.That(ContentStore.AnyDirty, Is.False);
