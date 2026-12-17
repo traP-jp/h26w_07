@@ -99,9 +99,11 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             double meanDifference = (double)(off - hot) / count;
             TestContext.WriteLine($"消火 / 加熱の平均 {(double)off / count:F2} / {(double)hot / count:F2} 点、" +
                 $"消火が上回った回数 {wins}/{count}、点差の平均 {meanDifference:F2}");
-            // 1f96c37 で実測した各組の差の範囲。採用基準ではなく、平均差の大幅な変化を検知する。
-            Assert.That(meanDifference, Is.InRange(145d, 994d),
-                "消火と加熱継続の平均点差が従来の30組の範囲を外れました。調整内容と試験条件を確認してください。");
+            // a674ec9 の固定30組の点差合計から、丸める前の平均を求める。
+            // 平均が約56点（最小の基礎点100点の約半分）を超えて動いたら、調整内容を見直す。
+            const double baselineMeanDifference = 16_873d / 30;
+            Assert.That(meanDifference, Is.EqualTo(baselineMeanDifference).Within(10).Percent,
+                "消火と加熱継続の平均点差が基準の±10%を超えました。調整内容と試験条件を確認してください。");
         }
 
         // 第2工程の冒頭と完成後に各0.5秒待つ。完成後だけ消火の有無を変える。
