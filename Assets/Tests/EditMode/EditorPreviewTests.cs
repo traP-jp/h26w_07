@@ -716,6 +716,205 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(EditorPreview.IsStale(), Is.False);
         }
 
+        [TestCase(EntityView.VisualName, true, false)]
+        [TestCase(EntityView.ShadowName, true, false)]
+        [TestCase(EntityView.VisualName, false, false)]
+        [TestCase(EntityView.ShadowName, false, false)]
+        [TestCase(EntityView.ShadowName, true, true)]
+        [Description("B14-42")]
+        public void 更新で複製の子を退避してからPrefabを直接保存する(string name, bool keepFlags, bool nested)
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            var group = Create("ManualGroup");
+            group.transform.SetParent(view.transform, false);
+            var keep = Create("KeepDecoration");
+            keep.transform.SetParent(group.transform, false);
+            var position = new Vector3(1f, 2f, 0f);
+            EditorPreview.Refresh();
+            var original = view.transform.Find(name);
+            var copy = GameObjectUtility.DuplicateGameObject(original.gameObject);
+            Assert.That(copy.hideFlags & HideFlags.DontSaveInEditor, Is.EqualTo(HideFlags.DontSaveInEditor));
+            if (!keepFlags) copy.hideFlags = HideFlags.None;
+            if (nested) group.transform.SetParent(view.transform.Find(EntityView.VisualName), true);
+            copy.transform.SetParent(group.transform, true);
+            // 手作業で階層を組み替えた後のワールド位置を、回収と保存の前後で比べる。
+            keep.transform.position = position;
+            keep.transform.SetParent(copy.transform, true);
+            Assert.That(Vector3.Distance(keep.transform.position, position), Is.LessThan(Tolerance), "回収直前");
+
+            bool stale = EditorPreview.IsStale();
+            EditorPreview.Refresh();
+            EditorPreview.Refresh();
+
+            Assert.That(keep.transform.parent, Is.EqualTo(group.transform), "保存を待たず更新で退避する");
+            Assert.That(Vector3.Distance(keep.transform.position, position), Is.LessThan(Tolerance), "回収直後");
+            Assert.That(original != null && copy == null, Is.True);
+            // SaveAsPrefabAsset は保存前通知を通らない。先に Refresh で回収し、シーン保存の助けなしで検査する。
+            var prefab = $"{folder}/keep.prefab";
+            Assert.That(PrefabUtility.SaveAsPrefabAsset(view.gameObject, prefab), Is.Not.Null);
+            AssertSavedDecoration(prefab, position);
+            var path = $"{folder}/keep.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            AssertNotSaved(path);
+            Assert.That(File.ReadAllText(path), Does.Contain("m_Name: KeepDecoration"));
+            Assert.That(keep.transform.parent, Is.EqualTo(group.transform));
+            Assert.That(Vector3.Distance(keep.transform.position, position), Is.LessThan(Tolerance));
+            Assert.That(stale, Is.True);
+            Assert.That(EditorPreview.IsStale(), Is.False);
+
+            bool onlyScene = SceneManager.sceneCount == 1;
+            if (!onlyScene) CloseScene();
+            scene = EditorSceneManager.OpenScene(path, onlyScene ? OpenSceneMode.Single : OpenSceneMode.Additive);
+            AssertSingleDecoration(scene.GetRootGameObjects().Single(), position);
+        }
+
+        [TestCase(EntityView.VisualName, true, false)]
+        [TestCase(EntityView.ShadowName, true, false)]
+        [TestCase(EntityView.VisualName, false, false)]
+        [TestCase(EntityView.ShadowName, false, false)]
+        [TestCase(EntityView.ShadowName, true, true)]
+        [Description("B14-45")]
+        public void 複製直後のPrefabStage保存でも生成物だけを除く(string name, bool keepFlags, bool nested)
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            var path = $"{folder}/immediate.prefab";
+            Assert.That(PrefabUtility.SaveAsPrefabAsset(view.gameObject, path), Is.Not.Null);
+            Object.DestroyImmediate(view.gameObject);
+            var position = new Vector3(1f, 2f, 0f);
+            try
+            {
+                var stage = PrefabStageUtility.OpenPrefab(path);
+                var root = stage.prefabContentsRoot.transform;
+                EditorPreview.Refresh();
+                var group = new GameObject("ManualGroup").transform;
+                group.SetParent(root, false);
+                var keep = new GameObject("KeepDecoration").transform;
+                keep.SetParent(group, false);
+                keep.position = position;
+                var copy = GameObjectUtility.DuplicateGameObject(root.Find(name).gameObject);
+                Assert.That(copy.hideFlags & HideFlags.DontSaveInEditor, Is.EqualTo(HideFlags.DontSaveInEditor));
+                if (!keepFlags) copy.hideFlags = HideFlags.None;
+                if (nested) group.SetParent(root.Find(EntityView.VisualName), true);
+                copy.transform.SetParent(group, true);
+                keep.SetParent(copy.transform, true);
+
+                // Unity 6000.3 では Prefab Stage の保存操作は非公開。テストだけで通常の保存経路を呼ぶ。
+                var save = typeof(PrefabStage).GetMethod("SavePrefab",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+                    null, Type.EmptyTypes, null);
+                Assert.That(save, Is.Not.Null);
+                save.Invoke(stage, null);
+                Assert.That(copy == null, Is.True);
+                Assert.That(keep.parent, Is.EqualTo(group));
+            }
+            finally
+            {
+                StageUtility.GoToMainStage();
+            }
+            AssertSavedDecoration(path, position);
+        }
+
+        static void AssertSavedDecoration(string path, Vector3 position)
+        {
+            AssertNotSaved(path);
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                AssertSingleDecoration(root, position);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        static void AssertSingleDecoration(GameObject root, Vector3 position)
+        {
+            var saved = root.transform.Find("ManualGroup/KeepDecoration");
+            Assert.That(saved, Is.Not.Null);
+            var children = root.GetComponentsInChildren<Transform>(true);
+            Assert.That(children.Count(t => t.name == "ManualGroup"), Is.EqualTo(1));
+            Assert.That(children.Count(t => t.name == "KeepDecoration"), Is.EqualTo(1));
+            Assert.That(Vector3.Distance(saved.position, position), Is.LessThan(Tolerance));
+        }
+
+        [Test, Description("B14-46")]
+        public void 正規の絵の下の手配置グループを複製の子と一緒に即時保存する()
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            EditorPreview.Refresh();
+            var group = Create("ManualGroup").transform;
+            group.SetParent(view.transform.Find(EntityView.VisualName), true);
+            var copy = GameObjectUtility.DuplicateGameObject(view.transform.Find(EntityView.ShadowName).gameObject);
+            copy.transform.SetParent(group, true);
+            var keep = Create("KeepDecoration").transform;
+            keep.SetParent(copy.transform, true);
+            var position = new Vector3(1f, 2f, 0f);
+            keep.position = position;
+            Assert.That(Vector3.Distance(keep.position, position), Is.LessThan(Tolerance), "保存直前");
+
+            var path = $"{folder}/nested.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            AssertNotSaved(path);
+            Assert.That(group.parent, Is.EqualTo(view.transform));
+            Assert.That(keep.parent, Is.EqualTo(group));
+            Assert.That(Vector3.Distance(keep.position, position), Is.LessThan(Tolerance), "保存直後");
+            bool onlyScene = SceneManager.sceneCount == 1;
+            if (!onlyScene) CloseScene();
+            scene = EditorSceneManager.OpenScene(path, onlyScene ? OpenSceneMode.Single : OpenSceneMode.Additive);
+            AssertSingleDecoration(scene.GetRootGameObjects().Single(), position);
+        }
+
+        [TestCase(EntityView.VisualName, HideFlags.None, "ManualGroup")]
+        [TestCase(EntityView.ShadowName, HideFlags.None, "ManualGroup")]
+        [TestCase(EntityView.ShadowName, HideFlags.DontSave | HideFlags.NotEditable, "ManualGroup")]
+        [TestCase(EntityView.ShadowName, HideFlags.DontSave | HideFlags.NotEditable, "")]
+        [TestCase(EntityView.ShadowName, HideFlags.DontSave | HideFlags.NotEditable, EntityView.VisualName)]
+        [Description("B14-43")]
+        public void 複製直後のシーン保存でも生成物だけを除く(string name, HideFlags flags, string parent)
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            var group = Create("ManualGroup");
+            group.transform.SetParent(view.transform, false);
+            EditorPreview.Refresh();
+            var target = parent == "" ? view.transform : view.transform.Find(parent);
+            var original = view.transform.Find(name);
+            var copy = Object.Instantiate(original.gameObject, target);
+            copy.hideFlags = flags;
+            var keep = Create("KeepDecoration");
+            keep.transform.SetParent(copy.transform, false);
+
+            var path = $"{folder}/immediate.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            AssertNotSaved(path);
+            Assert.That(File.ReadAllText(path), Does.Contain("m_Name: KeepDecoration"));
+            Assert.That(keep.transform.parent, Is.EqualTo(parent == "ManualGroup" ? group.transform : view.transform));
+            Assert.That(original != null && copy == null, Is.True);
+            Assert.That(view.HasPreviewParts, Is.True);
+        }
+
+        [TestCase(EntityView.VisualName)]
+        [TestCase(EntityView.ShadowName)]
+        [Description("B14-44")]
+        public void 元の絵を別の親に移しても元のViewの絵と影が復旧する(string name)
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            var other = Create("OtherRoot");
+            EditorPreview.Refresh();
+            var moved = view.transform.Find(name);
+            moved.SetParent(other.transform, true);
+            Assert.That(EditorPreview.IsStale(), Is.True);
+
+            EditorPreview.Refresh();
+
+            Assert.That(moved == null, Is.True);
+            Assert.That(other.transform.childCount, Is.Zero);
+            Assert.That(view.HasPreviewParts, Is.True);
+            Assert.That(view.transform.Find(EntityView.VisualName), Is.Not.Null);
+            Assert.That(view.transform.Find(EntityView.ShadowName), Is.Not.Null);
+            Assert.That(EditorPreview.IsStale(), Is.False);
+        }
+
         [Test, Description("B14-40")]
         public void 口と同じ接頭辞の手配置Viewにも絵が付きスロット変更に追従する()
         {
