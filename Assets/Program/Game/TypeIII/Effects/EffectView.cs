@@ -33,8 +33,8 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Play(EffectRequest request, Vec2 position)
         {
-            // 工程は注文カードで示す。完了音は Presenter で再生済み。
-            if (request.Kind == EffectKind.StepAdvanced) return;
+            // 工程は注文カード、氷の弱体は盤面の炎だけに表示する。SE は Presenter で再生済み。
+            if (request.Kind is EffectKind.StepAdvanced or EffectKind.IceHit) return;
 
             if (request.Kind == EffectKind.DishPickedUp || request.Kind == EffectKind.DishFailed)
             {
@@ -53,12 +53,13 @@ namespace Hackathon26Win07.Game.TypeIII
             string id = request.Kind switch
             {
                 EffectKind.OilHitFire => GameSlotIds.Flare,
-                EffectKind.IceHit => GameSlotIds.Chill,
                 EffectKind.OrderArrived or EffectKind.DishPickedUp => GameSlotIds.PortHighlight,
                 EffectKind.DeliverySucceeded => GameSlotIds.PotHappy,
                 _ => dish == null ? GameSlotIds.Smoke : GameSlotIds.Pot
             };
 
+            // 到着・受取の強調は盤面の口と同じ層で動かし、食材と鍋の手前に出さない。
+            var layer = id == GameSlotIds.PortHighlight ? SortingLayers.Field : SortingLayers.Effect;
             // 料理は鍋の絵を透明にし、常設の鍋と同じ基準で中身だけを描く。
             var slot = catalog.Slots[id];
             var sprite = sprites.GetSprite(id);
@@ -68,11 +69,11 @@ namespace Hackathon26Win07.Game.TypeIII
             var entity = board.CreateEntity($"Effect.{request.Kind}");
             entity.SlotId = dish ?? id;
             entity.Show(new EntityVisual(sprite, slot.Scale, new Vector2(slot.Pivot.X, slot.Pivot.Y),
-                slot.Elevation, SortingLayers.Effect, dish == null ? Color.white : Color.clear));
+                slot.Elevation, layer, dish == null ? Color.white : Color.clear));
             if (dish != null) entity.ShowContent(content);
             entity.transform.position = new Vector3(foot.x, foot.y, board.transform.position.z);
             entity.SetDistortion(projection.Distortion(logical));
-            entity.SetSortingOrder(SortingLayers.OrderFor(SortingLayers.Effect, position.Z, slot.Elevation, slot.Order));
+            entity.SetSortingOrder(SortingLayers.OrderFor(layer, position.Z, slot.Elevation, slot.Order));
             active.Add(new Playing { Entity = entity, Dish = dish != null });
         }
 

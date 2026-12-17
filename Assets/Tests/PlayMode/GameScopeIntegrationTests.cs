@@ -339,6 +339,17 @@ namespace Hackathon26Win07.Tests.PlayMode
             var expected = projection.ToWorld(new Vector2(0, 4));
             Assert.That(Get<BoardPresenter>().TryGetView("port.0.highlight", out var mark), Is.True);
             Assert.That(Vector2.Distance(mark.transform.position, expected), Is.LessThan(0.0001f));
+            Assert.That(Get<BoardPresenter>().TryGetView("ingredients", out var ingredients), Is.True);
+            Assert.That(Vector2.Distance(ingredients.transform.position, expected), Is.LessThan(0.0001f));
+            static SpriteRenderer Art(EntityView view) =>
+                view.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}").GetComponent<SpriteRenderer>();
+            var foodLayer = SortingLayer.GetLayerValueFromID(Art(ingredients).sortingLayerID);
+            foreach (var highlight in Get<BoardView>().GetComponentsInChildren<EntityView>()
+                         .Where(view => view.SlotId == GameSlotIds.PortHighlight))
+            {
+                Assert.That(SortingLayer.GetLayerValueFromID(Art(highlight).sortingLayerID),
+                    Is.LessThan(foodLayer), $"{highlight.name} が到着した食材を覆っています");
+            }
 
             Assert.That(world.CurrentValue.Pot.Position, Is.EqualTo(new Vec2(0.5f, 5)));
             if (moveToNewPort)
