@@ -684,6 +684,38 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(scene.GetRootGameObjects().Single().transform.Find("ManualDecoration"), Is.Not.Null);
         }
 
+        [TestCase(EntityView.ShadowName)]
+        [TestCase(EntityView.VisualName)]
+        [Description("B14-39")]
+        public void 手配置の枝に複製した絵もシーンとPrefabに残さない(string name)
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            var manual = Create("Manual");
+            manual.transform.SetParent(view.transform, false);
+            EditorPreview.Refresh();
+            var original = view.transform.Find(name);
+            var copy = Object.Instantiate(original.gameObject, manual.transform);
+            copy.name = name + "Orphan";
+            copy.hideFlags = HideFlags.None;
+            var child = Create("Decoration");
+            child.transform.SetParent(copy.transform, false);
+
+            bool stale = EditorPreview.IsStale();
+            EditorPreview.Refresh();
+
+            var path = $"{folder}/manual-branch.unity";
+            var prefab = $"{folder}/manual-branch.prefab";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            var asset = PrefabUtility.SaveAsPrefabAsset(view.gameObject, prefab);
+            AssertNotSaved(path);
+            AssertNotSaved(prefab);
+            Assert.That(asset.transform.Find("Manual/Decoration"), Is.Not.Null);
+            Assert.That(child.transform.parent, Is.EqualTo(manual.transform));
+            Assert.That(original != null && copy == null, Is.True);
+            Assert.That(stale, Is.True);
+            Assert.That(EditorPreview.IsStale(), Is.False);
+        }
+
         [Test, Description("B14-40")]
         public void 口と同じ接頭辞の手配置Viewにも絵が付きスロット変更に追従する()
         {
@@ -857,6 +889,13 @@ namespace Hackathon26Win07.Tests.EditMode
                 EditorPreview.Refresh();
                 Assert.That(Children(root.transform, "__").Count, Is.EqualTo(2));
 
+                var manual = new GameObject("Manual");
+                manual.transform.SetParent(root.transform, false);
+                manual.SetActive(false);
+                var shadow = Object.Instantiate(root.transform.Find(EntityView.ShadowName).gameObject, manual.transform);
+                shadow.hideFlags = HideFlags.None;
+                EditorPreview.Refresh();
+                Assert.That(shadow == null && manual != null, Is.True);
                 root.GetComponent<HitShapeAuthoring>().Shape = new HitShapeData { type = HitShapeType.Circle, radius = 0.75f };
                 Assert.That(PrefabUtility.SaveAsPrefabAsset(root, path), Is.Not.Null);
                 Assert.That(File.ReadAllText(path), Does.Contain("radius: 0.75"), "編集した内容は保存される");

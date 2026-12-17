@@ -173,16 +173,27 @@ namespace Hackathon26Win07.EditorTools
 
         internal static bool IsStale() =>
             ShownViews.Keys.Any(IsObsolete) || Ports.Any(pair => pair.Key == null) ||
-            CollectViews().Any(NeedsShow) || CollectLayouts().Any(layout => !HasAllPorts(layout));
+            CollectViews().Any(NeedsShow) || CollectLayouts().Any(layout => !HasAllPorts(layout)) ||
+            SaveableParts().Any();
 
         // Edit モードには DI のコンテナが無いので、開いているシーンから集める（13.1）。Prefab Mode の中は別に集める
-        static List<EntityView> CollectViews()
+        static IEnumerable<T> EditableComponents<T>() where T : Component
         {
-            var views = Object.FindObjectsByType<EntityView>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-                .Where(view => !EditorSceneManager.IsPreviewScene(view.gameObject.scene));
+            var components = Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Where(component => !EditorSceneManager.IsPreviewScene(component.gameObject.scene));
             var stage = PrefabStageUtility.GetCurrentPrefabStage();
             if (stage != null && stage.prefabContentsRoot != null)
-                views = views.Concat(stage.prefabContentsRoot.GetComponentsInChildren<EntityView>(true));
+                return components.Concat(stage.prefabContentsRoot.GetComponentsInChildren<T>(true));
+            return components;
+        }
+
+        // 手配置の枝や別のルートに複製された絵は、元の View の子を数えても見つからない。
+        static IEnumerable<PreviewPart> SaveableParts() =>
+            EditableComponents<PreviewPart>().Where(part => (part.gameObject.hideFlags & HideFlags.DontSaveInEditor) == 0);
+
+        static List<EntityView> CollectViews()
+        {
+            var views = EditableComponents<EntityView>();
             // 生成した口だけを除外する。手配置の名前には制約を設けない。
             // 同じ親に複数の View があると絵を消し合うので、先頭の部品だけがプレビューを持つ。
             return views.Where(view => (!view.TryGetComponent<PreviewPart>(out var part) || !part.IsPort) &&
@@ -416,11 +427,15 @@ namespace Hackathon26Win07.EditorTools
         // 消えた View と StageLayout の分を片付ける。部品だけが消えたときは、絵が残っている
         static bool Prune()
         {
+            // 親を先に消すと子も消える。列挙を終えてから残っている生成物だけを回収する。
+            var copies = SaveableParts().ToList();
+            foreach (var part in copies)
+                if (part != null) DestroyGenerated(part.transform);
             var layouts = Ports.Keys.Where(layout => layout == null).ToList();
             foreach (var layout in layouts) RemovePorts(layout);
             var views = ShownViews.Keys.Where(IsObsolete).ToList();
             foreach (var view in views) Forget(view);
-            return layouts.Count > 0 || views.Count > 0;
+            return copies.Count > 0 || layouts.Count > 0 || views.Count > 0;
         }
 
         static void ClearScene(Scene scene)
@@ -456,7 +471,10 @@ namespace Hackathon26Win07.EditorTools
         static void DestroyGenerated(Transform root)
         {
             // 複製の下に手配置の子が入っていたら、生成物だけを消し、手配置の枝はワールド位置を保って残す。
-            PreserveManualChildren(root, root.parent);
+            var destination = root.parent;
+            while (destination != null && destination.TryGetComponent<PreviewPart>(out _))
+                destination = destination.parent;
+            PreserveManualChildren(root, destination);
             Object.DestroyImmediate(root.gameObject);
         }
 
