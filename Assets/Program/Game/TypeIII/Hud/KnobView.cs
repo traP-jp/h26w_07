@@ -12,13 +12,16 @@ namespace Hackathon26Win07.Game.TypeIII
     {
         const float StartAngle = -135f;
         const float SweepAngle = 270f;
-        // 炎の絵が台の外に見えるのは -148.6°〜+150.3°（台と同じ大きさで重ねて測った値）で、握りの ±135° より広い。
-        // 火力の両端の1割だけで差を埋め、0 で全部隠れて 1 で全部見えるようにする。途中は握りの向きと同じ
-        const float FlameEdgePower = 0.1f;
-        const float FlameEdgeAngle = 15f;
+        // ui_knob_fire の炎の塊の谷に合わせた、下起点・時計回りの切り位置。
+        // 段階そのものは氷の効果も反映済みの公開状態から受け取る。
+        static readonly float[] FlameEdges = { 0.29f, 0.47f, 0.68f, 1f };
+        float _pulse;
+        float _period;
+        float _startScale = 1f;
+        bool _increasing;
 
         [SerializeField] Image baseImage;
-        // 火力が最大のときの炎の絵。Filled（Radial 360・起点は下・時計回り）で、弱い側からなめらかに見せる
+        // 火力が最大のときの炎の絵。Filled（Radial 360・起点は下・時計回り）で、弱い側から塊ごとに見せる
         [SerializeField] Image litImage;
         [SerializeField] Image gripSideImage;
         [SerializeField] Image gripImage;
@@ -41,16 +44,27 @@ namespace Hackathon26Win07.Game.TypeIII
         // 火力は Presenter が 0〜1 にそろえて渡す。Clamp01 は範囲外の念のための守り
         public static float AngleOf(float power01) => StartAngle + SweepAngle * Mathf.Clamp01(power01);
 
-        // 実効火力から炎の見える割合を出す。真下（-180°）が 0、時計回りに1周で 1
-        public static float FlameFillOf(float power01)
+        public static float FlameFillOf(float power01, int stage) =>
+            power01 <= 0f ? 0f : FlameEdges[Mathf.Clamp(stage, 0, FlameEdges.Length - 1)];
+
+        internal void AdvanceFlame(float delta)
         {
-            var power = Mathf.Clamp01(power01);
-            if (power <= 0f) return 0f;
-            if (power >= 1f) return 1f;
-            var angle = AngleOf(power);
-            if (power < FlameEdgePower) angle -= FlameEdgeAngle * (1f - power / FlameEdgePower);
-            else if (power > 1f - FlameEdgePower) angle += FlameEdgeAngle * (power - (1f - FlameEdgePower)) / FlameEdgePower;
-            return (angle + 180f) / 360f;
+            if (FlameFill == 0f) return;
+            _period = (_period + delta) % 0.6f;
+            float amplitude = FlameFill == 1f ? 0.025f : 0.012f;
+            float idle = 1f + amplitude * Mathf.Sin(_period * (2f * Mathf.PI / 0.6f));
+            _pulse += delta;
+            float t = Mathf.Clamp01(_pulse / (_increasing ? 0.16f : 0.10f));
+            float u = t - 1f;
+            float ease = _increasing ? 1f + u * u * (2.70158f * u + 1.70158f) : t * t;
+            litImage.rectTransform.localScale = Vector3.one * Mathf.LerpUnclamped(_startScale, idle, ease);
+        }
+
+        internal void ResetMotion()
+        {
+            _period = 0f;
+            _pulse = 1f;
+            litImage.rectTransform.localScale = Vector3.one;
         }
 
         public void ShowSetPower(float power01)
@@ -60,11 +74,23 @@ namespace Hackathon26Win07.Game.TypeIII
             Rotate(gripImage.rectTransform, GripAngle);
         }
 
-        public void ShowEffectivePower(float power01)
+        public void ShowEffectivePower(float power01, int stage)
         {
             EffectivePower01 = Mathf.Clamp01(power01);
-            FlameFill = FlameFillOf(EffectivePower01);
-            litImage.fillAmount = FlameFill;
+            float next = FlameFillOf(EffectivePower01, stage);
+            if (next != FlameFill || litImage.fillAmount != next)
+            {
+                _increasing = next > FlameFill;
+                FlameFill = next;
+                litImage.fillAmount = next;
+                if (next == 0f) ResetMotion();
+                else
+                {
+                    _pulse = 0f;
+                    _startScale = _increasing ? 0.93f : 1.04f;
+                    AdvanceFlame(0f);
+                }
+            }
             UpdateBurnMark();
         }
 

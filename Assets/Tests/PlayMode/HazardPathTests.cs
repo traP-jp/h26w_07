@@ -396,7 +396,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var knob = hud.Knob;
             Assert.That(knob.GripAngle, Is.EqualTo(KnobView.AngleOf(fire.Power)).Within(0.01f), "握りは設定火力");
             Assert.That(knob.EffectivePower01, Is.EqualTo(fire.EffectivePower).Within(0.0001f));
-            Assert.That(knob.FlameFill, Is.EqualTo(KnobView.FlameFillOf(fire.EffectivePower)).Within(0.0001f), "炎は実効火力");
+            Assert.That(knob.FlameFill, Is.EqualTo(KnobView.FlameFillOf(fire.EffectivePower, fire.FlameStage)).Within(0.0001f), "炎は実効火力");
             Assert.That(knob.BurnMarkAngle, Is.EqualTo(KnobView.AngleOf(_rules.BugBurnThreshold)).Within(0.01f));
             Assert.That(knob.BurnMarkLit, Is.EqualTo(fire.FlameStage == MaxStage),
                 "実効火力が焼却の目盛りに届くのは最大段階のときだけ");

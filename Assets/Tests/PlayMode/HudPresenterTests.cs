@@ -261,21 +261,21 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest, Description("W16-01")]
         public IEnumerator W16_01_設定80と実効40は別の部品に出て_実効だけを変えても設定の表示は変わらない()
         {
-            _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.4f);
+            _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.4f, flameStage: 1);
             yield return null;
 
             Assert.That(_hud.Knob.GripAngle, Is.EqualTo(81f).Within(0.01f), "握りは設定 80%");
-            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(0.425f).Within(Tolerance), "炎は実効 40%");
+            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(0.47f).Within(Tolerance), "炎は実効 40%");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"));
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("40%"));
 
-            _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.25f);
+            _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.25f, flameStage: 1);
             yield return null;
 
             Assert.That(_hud.Knob.GripAngle, Is.EqualTo(81f).Within(0.01f), "設定の表示は変わらない");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"));
             Assert.That(_hud.Knob.EffectivePower01, Is.EqualTo(0.25f).Within(Tolerance));
-            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(0.3125f).Within(Tolerance), "炎は実効 25%");
+            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(0.47f).Within(Tolerance), "炎は実効 25%");
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("25%"));
         }
 
@@ -326,7 +326,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 0.5f, weakened: true, flameStage: 3, burnMark: 0.75f);
             yield return null;
             Assert.That(_hud.WeakenedMark.activeSelf, Is.True);
-            Assert.That(_hud.EffectivePowerText.gameObject.activeInHierarchy, Is.True, "弱体中は実効の％が見える");
+            Assert.That(_hud.SetPowerText.isActiveAndEnabled, Is.False);
+            Assert.That(_hud.EffectivePowerText.isActiveAndEnabled, Is.False);
+            Assert.That(_hud.FlameStageText.isActiveAndEnabled, Is.False);
+            Assert.That(_hud.WeakenedMark.GetComponentInChildren<Image>().isActiveAndEnabled, Is.True);
             Assert.That(_hud.Knob.BurnMarkAngle, Is.EqualTo(67.5f).Within(0.01f));
             Assert.That(_hud.Knob.BurnMarkLit, Is.False, "実効 50% は境目に届かない");
             Assert.That(_hud.FlameStageText.text, Is.EqualTo("3"));
@@ -334,7 +337,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 1f, weakened: false, flameStage: 4, burnMark: 0.75f);
             yield return null;
             Assert.That(_hud.WeakenedMark.activeSelf, Is.False, "解除すると弱体の表示が消える");
-            Assert.That(_hud.EffectivePowerText.gameObject.activeInHierarchy, Is.False, "解除すると実効の％も隠れる");
+            Assert.That(_hud.EffectivePowerText.isActiveAndEnabled, Is.False);
             Assert.That(_hud.Knob.BurnMarkLit, Is.True, "実効 100% は境目に届く");
             Assert.That(_hud.FlameStageText.text, Is.EqualTo("4"));
         }
@@ -408,6 +411,156 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator 時計の節目と警告と炎は停止中に動かず同じ秒で再発しない()
+        {
+            var clock = _hud.RemainingTimeText.rectTransform;
+            var face = _hud.FaceImage.rectTransform;
+            var flame = _hud.Knob.transform.Find("Lit");
+            var origin = clock.anchoredPosition;
+            foreach (int seconds in new[] { 120, 60, 30, 10 })
+            {
+                _handler.HudValue.Value = Display(remainingTicks: (seconds + 1) * GameRules.TicksPerSecond);
+                _handler.HudValue.Value = Display(remainingTicks: seconds * GameRules.TicksPerSecond,
+                    face: PotFace.NearBurnWarning, effectivePower: 0.8f, flameStage: 3);
+                yield return new WaitForSeconds(0.1f);
+                Assert.That(clock.localScale.y, Is.GreaterThan(1.36f));
+                Assert.That(clock.localScale.x, Is.EqualTo(1f));
+                Assert.That(clock.anchoredPosition.y + clock.rect.yMin * clock.localScale.y,
+                    Is.EqualTo(origin.y + clock.rect.yMin).Within(0.01f));
+                var height = clock.localScale.y;
+                var rotation = face.localRotation;
+                var scale = flame.localScale;
+                _handler.MenuOpenValue.Value = true;
+                yield return new WaitForSecondsRealtime(0.15f);
+                Assert.That(clock.localScale.y, Is.EqualTo(height));
+                Assert.That(face.localRotation, Is.EqualTo(rotation));
+                Assert.That(flame.localScale, Is.EqualTo(scale));
+                _handler.MenuOpenValue.Value = false;
+                yield return new WaitForSeconds(0.55f);
+                _handler.HudValue.Value = Display(remainingTicks: seconds * GameRules.TicksPerSecond - 1);
+                yield return null;
+                Assert.That(clock.localScale, Is.EqualTo(Vector3.one));
+                Assert.That(Vector2.Distance(clock.anchoredPosition, origin), Is.LessThan(0.01f));
+                Assert.That(_hud.Knob.FlameFill, Is.Zero);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator 右上の吹き出しが左から広がり新旧の注文枠が同時に動く()
+        {
+            var card = (RectTransform)_hud.Card.transform;
+            var origin = card.anchoredPosition;
+            var balloon = (RectTransform)_hud.Reaction.transform;
+            var previous = balloon.anchoredPosition;
+            Assert.That(_hud.Reaction.activeSelf, Is.False);
+            Assert.That(balloon.parent.GetComponent<Image>().enabled, Is.False);
+            Assert.That(balloon.parent.Find("CustomerBody").GetComponent<Image>().enabled, Is.False);
+            var next = Card(0, null, new[] { Row("fry", HeatLevel.High, 0f, true) });
+            _handler.HudValue.Value = Display(card: next);
+            _handler.HudValue.Value = Display(face: PotFace.Completed, reactionId: ReactionIds.Success, reactionQuality: 1f);
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(_hud.Card.activeSelf, Is.False);
+            Assert.That(_hud.FaceImage.rectTransform.localScale.x, Is.GreaterThan(1f));
+            var panel = (RectTransform)balloon.parent;
+            Assert.That(panel.GetComponent<Image>().enabled, Is.False);
+            Assert.That(panel.Find("CustomerBody").GetComponent<Image>().enabled, Is.False);
+            Assert.That(balloon.Find("Balloon").GetComponent<Image>().isActiveAndEnabled, Is.True);
+            var corners = new Vector3[4];
+            balloon.GetWorldCorners(corners);
+            foreach (var point in corners)
+                Assert.That(panel.rect.Contains(panel.InverseTransformPoint(point)), Is.True);
+            Assert.That(balloon.anchoredPosition.x, Is.EqualTo(previous.x));
+            Assert.That(balloon.Find("Balloon").localScale.x, Is.Negative);
+            Assert.That(_hud.ReactionQualityText.transform.localScale.x, Is.Positive);
+            var frame = _hud.transform.Find("OutgoingFrame").GetComponent<Image>();
+            var incoming = _hud.transform.Find("IncomingFrame").GetComponent<Image>();
+            Assert.That(incoming.isActiveAndEnabled && frame.isActiveAndEnabled, Is.True);
+            Assert.That(incoming.transform.childCount, Is.Zero);
+            Assert.That(incoming.color.a, Is.Positive);
+            Assert.That(frame.transform.childCount, Is.Zero);
+            Assert.That(frame.color.a, Is.InRange(0.01f, 0.99f));
+            var center = origin + card.rect.center;
+            var entry = incoming.rectTransform.anchoredPosition;
+            Assert.That(entry.x, Is.GreaterThan(center.x));
+            Assert.That(entry.y, Is.LessThan(center.y));
+            Assert.That(incoming.transform.localScale.x, Is.LessThan(1f));
+            var exit = frame.rectTransform.anchoredPosition;
+            Assert.That(exit.x, Is.LessThan(center.x));
+            Assert.That(exit.y, Is.LessThan(center.y));
+            Assert.That(frame.transform.localScale.x, Is.LessThan(1f));
+            _handler.MenuOpenValue.Value = true;
+            var frozen = balloon.localScale;
+            yield return new WaitForSecondsRealtime(0.35f);
+            Assert.That(balloon.localScale, Is.EqualTo(frozen));
+            Assert.That(frame.rectTransform.anchoredPosition, Is.EqualTo(exit));
+            Assert.That(incoming.rectTransform.anchoredPosition, Is.EqualTo(entry));
+            _handler.MenuOpenValue.Value = false;
+            yield return new WaitForSeconds(0.28f);
+            Assert.That(frame.gameObject.activeSelf, Is.False);
+            Assert.That(Vector2.Distance(incoming.rectTransform.anchoredPosition, center), Is.LessThan(0.01f));
+            Assert.That(incoming.transform.localScale, Is.EqualTo(Vector3.one));
+            _handler.HudValue.Value = Display(card: next);
+            Assert.That(incoming.gameObject.activeSelf, Is.False);
+            Assert.That(_hud.Card.activeSelf, Is.True);
+            Assert.That(_hud.Reaction.activeSelf, Is.False);
+            Assert.That(balloon.anchoredPosition, Is.EqualTo(previous));
+            Assert.That(_hud.FaceImage.rectTransform.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(Vector2.Distance(card.anchoredPosition, origin), Is.LessThan(0.01f));
+        }
+
+        [Test]
+        public void 営業時計の各桁の中心が秒ごとに動かない()
+        {
+            var clock = _hud.RemainingTimeText;
+            var centers = new float[4];
+            for (int seconds = 180; seconds >= 0; seconds--)
+            {
+                _handler.HudValue.Value = Display(remainingTicks: seconds * GameRules.TicksPerSecond);
+                clock.ForceMeshUpdate();
+                Assert.That(clock.textInfo.characterCount, Is.EqualTo(4));
+                for (int i = 0; i < centers.Length; i++)
+                {
+                    var glyph = clock.textInfo.characterInfo[i];
+                    float x = (glyph.bottomLeft.x + glyph.topRight.x) * 0.5f;
+                    if (seconds == 180) centers[i] = x;
+                    Assert.That(x, Is.EqualTo(centers[i]).Within(0.5f), clock.text);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator 工程切替は停止中に進まず再開で戻りカード消去で中断する()
+        {
+            var rows = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 0f, true) };
+            _handler.HudValue.Value = Display(band: true, bandMin: 70, bandMax: 90, card: Card(1, 60, rows));
+            var next = _hud.ActiveRows()[1];
+            var advance = new StepAdvanced(10, "fried_rice", 1);
+            _handler.Events.OnNext(advance);
+            Assert.That(next.transform.localScale.x, Is.LessThan(1f));
+            Assert.That(_hud.ActiveRows()[0].Check.activeSelf, Is.True);
+            _handler.MenuOpenValue.Value = true;
+            var scale = next.transform.localScale;
+            yield return new WaitForSecondsRealtime(0.4f);
+            Assert.That(next.transform.localScale, Is.EqualTo(scale));
+            _handler.MenuOpenValue.Value = false;
+            bool emphasized = false;
+            for (float start = Time.time; Time.time - start < 0.5f;)
+            {
+                yield return null;
+                emphasized |= next.HeatImage.transform.localScale.x > 1f && _hud.TargetBand.localScale.x > 1f;
+                Assert.That(_hud.TargetBand.localScale.y, Is.EqualTo(1f));
+            }
+            Assert.That(emphasized, Is.True);
+            Assert.That(next.transform.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(_hud.TargetBand.localScale, Is.EqualTo(Vector3.one));
+            _handler.Events.OnNext(advance);
+            _handler.HudValue.Value = Display();
+            _handler.Events.OnNext(advance);
+            Assert.That(next.transform.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(_hud.ActiveRows()[0].Glow.activeSelf, Is.False);
+        }
+
+        [UnityTest]
         public IEnumerator 完成で最後の行が光り_加熱しすぎで最後の行が振動して煙が出る()
         {
             var twoRows = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 1f, true) };
@@ -436,6 +589,18 @@ namespace Hackathon26Win07.Tests.PlayMode
                 moved = (rows[1].Bar.anchoredPosition - barOrigin).sqrMagnitude > Tolerance;
             }
             Assert.That(moved, Is.True, "加熱しすぎの間はバーが振動する");
+            // Esc は timeScale を変えず、確定した営業状態で止める。
+            _handler.MenuOpenValue.Value = true;
+            var frozen = rows[1].Bar.anchoredPosition;
+            for (int frame = 0; frame < 5; frame++)
+            {
+                yield return null;
+                Assert.That(rows[1].Bar.anchoredPosition, Is.EqualTo(frozen));
+            }
+            _handler.MenuOpenValue.Value = false;
+            for (int frame = 0; frame < 10 && rows[1].Bar.anchoredPosition == frozen; frame++) yield return null;
+            Assert.That(rows[1].Bar.anchoredPosition, Is.Not.EqualTo(frozen));
+
             // 一時停止（timeScale 0）の間は振動も止まる（architecture.md 8.2）
             Time.timeScale = 0f;
             yield return null;

@@ -41,6 +41,7 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly ReactionSlots _reactions;
         readonly PresentationCatalog _catalog;
         PotFace? _previousFace;
+        long? _lastSeconds;
         int? _completionFrame;
         // 客の反応が失敗（成功以外）の間は、完成の台詞を出さない（moppu599 の決定。残すのは納品に成功したときだけ）
         bool _failureReaction;
@@ -63,18 +64,26 @@ namespace Hackathon26Win07.Game.TypeIII
             _view.ShowArtwork(_images, _catalog.Slots);
             _view.ShowLabels(_texts.GetText(GameUiTextKeys.TimeLeft), _texts.GetText(GameUiTextKeys.Score));
             _view.ShowSpeech(null);
+            _handler.MenuOpen.Subscribe(_view.SetPaused).AddTo(_subscriptions);
             _handler.Hud.Subscribe(Apply).AddTo(_subscriptions);
             _speech.Events.Subscribe(OnEvent).AddTo(_subscriptions);
         }
 
         void OnEvent(GameEvent gameEvent)
         {
+            // 同じ Tick に納品・失敗してカードが消えていたら再生しない。
+            if (gameEvent is StepAdvanced step && _handler.Hud.CurrentValue?.Card is MenuCardDisplay card &&
+                card.DishId == step.DishId && card.CurrentRow == step.StepIndex)
+            {
+                _view.PlayStepChange(step.StepIndex);
+            }
+
             // 公開状態の後に届く失敗理由で、虫入り納品などの怒り反応と区別する。
             if (_failureReaction && gameEvent is DishFailed failed &&
                 failed.Reason is DishFailureReason.Burn or DishFailureReason.Overcook or DishFailureReason.Oil)
             {
                 _burntReaction = true;
-                _view.ShowFace(_images.GetSprite(GameSlotIds.PotPanic), false);
+                _view.ShowFace(_images.GetSprite(GameSlotIds.PotPanic), false, PotFace.NearBurnWarning, false);
             }
 
             // 同じ Tick に納品してカードが消えた後も、完成の台詞は残す。警告中は上書きしない。
@@ -89,7 +98,12 @@ namespace Hackathon26Win07.Game.TypeIII
         public void Dispose()
         {
             _subscriptions.Dispose();
-            if (_view != null) _view.ShowSpeech(null);
+            if (_view != null)
+            {
+                _view.ResetMotion();
+                _view.SetPaused(true);
+                _view.ShowSpeech(null);
+            }
         }
 
         void Apply(HudDisplay hud)
@@ -98,7 +112,14 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 return;
             }
-            _view.ShowRemainingTime(Clock(hud.RemainingTicks));
+            long seconds = Seconds(hud.RemainingTicks);
+            if (_lastSeconds != seconds)
+            {
+                _view.ShowRemainingTime(Clock(seconds));
+                if (_lastSeconds > seconds && seconds is 120 or 60 or 30 or 10)
+                    _view.PulseClock();
+                _lastSeconds = seconds;
+            }
             _view.ShowScore(hud.Score.ToString(CultureInfo.InvariantCulture));
 
             ApplyThermometer(hud);
@@ -109,7 +130,8 @@ namespace Hackathon26Win07.Game.TypeIII
             if (!_failureReaction) _burntReaction = false;
             // 焦げた後は表情だけを維持し、警告マークや台詞は再生しない。
             var slot = _burntReaction ? GameSlotIds.PotPanic : FaceSlot(hud.Face);
-            _view.ShowFace(_images.GetSprite(slot), warning);
+            _view.ShowFace(_images.GetSprite(slot), warning, _burntReaction ? PotFace.NearBurnWarning : hud.Face,
+                hud.ReactionId == ReactionIds.Success);
             // 反応が0 Tickでも、同じ描画フレームの次の注文通知で完成台詞を消さない。
             // 次の皿を受け取った場合と警告への切り替えは即時に反映する。
             bool keepCompletion = _completionFrame == Time.frameCount && hud.Card?.DishRemainingTicks == null;
@@ -127,7 +149,7 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             _previousFace = hud.Face;
 
-            ApplyCard(hud.Card);
+            ApplyCard(hud.Card, hud.ReactionId != null);
 
             if (hud.ReactionId == null)
             {
@@ -161,19 +183,20 @@ namespace Hackathon26Win07.Game.TypeIII
         void ApplyPower(HudDisplay hud)
         {
             _view.ShowSetPower(Position01(hud.SetPower), Percent(hud.SetPower));
-            _view.ShowEffectivePower(Position01(hud.EffectivePower), Percent(hud.EffectivePower));
+            _view.ShowEffectivePower(Position01(hud.EffectivePower), Percent(hud.EffectivePower), hud.FlameStage);
             _view.ShowFireWeakened(hud.FireWeakened);
             _view.ShowBurnMark(Position01(hud.BurnMark));
             _view.ShowFlameStage(hud.FlameStage.ToString(CultureInfo.InvariantCulture));
         }
 
-        void ApplyCard(MenuCardDisplay card)
+        void ApplyCard(MenuCardDisplay card, bool reacting)
         {
             if (card == null)
             {
-                _view.HideCard();
+                _view.HideCard(reacting);
                 return;
             }
+            if (card.CurrentRow == 0) _view.StopStepChange();
             _view.ShowCard(card.DishName);
             if (card.DishRemainingTicks.HasValue)
             {
@@ -246,9 +269,8 @@ namespace Hackathon26Win07.Game.TypeIII
             return (ticks + GameRules.TicksPerSecond - 1) / GameRules.TicksPerSecond;
         }
 
-        static string Clock(long ticks)
+        static string Clock(long seconds)
         {
-            var seconds = Seconds(ticks);
             return (seconds / 60).ToString(CultureInfo.InvariantCulture) + ":" +
                 (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
         }

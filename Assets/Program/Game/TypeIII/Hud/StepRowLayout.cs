@@ -24,6 +24,7 @@ namespace Hackathon26Win07.Game.TypeIII
         Vector2 _barPosition;
         bool _originCaptured;
         bool _shaking;
+        float _phase;
 
         public TMP_Text NameText => nameText;
         public Image HeatImage => heatImage;
@@ -65,16 +66,18 @@ namespace Hackathon26Win07.Game.TypeIII
             _shaking = shaking;
             if (!shaking)
             {
+                _phase = 0f;
                 bar.anchoredPosition = _barPosition;
             }
         }
 
-        // ゲームの演出なので、拡大縮小される時間で動かす。一時停止（timeScale 0）の間は止まる（architecture.md 8.2）
-        void Update()
+        // 停止中の経過時間を位相に含めない。
+        internal void AdvanceShake(float deltaTime)
         {
             if (_shaking)
             {
-                bar.anchoredPosition = _barPosition + new Vector2(Mathf.Sin(Time.time * shakeFrequency) * shakeAmplitude, 0f);
+                _phase += deltaTime * shakeFrequency;
+                bar.anchoredPosition = _barPosition + new Vector2(Mathf.Sin(_phase) * shakeAmplitude, 0f);
             }
         }
     }

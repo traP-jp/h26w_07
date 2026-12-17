@@ -52,7 +52,22 @@ namespace Hackathon26Win07.Game.TypeIII
         }
 
         public void SetCookEffects(bool glowing, bool shaking, bool smoking) =>
-            Shown.SetCookEffects(glowing, shaking, smoking);
+            Shown.SetCookEffects(glowing || (Shown == small && _sweeping), shaking, smoking);
+
+        internal void AdvanceShake(float deltaTime) => Shown.AdvanceShake(deltaTime);
+
+        bool _sweeping;
+
+        // 完了した小さい行の枠を左から光らせる。完成・加熱しすぎの表示とは別の行。
+        internal void ShowStepSweep(float progress)
+        {
+            smallGlow.type = Image.Type.Filled;
+            smallGlow.fillMethod = Image.FillMethod.Horizontal;
+            smallGlow.fillOrigin = (int)Image.OriginHorizontal.Left;
+            smallGlow.fillAmount = Mathf.Clamp01(progress);
+            _sweeping = progress < 1f;
+            smallGlow.gameObject.SetActive(_sweeping);
+        }
 
         public void ShowArtwork(ISpriteResolver images)
         {
