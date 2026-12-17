@@ -773,8 +773,9 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(EntityView.VisualName, false, false)]
         [TestCase(EntityView.ShadowName, false, false)]
         [TestCase(EntityView.ShadowName, true, true)]
+        [TestCase(null, true, true)]
         [Description("B14-45")]
-        public void 複製直後のPrefabStage保存でも生成物だけを除く(string name, bool keepFlags, bool nested)
+        public void PrefabStageの即時保存でも生成物だけを除く(string name, bool keepFlags, bool nested)
         {
             var view = Place(GameSlotIds.Pot, Vector2.zero);
             var path = $"{folder}/immediate.prefab";
@@ -791,12 +792,16 @@ namespace Hackathon26Win07.Tests.EditMode
                 var keep = new GameObject("KeepDecoration").transform;
                 keep.SetParent(group, false);
                 keep.position = position;
-                var copy = GameObjectUtility.DuplicateGameObject(root.Find(name).gameObject);
-                Assert.That(copy.hideFlags & HideFlags.DontSaveInEditor, Is.EqualTo(HideFlags.DontSaveInEditor));
-                if (!keepFlags) copy.hideFlags = HideFlags.None;
                 if (nested) group.SetParent(root.Find(EntityView.VisualName), true);
-                copy.transform.SetParent(group, true);
-                keep.SetParent(copy.transform, true);
+                GameObject copy = null;
+                if (name != null)
+                {
+                    copy = GameObjectUtility.DuplicateGameObject(root.Find(name).gameObject);
+                    Assert.That(copy.hideFlags & HideFlags.DontSaveInEditor, Is.EqualTo(HideFlags.DontSaveInEditor));
+                    if (!keepFlags) copy.hideFlags = HideFlags.None;
+                    copy.transform.SetParent(group, true);
+                    keep.SetParent(copy.transform, true);
+                }
 
                 // Unity 6000.3 では Prefab Stage の保存操作は非公開。テストだけで通常の保存経路を呼ぶ。
                 var save = typeof(PrefabStage).GetMethod("SavePrefab",
@@ -838,17 +843,23 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Vector3.Distance(saved.position, position), Is.LessThan(Tolerance));
         }
 
-        [Test, Description("B14-46")]
-        public void 正規の絵の下の手配置グループを複製の子と一緒に即時保存する()
+        [TestCase(false)]
+        [TestCase(true)]
+        [Description("B14-46")]
+        public void 正規の絵の下の手配置グループを即時保存する(bool duplicate)
         {
             var view = Place(GameSlotIds.Pot, Vector2.zero);
             EditorPreview.Refresh();
             var group = Create("ManualGroup").transform;
             group.SetParent(view.transform.Find(EntityView.VisualName), true);
-            var copy = GameObjectUtility.DuplicateGameObject(view.transform.Find(EntityView.ShadowName).gameObject);
-            copy.transform.SetParent(group, true);
+            var parent = group;
+            if (duplicate)
+            {
+                parent = GameObjectUtility.DuplicateGameObject(view.transform.Find(EntityView.ShadowName).gameObject).transform;
+                parent.SetParent(group, true);
+            }
             var keep = Create("KeepDecoration").transform;
-            keep.SetParent(copy.transform, true);
+            keep.SetParent(parent, true);
             var position = new Vector3(1f, 2f, 0f);
             keep.position = position;
             Assert.That(Vector3.Distance(keep.position, position), Is.LessThan(Tolerance), "保存直前");
@@ -856,6 +867,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var path = $"{folder}/nested.unity";
             Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
             AssertNotSaved(path);
+            Assert.That(File.ReadAllText(path), Does.Contain("m_Name: KeepDecoration"));
             Assert.That(group.parent, Is.EqualTo(view.transform));
             Assert.That(keep.parent, Is.EqualTo(group));
             Assert.That(Vector3.Distance(keep.position, position), Is.LessThan(Tolerance), "保存直後");
