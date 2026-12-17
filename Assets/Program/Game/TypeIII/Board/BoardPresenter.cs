@@ -24,7 +24,7 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly HitShapeSet _shapes;
         readonly StageProjection _projection;
         readonly ShadowSprites _shadowSprites = new ShadowSprites();
-        readonly Dictionary<string, EntityView> _views = new Dictionary<string, EntityView>(StringComparer.Ordinal);
+        readonly Dictionary<string, EntityView> _views;
         readonly List<Entry> _entries = new List<Entry>();
         readonly HashSet<string> _keys = new HashSet<string>(StringComparer.Ordinal);
         readonly List<string> _released = new List<string>();
@@ -50,6 +50,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _handler = handler ?? throw new ArgumentNullException(nameof(handler));
             _game = game ?? throw new ArgumentNullException(nameof(game));
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
+            _views = _view.Entities;
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             _sprites = sprites ?? throw new ArgumentNullException(nameof(sprites));
             _shapes = shapes ?? throw new ArgumentNullException(nameof(shapes));
@@ -80,7 +81,7 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
-        // 指定口の▼のパンチの動きを seconds だけ進めて描き直す。強調（光る線と星）は動かさない
+        // 指定口の▼のパンチの動きを seconds だけ進めて描き直す。
         public void Advance(float seconds)
         {
             if (!(seconds > 0f) || _markers.Count == 0)
@@ -198,8 +199,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 _entries.Add(new Entry("port." + i, new BoardItem(port.Position, port.SlotId)));
                 if (port.IsHighlighted)
                 {
-                    _entries.Add(new Entry("port." + i + ".highlight", new BoardItem(port.Position, port.HighlightSlotId)));
-                    // ▼は強調と別の絵で、左の受け取り口と右の納品口で絵が違う（左向きに描いてある）。左右は口の位置で決める
+                    // 箱には光を重ねず、左右の口に対応する▼だけを出す。
                     var left = _projection.IsLeftHalf(new Vector2(port.Position.X, port.Position.Z));
                     _entries.Add(new Entry("port." + i + ".marker",
                         new BoardItem(port.Position, left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker), marker: true));

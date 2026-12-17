@@ -260,6 +260,20 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
+        public void 反応が0Tickで注文が交代しても直前の料理と納品口を一度だけ使う()
+        {
+            using var output = new FakeGameOutput(Cooking(dishId: "fried_rice"));
+            using var handler = new EffectHandler(output, UseCase());
+            var received = new List<EffectRequest>();
+            using var subscription = handler.Effects.Subscribe(received.Add);
+            output.WorldProperty.Value = World(dishId: "mapo_tofu");
+            output.Publish(new DeliverySucceeded(100, 850, 0.92f));
+            output.Republish();
+            Assert.That(received.Single().DishId, Is.EqualTo("fried_rice"));
+            Assert.That(received.Single().PortIndex, Is.EqualTo(1));
+        }
+
+        [Test]
         public void W17_02_納品成功の後に同じWorldを再配信しても納品演出とSEは1回ずつ()
         {
             using var output = new FakeGameOutput(World());

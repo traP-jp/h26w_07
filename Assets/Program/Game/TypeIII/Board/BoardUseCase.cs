@@ -36,7 +36,7 @@ namespace Hackathon26Win07.Game.TypeIII
                     world.Fire.Chilled ? GameSlotIds.Chill : null),
                 world.Fire.Chilled,
                 Ingredients(world.Pot, order, activeOrder),
-                Ports(order, activeOrder),
+                Ports(order, activeOrder, world.Pot.HasOrder),
                 Hazards(world.Hazards));
         }
 
@@ -68,8 +68,8 @@ namespace Hackathon26Win07.Game.TypeIII
             return new BoardItem(_layout.Ports[order.PickupPortIndex], GameSlotIds.DishIngredients(order.DishId));
         }
 
-        // 食材が届いてから客の反応が始まるまで、受け取り口と納品口の両方を強調する（仕様書 12.1 の表）
-        IEnumerable<PortDisplay> Ports(OrderState order, bool activeOrder)
+        // 食材到着で両方の▼を出し、受け取り後は納品先だけを案内する。
+        IEnumerable<PortDisplay> Ports(OrderState order, bool activeOrder, bool hasOrder)
         {
             var ports = _layout.Ports;
             var highlight = activeOrder && order.Arrived;
@@ -77,7 +77,7 @@ namespace Hackathon26Win07.Game.TypeIII
             for (var i = 0; i < ports.Count; i++)
             {
                 result[i] = new PortDisplay(ports[i],
-                    highlight && (i == order.PickupPortIndex || i == order.DeliveryPortIndex));
+                    highlight && (i == order.DeliveryPortIndex || (!hasOrder && i == order.PickupPortIndex)));
             }
             return result;
         }

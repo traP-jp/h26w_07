@@ -14,6 +14,15 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public IReadOnlyList<EntityView> FixedViews => fixedViews;
 
+        // 常設の絵だけを登録する。演出は盤面を作り直した後も現在の鍋と箱に作用する。
+        internal readonly Dictionary<string, EntityView> Entities = new Dictionary<string, EntityView>();
+
+        internal void SetTransferPose(string key, float height, float stretch, float contentAlpha = 1f)
+        {
+            if (Entities.TryGetValue(key, out var entity) && entity != null)
+                entity.SetTransferPose(height, stretch, contentAlpha);
+        }
+
         Vector3 restPosition;
         Vector2 shake;
         Transform backdrop;

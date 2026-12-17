@@ -30,6 +30,16 @@ namespace Hackathon26Win07.Game.TypeIII
         Linear2 _distortion = Linear2.Identity;
         EntityVisual _visualValue;
         bool _hasVisual;
+        float _stretch;
+
+        // 足元と影を固定し、投影した絵だけを上下に弾ませる。再描画でも伸縮を保つ。
+        internal void SetTransferPose(float height, float stretch, float contentAlpha)
+        {
+            _stretch = stretch;
+            _visual.localPosition = Vector3.up * height;
+            SetContentAlpha(contentAlpha);
+            ApplyTransforms();
+        }
 
         // 表示しているスロット。Edit モードのツールはこの値から画像を選ぶ
         public string SlotId
@@ -142,7 +152,8 @@ namespace Hackathon26Win07.Game.TypeIII
             offset += Vector2.up * visual.Elevation;
 
             _visual.localRotation = Quaternion.Euler(0f, 0f, decomposition.Phi * Mathf.Rad2Deg);
-            _visual.localScale = new Vector3(decomposition.ScaleX, decomposition.ScaleY, 1f);
+            _visual.localScale = new Vector3(decomposition.ScaleX * (1f - 0.6f * _stretch),
+                decomposition.ScaleY * (1f + _stretch), 1f);
 
             _art.localPosition = Linear2.Rotation(decomposition.Theta).Apply(offset);
             _art.localRotation = Quaternion.Euler(0f, 0f, decomposition.Theta * Mathf.Rad2Deg);

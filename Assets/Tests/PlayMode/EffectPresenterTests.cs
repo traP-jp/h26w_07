@@ -32,6 +32,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             public ReadOnlyReactiveProperty<bool> CookingLoop => Heating;
             public ReadOnlyReactiveProperty<GameStatus> Status => State;
             public ReadOnlyReactiveProperty<BoardDisplay> Board => board;
+            public void SetBoard(BoardDisplay display)
+            {
+                if (board.Value == display) board.ForceNotify();
+                else board.Value = display;
+            }
 
             public void Dispose()
             {
@@ -204,33 +209,110 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active, Is.Empty);
         }
 
-        // 常設の口の強調（BoardPresenter）と同じ絵を重ねるので、左の口では同じように裏返っていないと二重に見える。
-        // 歪みの傾きは位置ごとに違うため、絵の横軸が画面の右を向くか左を向くかで確かめる
-        [TestCase(EffectKind.OrderArrived, 0f, true)]
-        [TestCase(EffectKind.DishPickedUp, 0f, true)]
-        [TestCase(EffectKind.OrderArrived, 12f, false)]
-        [TestCase(EffectKind.BugBurned, 0f, false)]
-        public void 一時的な口の強調だけが左の口で左右反転する(EffectKind kind, float x, bool mirrored)
+        [Test]
+        public void 受け渡しの伸縮は再描画中も足元を動かさず中断時に元へ戻す()
         {
-            foreach (var z in new[] { 5f, 3f, 1f })
-            {
-                view.Clear();
-                view.Play(new EffectRequest(kind, 1, null, null, null, dish), new Vec2(x, z));
+            const string id = "hamburg_steak";
+            var shape = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var potAt = new Vec2(2, 1);
+            var display = new BoardDisplay(new BoardItem(potAt, GameSlotIds.Pot),
+                new BoardItem(potAt, GameSlotIds.DishCooking(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
+                false, null, new[] { new PortDisplay(new Vec2(0, 1), true), new PortDisplay(new Vec2(12, 3), true) },
+                Array.Empty<HazardDisplay>());
+            source.SetBoard(display);
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(scene.TryGetView("pot", out var pot), Is.True);
+            Assert.That(scene.TryGetView("port.0", out var box), Is.True);
+            Assert.That(scene.TryGetView("port.1", out var destination), Is.True);
+            var food = pot.GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == EntityView.ContentName);
+            var boxArt = box.transform.Find(EntityView.VisualName);
+            var potArt = pot.transform.Find(EntityView.VisualName);
+            var destinationArt = destination.transform.Find(EntityView.VisualName);
+            var origin = box.transform.position;
+            var scale = destinationArt.localScale;
+            Publish(new DishPickedUp(1, id, 0));
+            view.Advance(0.09f);
+            source.SetBoard(display);
+            Assert.That(box.transform.position, Is.EqualTo(origin));
+            Assert.That(boxArt.localPosition.y, Is.Positive);
+            Assert.That(food.color.a, Is.Zero);
+            view.Advance(0.17f);
+            Assert.That(potArt.localPosition.y, Is.Negative);
+            Assert.That(food.color.a, Is.EqualTo(1f));
+            view.Clear();
+            Assert.That(potArt.localPosition, Is.EqualTo(Vector3.zero));
+            Assert.That(boxArt.localPosition, Is.EqualTo(Vector3.zero));
+            source.Requests.OnNext(new EffectRequest(EffectKind.DeliverySucceeded, 2, null, null,
+                AudioIds.DeliverySucceeded, id, 1));
+            view.Advance(0.27f);
+            Assert.That(destinationArt.localScale.y, Is.LessThan(scale.y));
+            presenter.Stop();
+            Assert.That(destinationArt.localScale, Is.EqualTo(scale));
+        }
 
-                var entity = Active.Single();
-                var art = entity.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
-                var foot = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(x, z));
-                Assert.That(art.TransformVector(Vector3.right).x, mirrored ? Is.Negative : Is.Positive, $"z={z}");
-                if (kind != EffectKind.BugBurned)
-                {
-                    // 口の強調は傾きもせん断もせず、縦横同じ倍率になる（左右は向きだけが違う）
-                    Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
-                    Assert.That(right.y, Is.EqualTo(0f).Within(1e-4f), $"z={z} 横軸は水平");
-                    Assert.That(up.x, Is.EqualTo(0f).Within(1e-4f), $"z={z} 縦軸は垂直");
-                    Assert.That(Mathf.Abs(right.x), Is.EqualTo(up.y).Within(1e-4f), $"z={z} 縦横の倍率");
-                }
-                Assert.That(Vector2.Distance(entity.transform.position, foot), Is.LessThan(1e-4f), $"z={z} の足元");
-            }
+        [Test]
+        public void 到着と受取で発光を重ねず食材が移動する鍋を追い停止と退出に従う()
+        {
+            const string id = "hamburg_steak";
+            Publish(new OrderArrived(1, id, 0));
+            Assert.That(Active, Is.Empty);
+            Publish(new DishPickedUp(1, id, 0));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OrderArrived, AudioIds.DishPickedUp }));
+            var food = Active.Single();
+            Assert.That(food.SlotId, Is.EqualTo(GameSlotIds.DishIngredients(id)));
+            var projection = new StageProjection(content.Catalog.Stage);
+            var start = projection.ToWorld(new Vector2(0, 1));
+            Assert.That(Vector2.Distance(food.transform.position, start), Is.LessThan(0.001f));
+            view.Advance(0.125f, new Vec2(8, 3));
+            var middle = projection.ToWorld(new Vector2(4, 2));
+            Assert.That(food.transform.position.x, Is.EqualTo(middle.x).Within(0.001f));
+            Assert.That(food.transform.position.y, Is.GreaterThan(middle.y + 1f));
+            var frozen = food.transform.position;
+            source.State.Value = GameStatus.Paused;
+            presenter.Tick();
+            Assert.That(food.transform.position, Is.EqualTo(frozen));
+            source.State.Value = GameStatus.Running;
+            view.Advance(0.125f, new Vec2(9, 4));
+            var finish = projection.ToWorld(new Vector2(9, 4));
+            Assert.That(Vector2.Distance(food.transform.position, finish), Is.LessThan(0.001f));
+            presenter.Stop();
+            Assert.That(Active, Is.Empty);
+        }
+
+        [Test]
+        public void 同時完成と納品は料理を二重に描かず指定口に運び音を順番に鳴らす()
+        {
+            const string id = "hamburg_steak";
+            Publish(new DishCompleted(4, id, new Vec2(5, 3)));
+            source.Requests.OnNext(new EffectRequest(EffectKind.DeliverySucceeded, 4, null, null,
+                AudioIds.DeliverySucceeded, id, 0));
+            var food = Active.Single();
+            var projection = new StageProjection(content.Catalog.Stage);
+            Assert.That(food.SlotId, Is.EqualTo(GameSlotIds.DishDone(id)));
+            Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(5, 3))),
+                Is.LessThan(0.001f));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
+            var origin = food.transform.position;
+            view.Advance(0.05f, new Vec2(10, 5));
+            Assert.That(food.transform.position, Is.EqualTo(origin));
+            Assert.That(food.transform.localScale.x, Is.GreaterThan(1f));
+            view.Advance(0.20f, new Vec2(10, 5));
+            Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(0, 1))),
+                Is.LessThan(0.001f));
+            view.Advance(0.12f);
+            Assert.That(Active, Is.Empty);
+        }
+
+        [Test]
+        public void 反応が0Tickでも納品中の料理を次皿に持ち越さない()
+        {
+            source.Requests.OnNext(new EffectRequest(EffectKind.DeliverySucceeded, 4, null, null,
+                AudioIds.DeliverySucceeded, "fried_rice", 0));
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishDone("fried_rice")));
+            Publish(new DishPickedUp(5, "hamburg_steak", 0));
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishIngredients("hamburg_steak")));
         }
 
         SpriteRenderer[] Smoke() => board.GetComponentsInChildren<SpriteRenderer>()

@@ -315,7 +315,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
-        public void 指定口の強調は強調する口にだけ重ねる()
+        public void 指定口にも光る線を生成しない()
         {
             var ports = new[]
             {
@@ -325,7 +325,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             _board.Value = Display(ports: ports);
 
             Assert.That(_presenter.Keys.Where(k => k.StartsWith("port.", StringComparison.Ordinal) && k.EndsWith(".highlight", StringComparison.Ordinal)),
-                Is.EquivalentTo(new[] { "port.1.highlight", "port.2.highlight" }));
+                Is.Empty);
+            Assert.That(_sprites.Requested, Does.Not.Contain(GameSlotIds.PortHighlight));
             Assert.That(View("port.0").SlotId, Is.EqualTo("field.port"));
         }
 
@@ -344,8 +345,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(View("port.2.marker").SlotId, Is.EqualTo("field.port_marker"), "右の納品口");
             Assert.That(Art(View("port.1.marker")).sprite, Is.SameAs(_sprites.Get("field.port_marker_left")));
             Assert.That(Art(View("port.2.marker")).sprite, Is.SameAs(_sprites.Get("field.port_marker")));
-            Assert.That(Art(View("port.2.marker")).sortingOrder, Is.GreaterThan(Art(View("port.2.highlight")).sortingOrder),
-                "▼は強調の手前");
+            Assert.That(Art(View("port.2.marker")).sortingOrder, Is.GreaterThan(Art(View("port.2")).sortingOrder),
+                "▼は箱の手前");
 
             // 指定が移れば、元の口の▼は消え、新しい口に出る
             _board.Value = Display(ports: new[]
@@ -360,7 +361,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         // KURABE.md 5章のパンチ（28.8px 上・1.28倍 → 0.126秒で 9.6px 下・横0.92縦1.04 → 0.324秒で元）。
-        // 軸（▼の枠の下の中央）は、拡大しても動かず、上下にだけ動く。強調（光る線と星）は、どの時刻でも動かない
+        // 軸（▼の枠の下の中央）は、拡大しても動かず、上下にだけ動く。箱は動かない
         [TestCase(false)]
         [TestCase(true)]
         [Description("W48")]
@@ -370,15 +371,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
 
             AssertMarker(at, left, 28.8f, 1.28f, 1.28f, "始まり");
-            AssertArt("port.0.highlight", at, PortPivot, mirrored: left, upright: true);
+            AssertArt("port.0", at, PortPivot, mirrored: left, upright: true);
 
             _presenter.Advance(0.126f);
             AssertMarker(at, left, -9.6f, 0.92f, 1.04f, "0.126 秒");
-            AssertArt("port.0.highlight", at, PortPivot, mirrored: left, upright: true);
+            AssertArt("port.0", at, PortPivot, mirrored: left, upright: true);
 
             _presenter.Advance(0.198f);
             AssertMarker(at, left, 0f, 1f, 1f, "0.324 秒");
-            AssertArt("port.0.highlight", at, PortPivot, mirrored: left, upright: true);
+            AssertArt("port.0", at, PortPivot, mirrored: left, upright: true);
         }
 
         // 営業中は鍋などが動くたびに一覧が届く。そのたびに動きが始まりへ戻ると、▼が跳ねた姿勢で固まって見える
@@ -468,7 +469,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test, Description("W48")]
-        public void 左の受け取り口の絵と強調だけが接地点を軸に左右反転する()
+        public void 左の受け取り口の箱だけが接地点を軸に左右反転する()
         {
             var positions = new[]
             {
@@ -481,10 +482,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _presenter.Advance(0.5f); // ▼のパンチが終わった元の姿勢にする
             for (var i = 0; i < positions.Length; i++)
             {
-                foreach (var key in new[] { $"port.{i}", $"port.{i}.highlight" })
-                {
-                    AssertArt(key, positions[i], PortPivot, mirrored: i < 3, upright: true);
-                }
+                AssertArt($"port.{i}", positions[i], PortPivot, mirrored: i < 3, upright: true);
                 // ▼だけの絵は、左の口にも左向きの別の絵を使うので、裏返さない
                 AssertArt($"port.{i}.marker", positions[i], i < 3 ? MirroredPortPivot : PortPivot, mirrored: false,
                     elevation: MarkerElevation, upright: true, slotScale: MarkerScale);
@@ -497,7 +495,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         // 100×100 px（1×1 ユニット）の絵の接地点と四隅が、足元を基準に「裏返し → 歪み M」をかけた位置にあること。
         // 接地点は中央から外してあるので、画像の中心を軸に反転したときは足元からずれて落ちる。
-        // upright の絵（受け渡し口の箱と強調）は、傾きもせん断もかけず、左右の大きさの比だけを縦横同じにかける
+        // upright の絵（受け渡し口の箱と▼）は、傾きもせん断もかけず、左右の大きさの比だけを縦横同じにかける
         void AssertArt(string key, Vec2 at, Vector2F pivot, bool mirrored, float elevation = 0f, bool upright = false,
             float slotScale = 1f)
         {
