@@ -9,6 +9,13 @@ using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Game.TypeI
 {
+    internal static class InputReport
+    {
+        // onEvent は Input System が古い状態を捨てる前に呼ばれる。同時刻の報告は順に扱う。
+        internal static bool IsCurrent(InputEventPtr input, InputDevice device) =>
+            (input.IsA<StateEvent>() || input.IsA<DeltaStateEvent>()) && input.time >= device.lastUpdateTime;
+    }
+
     internal static class PicoKnob
     {
         // #81 で実測した HID の X 軸。汎用 Joystick やマウスには割り当てない。
@@ -26,10 +33,10 @@ namespace Hackathon26Win07.Game.TypeI
             return true;
         }
 
-        internal static float Read(AxisControl axis)
+        internal static float Normalize(float x)
         {
             // HID の正規化は残し、中央付近 (1792〜2303) を消す axisDeadzone だけを通さない。
-            return Mathf.Clamp01((axis.ReadUnprocessedValue() + 1f) * 0.5f);
+            return Mathf.Clamp01((x + 1f) * 0.5f);
         }
     }
 
@@ -42,6 +49,7 @@ namespace Hackathon26Win07.Game.TypeI
         readonly InputAction fallback;
         readonly HashSet<InputControl> reported = new HashSet<InputControl>();
         internal ButtonReportHistory Buttons { get; }
+        internal PicoArrowHistory Arrows { get; }
         internal static KnobReportHistory Current { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -59,6 +67,7 @@ namespace Hackathon26Win07.Game.TypeI
             if (knob == null) throw new ArgumentNullException(nameof(knob));
             // controls を読むと設定全体が機器に結び付く。共有設定には触れず、
             // Game 入場前の報告も専用の複製だけで受け取る。渡された設定は破棄しない。
+            bool usePico = knob.bindings.Count == 0;
             var source = knob.actionMap?.asset;
             if (source)
             {
@@ -80,22 +89,27 @@ namespace Hackathon26Win07.Game.TypeI
                 }
                 this.knob = fallback ?? knob;
             }
+            if (usePico) Arrows = new PicoArrowHistory();
             InputSystem.onEvent += Observe;
             InputSystem.onDeviceChange += Forget;
         }
 
         void Observe(InputEventPtr input, InputDevice device)
         {
-            if (!input.IsA<StateEvent>() && !input.IsA<DeltaStateEvent>()) return;
+            if (!InputReport.IsCurrent(input, device)) return;
             foreach (var control in knob.controls)
                 if (control.device == device && control is InputControl<float> axis &&
                     !reported.Contains(control) && axis.ReadValueFromEvent(input, out _))
+                {
                     reported.Add(control);
+                    Arrows?.ObserveAxis(knob, device);
+                }
         }
 
         void Forget(InputDevice device, InputDeviceChange change)
         {
-            if (change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
+            if (change == InputDeviceChange.HardReset ||
+                change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
                 change == InputDeviceChange.Added || change == InputDeviceChange.Reconnected)
                 reported.RemoveWhere(control => control.device == device);
         }
@@ -108,6 +122,7 @@ namespace Hackathon26Win07.Game.TypeI
             InputSystem.onEvent -= Observe;
             Application.quitting -= Dispose;
             Buttons?.Dispose();
+            Arrows?.Dispose();
             fallback?.Dispose();
             reported.Clear();
             if (Current == this) Current = null;
@@ -117,6 +132,144 @@ namespace Hackathon26Win07.Game.TypeI
                 else Object.DestroyImmediate(ownedActions);
                 ownedActions = null;
             }
+        }
+    }
+
+    // Windows が Pico と PC の矢印を一台にまとめる場合だけ、切断時の押下をキー別に保留する。
+    // Game の無効化や再入場ではなく、解放の報告か Keyboard 自体の切断で解除する。
+    internal sealed class PicoArrowHistory : IDisposable
+    {
+        readonly HashSet<KeyControl> held = new HashSet<KeyControl>();
+
+        Keyboard shared;
+        bool removedUnusedPico;
+        // 個別に見えていた Keyboard が軸より先に外れても、残った PC を共通と誤認しない。
+        bool separateKeyboards;
+        internal InputDevice Selected { private get; set; }
+
+        // 更新末の ReadKnob より先に別の Pico が外れることがある。報告済みの軸のうち
+        // controls で先に並ぶ方を、その報告が届いた時点で選ぶ。
+        internal void ObserveAxis(InputAction knob, InputDevice device)
+        {
+            if (Selected == device) return;
+            foreach (var control in knob.controls)
+            {
+                if (control.device == Selected) return;
+                if (control.device != device) continue;
+                Selected = device;
+                return;
+            }
+        }
+
+        internal PicoArrowHistory()
+        {
+            CheckKeyboards();
+            InputSystem.onDeviceChange += OnDeviceChange;
+            InputSystem.onEvent += OnEvent;
+        }
+
+        public void Dispose()
+        {
+            InputSystem.onEvent -= OnEvent;
+            InputSystem.onDeviceChange -= OnDeviceChange;
+            held.Clear();
+        }
+
+        void CheckKeyboards()
+        {
+            if (Application.platform != RuntimePlatform.WindowsEditor &&
+                Application.platform != RuntimePlatform.WindowsPlayer) return;
+
+            // Keyboard.current は別の入力でも切り替わる。OS から別々に見える場合は推測しない。
+            shared = null;
+            foreach (var device in InputSystem.devices)
+            {
+                if (device is not Keyboard keyboard || !keyboard.native) continue;
+                if (shared != null)
+                {
+                    separateKeyboards = true;
+                    return;
+                }
+                shared = keyboard;
+            }
+        }
+
+        void OnDeviceChange(InputDevice device, InputDeviceChange change)
+        {
+            if (change == InputDeviceChange.HardReset && Selected == device) Selected = null;
+            bool removed = change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected;
+            bool added = change == InputDeviceChange.Added || change == InputDeviceChange.Reconnected;
+            if (device is Keyboard)
+            {
+                if (added || removed) CheckKeyboards();
+                // リセットによる既定値は、物理的にキーを離した報告ではない。
+                if (removed) held.RemoveWhere(key => key.device == device);
+                return;
+            }
+
+            // 軸の初回報告前にも抜けるので、値の履歴ではなく自動割り当てと同じパスで判定する。
+            if (device is not Joystick joystick ||
+                !InputControlPath.Matches(PicoKnob.Path, joystick.stick.x)) return;
+            if (added)
+            {
+                separateKeyboards = false;
+                CheckKeyboards();
+            }
+            if (!removed) return;
+            // 他の Pico の抜き差しで使用中の機器の入力まで止めない。
+            if (Selected != null && Selected != device)
+            {
+                // 再バインド直後は押下中でも Move の activeControl が空になることがある。
+                removedUnusedPico = shared != null && !separateKeyboards;
+                return;
+            }
+            Selected = null;
+            var keys = shared;
+            if (separateKeyboards || keys == null || !keys.added) return;
+            Hold(keys.upArrowKey);
+            Hold(keys.downArrowKey);
+            Hold(keys.leftArrowKey);
+            Hold(keys.rightArrowKey);
+        }
+
+        void Hold(KeyControl key)
+        {
+            if (key.isPressed) held.Add(key);
+        }
+
+        void OnEvent(InputEventPtr input, InputDevice device)
+        {
+            if (held.Count == 0 || device is not Keyboard || !InputReport.IsCurrent(input, device)) return;
+            // 更新後の状態だけでは、同じ更新内で離して押し直したキーを識別できない。
+            held.RemoveWhere(key => key.device == device &&
+                key.ReadValueFromEvent(input, out var value) && !key.IsValueConsideredPressed(value));
+        }
+
+        internal Vector2 Read(InputAction move)
+        {
+            var value = move.ReadValue<Vector2>();
+            bool recheck = removedUnusedPico && move.activeControl == null;
+            removedUnusedPico = false;
+            if ((!recheck && held.Count == 0) || (move.activeControl != null && move.activeControl is not KeyControl))
+                return value;
+
+            // 合成後では、別 Keyboard の逆方向まで相殺される。割り当て済みの矢印だけを再合成する。
+            bool up = false, down = false, left = false, right = false;
+            foreach (var control in move.controls)
+            {
+                if (control is not KeyControl key || held.Contains(key) || !key.isPressed) continue;
+                switch (key.keyCode)
+                {
+                    case Key.UpArrow: up = true; break;
+                    case Key.DownArrow: down = true; break;
+                    case Key.LeftArrow: left = true; break;
+                    case Key.RightArrow: right = true; break;
+                    default: return value;
+                }
+            }
+            int x = (right ? 1 : 0) - (left ? 1 : 0);
+            int y = (up ? 1 : 0) - (down ? 1 : 0);
+            return new Vector2(x, y).normalized;
         }
     }
 
@@ -178,7 +331,7 @@ namespace Hackathon26Win07.Game.TypeI
         // 状態が書き込まれる前に呼ばれる。接続後に、押下のボタンの値が初めて届いた報告を見分けるために使う。
         void OnEvent(InputEventPtr eventPtr, InputDevice device)
         {
-            if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
+            if (!InputReport.IsCurrent(eventPtr, device)) return;
 
             if (heldSinceConnect.Count != 0)
                 heldSinceConnect.RemoveWhere(button => button.device == device &&
@@ -228,9 +381,7 @@ namespace Hackathon26Win07.Game.TypeI
         readonly InputAction interact;
         readonly InputAction knob;
         readonly bool usePico;
-        Keyboard lastArrowDevice;
-        Keyboard disconnectedArrows;
-        bool blockUp, blockDown, blockLeft, blockRight;
+        readonly PicoArrowHistory arrows;
         readonly InputAction wheel;
         readonly InputAction togglePause;
 
@@ -253,7 +404,9 @@ namespace Hackathon26Win07.Game.TypeI
         Vector2 lastPotMove;
         Vector2 lastFireMove;
         float? lastKnob;
-        // この更新でホイールから最後に読んだ累積値。OnAfterUpdate で1回だけ流す。
+        float? firstKnobThisUpdate;
+        // scroll の累積値はマウスごとに更新の先頭でゼロに戻る。
+        readonly Dictionary<InputControl, float> wheelTotals = new Dictionary<InputControl, float>();
         float pendingWheel;
         bool enabled;
         bool disposed;
@@ -293,6 +446,7 @@ namespace Hackathon26Win07.Game.TypeI
                 throw;
             }
 
+            if (usePico) arrows = history?.Arrows ?? new PicoArrowHistory();
             onInteract = context => Press(context, interacted);
             onTogglePause = context => Press(context, pauseToggled);
             onWheel = OnWheel;
@@ -353,6 +507,8 @@ namespace Hackathon26Win07.Game.TypeI
             interact.performed -= onInteract;
 
             reportedKnobDevices.Clear();
+            firstKnobThisUpdate = null;
+            wheelTotals.Clear();
             pendingWheel = 0;
             // 前回の値は Handler に最後に送った値のまま残す。止めている間に離した方向や外したつまみは、
             // 有効化し直した後の最初の更新で、今の値との差として送る。
@@ -364,6 +520,7 @@ namespace Hackathon26Win07.Game.TypeI
             Disable();
             disposed = true;
             localButtons?.Dispose();
+            if (history?.Arrows == null) arrows?.Dispose();
 
             potMoved.Dispose();
             fireMoved.Dispose();
@@ -387,37 +544,43 @@ namespace Hackathon26Win07.Game.TypeI
             pressed.OnNext(Unit.Default);
         }
 
-        // マウスの scroll は更新の中で報告のたびに足し込まれる累積値で、performed のたびにその時点の累積が読める。
-        // 間にほかの機器の報告が挟まると報告が1つにまとめられず performed が複数回になるので、
-        // ここでは流さず最後の値だけ覚え（0 でも上書き）、更新の最後に1回だけ流す。
+        // 切断前の累積分を引くため、つまみ優先中も直前の値だけは覚える。
         void OnWheel(InputAction.CallbackContext context)
         {
-            pendingWheel = context.ReadValue<float>();
+            var total = context.ReadValue<float>();
+            wheelTotals.TryGetValue(context.control, out var previous);
+            wheelTotals[context.control] = total;
+            if (reportedKnobDevices.Count == 0) pendingWheel += total - previous;
         }
 
         void OnDeviceChange(InputDevice device, InputDeviceChange change)
         {
-            // Windows の Pico はつまみだけが外れ、共通 Keyboard には矢印が残ることがある。
-            // 他の Action や Keyboard 自体はリセットせず、Fire で最後に使った方向だけを保留する。
-            if (usePico && reportedKnobDevices.Contains(device) &&
-                (change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected) &&
-                lastArrowDevice != null && lastArrowDevice.added)
-            {
-                disconnectedArrows = lastArrowDevice;
-                blockUp = disconnectedArrows.upArrowKey.isPressed;
-                blockDown = disconnectedArrows.downArrowKey.isPressed;
-                blockLeft = disconnectedArrows.leftArrowKey.isPressed;
-                blockRight = disconnectedArrows.rightArrowKey.isPressed;
-            }
-            if (change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
+            // HardReset で書かれた既定の中央は、新しい位置の報告ではない。
+            if (change == InputDeviceChange.HardReset ||
+                change == InputDeviceChange.Removed || change == InputDeviceChange.Disconnected ||
                 change == InputDeviceChange.Added || change == InputDeviceChange.Reconnected)
                 reportedKnobDevices.Remove(device);
         }
 
         void OnEvent(InputEventPtr eventPtr, InputDevice device)
         {
-            if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
-            if (ContainsKnobValue(eventPtr, device)) reportedKnobDevices.Add(device);
+            if (!InputReport.IsCurrent(eventPtr, device)) return;
+            foreach (var control in knob.controls)
+            {
+                if (control.device != device || control is not InputControl<float> axis) continue;
+                float value;
+                if (usePico)
+                {
+                    if (!axis.ReadUnprocessedValueFromEvent(eventPtr, out var x)) continue;
+                    value = PicoKnob.Normalize(x);
+                }
+                else if (!axis.ReadValueFromEvent(eventPtr, out value)) continue;
+
+                if (reportedKnobDevices.Add(device)) arrows?.ObserveAxis(knob, device);
+                firstKnobThisUpdate ??= value;
+                pendingWheel = 0;
+                return;
+            }
         }
 
         // 方向とつまみは State なので、更新のたびに今の値を読み、変わったときだけ流す。
@@ -429,51 +592,28 @@ namespace Hackathon26Win07.Game.TypeI
             if (!enabled) return;
 
             Publish(potMove.ReadValue<Vector2>(), ref lastPotMove, potMoved);
-            Publish(ReadFireMove(), ref lastFireMove, fireMoved);
+            Publish(arrows?.Read(fireMove) ?? fireMove.ReadValue<Vector2>(), ref lastFireMove, fireMoved);
 
-            if (pendingWheel != 0)
-            {
-                var delta = pendingWheel;
-                pendingWheel = 0;
-                wheelTurned.OnNext(delta);
-            }
-
+            // 切断後に届いた差分は、Handler の絶対指定を解除してから渡す。
+            wheelTotals.Clear();
             float? position = ReadKnob();
+            // 初報と切断が同じ更新で完結しても、Session に残る未消費の差分を
+            // 実際に届いた絶対指定で捨ててから、指定を解除する。
+            var first = firstKnobThisUpdate;
+            firstKnobThisUpdate = null;
+            if (!lastKnob.HasValue && !position.HasValue && first.HasValue)
+            {
+                lastKnob = first;
+                knobChanged.OnNext(first);
+            }
             if (position != lastKnob)
             {
                 lastKnob = position;
                 knobChanged.OnNext(position);
             }
-        }
-
-        Vector2 ReadFireMove()
-        {
-            var value = fireMove.ReadValue<Vector2>();
-            lastArrowDevice = fireMove.activeControl?.device as Keyboard;
-            var keys = disconnectedArrows;
-            if (keys == null) return value;
-            if (!keys.added)
-            {
-                disconnectedArrows = null;
-                return value;
-            }
-
-            // 片方だけ離した斜め入力や、残留した右と新しい左の同時押しにも対応する。
-            blockUp &= keys.upArrowKey.isPressed;
-            blockDown &= keys.downArrowKey.isPressed;
-            blockLeft &= keys.leftArrowKey.isPressed;
-            blockRight &= keys.rightArrowKey.isPressed;
-            if (!(blockUp || blockDown || blockLeft || blockRight))
-            {
-                disconnectedArrows = null;
-                return value;
-            }
-            if (fireMove.activeControl != null && lastArrowDevice != keys) return value;
-            int x = (keys.rightArrowKey.isPressed && !blockRight ? 1 : 0)
-                  - (keys.leftArrowKey.isPressed && !blockLeft ? 1 : 0);
-            int y = (keys.upArrowKey.isPressed && !blockUp ? 1 : 0)
-                  - (keys.downArrowKey.isPressed && !blockDown ? 1 : 0);
-            return new Vector2(x, y).normalized;
+            var delta = pendingWheel;
+            pendingWheel = 0;
+            if (!position.HasValue && delta != 0) wheelTurned.OnNext(delta);
         }
 
         float? ReadKnob()
@@ -482,20 +622,13 @@ namespace Hackathon26Win07.Game.TypeI
             {
                 if (!reportedKnobDevices.Contains(control.device)) continue;
                 if (!usePico) return knob.ReadValue<float>();
-                if (control is AxisControl axis) return PicoKnob.Read(axis);
+                if (control is AxisControl axis)
+                {
+                    arrows.Selected = axis.device;
+                    return PicoKnob.Normalize(axis.ReadUnprocessedValue());
+                }
             }
             return null;
-        }
-
-        // その報告がつまみの軸の範囲を含むときだけ true。方向キーだけの差分などは、つまみの報告に数えない。
-        bool ContainsKnobValue(InputEventPtr eventPtr, InputDevice device)
-        {
-            foreach (var control in knob.controls)
-            {
-                if (control.device != device || !(control is InputControl<float> axis)) continue;
-                if (axis.ReadValueFromEvent(eventPtr, out _)) return true;
-            }
-            return false;
         }
 
         static void Publish(Vector2 value, ref Vector2 last, Subject<Vector2> subject)
