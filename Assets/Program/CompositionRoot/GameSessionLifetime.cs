@@ -66,8 +66,8 @@ namespace Hackathon26Win07.CompositionRoot
             if (exiting) return;
             exiting = true;
             menu.ShowExit(canRetry: false);
-            // 途中退出ではスコープ破棄を待たずに停止する。通常終了時は結果画面の再試行に入力を使う。
-            input.Disable();
+            // 途中退出の再試行はメニューから行う。入力開始前の退出も含め、この営業の入力を終了する。
+            input.Dispose();
             effects.Stop();
             End();
             ReturnToStartAsync().Forget();

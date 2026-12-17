@@ -30,11 +30,14 @@ namespace Hackathon26Win07.Game.TypeI
             this.settings = settings;
         }
 
-        public void OnPotMove(Vector2F direction) => input.MovePot(direction);
-        public void OnFireMove(Vector2F direction) => input.MoveFire(direction);
-        public void OnInteract() => input.Interact();
-        public void OnKnobPosition(float? normalizedPosition) => input.SetKnobPosition(normalizedPosition);
-        public void OnWheel(float normalizedDelta) => input.TurnWheel(normalizedDelta);
+        // 一時停止中は最新の入力を保つ。終了後は View の押下を結果遷移の再試行だけに使う。
+        GameInputUseCase ActiveInput => status.Status.CurrentValue == GameStatus.Finished ? null : input;
+
+        public void OnPotMove(Vector2F direction) => ActiveInput?.MovePot(direction);
+        public void OnFireMove(Vector2F direction) => ActiveInput?.MoveFire(direction);
+        public void OnInteract() => ActiveInput?.Interact();
+        public void OnKnobPosition(float? normalizedPosition) => ActiveInput?.SetKnobPosition(normalizedPosition);
+        public void OnWheel(float normalizedDelta) => ActiveInput?.TurnWheel(normalizedDelta);
 
         public void OnTogglePause()
         {
