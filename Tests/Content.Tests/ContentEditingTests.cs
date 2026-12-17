@@ -1,0 +1,364 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+
+namespace Hackathon26Win07.Infrastructure.Content.Tests
+{
+    [Category("B16")]
+    public sealed class ContentEditingTests
+    {
+        string directory;
+
+        [SetUp]
+        public void CopyProduction()
+        {
+            directory = Path.Combine(Path.GetTempPath(), "b16-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            foreach (var file in ContentFiles.All)
+                File.Copy(Path.Combine(TestContext.CurrentContext.TestDirectory, "Production", file), PathOf(file));
+        }
+
+        [TearDown]
+        public void CleanUp() => Directory.Delete(directory, true);
+
+        string PathOf(string file) => Path.Combine(directory, file);
+        ContentData Read() => ContentData.Read(ContentFiles.ReadFrom(directory));
+        byte[][] Snapshot() => ContentFiles.All.Select(ContentFiles.ReadFrom(directory)).ToArray();
+
+        void WriteFixture(ContentData data)
+        {
+            File.WriteAllBytes(PathOf(ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
+            File.WriteAllBytes(PathOf(ContentFiles.Text), ContentJson.ToBytes(data.Text));
+        }
+
+        ContentData ReadValid()
+        {
+            var errors = ContentValidator.ValidateDirectory(directory)
+                .Where(i => i.Severity == ContentSeverity.Error).Select(i => i.Message);
+            Assert.That(errors, Is.Empty);
+            return Read();
+        }
+
+        [Test]
+        public void FixFillsOnlyMissingSlotsAndTextAndCanBeRepeated()
+        {
+            var data = Read();
+            data.Visuals.Dish["fried_rice"]["done"].Image = "dish/rice.png";
+            data.Visuals.Dish["fried_rice"].Remove("burnt");
+            data.Visuals.Dish.Remove("keema_curry");
+            data.Visuals.Field.Remove("belt.left");
+            data.Visuals.Kitchen.Remove("pot");
+            data.Visuals.Hazard.Remove("bug");
+            data.Visuals.Title.Clear();
+            data.Text.Names.Remove("keema_curry");
+            data.Text.Names.Remove("keema_curry.simmer");
+            data.Text.Ui.Remove("ui.start");
+            data.Text.Lines.Remove("line.pot.done");
+            WriteFixture(data);
+            var before = Snapshot();
+            var edit = new ContentEditing(directory);
+            edit.Fix();
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            Assert.That(edit.Save(), Is.EqualTo(new[] { ContentFiles.Visuals, ContentFiles.Text }));
+            var result = ReadValid();
+            Assert.That(result.Visuals.Dish["fried_rice"]["done"].Image, Is.EqualTo("dish/rice.png"));
+            Assert.That(result.Visuals.Dish["fried_rice"]["burnt"].Image, Is.Null);
+            Assert.That(result.Visuals.Field["belt.left"].Image, Is.Null);
+            Assert.That(result.Visuals.Kitchen["pot"].Shadow, Is.True);
+            Assert.That(result.Visuals.Hazard["bug"].Shadow, Is.True);
+            Assert.That(result.Visuals.Dish["keema_curry"].Values.Select(slot => slot.Image), Is.All.Null);
+            Assert.That(result.Text.Names["keema_curry"], Is.EqualTo("keema_curry"));
+            Assert.That(result.Text.Names["keema_curry.simmer"], Is.EqualTo("simmer"));
+            Assert.That(result.Text.Names["keema_curry.bloom"], Is.EqualTo("香り出し"));
+            Assert.That(result.Text.Ui["ui.start"], Is.EqualTo("ui.start"));
+            Assert.That(result.Text.Lines["line.pot.done"].Single(), Is.EqualTo("line.pot.done"));
+            edit.Fix();
+            Assert.That(edit.Save(), Is.Empty);
+        }
+
+        [Test]
+        public void PruneDropsOnlyUnusedEntriesAndKeepsArtwork()
+        {
+            var data = Read();
+            data.Visuals.Field["board"].Image = "board.png";
+            WriteFixture(data);
+            var before = Snapshot();
+            var art = Directory.CreateDirectory(PathOf("art"));
+            var path = Path.Combine(art.FullName, "old.png");
+            File.WriteAllText(path, "image");
+            data.Visuals.Ui["old"] = new SlotData { Image = "old.png", Scale = 1, Pivot = new[] { 0f, 0f } };
+            data.Visuals.Dish["fried_rice"]["old"] = data.Visuals.Ui["old"];
+            data.Visuals.Dish["retired"] = data.Visuals.Dish["keema_curry"];
+            data.Text.Names["retired"] = "旧名";
+            data.Text.Names["fried_rice.retired"] = "旧名";
+            data.Text.Ui["ui.old"] = "旧UI";
+            data.Text.Lines["line.old"] = new[] { "旧台詞" };
+            WriteFixture(data);
+            var edit = new ContentEditing(directory);
+            edit.Prune();
+            edit.Save();
+            ReadValid();
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            Assert.That(File.ReadAllText(path), Is.EqualTo("image"));
+            edit.Prune();
+            Assert.That(edit.Save(), Is.Empty);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void MixedDefectsRequireBothExplicitOperations(bool fixFirst)
+        {
+            var data = Read();
+            data.Text.Ui["ui.old"] = "旧UI";
+            data.Text.Names.Remove("fried_rice");
+            WriteFixture(data);
+            var before = Snapshot();
+            var edit = new ContentEditing(directory);
+            if (fixFirst) edit.Fix();
+            else edit.Prune();
+            Assert.Throws<InvalidDataException>(() => edit.Save());
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            if (fixFirst) edit.Prune();
+            else edit.Fix();
+            Assert.That(edit.Save(), Is.EqualTo(new[] { ContentFiles.Text }));
+            ReadValid();
+        }
+
+        static StepData NewStep(string id) => new StepData { Id = id, Heat = HeatLevel.Mid, RequiredSec = 1.5m };
+
+        [Test]
+        public void AddingAndDeletingDishAndStepsRestoresAllThreeFilesExactly()
+        {
+            var before = Snapshot();
+            var edit = new ContentEditing(directory);
+            edit.AddDish(new DishData
+            {
+                Id = "soup", BaseScore = 120, TimeLimitSec = 12, Steps = new[] { NewStep("boil") }
+            }, new DishWeightData { Early = 7, Late = 9 });
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            Assert.That(edit.Save(), Is.EqualTo(ContentFiles.All));
+            var added = ReadValid();
+            Assert.That(added.Balance.Core.Dishes.Last().Id, Is.EqualTo("soup"));
+            Assert.That(added.Balance.Core.Difficulty.Dishes["soup"].Late, Is.EqualTo(9));
+            Assert.That(added.Visuals.Dish["soup"].Values.Select(slot => slot.Image), Is.All.Null);
+            Assert.That(added.Text.Names["soup"], Is.EqualTo("soup"));
+            Assert.That(added.Text.Names["soup.boil"], Is.EqualTo("boil"));
+
+            edit.AddStep("soup", NewStep("stir"));
+            Assert.That(edit.Save(), Is.EqualTo(new[] { ContentFiles.Balance, ContentFiles.Text }));
+            Assert.That(ReadValid().Text.Names["soup.stir"], Is.EqualTo("stir"));
+            edit.RemoveStep("soup", "boil");
+            edit.Save();
+            Assert.That(ReadValid().Balance.Core.Dishes.Last().Steps.Single().Id, Is.EqualTo("stir"));
+            edit.RemoveDish("soup");
+            edit.Save();
+            ReadValid();
+            Assert.That(Snapshot(), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void RenamePreservesImagesNamesWeightsAndOrder()
+        {
+            var data = Read();
+            data.Visuals.Dish["keema_curry"]["cooking"].Image = "dish/curry.png";
+            WriteFixture(data);
+            var before = Snapshot();
+            var edit = new ContentEditing(directory);
+            edit.RenameDish("keema_curry", "green_curry");
+            edit.RenameStep("green_curry", "simmer", "boil");
+            edit.Save();
+            var result = ReadValid();
+            Assert.That(result.Balance.Core.Dishes[1].Id, Is.EqualTo("green_curry"));
+            Assert.That(result.Balance.Core.Dishes[1].Steps[1].Id, Is.EqualTo("boil"));
+            Assert.That(result.Visuals.Dish["green_curry"]["cooking"].Image, Is.EqualTo("dish/curry.png"));
+            Assert.That(result.Text.Names["green_curry"], Is.EqualTo("キーマカレー"));
+            Assert.That(result.Text.Names["green_curry.boil"], Is.EqualTo("煮込む"));
+            Assert.That(result.Balance.Core.Difficulty.Dishes["green_curry"].Early, Is.EqualTo(20));
+            edit.RenameStep("green_curry", "boil", "simmer");
+            edit.RenameDish("green_curry", "keema_curry");
+            edit.Save();
+            Assert.That(Snapshot(), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void RejectsDuplicatesAndInvalidCountsWithoutLosingData()
+        {
+            var before = Snapshot();
+            var edit = new ContentEditing(directory);
+            Assert.Throws<InvalidDataException>(() => edit.RenameDish("fried_rice", "keema_curry"));
+            Assert.Throws<InvalidDataException>(() => edit.RenameStep("keema_curry", "bloom", "simmer"));
+            Assert.Throws<InvalidDataException>(() => edit.AddStep("keema_curry", NewStep("third")));
+            Assert.Throws<InvalidDataException>(() => edit.RemoveStep("fried_rice", "fry"));
+            Assert.Throws<InvalidDataException>(() => edit.RemoveDish("absent"));
+            Assert.That(edit.Save(), Is.Empty);
+            Assert.That(Snapshot(), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void InvalidRenameKeepsPreviousEditsAndAllowsCorrection()
+        {
+            var before = Snapshot();
+            var edit = new ContentEditing(directory);
+            edit.RenameDish("fried_rice", "rice");
+            Assert.Throws<InvalidDataException>(() => edit.RenameDish("rice", "Invalid_ID"));
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            edit.RenameDish("rice", "rice_bowl");
+            edit.Save();
+            Assert.That(ReadValid().Text.Names["rice_bowl"], Is.EqualTo("チャーハン"));
+        }
+
+        [Test]
+        public void FailedAdditionsKeepEarlierChangesAndDoNotRetainCallerObjects()
+        {
+            var edit = new ContentEditing(directory);
+            edit.RenameDish("fried_rice", "rice");
+            var dish = new DishData
+            {
+                Id = "soup", BaseScore = 100, TimeLimitSec = 5, Steps = new[] { NewStep("boil") }
+            };
+            var weight = new DishWeightData { Early = -1, Late = 1 };
+            Assert.Throws<InvalidDataException>(() => edit.AddDish(dish, weight));
+            weight.Early = 1;
+            edit.AddDish(dish, weight);
+            dish.Id = "unexpected";
+            weight.Late = -1;
+            var step = NewStep("finish");
+            step.RequiredSec = 0;
+            Assert.Throws<InvalidDataException>(() => edit.AddStep("soup", step));
+            step.RequiredSec = 2;
+            edit.AddStep("soup", step);
+            step.RequiredSec = 0;
+            edit.Save();
+            var result = ReadValid();
+            Assert.That(result.Text.Names["rice"], Is.EqualTo("チャーハン"));
+            Assert.That(result.Balance.Core.Dishes.Last().Steps.Last().RequiredSec, Is.EqualTo(2));
+            Assert.That(result.Balance.Core.Difficulty.Dishes["soup"].Late, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void RemovingOnlyPositiveWeightDoesNotPoisonPendingEdits()
+        {
+            var data = Read();
+            foreach (var pair in data.Balance.Core.Difficulty.Dishes)
+                pair.Value.Early = pair.Key == "fried_rice" ? 1 : 0;
+            File.WriteAllBytes(PathOf(ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
+            var edit = new ContentEditing(directory);
+            edit.RenameDish("fried_rice", "rice");
+            Assert.Throws<InvalidDataException>(() => edit.RemoveDish("rice"));
+            edit.RemoveDish("keema_curry");
+            edit.Save();
+            var result = ReadValid();
+            Assert.That(result.Text.Names["rice"], Is.EqualTo("チャーハン"));
+            Assert.That(result.Text.Names.ContainsKey("keema_curry"), Is.False);
+        }
+
+        [Test]
+        public void ExternalChangeToUntouchedFileStopsAllWrites()
+        {
+            var edit = new ContentEditing(directory);
+            edit.AddStep("fried_rice", NewStep("finish"));
+            File.AppendAllText(PathOf(ContentFiles.Visuals), "\n");
+            var before = Snapshot();
+            Assert.Throws<IOException>(() => edit.Save());
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(3));
+        }
+
+        [Test]
+        public void FixDoesNotFormatAnUnrelatedFile()
+        {
+            var data = Read();
+            data.Text.Names.Remove("fried_rice");
+            WriteFixture(data);
+            File.AppendAllText(PathOf(ContentFiles.Balance), "\n");
+            var before = Snapshot();
+            var edit = new ContentEditing(directory);
+            edit.Fix();
+            Assert.Throws<InvalidDataException>(() => edit.Save());
+            Assert.That(Snapshot(), Is.EqualTo(before));
+        }
+
+        [Test]
+        [Platform("Win")]
+        public void LockedLastFileRollsBackDishRenameAndAllowsRetry()
+        {
+            var before = Snapshot();
+            var edit = new ContentEditing(directory);
+            edit.RenameDish("fried_rice", "rice");
+            using (File.Open(PathOf(ContentFiles.Text), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.Throws<IOException>(() => edit.Save());
+            }
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(3));
+            Assert.That(edit.Save(), Is.EqualTo(ContentFiles.All));
+            Assert.That(ReadValid().Text.Names["rice"], Is.EqualTo("チャーハン"));
+        }
+
+        [TestCase(ContentFiles.Balance)]
+        [TestCase(ContentFiles.Visuals)]
+        [TestCase(ContentFiles.Text)]
+        public void ExternalWriteBetweenCheckAndReplaceIsRestored(string conflict)
+        {
+            var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            var candidate = ContentFiles.All.ToDictionary(file => file, file => new byte[] { 1, 2, 3 });
+            var external = new byte[] { 9, 8, 7 };
+            void Replace(string source, string path, string backup)
+            {
+                if (path == PathOf(conflict) && source.EndsWith(".tmp", StringComparison.Ordinal))
+                    File.WriteAllBytes(path, external);
+                File.Replace(source, path, backup);
+            }
+            var error = Assert.Throws<IOException>(() =>
+                ContentFileUpdate.Write(directory, original, candidate, ContentFiles.All, Replace));
+            Assert.That(error.Message, Does.Contain(conflict));
+            foreach (var file in ContentFiles.All)
+                Assert.That(File.ReadAllBytes(PathOf(file)), Is.EqualTo(file == conflict ? external : original[file]));
+            Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(3));
+        }
+
+        [Test]
+        public void ConcurrentWriteDuringRollbackRemainsRecoverable()
+        {
+            var before = Snapshot();
+            var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            var candidate = ContentFiles.All.ToDictionary(file => file, file => new byte[] { 1, 2, 3 });
+            void Replace(string source, string path, string backup)
+            {
+                if (path == PathOf(ContentFiles.Text)) throw new IOException("最後の置換失敗");
+                if (path == PathOf(ContentFiles.Visuals) && source.EndsWith(".bak", StringComparison.Ordinal))
+                    File.WriteAllText(path, "late edit");
+                File.Replace(source, path, backup);
+            }
+            var error = Assert.Throws<IOException>(() =>
+                ContentFileUpdate.Write(directory, original, candidate, ContentFiles.All, Replace));
+            var saved = Directory.GetFiles(directory).Single(file => !file.EndsWith(".json", StringComparison.Ordinal));
+            Assert.That(error.Message, Does.Contain(saved));
+            Assert.That(File.ReadAllText(saved), Is.EqualTo("late edit"));
+            Assert.That(Snapshot(), Is.EqualTo(before));
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void FailedReplacementRestoresAllOriginalBytes(int failAt)
+        {
+            var before = Snapshot();
+            var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            var candidate = ContentFiles.All.ToDictionary(file => file, file => new byte[] { 1, 2, 3 });
+            int calls = 0;
+            void Replace(string source, string path, string backup)
+            {
+                if (source.EndsWith(".tmp", StringComparison.Ordinal) && ++calls == failAt)
+                    throw new IOException("差し替え失敗");
+                File.Replace(source, path, backup);
+            }
+            Assert.Throws<IOException>(() =>
+                ContentFileUpdate.Write(directory, original, candidate, ContentFiles.All, Replace));
+            Assert.That(calls, Is.EqualTo(failAt));
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(3));
+        }
+    }
+}

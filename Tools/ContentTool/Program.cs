@@ -4,16 +4,16 @@ using System.Linq;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tool
 {
-    // 使い方: dotnet run --project Tools/ContentTool -- validate|format|schema [リポジトリのルート]
+    // 使い方: dotnet run --project Tools/ContentTool -- validate|format|schema|fix|prune|fix-and-prune [リポジトリのルート]
     // validate: エラーがあれば終了コード 1。GitHub Actions の中では、結果を PR の注釈の形で出す。
     // format: 3ファイルを決まった整形（制作データ管理設計書 8.3）で書き直す。読めなければ終了コード 1。
     public static class Program
     {
         public static int Main(string[] args)
         {
-            if (args.Length == 0)
+            if (args.Length == 0 || args.Length > 2)
             {
-                Console.Error.WriteLine("使い方: validate|format|schema [リポジトリのルート]");
+                Console.Error.WriteLine("使い方: validate|format|schema|fix|prune|fix-and-prune [リポジトリのルート]");
                 return 2;
             }
             switch (args[0])
@@ -26,11 +26,32 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
                     return GenerateSchemas(args.Length > 1 ? args[1] : ".");
                 case "fix":
                 case "prune":
-                    Console.Error.WriteLine($"{args[0]} は未実装です");
-                    return 2;
+                case "fix-and-prune":
+                    return Edit(args[0], args.Length > 1 ? args[1] : ".");
                 default:
                     Console.Error.WriteLine($"知らないコマンド: {args[0]}");
                     return 2;
+            }
+        }
+
+        static int Edit(string command, string root)
+        {
+            try
+            {
+                var edit = new ContentEditing(Path.Combine(root, ContentFiles.ResourcesDirectory));
+                if (command == "fix" || command == "fix-and-prune") edit.Fix();
+                if (command == "prune" || command == "fix-and-prune") edit.Prune();
+                var changed = edit.Save();
+                Console.WriteLine($"{command}: " + (changed.Count == 0 ? "変更なし" : string.Join("、", changed)));
+                return 0;
+            }
+            catch (Exception e) when (e is InvalidDataException || e is IOException ||
+                e is UnauthorizedAccessException || e is ArgumentException)
+            {
+                Console.Error.WriteLine($"{command}: {e.Message}");
+                if (e is InvalidDataException && command != "fix-and-prune")
+                    Console.Error.WriteLine("不足と余剰を同時に直す場合は fix-and-prune を指定してください。余剰の項目を削除します。");
+                return 1;
             }
         }
 
