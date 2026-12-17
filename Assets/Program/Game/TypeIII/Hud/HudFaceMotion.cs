@@ -48,11 +48,13 @@ namespace Hackathon26Win07.Game.TypeIII
             Reset();
             _expression = expression;
             _delivered = delivered;
+            _elapsed = 0f;
         }
 
         internal void Reset()
         {
-            _elapsed = 0f;
+            // 復元時は一度きりのジャンプと星を終端に置く。表情が変わった時だけ開始する。
+            _elapsed = _delivered || _expression == PotFace.Completed ? 0.35f : 0f;
             Portrait.rectTransform.localScale = Vector3.one;
             Portrait.rectTransform.localRotation = Quaternion.identity;
             Portrait.rectTransform.anchoredPosition = Vector2.zero;
@@ -78,7 +80,7 @@ namespace Hackathon26Win07.Game.TypeIII
                     star.rectTransform.localScale = Vector3.one * jump;
                 }
             }
-            else if (_expression == PotFace.NearBurnWarning)
+            else if (_expression is PotFace.NearBurnWarning or PotFace.Burnt)
             {
                 rect.localRotation = Quaternion.Euler(0f, 0f, 8f * Mathf.Sin(16f * Mathf.PI * _elapsed));
             }

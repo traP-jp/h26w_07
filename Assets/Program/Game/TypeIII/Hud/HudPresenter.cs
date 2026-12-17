@@ -96,7 +96,6 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _view.ResetMotion();
                 _view.SetPaused(true);
-                _view.StopScorePulse();
                 _view.ShowSpeech(null);
             }
         }
@@ -107,6 +106,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 return;
             }
+            bool restoring = !_previousFace.HasValue;
             long seconds = Seconds(hud.RemainingTicks);
             if (_lastSeconds != seconds)
             {
@@ -152,6 +152,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 _view.ShowReaction(_images.GetSprite(_reactions.SlotFor(hud.ReactionId, hud.ReactionQuality)),
                     hud.ReactionQuality.HasValue ? Percent(hud.ReactionQuality.Value) : null);
             }
+            if (restoring) _view.SettleMotion();
         }
 
         void ApplyThermometer(HudDisplay hud)

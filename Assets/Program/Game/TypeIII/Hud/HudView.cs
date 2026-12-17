@@ -293,10 +293,11 @@ namespace Hackathon26Win07.Game.TypeIII
             ShowStepChange();
         }
 
-        void Update()
+        void Update() => Advance(Time.deltaTime);
+
+        public void Advance(float delta)
         {
-            if (_paused) return;
-            float delta = Time.deltaTime;
+            if (_paused || !isActiveAndEnabled) return;
             AdvanceScore(delta);
             _faceMotion.Advance(delta);
             knob.AdvanceFlame(delta);
@@ -381,7 +382,7 @@ namespace Hackathon26Win07.Game.TypeIII
             return image;
         }
 
-        void StartCardChange()
+        void StartCardChange(float elapsed = 0f)
         {
             if (_incoming == null) _incoming = CreateFrame("IncomingFrame");
             if (_outgoing == null) _outgoing = CreateFrame("OutgoingFrame");
@@ -389,7 +390,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _incoming.gameObject.SetActive(true);
             _outgoing.gameObject.SetActive(true);
             _cardTime = 0f;
-            AdvanceCardChange(0f);
+            AdvanceCardChange(elapsed);
         }
 
         void AdvanceCardChange(float delta)
@@ -439,21 +440,40 @@ namespace Hackathon26Win07.Game.TypeIII
             rect.anchoredPosition = _reactionOrigin + Vector2.up * (rect.rect.center.y * (1f - scale));
         }
 
-        internal void ResetMotion()
+        void StopTransientMotion()
         {
+            StopScorePulse();
             StopStepChange();
             if (_faceMotion == null) return;
             _faceMotion.Reset();
             knob.ResetMotion();
             AdvanceClock(0.5f);
+        }
+
+        internal void ResetMotion()
+        {
+            StopTransientMotion();
             StopCardChange();
             HideReaction();
         }
 
+        // 初回購読・再有効化では停止中でも表示を確定し、通知や次の Update を待たない。
+        internal void SettleMotion()
+        {
+            if (_faceMotion == null) return;
+            _faceMotion.Reset();
+            if (!reaction.activeSelf) return;
+            _reactionTime = 0.3f;
+            PositionReaction();
+            if (card.activeSelf) return;
+            StartCardChange(EnterDuration);
+        }
+
+        void OnEnable() => SettleMotion();
+
         void OnDisable()
         {
-            StopScorePulse();
-            ResetMotion();
+            StopTransientMotion();
         }
 
         public void ShowDishRemaining(string text)

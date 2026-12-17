@@ -455,8 +455,70 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
-        [UnityTest]
-        public IEnumerator 右上の吹き出しが左から広がり新旧の注文枠が同時に動く()
+        [TestCase(true)]
+        [TestCase(false)]
+        public void 停止中の再購読と再有効化で空枠と評価を即時復元する(bool resubscribe)
+        {
+            var card = (RectTransform)_hud.Card.transform;
+            var center = card.anchoredPosition + card.rect.center;
+            _handler.HudValue.Value = Display(card: Card(0, null, new[] { Row("fry", HeatLevel.High, 0f, true) }));
+            _handler.HudValue.Value = Display(face: PotFace.Completed, reactionId: ReactionIds.Success, reactionQuality: 1f);
+            _hud.Advance(0.1f);
+            _handler.MenuOpenValue.Value = true;
+            if (resubscribe)
+            {
+                _hudPresenter.Dispose();
+                _hudPresenter = CreateHudPresenter();
+                _hudPresenter.Initialize();
+            }
+            else
+            {
+                _hud.gameObject.SetActive(false);
+                _hud.gameObject.SetActive(true);
+            }
+            Assert.That(_hud.Card.activeSelf, Is.False);
+            Assert.That(_hud.Reaction.activeInHierarchy, Is.True);
+            Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("100%"));
+            Assert.That(_hud.Reaction.transform.localScale.x, Is.EqualTo(1.28f).Within(0.001f));
+            Assert.That(_hud.transform.Find("OutgoingFrame").gameObject.activeSelf, Is.False);
+            var frame = (RectTransform)_hud.transform.Find("IncomingFrame");
+            Assert.That(frame.gameObject.activeInHierarchy, Is.True);
+            Assert.That(frame.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(Vector2.Distance(frame.anchoredPosition, center), Is.LessThan(0.01f));
+            _handler.MenuOpenValue.Value = false;
+            _hud.Advance(0.1f);
+            AssertFaceAtRest();
+        }
+
+        [TestCase(null)]
+        [TestCase(ReactionIds.Success)]
+        public void 完成と納品の再購読ではジャンプと星を繰り返さない(string reaction)
+        {
+            _handler.HudValue.Value = Display(face: PotFace.Completed, reactionId: reaction);
+            _hud.Advance(0.1f);
+            Assert.That(_hud.FaceImage.rectTransform.anchoredPosition.y, Is.Positive);
+            Assert.That(StarsVisible(), Is.EqualTo(reaction != null));
+            _hud.Advance(0.4f);
+            _hudPresenter.Dispose();
+            _hudPresenter = CreateHudPresenter();
+            _hudPresenter.Initialize();
+            _hud.Advance(0.1f);
+            AssertFaceAtRest();
+        }
+
+        bool StarsVisible() => _hud.GetComponentsInChildren<Image>(true)
+            .Any(image => image.name == "Sparkle" && image.isActiveAndEnabled);
+
+        void AssertFaceAtRest()
+        {
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
+            Assert.That(_hud.FaceImage.rectTransform.anchoredPosition, Is.EqualTo(Vector2.zero));
+            Assert.That(_hud.FaceImage.rectTransform.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(StarsVisible(), Is.False);
+        }
+
+        [Test]
+        public void 右上の吹き出しが左から広がり新旧の注文枠が同時に動く()
         {
             var card = (RectTransform)_hud.Card.transform;
             var origin = card.anchoredPosition;
@@ -468,7 +530,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var next = Card(0, null, new[] { Row("fry", HeatLevel.High, 0f, true) });
             _handler.HudValue.Value = Display(card: next);
             _handler.HudValue.Value = Display(face: PotFace.Completed, reactionId: ReactionIds.Success, reactionQuality: 1f);
-            yield return new WaitForSeconds(0.1f);
+            _hud.Advance(0.1f);
             Assert.That(_hud.Card.activeSelf, Is.False);
             Assert.That(_hud.FaceImage.rectTransform.localScale.x, Is.GreaterThan(1f));
             var panel = (RectTransform)balloon.parent;
@@ -500,12 +562,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(frame.transform.localScale.x, Is.LessThan(1f));
             _handler.MenuOpenValue.Value = true;
             var frozen = balloon.localScale;
-            yield return new WaitForSecondsRealtime(0.35f);
+            _hud.Advance(0.35f);
             Assert.That(balloon.localScale, Is.EqualTo(frozen));
             Assert.That(frame.rectTransform.anchoredPosition, Is.EqualTo(exit));
             Assert.That(incoming.rectTransform.anchoredPosition, Is.EqualTo(entry));
             _handler.MenuOpenValue.Value = false;
-            yield return new WaitForSeconds(0.28f);
+            _hud.Advance(0.28f);
             Assert.That(frame.gameObject.activeSelf, Is.False);
             Assert.That(Vector2.Distance(incoming.rectTransform.anchoredPosition, center), Is.LessThan(0.01f));
             Assert.That(incoming.transform.localScale, Is.EqualTo(Vector3.one));
