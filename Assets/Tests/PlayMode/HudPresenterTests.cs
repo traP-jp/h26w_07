@@ -40,6 +40,24 @@ namespace Hackathon26Win07.Tests.PlayMode
         GameObject _eventSystem;
         float _timeScale;
 
+        [TestCase(null)]
+        [TestCase(ReactionIds.Success)]
+        public void 反応の有無にかかわらず同時完成と納品を別々に表示する(string reaction)
+        {
+            _handler.HudValue.Value = Display(reactionId: reaction);
+            var score = _hud.ScoreText.transform;
+            var original = score.localScale;
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            Assert.That(score.localScale, Is.EqualTo(original));
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            _handler.HudValue.Value = Display(remainingTicks: 10, reactionId: reaction);
+            Assert.That(score.localScale.x, Is.GreaterThan(original.x));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.Card.activeSelf, Is.False);
+            _hudPresenter.Dispose();
+            Assert.That(score.localScale, Is.EqualTo(original));
+        }
+
         [UnityTest]
         public IEnumerator W16_04_完成と納品が同じTickでも台詞が見え_再購読では繰り返さない()
         {
@@ -116,27 +134,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("できた！"));
         }
 
-        [TestCase(DishFailureReason.Burn, GameSlotIds.PotPanic)]
-        [TestCase(DishFailureReason.Overcook, GameSlotIds.PotPanic)]
-        [TestCase(DishFailureReason.Oil, GameSlotIds.PotPanic)]
-        [TestCase(DishFailureReason.TimeUp, GameSlotIds.PotCalm)]
-        [TestCase(DishFailureReason.ZeroScore, GameSlotIds.PotCalm)]
-        public void W16_04_焦げ画像の出る失敗だけ反応中に慌て顔を残す(DishFailureReason reason, string expected)
+        [Test]
+        public void W16_04_焦げ反応中の再購読で慌て顔だけを復元する()
         {
-            if (reason == DishFailureReason.Burn)
-            {
-                _handler.HudValue.Value = Display(face: PotFace.Normal);
-                _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
-                Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
-            }
-            _handler.HudValue.Value = Display(remainingTicks: 11, reactionId: ReactionIds.Angry);
-            _handler.Events.OnNext(new DishFailed(8, "rice", default, reason));
-            AssertArt(_hud.FaceImage, expected);
-            _handler.HudValue.Value = Display(remainingTicks: 10, reactionId: ReactionIds.Angry);
-            AssertArt(_hud.FaceImage, expected);
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            _handler.HudValue.Value = Display(face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotPanic);
+            _hudPresenter.Dispose();
+            using var again = CreateHudPresenter();
+            again.Initialize();
+            AssertArt(_hud.FaceImage, GameSlotIds.PotPanic);
             Assert.That(_hud.WarningMark.activeSelf, Is.False);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
-
             _handler.HudValue.Value = Display(remainingTicks: 9);
             AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
         }

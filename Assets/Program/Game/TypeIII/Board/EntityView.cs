@@ -150,6 +150,15 @@ namespace Hackathon26Win07.Game.TypeIII
             AlignContent();
         }
 
+        // 付随する絵にも、鍋と同じ M = Rφ × S × Rθ を適用する。鍋固有の倍率・接地点は引き継がない。
+        internal Transform CreateProjectedRoot(string childName)
+        {
+            var root = new GameObject(childName).transform;
+            root.SetParent(_visual, false);
+            root.localRotation = _art.localRotation;
+            return root;
+        }
+
         // 料理の画像の左下を鍋の画像の左下にそろえる。どちらも __art の中では倍率 1
         void AlignContent()
         {

@@ -40,7 +40,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Play(EffectRequest request, Vec2 position)
         {
-            // 工程は注文カード、納品は温度計と客の反応で示す。SE は Presenter で再生済み。
+            // 工程は注文カード、納品は得点と温度計・客の反応で示す。SE は Presenter で再生済み。
             if (request.Kind is EffectKind.StepAdvanced or EffectKind.DeliverySucceeded) return;
 
             if (request.Kind == EffectKind.DishPickedUp || request.Kind == EffectKind.DishFailed)
@@ -120,11 +120,12 @@ namespace Hackathon26Win07.Game.TypeIII
             if (sprite == null) return null;
             var slot = catalog.Slots[GameSlotIds.Smoke];
             int order = SortingLayers.OrderFor(SortingLayers.Effect, depth, slot.Elevation, slot.Order);
+            var root = entity.CreateProjectedRoot("SmokeRoot");
             var clouds = new SpriteRenderer[oil ? 3 : 5];
             for (int i = 0; i < clouds.Length; i++)
             {
                 var cloud = new GameObject("BurnSmoke").AddComponent<SpriteRenderer>();
-                cloud.transform.SetParent(entity.transform, false);
+                cloud.transform.SetParent(root, false);
                 cloud.sprite = sprite;
                 if (entity.SpriteMaterial != null) cloud.sharedMaterial = entity.SpriteMaterial;
                 cloud.sortingLayerName = SortingLayers.Effect;
@@ -164,9 +165,11 @@ namespace Hackathon26Win07.Game.TypeIII
                 var tr = cloud.transform;
                 tr.localScale = Vector3.one * (slot.Scale * SmokeScale * pop * (1.1f + 0.45f * height));
                 tr.localRotation = Quaternion.Euler(0f, 0f, -side * (25f + 40f * rise));
-                var center = new Vector3(side * 1.95f * SmokeScale * spread,
+                var foot = new Vector3(side * 1.95f * SmokeScale * spread,
                     slot.Elevation + (0.6f + height * 1.3f) * SmokeScale * spread + 2.4f * rise, 0f);
-                tr.localPosition = center - tr.localRotation * Vector3.Scale(cloud.sprite.bounds.center, tr.localScale);
+                var pivot = Vector2.Scale(new Vector2(slot.Pivot.X, slot.Pivot.Y), cloud.sprite.rect.size);
+                var offset = (cloud.sprite.pivot - pivot) / cloud.sprite.pixelsPerUnit;
+                tr.localPosition = foot + tr.localRotation * (Vector3)(offset * tr.localScale.x);
                 cloud.color = new Color(1f, 1f, 1f, opacity);
             }
         }
