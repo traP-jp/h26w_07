@@ -452,7 +452,7 @@ namespace Hackathon26Win07.EditorTools
             {
                 view.transform.SetPositionAndRotation(
                     new Vector3(world.x, world.y, shown.Layout.transform.position.z), Quaternion.identity);
-                view.SetDistortion(projection.Distortion(logical));
+                view.SetDistortion(projection.Distortion(shown.SlotId, logical));
             }
             view.SetSortingOrder(SortingLayers.OrderFor(SortingLayers.ForSlot(shown.SlotId), logical.y, slot.Elevation, slot.Order));
             shown.Placed = true;

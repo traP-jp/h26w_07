@@ -430,13 +430,42 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(ports[i].SlotId, Is.EqualTo(GameSlotIds.Port));
                 Assert.That(Art(ports[i]).sprite.name, Is.EqualTo(GameSlotIds.Port));
                 AssertAt(ports[i], EditorStage.Current(out _).ToWorld(layout.Ports[i]));
-                AssertDistortion(ports[i], Sample.Distortion(layout.Ports[i]));
+                AssertDistortion(ports[i], Sample.Distortion(GameSlotIds.Port, layout.Ports[i]));
             }
 
             var before = ports.Select(p => (Vector2)p.transform.position).ToList();
             layout.transform.position = new Vector3(100f, 100f, 0f);
             EditorPreview.UpdatePlacements();
             for (int i = 0; i < ports.Count; i++) AssertAt(ports[i], before[i]);
+        }
+
+        [Test]
+        public void 口を左手前から右奥に動かすと接地点を保って反転と倍率が切り替わる()
+        {
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+            var port = EditorPreview.PortsOf(layout)[0];
+
+            float MoveAndCheck(Vector2 logical, float direction)
+            {
+                StageLayoutEditor.Move(layout, StageLayoutEditor.Point.Port, 0, logical);
+                EditorPreview.UpdatePlacements();
+                AssertAt(port, Sample.ToWorld(logical));
+                AssertDistortion(port, Sample.Distortion(GameSlotIds.Port, logical));
+
+                var art = Art(port).transform;
+                var right = art.TransformVector(Vector3.right);
+                var up = art.TransformVector(Vector3.up);
+                Assert.That(up.y, Is.GreaterThan(0f));
+                Assert.That(right.x, Is.EqualTo(direction * up.y).Within(Tolerance));
+                Assert.That(right.y, Is.EqualTo(0f).Within(Tolerance));
+                Assert.That(up.x, Is.EqualTo(0f).Within(Tolerance));
+                return up.y;
+            }
+
+            var near = MoveAndCheck(new Vector2(1f, 1f), -1f);
+            var far = MoveAndCheck(new Vector2(11f, 5f), 1f);
+            Assert.That(far, Is.LessThan(near));
         }
 
         [Test, Description("B14-11")]
