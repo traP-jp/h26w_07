@@ -729,8 +729,7 @@ namespace Hackathon26Win07.Tests.EditMode
             group.transform.SetParent(view.transform, false);
             var keep = Create("KeepDecoration");
             keep.transform.SetParent(group.transform, false);
-            keep.transform.position = new Vector3(1f, 2f, 0f);
-            var position = keep.transform.position;
+            var position = new Vector3(1f, 2f, 0f);
             EditorPreview.Refresh();
             var original = view.transform.Find(name);
             var copy = GameObjectUtility.DuplicateGameObject(original.gameObject);
@@ -738,13 +737,17 @@ namespace Hackathon26Win07.Tests.EditMode
             if (!keepFlags) copy.hideFlags = HideFlags.None;
             if (nested) group.transform.SetParent(view.transform.Find(EntityView.VisualName), true);
             copy.transform.SetParent(group.transform, true);
+            // 手作業で階層を組み替えた後のワールド位置を、回収と保存の前後で比べる。
+            keep.transform.position = position;
             keep.transform.SetParent(copy.transform, true);
+            Assert.That(Vector3.Distance(keep.transform.position, position), Is.LessThan(Tolerance), "回収直前");
 
             bool stale = EditorPreview.IsStale();
             EditorPreview.Refresh();
             EditorPreview.Refresh();
 
             Assert.That(keep.transform.parent, Is.EqualTo(group.transform), "保存を待たず更新で退避する");
+            Assert.That(Vector3.Distance(keep.transform.position, position), Is.LessThan(Tolerance), "回収直後");
             Assert.That(original != null && copy == null, Is.True);
             // SaveAsPrefabAsset は保存前通知を通らない。先に Refresh で回収し、シーン保存の助けなしで検査する。
             var prefab = $"{folder}/keep.prefab";
