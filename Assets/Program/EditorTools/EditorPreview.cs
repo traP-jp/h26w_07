@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
@@ -51,6 +52,9 @@ namespace Hackathon26Win07.EditorTools
             EditorApplication.projectChanged += ScheduleAll;
             ContentStore.Changed += ScheduleAll;
             EditorSceneManager.sceneOpened += (scene, mode) => Schedule();
+            // 複製と同じ更新で保存された場合も、保存先のシーンだけを先に掃除する。
+            EditorSceneManager.sceneSaving += (scene, path) => BeforeSave(scene);
+            PrefabStage.prefabSaving += root => BeforeSave(root.scene);
             EditorSceneManager.newSceneCreated += (scene, setup, mode) => Schedule();
             PrefabStage.prefabStageOpened += stage => Schedule();
             // 絵は親の GameObject と一緒に消えるが、記録ごと確実に片付けるため、閉じる前に消す。
@@ -174,7 +178,7 @@ namespace Hackathon26Win07.EditorTools
         internal static bool IsStale() =>
             ShownViews.Keys.Any(IsObsolete) || Ports.Any(pair => pair.Key == null) ||
             CollectViews().Any(NeedsShow) || CollectLayouts().Any(layout => !HasAllPorts(layout)) ||
-            SaveableParts().Any();
+            StrayParts().Any();
 
         // Edit モードには DI のコンテナが無いので、開いているシーンから集める（13.1）。Prefab Mode の中は別に集める
         static IEnumerable<T> EditableComponents<T>() where T : Component
@@ -187,9 +191,42 @@ namespace Hackathon26Win07.EditorTools
             return components;
         }
 
-        // 手配置の枝や別のルートに複製された絵は、元の View の子を数えても見つからない。
-        static IEnumerable<PreviewPart> SaveableParts() =>
-            EditableComponents<PreviewPart>().Where(part => (part.gameObject.hideFlags & HideFlags.DontSaveInEditor) == 0);
+        // FindObjectsByType は DontSave の複製を見落とす。アセットや別のプレビューには触れず、
+        // 開いているシーンと編集中の Prefab の階層だけを調べる。
+        static IEnumerable<PreviewPart> StrayParts()
+        {
+            var stage = PrefabStageUtility.GetCurrentPrefabStage();
+            foreach (var part in Resources.FindObjectsOfTypeAll<PreviewPart>())
+            {
+                var scene = part.gameObject.scene;
+                if (!scene.isLoaded || EditorUtility.IsPersistent(part)) continue;
+                if (EditorSceneManager.IsPreviewScene(scene) &&
+                    (stage == null || stage.prefabContentsRoot == null ||
+                     part.gameObject == stage.prefabContentsRoot || !part.transform.IsChildOf(stage.prefabContentsRoot.transform))) continue;
+
+                // 保存除外が外れた絵は保存される。残った複製の下では逆に手配置の子まで保存されない。
+                if ((part.gameObject.hideFlags & HideFlags.DontSaveInEditor) == 0 || !HasOwner(part))
+                    yield return part;
+            }
+        }
+
+        // 名前やフラグ、親まで同じ複製もある。生成時の部品と親の組だけを正規の絵として扱う。
+        // 破棄された部品をこの記録のために残さない。
+        static readonly ConditionalWeakTable<PreviewPart, Transform> Owners = new();
+
+        static bool HasOwner(PreviewPart part) =>
+            Owners.TryGetValue(part, out var parent) && parent != null && part.transform.parent == parent;
+
+        static void RememberParts(Transform parent)
+        {
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                var child = parent.GetChild(i);
+                if (!child.TryGetComponent<PreviewPart>(out var part) || part.IsPort) continue;
+                Owners.Add(part, parent);
+                RememberParts(child);
+            }
+        }
 
         static List<EntityView> CollectViews()
         {
@@ -268,7 +305,8 @@ namespace Hackathon26Win07.EditorTools
         static void Show(EntityView view, Shown shown)
         {
             // 片方だけ残っていると EntityView が作り直せないので、そろえて作り直させる
-            if (!HasAllParts(view)) RemoveChildren(view.transform);
+            bool rebuild = !HasAllParts(view);
+            if (rebuild) RemoveChildren(view.transform);
             var slotId = view.SlotId;
             var layer = SortingLayers.ForSlot(slotId);
             if (catalog.Slots.TryGetValue(slotId, out var slot))
@@ -281,6 +319,7 @@ namespace Hackathon26Win07.EditorTools
                 Warn(Warned, $"{view.name}: visuals.json にスロット {slotId} がありません");
                 view.Show(new EntityVisual(null, 1f, Vector2.zero, 0f, layer));
             }
+            if (rebuild) RememberParts(view.transform);
             shown.Transform = view.transform;
             shown.SlotId = slotId;
             shown.Placed = false;
@@ -297,8 +336,10 @@ namespace Hackathon26Win07.EditorTools
             for (int i = 0; i < ports.Length; i++)
             {
                 var instance = EditorUtility.CreateGameObjectWithHideFlags(PortPrefix + i, PreviewFlags, typeof(EntityView));
-                instance.AddComponent<PreviewPart>().IsPort = true;
+                var part = instance.AddComponent<PreviewPart>();
+                part.IsPort = true;
                 instance.transform.SetParent(layout.transform, false);
+                Owners.Add(part, layout.transform);
                 ports[i] = instance.GetComponent<EntityView>();
                 ports[i].SlotId = GameSlotIds.Port;
                 Show(ports[i], new Shown { Layout = layout, PortIndex = i });
@@ -424,18 +465,30 @@ namespace Hackathon26Win07.EditorTools
         // 部品の並べ替えで先頭でなくなった View も、表示の担当から外す。
         static bool IsObsolete(EntityView view) => view == null || view.GetComponent<EntityView>() != view;
 
+        static void BeforeSave(Scene scene)
+        {
+            if (!Suspended && RemoveStrayParts(StrayParts().Where(part => part.gameObject.scene == scene)))
+                Schedule();
+        }
+
+        static bool RemoveStrayParts(IEnumerable<PreviewPart> parts)
+        {
+            // 親を先に消すと子も消える。列挙を終えてから残っている生成物だけを回収する。
+            var copies = parts.ToList();
+            foreach (var part in copies)
+                if (part != null) DestroyGenerated(part.transform);
+            return copies.Count > 0;
+        }
+
         // 消えた View と StageLayout の分を片付ける。部品だけが消えたときは、絵が残っている
         static bool Prune()
         {
-            // 親を先に消すと子も消える。列挙を終えてから残っている生成物だけを回収する。
-            var copies = SaveableParts().ToList();
-            foreach (var part in copies)
-                if (part != null) DestroyGenerated(part.transform);
+            bool removed = RemoveStrayParts(StrayParts());
             var layouts = Ports.Keys.Where(layout => layout == null).ToList();
             foreach (var layout in layouts) RemovePorts(layout);
             var views = ShownViews.Keys.Where(IsObsolete).ToList();
             foreach (var view in views) Forget(view);
-            return copies.Count > 0 || layouts.Count > 0 || views.Count > 0;
+            return removed || layouts.Count > 0 || views.Count > 0;
         }
 
         static void ClearScene(Scene scene)
@@ -468,12 +521,24 @@ namespace Hackathon26Win07.EditorTools
             }
         }
 
+        static Transform ManualParent(Transform child)
+        {
+            var parent = child.parent;
+            while (parent != null && parent.TryGetComponent<PreviewPart>(out _))
+                parent = parent.parent;
+            return parent;
+        }
+
         static void DestroyGenerated(Transform root)
         {
-            // 複製の下に手配置の子が入っていたら、生成物だけを消し、手配置の枝はワールド位置を保って残す。
-            var destination = root.parent;
-            while (destination != null && destination.TryGetComponent<PreviewPart>(out _))
-                destination = destination.parent;
+            // 手配置のグループ自体が正規の絵の下にあると、子を戻しても枝ごと保存から外れる。
+            // 生成物との境界だけをつなぎ直し、手配置どうしの親子関係とワールド位置を保つ。
+            var destination = ManualParent(root);
+            for (var branch = destination; branch != null; branch = branch.parent)
+            {
+                var parent = ManualParent(branch);
+                if (parent != branch.parent) MoveManualBranch(branch, parent);
+            }
             PreserveManualChildren(root, destination);
             Object.DestroyImmediate(root.gameObject);
         }
@@ -486,8 +551,19 @@ namespace Hackathon26Win07.EditorTools
                 if (child.TryGetComponent<PreviewPart>(out _))
                     PreserveManualChildren(child, destination);
                 else
-                    child.SetParent(destination, worldPositionStays: true);
+                    MoveManualBranch(child, destination);
             }
+        }
+
+        static void MoveManualBranch(Transform branch, Transform parent)
+        {
+            // 絵に非一様な拡縮と回転があると、SetParent で枝の根元を保っても子孫の位置がずれる。
+            // 手配置の子孫だけを親から順に元の位置へ戻す。
+            var positions = branch.GetComponentsInChildren<Transform>(true)
+                .Where(t => t != branch && !t.TryGetComponent<PreviewPart>(out _))
+                .Select(t => (Target: t, Position: t.position)).ToArray();
+            branch.SetParent(parent, worldPositionStays: true);
+            foreach (var item in positions) item.Target.position = item.Position;
         }
 
         // 表示済みの View と、前回の配置の計算に使った入力
