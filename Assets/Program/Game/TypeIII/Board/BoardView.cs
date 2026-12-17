@@ -13,6 +13,27 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public IReadOnlyList<EntityView> FixedViews => fixedViews;
 
+        Vector3 restPosition;
+        Vector2 shake;
+
+        // 固定画と動く絵を一緒に揺らす。HUD・カメラ・論理座標は動かさない。
+        internal void SetShake(Vector2 offset)
+        {
+            if (shake.Equals(Vector2.zero))
+            {
+                if (offset.Equals(Vector2.zero)) return;
+                restPosition = transform.position;
+            }
+            shake = offset;
+            transform.position = restPosition + (Vector3)offset;
+        }
+
+        // 揺れの途中に再描画した絵も、親と同じ変位を保つ。
+        internal void Place(EntityView entity, Vector2 foot)
+        {
+            entity.transform.position = new Vector3(foot.x + shake.x, foot.y + shake.y, transform.position.z);
+        }
+
         public EntityView CreateEntity(string entityName)
         {
             var go = new GameObject(entityName);

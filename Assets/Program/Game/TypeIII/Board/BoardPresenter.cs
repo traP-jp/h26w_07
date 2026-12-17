@@ -260,7 +260,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 distortion = placement.Distortion;
                 position = foot + placement.FootShift;
             }
-            view.transform.position = new Vector3(position.x, position.y, _view.transform.position.z);
+            _view.Place(view, position);
             view.SetDistortion(distortion);
             view.SetSortingOrder(SortingLayers.OrderFor(layer, item.Position.Z, elevation, slot.Order));
 

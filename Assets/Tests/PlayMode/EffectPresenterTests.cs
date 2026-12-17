@@ -183,7 +183,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             var projection = new StageProjection(content.Catalog.Stage);
             Assert.That((Vector2)Active.Single().transform.position, Is.EqualTo(projection.ToWorld(new Vector2(3, 2))));
             Publish(new DishFailed(1, dish, new Vec2(7, 4), DishFailureReason.Oil));
-            Assert.That((Vector2)Active.Last().transform.position, Is.EqualTo(projection.ToWorld(new Vector2(7, 4))));
+            Assert.That((Vector2)Active.Last().transform.localPosition, Is.EqualTo(projection.ToWorld(new Vector2(7, 4))));
+            Assert.That(Smoke(), Has.Length.EqualTo(3));
             var renderer = Active.Last().GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == EntityView.ContentName);
             Assert.That(renderer.enabled && renderer.sprite == services.Sprite, Is.True);
             Assert.That(Active.Select(e => e.SlotId), Is.EqualTo(new[] { GameSlotIds.Flare, GameSlotIds.DishBurnt(dish) }));
@@ -229,6 +230,54 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
+        SpriteRenderer[] Smoke() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Where(r => r.name == "BurnSmoke" && r.enabled).ToArray();
+
+        [UnityTest]
+        public IEnumerator 焦げで盤面が揺れ煙が広がり一時停止を挟んでも元の位置に戻る()
+        {
+            var origin = new Vector3(1, 2, 0);
+            board.transform.position = origin;
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            var clouds = Smoke();
+            Assert.That(clouds, Has.Length.EqualTo(5));
+            var initialScale = clouds[2].transform.localScale.x;
+            var offset = board.transform.position - origin;
+            Assert.That(offset.magnitude, Is.InRange(0.2f, 0.32f));
+            Publish(new OilHitFire(2, 3, Point));
+            var flare = Active.Single(e => e.SlotId == GameSlotIds.Flare);
+            var foot = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(Point.X, Point.Z));
+            Assert.That(Vector2.Distance(flare.transform.position, foot + (Vector2)offset), Is.LessThan(0.0001f));
+
+            source.State.Value = GameStatus.Paused;
+            yield return null;
+            presenter.Tick();
+            Assert.That(board.transform.position, Is.EqualTo(origin + offset));
+            Assert.That(clouds[2].transform.localScale.x, Is.EqualTo(initialScale));
+            source.State.Value = GameStatus.Running;
+            view.Advance(0.2f);
+            Assert.That(board.transform.position, Is.EqualTo(origin));
+            Assert.That(Vector2.Distance(flare.transform.position, foot), Is.LessThan(0.0001f));
+            Assert.That(clouds[2].transform.localScale.x, Is.GreaterThan(initialScale));
+            Assert.That(clouds[0].transform.position.x, Is.LessThan(foot.x));
+            Assert.That(clouds[4].transform.position.x, Is.GreaterThan(foot.x));
+            view.Advance(0.35f);
+            Assert.That(clouds[2].color.a, Is.InRange(0.1f, 0.9f));
+            view.Advance(0.3f);
+            Assert.That(Smoke(), Is.Empty);
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishBurnt(dish)));
+        }
+
+        [Test]
+        public void 揺れの途中に退出しても盤面の位置を戻し煙を残さない()
+        {
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Overcook));
+            Assert.That(Smoke(), Has.Length.EqualTo(5));
+            presenter.Dispose();
+            Assert.That(board.transform.position, Is.EqualTo(Vector3.zero));
+            Assert.That(Smoke(), Is.Empty);
+        }
+
         [TestCase(DishFailureReason.Burn, true)]
         [TestCase(DishFailureReason.Overcook, true)]
         [TestCase(DishFailureReason.ZeroScore, false)]
@@ -237,7 +286,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             Publish(new DishFailed(1, dish, Point, reason));
             Assert.That(Active.Single().SlotId == GameSlotIds.DishBurnt(dish), Is.EqualTo(burnt));
+            Assert.That(Smoke().Length, Is.EqualTo(burnt ? 5 : 0));
+            Assert.That(board.transform.position != Vector3.zero, Is.EqualTo(burnt));
             source.Requests.OnNext(new EffectRequest(EffectKind.DishPickedUp, 1, null, null, null, dish, 0));
+            Assert.That(board.transform.position, Is.EqualTo(Vector3.zero));
+            Assert.That(Smoke(), Is.Empty);
             Assert.That(Active.Any(e => e.SlotId == GameSlotIds.DishBurnt(dish)), Is.False);
         }
 
