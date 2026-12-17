@@ -7,12 +7,18 @@ namespace Hackathon26Win07.Infrastructure.Content
 {
     internal static class ContentFileUpdate
     {
+        // 同じディレクトリを更新する処理だけを排他する。別プロセスからの実行も待たずに失敗させる。
+        internal static FileStream AcquireWriter(string directory) =>
+            new FileStream(Path.Combine(directory, ".content-write.lock"), FileMode.CreateNew,
+                FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+
         // 変更分を同じディレクトリに書き出してから1件ずつ差し替える。
         // Unity の取り込み対象にならないよう、一時ファイルと退避先は . で始める。
         internal static void Write(string directory, IReadOnlyDictionary<string, byte[]> original,
             IReadOnlyDictionary<string, byte[]> candidate, IReadOnlyList<string> changed,
             Action<string, string, string> replace)
         {
+            using var writer = AcquireWriter(directory);
             var suffix = Guid.NewGuid().ToString("N");
             string PathOf(string file) => Path.Combine(directory, file);
             string Temporary(string file) => PathOf($".{file}.{suffix}.tmp");
@@ -24,6 +30,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             }
 
             int applied = 0;
+            string replacing = null;
             try
             {
                 foreach (var file in changed)
@@ -35,7 +42,9 @@ namespace Hackathon26Win07.Infrastructure.Content
                 foreach (var file in changed)
                 {
                     CheckUnchanged(file);
+                    replacing = file;
                     replace(Temporary(file), PathOf(file), Backup(file));
+                    replacing = null;
                     applied++;
                     // 直前の検査と置換の間の外部変更も、実際に退避したバイト列で検出する。
                     if (!original[file].SequenceEqual(File.ReadAllBytes(Backup(file))))
@@ -48,6 +57,25 @@ namespace Hackathon26Win07.Infrastructure.Content
             catch (Exception cause)
             {
                 var errors = new List<Exception> { cause };
+                // ReplaceFile が元ファイルを退避した後に失敗する場合がある。
+                // Move は保存先が再作成されていれば失敗し、外部の変更と退避データを両方残す。
+                if (replacing != null && File.Exists(Backup(replacing)))
+                {
+                    // 候補が既に保存先に移った場合は、このファイルも下の照合と復元に含める。
+                    if (!File.Exists(Temporary(replacing)) && File.Exists(PathOf(replacing)))
+                        applied++;
+                    else
+                    {
+                        try
+                        {
+                            File.Move(Backup(replacing), PathOf(replacing));
+                        }
+                        catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                        {
+                            errors.Add(new IOException($"{replacing} を復元できません。{error.Message}。退避先: {Backup(replacing)}", error));
+                        }
+                    }
+                }
                 for (int i = applied - 1; i >= 0; --i)
                 {
                     string file = changed[i];
@@ -87,8 +115,11 @@ namespace Hackathon26Win07.Infrastructure.Content
         static void DeleteTemporary(string path)
         {
             try { File.Delete(path); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                try { Console.Error.WriteLine($"一時ファイルを削除できません: {path}。{error.Message}"); }
+                catch (IOException) { } // 警告の出力失敗で保存結果を変えない。
+            }
         }
     }
 }

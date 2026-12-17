@@ -1,7 +1,10 @@
+extern alias ContentCli;
+
 using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Cli = ContentCli::Hackathon26Win07.Infrastructure.Content.Tool.Program;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tests
 {
@@ -337,6 +340,184 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(error.Message, Does.Contain(saved));
             Assert.That(File.ReadAllText(saved), Is.EqualTo("late edit"));
             Assert.That(Snapshot(), Is.EqualTo(before));
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void FailureAfterBackupRestoresMissingDestination(int failAt)
+        {
+            var before = Snapshot();
+            var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            var candidate = ContentFiles.All.ToDictionary(file => file, file => new byte[] { 1, 2, 3 });
+            int calls = 0;
+            void Replace(string source, string path, string backup)
+            {
+                if (source.EndsWith(".tmp", StringComparison.Ordinal) && ++calls == failAt)
+                {
+                    File.Move(path, backup);
+                    throw new IOException("退避後に失敗");
+                }
+                File.Replace(source, path, backup);
+            }
+            Assert.Throws<IOException>(() =>
+                ContentFileUpdate.Write(directory, original, candidate, ContentFiles.All, Replace));
+            Assert.That(calls, Is.EqualTo(failAt));
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(3));
+        }
+
+        [Test]
+        public void FailureAfterBackupPreservesRecreatedFileAndReportsBackup()
+        {
+            var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            var candidate = ContentFiles.All.ToDictionary(file => file, file => new byte[] { 1, 2, 3 });
+            void Replace(string source, string path, string backup)
+            {
+                if (path == PathOf(ContentFiles.Visuals))
+                {
+                    File.Move(path, backup);
+                    File.WriteAllText(path, "external");
+                    throw new IOException("退避後に失敗");
+                }
+                File.Replace(source, path, backup);
+            }
+            var error = Assert.Throws<IOException>(() =>
+                ContentFileUpdate.Write(directory, original, candidate, ContentFiles.All, Replace));
+            var saved = Directory.GetFiles(directory, "*.bak").Single();
+            Assert.That(error.Message, Does.Contain(saved));
+            Assert.That(File.ReadAllBytes(saved), Is.EqualTo(original[ContentFiles.Visuals]));
+            Assert.That(File.ReadAllText(PathOf(ContentFiles.Visuals)), Is.EqualTo("external"));
+            Assert.That(File.ReadAllBytes(PathOf(ContentFiles.Balance)), Is.EqualTo(original[ContentFiles.Balance]));
+        }
+
+        [Test]
+        public void ConcurrentRepairCannotCommitHalfOfARename()
+        {
+            var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            var data = Read();
+            data.Balance.Core.Dishes[0].Id = "rice";
+            var weights = data.Balance.Core.Difficulty.Dishes;
+            weights.Add("rice", weights["fried_rice"]);
+            weights.Remove("fried_rice");
+            var candidate = original.ToDictionary(pair => pair.Key, pair => pair.Value);
+            candidate[ContentFiles.Balance] = ContentJson.ToBytes(data.Balance);
+            var before = Snapshot();
+            bool attempted = false;
+            void Replace(string source, string path, string backup)
+            {
+                if (path == PathOf(ContentFiles.Visuals)) throw new IOException("2件目で失敗");
+                File.Replace(source, path, backup);
+                if (path != PathOf(ContentFiles.Balance) || !source.EndsWith(".tmp", StringComparison.Ordinal)) return;
+                var competing = new ContentEditing(directory);
+                competing.Fix();
+                competing.Prune();
+                attempted = true;
+                Assert.Throws<IOException>(() => competing.Save());
+            }
+            Assert.Throws<IOException>(() =>
+                ContentFileUpdate.Write(directory, original, candidate, ContentFiles.All, Replace));
+            Assert.That(attempted, Is.True);
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            var retry = new ContentEditing(directory);
+            retry.RenameDish("fried_rice", "rice");
+            retry.Save();
+            Assert.That(ReadValid().Text.Names["rice"], Is.EqualTo("チャーハン"));
+            Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(3));
+        }
+
+        [Test]
+        public void FailureAfterInstallChecksAndRestoresInstalledCandidate()
+        {
+            var before = Snapshot();
+            var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            var candidate = ContentFiles.All.ToDictionary(file => file, file => new byte[] { 1, 2, 3 });
+            void Replace(string source, string path, string backup)
+            {
+                File.Replace(source, path, backup);
+                if (source.EndsWith(".tmp", StringComparison.Ordinal)) throw new IOException("置換後に失敗");
+            }
+            Assert.Throws<IOException>(() =>
+                ContentFileUpdate.Write(directory, original, candidate, ContentFiles.All, Replace));
+            Assert.That(Snapshot(), Is.EqualTo(before));
+            Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(3));
+        }
+
+        [Test]
+        public void CliFormatRejectsConcurrentWriterAndReleasesAfterwards()
+        {
+            var target = Directory.CreateDirectory(PathOf(ContentFiles.ResourcesDirectory)).FullName;
+            foreach (var file in ContentFiles.All)
+                File.Copy(PathOf(file), Path.Combine(target, file));
+            using (ContentFileUpdate.AcquireWriter(target))
+                Assert.That(Cli.Main(new[] { "format", directory }), Is.EqualTo(1));
+            Assert.That(Cli.Main(new[] { "format", directory }), Is.Zero);
+        }
+
+        [Test]
+        public void LastDishCannotBeRemoved()
+        {
+            var edit = new ContentEditing(directory);
+            foreach (var dish in Read().Balance.Core.Dishes.Skip(1)) edit.RemoveDish(dish.Id);
+            Assert.Throws<InvalidDataException>(() => edit.RemoveDish("fried_rice"));
+            edit.Save();
+            Assert.That(ReadValid().Balance.Core.Dishes.Single().Id, Is.EqualTo("fried_rice"));
+        }
+
+        [TestCase("soup", 0)]
+        [TestCase("soup", 2)]
+        [TestCase("fried_rice", 1)]
+        public void AddDishRequiresUniqueIdAndOneStep(string id, int steps)
+        {
+            var edit = new ContentEditing(directory);
+            var dish = new DishData
+            {
+                Id = id, BaseScore = 120, TimeLimitSec = 12,
+                Steps = new[] { NewStep("boil"), NewStep("stir") }.Take(steps).ToArray()
+            };
+            Assert.Throws<InvalidDataException>(() =>
+                edit.AddDish(dish, new DishWeightData { Early = 1, Late = 1 }));
+            Assert.That(edit.Save(), Is.Empty);
+        }
+
+        [Test]
+        public void StepIdsAreUniqueOnlyWithinTheirDish()
+        {
+            var edit = new ContentEditing(directory);
+            Assert.Throws<InvalidDataException>(() => edit.AddStep("fried_rice", NewStep("fry")));
+            edit.AddStep("fried_rice", NewStep("bloom"));
+            edit.Save();
+            var names = ReadValid().Text.Names;
+            Assert.That(names.ContainsKey("fried_rice.bloom"), Is.True);
+            Assert.That(names.ContainsKey("keema_curry.bloom"), Is.True);
+        }
+
+        [TestCase("fix", true, false, 0)]
+        [TestCase("prune", false, true, 0)]
+        [TestCase("fix", true, true, 1)]
+        [TestCase("prune", true, true, 1)]
+        [TestCase("fix-and-prune", true, true, 0)]
+        [TestCase("unknown", true, true, 2)]
+        public void CliEditsOnlyWhenRequested(string command, bool missing, bool extra, int exitCode)
+        {
+            var data = Read();
+            if (missing) data.Text.Names.Remove("fried_rice");
+            if (extra) data.Text.Ui["ui.old"] = "旧UI";
+            WriteFixture(data);
+            var target = Directory.CreateDirectory(PathOf(ContentFiles.ResourcesDirectory)).FullName;
+            foreach (var file in ContentFiles.All)
+                File.Copy(PathOf(file), Path.Combine(target, file));
+            Assert.That(Cli.Main(new[] { command, directory }), Is.EqualTo(exitCode));
+            var bytes = ContentFiles.ReadFrom(target);
+            if (exitCode != 0)
+            {
+                Assert.That(ContentFiles.All.Select(bytes).ToArray(), Is.EqualTo(Snapshot()));
+                return;
+            }
+            var result = ContentData.Read(bytes);
+            Assert.That(result.Text.Names.ContainsKey("fried_rice"), Is.True);
+            Assert.That(result.Text.Ui.ContainsKey("ui.old"), Is.False);
+            Assert.That(File.ReadAllBytes(PathOf(ContentFiles.Balance)), Is.EqualTo(bytes(ContentFiles.Balance)));
         }
 
         [TestCase(1)]

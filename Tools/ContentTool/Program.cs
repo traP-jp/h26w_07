@@ -16,20 +16,33 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
                 Console.Error.WriteLine("使い方: validate|format|schema|fix|prune|fix-and-prune [リポジトリのルート]");
                 return 2;
             }
-            switch (args[0])
+            try
+            {
+                return Run(args[0], args.Length > 1 ? args[1] : ".");
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"{args[0]}: {e.Message}");
+                return 1;
+            }
+        }
+
+        static int Run(string command, string root)
+        {
+            switch (command)
             {
                 case "validate":
-                    return Validate(args.Length > 1 ? args[1] : ".");
+                    return Validate(root);
                 case "format":
-                    return Format(args.Length > 1 ? args[1] : ".");
+                    return Format(root);
                 case "schema":
-                    return GenerateSchemas(args.Length > 1 ? args[1] : ".");
+                    return GenerateSchemas(root);
                 case "fix":
                 case "prune":
                 case "fix-and-prune":
-                    return Edit(args[0], args.Length > 1 ? args[1] : ".");
+                    return Edit(command, root);
                 default:
-                    Console.Error.WriteLine($"知らないコマンド: {args[0]}");
+                    Console.Error.WriteLine($"知らないコマンド: {command}");
                     return 2;
             }
         }
@@ -45,8 +58,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
                 Console.WriteLine($"{command}: " + (changed.Count == 0 ? "変更なし" : string.Join("、", changed)));
                 return 0;
             }
-            catch (Exception e) when (e is InvalidDataException || e is IOException ||
-                e is UnauthorizedAccessException || e is ArgumentException)
+            catch (Exception e) when (e is InvalidDataException || e is ArgumentException)
             {
                 Console.Error.WriteLine($"{command}: {e.Message}");
                 if (e is InvalidDataException && command != "fix-and-prune")
@@ -89,6 +101,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
             var directory = Path.Combine(root, ContentFiles.ResourcesDirectory);
             try
             {
+                using var writer = ContentFileUpdate.AcquireWriter(directory);
                 var changed = ContentJson.FormatDirectory(directory);
                 foreach (var file in changed)
                     Console.WriteLine($"整形した: {ContentFiles.ResourcesDirectory}/{file}");

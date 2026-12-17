@@ -15,6 +15,19 @@ dotnet run --project Tools/ContentTool -- validate
 `validate` はファイルを書き換えず、エラーがあれば終了コード 1 を返します。
 整形だけを直す場合は3ファイルを揃えてから `dotnet run --project Tools/ContentTool -- format` を使います。
 
+## 不足の補完と余剰の整理
+
+実行前に編集内容を保存し、実行後に3ファイルの差分を確認してください。
+
+- `dotnet run --project Tools/ContentTool -- fix` は不足した画像スロットと文言を補います。
+- `dotnet run --project Tools/ContentTool -- prune` は使われなくなったスロットと文言を削除します。画像ファイルは残ります。
+- 不足と余剰が混在し、両方を直す場合は `dotnet run --project Tools/ContentTool -- fix-and-prune` を指定します。片方だけの操作でエラーが残ると保存しません。
+
+成功は終了コード 0、検証・入出力エラーは 1、使い方の誤りは 2 です。
+同じ Resources への保存・整形が重なると、後から実行した処理は書き込まずに失敗します。
+ほかのエディターなど、この排他に参加しない書き込みや電源断まで保護するものではありません。
+復元に失敗したときは、表示された退避先と現在のファイルの両方を保全してください。
+
 ## 検査の分担
 
 - JSON Schema は VS Code の入力補完用です。既存の Newtonsoft.Json のコントラクトを使い、
