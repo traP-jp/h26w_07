@@ -131,6 +131,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Sum(game.Deltas), Is.EqualTo((after - 1) * 0.05f).Within(Tolerance));
         }
 
+#if UNITY_EDITOR_WIN
         [TestCase(true)]
         [TestCase(false)]
         public void H01_初押下と切断が同じ更新でも切断前の矢印だけ保留する(bool pressFirst)
@@ -138,7 +139,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
             using var view = new GameInputView(Object.Instantiate(source), null);
             using var presenter = new GameInputPresenter(view, handler);
-            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var keyboard = AddSystemKeyboard();
             var pico = AddPico();
             presenter.Start();
             Report(pico, 3276);
@@ -157,6 +158,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Press(keyboard.rightArrowKey);
             AssertDirections(handler.FireMoves, pressFirst ? new[] { right } : new[] { right, default, right });
         }
+#endif
 
         [TestCase(false)]
         [TestCase(true)]
@@ -307,13 +309,210 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(handler.KnobPositions[handler.KnobPositions.Count - 1], Is.EqualTo(0f));
         }
 
+        // AddDevice<Keyboard>() は仮想の別 Keyboard。OS の共通 Keyboard はテスト用ランタイムに列挙させる。
+        Keyboard AddSystemKeyboard()
+        {
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var runtime = typeof(InputTestFixture).GetProperty("runtime", flags).GetValue(this);
+            var report = runtime.GetType().GetMethod("ReportNewInputDevice", new[] { typeof(string), typeof(int) });
+            var description = new InputDeviceDescription { deviceClass = "Keyboard", interfaceName = "Test" };
+            int id = (int)report.Invoke(runtime, new object[] { description.ToJson(), 0 });
+            InputSystem.Update();
+            var keyboard = (Keyboard)InputSystem.GetDeviceById(id);
+            Assert.That(keyboard.native, Is.True);
+            return keyboard;
+        }
+
+        [Test]
+        public void H01_分離されたKeyboardの押下はPicoを抜いても残す()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var presenter = new GameInputPresenter(view, handler);
+            AddSystemKeyboard();
+            var other = InputSystem.AddDevice<Keyboard>();
+            var pico = AddPico();
+            presenter.Start();
+            Report(pico, 3276);
+            Press(other.rightArrowKey);
+            InputSystem.RemoveDevice(pico);
+            InputSystem.Update();
+            InputSystem.Update();
+            AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+        }
+
+#if UNITY_EDITOR_WIN
+        [TestCase(false)]
+        [TestCase(true)]
+        public void H01_機器別に見えるKeyboardや未使用のPicoを外してもPCの矢印を保つ(bool separate)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var presenter = new GameInputPresenter(view, handler);
+            var pc = AddSystemKeyboard();
+            var pico = AddPico();
+            var other = separate ? AddSystemKeyboard() : AddPico();
+            presenter.Start();
+            Report(pico, 3276);
+            if (!separate) Report(other, 1229);
+            Press(pc.rightArrowKey);
+            InputSystem.RemoveDevice(other);
+            if (separate) InputSystem.RemoveDevice(pico);
+            InputSystem.Update();
+            InputSystem.Update();
+            AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+        }
+
+        // 切断時に Keyboard 自体が外れる場合と、同じ Keyboard が残る場合を分けて調べる。
+        [TestCase("before", false)]
+        [TestCase("before", true)]
+        [TestCase("disabled", false)]
+        [TestCase("disabled", true)]
+        [TestCase("reenter", false)]
+        [TestCase("reenter", true)]
+        public void H01_初報前や停止中の切断と再入場で方向を残さない(string route, bool keyboardRemoved)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            var pc = InputSystem.AddDevice<Keyboard>();
+            var arrows = AddSystemKeyboard();
+            var pico = AddPico();
+            using (var view = new GameInputView(Object.Instantiate(source), history))
+            using (var presenter = new GameInputPresenter(view, handler))
+            {
+                presenter.Start();
+                if (route != "before") Report(pico, 3276);
+                Press(pc.wKey);
+                Press(arrows.rightArrowKey);
+                AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+                if (route == "disabled") view.Disable();
+                InputSystem.RemoveDevice(pico);
+                if (keyboardRemoved) InputSystem.RemoveDevice(arrows);
+                InputSystem.Update();
+                if (route == "disabled") view.Enable();
+                InputSystem.Update();
+                InputSystem.Update();
+                AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+                AssertDirections(handler.FireMoves, new Vector2F(1, 0), new Vector2F(0, 0));
+            }
+            if (route != "reenter") return;
+            var next = new RecordingInputHandler();
+            using var later = new GameInputView(Object.Instantiate(source), history);
+            using var again = new GameInputPresenter(later, next);
+            again.Start();
+            InputSystem.Update();
+            InputSystem.Update();
+            AssertDirections(next.PotMoves, new Vector2F(0, 1));
+            AssertDirections(next.FireMoves);
+        }
+
+        [Test]
+        public void H01_Pico切断後も別のKeyboardの逆向きと同じ向きの入力を受け取る()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            var first = AddSystemKeyboard();
+            var second = InputSystem.AddDevice<Keyboard>();
+            var pico = AddPico();
+            using var view = new GameInputView(Object.Instantiate(source), history);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            Report(pico, 3276);
+            Press(first.rightArrowKey);
+            InputSystem.RemoveDevice(pico);
+            InputSystem.Update();
+            var right = new Vector2F(1, 0);
+            var stop = new Vector2F(0, 0);
+            var left = new Vector2F(-1, 0);
+            AssertDirections(handler.FireMoves, right, stop);
+            Press(second.leftArrowKey);
+            AssertDirections(handler.FireMoves, right, stop, left);
+            Release(second.leftArrowKey);
+            Press(second.rightArrowKey);
+            Release(second.rightArrowKey);
+            Assert.That(first.rightArrowKey.isPressed, Is.True);
+            AssertDirections(handler.FireMoves, right, stop, left, stop, right, stop);
+        }
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void H01_保留中の矢印を離して押し直せば新しい入力を渡す(bool disabled, bool sameUpdate)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            var keyboard = AddSystemKeyboard();
+            var pico = AddPico();
+            using var view = new GameInputView(Object.Instantiate(source), history);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            Report(pico, 3276);
+            Press(keyboard.rightArrowKey);
+            InputSystem.RemoveDevice(pico);
+            InputSystem.Update();
+            var right = new Vector2F(1, 0);
+            var stop = new Vector2F(0, 0);
+            AssertDirections(handler.FireMoves, right, stop);
+            if (disabled) view.Disable();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            if (!sameUpdate) InputSystem.Update();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow));
+            InputSystem.Update();
+            if (disabled) AssertDirections(handler.FireMoves, right, stop);
+            if (disabled) view.Enable();
+            InputSystem.Update();
+            InputSystem.Update();
+            AssertDirections(handler.FireMoves, right, stop, right);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void H01_受付停止中の再接続と同じキーの押し続けを区別する(bool reconnect)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            var keyboard = AddSystemKeyboard();
+            var pico = AddPico();
+            using var view = new GameInputView(Object.Instantiate(source), history);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            Report(pico, 3276);
+            Press(keyboard.rightArrowKey);
+            InputSystem.RemoveDevice(pico);
+            InputSystem.Update();
+            view.Disable();
+            if (reconnect)
+            {
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.AddDevice(keyboard);
+            }
+            else
+            {
+                // 矢印を含まない差分報告は右キーを離したことにはならない。
+                QueueKeyByteDelta(keyboard, Key.W);
+                InputSystem.Update();
+            }
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightArrow));
+            InputSystem.Update();
+            AssertDirections(handler.PotMoves);
+            view.Enable();
+            InputSystem.Update();
+            InputSystem.Update();
+            var right = new Vector2F(1, 0);
+            var stop = new Vector2F(0, 0);
+            if (reconnect) AssertDirections(handler.FireMoves, right, stop, right);
+            else AssertDirections(handler.FireMoves, right, stop);
+        }
+
         [Test]
         public void H01_Pico切断で共通Keyboardに残った方向だけを除き別の入力を受け取る()
         {
             var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
             using var view = new GameInputView(Object.Instantiate(source), null);
             using var presenter = new GameInputPresenter(view, handler);
-            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var keyboard = AddSystemKeyboard();
             var pico = AddPico();
             presenter.Start();
             Report(pico, 3276);
@@ -340,6 +539,65 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertDirections(handler.FireMoves, right, stop, left, stop, up, stop, right);
             AssertDirections(handler.PotMoves, up);
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void H01_受付停止中の抜き挿しと再入場後も離した矢印だけを再び受け取る(bool reset)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            var keys = AddSystemKeyboard();
+            var pico = AddPico();
+            using (var view = new GameInputView(Object.Instantiate(source), history))
+            using (var presenter = new GameInputPresenter(view, handler))
+            {
+                presenter.Start();
+                Report(pico, 3276);
+                view.Disable();
+                InputSystem.QueueStateEvent(keys, new KeyboardState(Key.RightArrow, Key.UpArrow, Key.W));
+                InputSystem.Update();
+                InputSystem.RemoveDevice(pico);
+                InputSystem.AddDevice(pico);
+                if (reset)
+                {
+                    InputSystem.ResetDevice(keys);
+                    InputSystem.QueueStateEvent(keys, new KeyboardState(Key.RightArrow, Key.UpArrow, Key.W));
+                    InputSystem.Update();
+                }
+                Report(pico, 1229);
+                view.Enable();
+                InputSystem.Update();
+                AssertDirections(handler.FireMoves);
+                AssertDirections(handler.PotMoves, new Vector2F(0, 1));
+            }
+            Release(keys.rightArrowKey);
+            Press(keys.rightArrowKey);
+            var next = new RecordingInputHandler();
+            using var later = new GameInputView(Object.Instantiate(source), history);
+            using var again = new GameInputPresenter(later, next);
+            again.Start();
+            InputSystem.Update();
+            InputSystem.Update();
+            AssertDirections(next.FireMoves, new Vector2F(1, 0));
+        }
+#else
+        [Test]
+        public void H01_Windows以外ではPicoを抜いてもPCの矢印を保留しない()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var presenter = new GameInputPresenter(view, handler);
+            var keys = AddSystemKeyboard();
+            var pico = AddPico();
+            presenter.Start();
+            Report(pico, 3276);
+            Press(keys.rightArrowKey);
+            InputSystem.RemoveDevice(pico);
+            InputSystem.Update();
+            InputSystem.Update();
+            AssertDirections(handler.FireMoves, new Vector2F(1, 0));
+        }
+#endif
 
         [TestCase(0)]
         [TestCase(2867)]
