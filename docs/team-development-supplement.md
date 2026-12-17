@@ -196,7 +196,7 @@ Root の部品と、主に Inject される側
 | ハイスコアの参照・更新 | Contracts.Common | Start（参照）、Result（更新要求） |
 | 設定の取得・変更・通知 | Contracts.Common | Type I（ホイール感度）、音、Settings |
 | 音 | Contracts.Common | Type III（効果音）、Start |
-| 画像・UI文言 | Contracts.Common | Start・Type III（画像と文言）、Settings（文言）。Infrastructure.Contentが実装しRootで共有 |
+| 画像・UI文言 | Contracts.Common | Start・Type III（画像と文言）、Settings・Result（文言）。Infrastructure.Contentが実装しRootで共有 |
 | 制作データ | Contracts.Game | Type II（ゲームルール）、Type III（表示用データ） |
 | 結果の受け渡し・取得 | Contracts.Game | Type II（受け渡し）、Result Presentation（取得） |
 
@@ -211,7 +211,8 @@ public class GameLifetimeScope : LifetimeScope
     {
         builder.RegisterSession();
         builder.RegisterTypeI();
-        // 営業 ID（sessionId）と乱数の種（seed）は GameLifetimeScope が渡す。営業 ID の発行と Root への登録は W33（#73）
+        // 営業 ID（sessionId）と乱数の種（seed）は GameLifetimeScope が渡す。ここでは両者の準備を省略する。
+        // 営業 ID の発行と Root への登録は W33（#73）
         builder.RegisterTypeII(sessionId, seed);
         builder.RegisterTypeIII();
         builder.RegisterSettingsUI();
@@ -229,7 +230,7 @@ public class GameLifetimeScope : LifetimeScope
 
 #### ルール
 
-- 自分のパッケージのクラスは、自分のパッケージの `Register〜()` で登録します。Core は Type II の一部として `RegisterTypeII()` で登録します。
+- 自分のパッケージのクラスは、自分のパッケージの `Register〜()` で登録します。Core は Type II の一部として `RegisterTypeII(sessionId, seed)` で登録します。
 - 同じパッケージの中のクラスは、具象型のまま Inject してかまいません。
 - パッケージをまたぐときは、契約のインターフェースをコンストラクタで Inject して受け取ります。実装クラスを `new`、static、`Find` で取りに行きません。Root の部品も同じです。
 - 契約の実装クラスは、`.As<I〜>()` でインターフェースとして登録します。

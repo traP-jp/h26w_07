@@ -34,6 +34,14 @@ namespace Hackathon26Win07.Game.TypeIII
         public GameObject Smoke => Shown.Smoke;
         public GameObject Check => small.Check;
         public bool IsShaking => Shown.IsShaking;
+        internal bool ShakePaused
+        {
+            set
+            {
+                large.ShakePaused = value;
+                small.ShakePaused = value;
+            }
+        }
 
         public void Show(string stepName, Sprite heat, float bar01, bool current)
         {
