@@ -34,6 +34,14 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             public void SetHazards(params HazardDisplay[] hazards) => board.Value = Display(hazards);
 
+            public void SetCompletedDish(Vec2 position, string dishId)
+            {
+                var current = board.Value;
+                board.Value = new BoardDisplay(new BoardItem(position, GameSlotIds.Pot),
+                    new BoardItem(position, GameSlotIds.DishDone(dishId)), current.Fire, false, null,
+                    current.Ports, current.Hazards);
+            }
+
             public Observable<EffectRequest> Effects => Requests;
             public ReadOnlyReactiveProperty<bool> CookingLoop => Heating;
             public ReadOnlyReactiveProperty<GameStatus> Status => State;
@@ -279,11 +287,33 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
+        public void 完成直後に鍋を動かしても元の位置に料理が残らない()
+        {
+            presenter.Dispose();
+            var shape = HitShape.Circle(0.3f);
+            using var scope = BuildScope(new HitShapeSet(shape, shape, shape, shape, shape));
+            // 本番と同じく、完成した Tick の盤面を事象より先に届ける。
+            source.SetCompletedDish(Point, dish);
+            var pot = Active.Single(e => e.name == "pot");
+            var start = pot.transform.position;
+            Publish(new DishCompleted(4, dish, Point));
+            source.SetCompletedDish(new Vec2(5, 2), dish);
+
+            Assert.That(pot.transform.position, Is.Not.EqualTo(start));
+            var dishes = board.GetComponentsInChildren<SpriteRenderer>()
+                .Where(r => r.enabled && r.name == EntityView.ContentName).ToArray();
+            Assert.That(dishes, Has.Length.EqualTo(1));
+            Assert.That(dishes[0].transform.IsChildOf(pot.transform), Is.True);
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted }));
+        }
+
+        [Test]
         public void 同じTickで完成と納品の両方を順に再生する()
         {
             Publish(new DishCompleted(4, dish, Point));
             Publish(new DeliverySucceeded(4, 200, 1f));
             Assert.That(Active.Length, Is.EqualTo(2));
+            Assert.That(Active.Count(e => e.SlotId == GameSlotIds.DishDone(dish)), Is.EqualTo(1));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
         }
     }

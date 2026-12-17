@@ -65,6 +65,10 @@ namespace Hackathon26Win07.Game.TypeIII
             // 警告は HUD と盤面が最新の状態から描く。皿終了で消えた落下予告も再表示しない。
             if (request.Kind is EffectKind.NearBurnWarning or EffectKind.FallingWarned) return;
 
+            // 盤面が先に更新される。鍋に残る完成料理は盤面に任せ、同じ Tick で納品したときは完成地点にも描く。
+            if (request.Kind == EffectKind.DishCompleted &&
+                board.Board.CurrentValue.Dish?.SlotId == GameSlotIds.DishDone(request.DishId)) return;
+
             // 既に消えた虫や空になった鍋は探さない。地点がない要求だけ発生時の盤面から補う。
             var position = request.Position ?? (request.PortIndex is int port
                 ? board.Board.CurrentValue.Ports[port].Position
