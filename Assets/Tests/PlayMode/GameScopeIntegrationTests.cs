@@ -823,6 +823,12 @@ namespace Hackathon26Win07.Tests.PlayMode
                 control.Exit();
                 Assert.That(root.Starts, Is.EqualTo(1));
                 int atExit = writer.Writes;
+                if (!beforeStart)
+                {
+                    Keys(Key.S, Key.DownArrow, Key.LeftShift);
+                    Keys();
+                    Assert.That(writer.Writes, Is.EqualTo(atExit), "退出と同じフレーム");
+                }
                 yield return null;
                 Keys(Key.A, Key.LeftArrow, Key.LeftShift);
                 Assert.That(writer.Writes, Is.EqualTo(atExit), "遷移待ち");
