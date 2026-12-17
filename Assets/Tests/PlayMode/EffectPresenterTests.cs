@@ -246,7 +246,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(clouds, Has.Length.EqualTo(5));
             var initialScale = clouds[2].transform.localScale.x;
             var offset = board.transform.position - origin;
-            Assert.That(offset.magnitude, Is.InRange(0.5f, 0.54f));
+            Assert.That(offset.x, Is.EqualTo(0.34f).Within(0.001f));
+            Assert.That(offset.y, Is.Zero);
             Publish(new OilHitFire(2, 3, Point));
             var flare = Active.Single(e => e.SlotId == GameSlotIds.Flare);
             var foot = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(Point.X, Point.Z));
@@ -258,18 +259,23 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(board.transform.position, Is.EqualTo(origin + offset));
             Assert.That(clouds[2].transform.localScale.x, Is.EqualTo(initialScale));
             source.State.Value = GameStatus.Running;
-            view.Advance(0.25f);
+            view.Advance(0.28f);
             var moved = board.transform.position - origin;
-            Assert.That(moved.magnitude, Is.GreaterThan(0.2f));
+            Assert.That(moved.x, Is.LessThan(-0.2f));
+            Assert.That(moved.y, Is.Zero);
             Assert.That(Vector2.Distance(flare.transform.position, foot + (Vector2)moved), Is.LessThan(0.0001f));
             var scale = content.Catalog.Slots[GameSlotIds.Smoke].Scale;
             Assert.That(clouds[2].transform.localScale.x, Is.EqualTo(scale * 1.55f * 1.5f).Within(0.001f));
             Assert.That(clouds[0].transform.position.x, Is.LessThan(foot.x));
             Assert.That(clouds[4].transform.position.x, Is.GreaterThan(foot.x));
-            view.Advance(1.5f);
-            Assert.That(board.transform.position, Is.Not.EqualTo(origin));
+            view.Advance(0.94f); // 1.22秒
+            Assert.That(board.transform.position.x, Is.Not.EqualTo(origin.x));
+            Assert.That(board.transform.position.y, Is.EqualTo(origin.y));
+            view.Advance(0.12f); // 1.34秒
+            Assert.That(board.transform.position, Is.EqualTo(origin));
+            view.Advance(0.41f); // 1.75秒
             Assert.That(clouds[2].color.a, Is.InRange(0.1f, 0.9f));
-            view.Advance(0.25f);
+            view.Advance(0.26f);
             Assert.That(board.transform.position, Is.EqualTo(origin));
             Assert.That(Smoke(), Is.Empty);
             Assert.That(Active, Is.Empty);
