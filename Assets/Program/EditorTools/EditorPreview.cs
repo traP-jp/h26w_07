@@ -537,7 +537,7 @@ namespace Hackathon26Win07.EditorTools
             for (var branch = destination; branch != null; branch = branch.parent)
             {
                 var parent = ManualParent(branch);
-                if (parent != branch.parent) branch.SetParent(parent, worldPositionStays: true);
+                if (parent != branch.parent) MoveManualBranch(branch, parent);
             }
             PreserveManualChildren(root, destination);
             Object.DestroyImmediate(root.gameObject);
@@ -551,8 +551,19 @@ namespace Hackathon26Win07.EditorTools
                 if (child.TryGetComponent<PreviewPart>(out _))
                     PreserveManualChildren(child, destination);
                 else
-                    child.SetParent(destination, worldPositionStays: true);
+                    MoveManualBranch(child, destination);
             }
+        }
+
+        static void MoveManualBranch(Transform branch, Transform parent)
+        {
+            // 絵に非一様な拡縮と回転があると、SetParent で枝の根元を保っても子孫の位置がずれる。
+            // 手配置の子孫だけを親から順に元の位置へ戻す。
+            var positions = branch.GetComponentsInChildren<Transform>(true)
+                .Where(t => t != branch && !t.TryGetComponent<PreviewPart>(out _))
+                .Select(t => (Target: t, Position: t.position)).ToArray();
+            branch.SetParent(parent, worldPositionStays: true);
+            foreach (var item in positions) item.Target.position = item.Position;
         }
 
         // 表示済みの View と、前回の配置の計算に使った入力

@@ -848,12 +848,14 @@ namespace Hackathon26Win07.Tests.EditMode
             keep.SetParent(copy.transform, true);
             var position = new Vector3(1f, 2f, 0f);
             keep.position = position;
+            Assert.That(Vector3.Distance(keep.position, position), Is.LessThan(Tolerance), "保存直前");
 
             var path = $"{folder}/nested.unity";
             Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
             AssertNotSaved(path);
             Assert.That(group.parent, Is.EqualTo(view.transform));
             Assert.That(keep.parent, Is.EqualTo(group));
+            Assert.That(Vector3.Distance(keep.position, position), Is.LessThan(Tolerance), "保存直後");
             bool onlyScene = SceneManager.sceneCount == 1;
             if (!onlyScene) CloseScene();
             scene = EditorSceneManager.OpenScene(path, onlyScene ? OpenSceneMode.Single : OpenSceneMode.Additive);
