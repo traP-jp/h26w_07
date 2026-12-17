@@ -10,7 +10,7 @@ using VContainer.Unity;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
-    // 基本の表情は最新状態から、完成の台詞と焦げた直後の演出は事象から受け取る（#123）。
+    // 基本の表情は最新状態から、完成の台詞と納品の強調は事象から受け取る（#123）。
     public sealed class PotSpeechSource
     {
         readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _lines;
@@ -45,7 +45,6 @@ namespace Hackathon26Win07.Game.TypeIII
         int? _completionFrame;
         // 客の反応が失敗（成功以外）の間は、完成の台詞を出さない（moppu599 の決定。残すのは納品に成功したときだけ）
         bool _failureReaction;
-        bool _burntReaction;
 
         public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech,
             ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions, PresentationCatalog catalog)
@@ -78,13 +77,8 @@ namespace Hackathon26Win07.Game.TypeIII
                 _view.PlayStepChange(step.StepIndex);
             }
 
-            // 公開状態の後に届く失敗理由で、虫入り納品などの怒り反応と区別する。
-            if (_failureReaction && gameEvent is DishFailed failed &&
-                failed.Reason is DishFailureReason.Burn or DishFailureReason.Overcook or DishFailureReason.Oil)
-            {
-                _burntReaction = true;
-                _view.ShowFace(_images.GetSprite(GameSlotIds.PotPanic), false, PotFace.NearBurnWarning, false);
-            }
+            // 反応が 0 Tick でも、完成とは独立して得点欄で納品を示す。
+            if (gameEvent is DeliverySucceeded) _view.PulseScore();
 
             // 同じ Tick に納品してカードが消えた後も、完成の台詞は残す。警告中は上書きしない。
             // 失敗の反応が出ている間は出さない（公開状態の配信の後に完成の事象が届く順でも同じ）
@@ -102,6 +96,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _view.ResetMotion();
                 _view.SetPaused(true);
+                _view.StopScorePulse();
                 _view.ShowSpeech(null);
             }
         }
@@ -127,10 +122,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
             var warning = hud.Face == PotFace.NearBurnWarning;
             _failureReaction = hud.ReactionId != null && hud.ReactionId != ReactionIds.Success;
-            if (!_failureReaction) _burntReaction = false;
-            // 焦げた後は表情だけを維持し、警告マークや台詞は再生しない。
-            var slot = _burntReaction ? GameSlotIds.PotPanic : FaceSlot(hud.Face);
-            _view.ShowFace(_images.GetSprite(slot), warning, _burntReaction ? PotFace.NearBurnWarning : hud.Face,
+            _view.ShowFace(_images.GetSprite(FaceSlot(hud.Face)), warning, hud.Face,
                 hud.ReactionId == ReactionIds.Success);
             // 反応が0 Tickでも、同じ描画フレームの次の注文通知で完成台詞を消さない。
             // 次の皿を受け取った場合と警告への切り替えは即時に反映する。
@@ -227,6 +219,7 @@ namespace Hackathon26Win07.Game.TypeIII
             switch (face)
             {
                 case PotFace.Completed: return GameSlotIds.PotHappy;
+                case PotFace.Burnt:
                 case PotFace.NearBurnWarning: return GameSlotIds.PotPanic;
                 default: return GameSlotIds.PotCalm;
             }

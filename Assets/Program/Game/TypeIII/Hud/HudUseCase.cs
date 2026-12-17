@@ -5,7 +5,7 @@ using Hackathon26Win07.Game.Core;
 namespace Hackathon26Win07.Game.TypeIII
 {
     // 公開状態（WorldState）から HUD の表示値を作る（W15）。
-    // 毎回その時点の状態だけから作り、前の状態や事象に依存しない。だから注文が替われば前の皿の表示は残らない。
+    // 公開状態にない焦げの失敗理由だけは、反応中に限り Handler が補う。
     // 温度・火力・進捗・残り時間・成績は Core が公開した値をそのまま使い、ゲームルールを計算し直さない（D05-4、#121）。
     public sealed class HudUseCase
     {
@@ -16,7 +16,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         }
 
-        public HudDisplay Build(WorldState world)
+        public HudDisplay Build(WorldState world, bool burntReaction = false)
         {
             if (world == null)
             {
@@ -38,7 +38,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 activeOrder,
                 activeOrder ? order.MinTemperature : 0f,
                 activeOrder ? order.MaxTemperature : 0f,
-                Face(pot, order, world.Customer.ReactionId == ReactionIds.Success),
+                burntReaction ? PotFace.Burnt : Face(pot, order, world.Customer.ReactionId == ReactionIds.Success),
                 fire.Power,
                 fire.EffectivePower,
                 fire.Chilled,

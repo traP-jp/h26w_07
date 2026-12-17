@@ -241,6 +241,10 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var origin = new Vector3(1, 2, 0);
             board.transform.position = origin;
+            var background = board.CreateEntity("Backdrop");
+            background.SlotId = GameSlotIds.Backdrop;
+            ((List<EntityView>)board.FixedViews).Add(background);
+            var fixedPoint = background.transform.position;
             Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
             var clouds = Smoke();
             Assert.That(clouds, Has.Length.EqualTo(5));
@@ -248,6 +252,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var offset = board.transform.position - origin;
             Assert.That(offset.x, Is.EqualTo(0.34f).Within(0.001f));
             Assert.That(offset.y, Is.Zero);
+            Assert.That(Vector3.Distance(background.transform.position, fixedPoint), Is.LessThan(0.0001f));
             Publish(new OilHitFire(2, 3, Point));
             var flare = Active.Single(e => e.SlotId == GameSlotIds.Flare);
             var foot = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(Point.X, Point.Z));
@@ -263,6 +268,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var moved = board.transform.position - origin;
             Assert.That(moved.x, Is.LessThan(-0.2f));
             Assert.That(moved.y, Is.Zero);
+            Assert.That(Vector3.Distance(background.transform.position, fixedPoint), Is.LessThan(0.0001f));
             Assert.That(Vector2.Distance(flare.transform.position, foot + (Vector2)moved), Is.LessThan(0.0001f));
             var scale = content.Catalog.Slots[GameSlotIds.Smoke].Scale;
             Assert.That(clouds[2].transform.localScale.x, Is.EqualTo(scale * 1.55f * 1.5f).Within(0.001f));
@@ -278,7 +284,30 @@ namespace Hackathon26Win07.Tests.PlayMode
             view.Advance(0.26f);
             Assert.That(board.transform.position, Is.EqualTo(origin));
             Assert.That(Smoke(), Is.Empty);
-            Assert.That(Active, Is.Empty);
+            Assert.That(Active.Single(), Is.SameAs(background));
+            Assert.That(Vector3.Distance(background.transform.position, fixedPoint), Is.LessThan(0.0001f));
+        }
+
+        [TestCase(0.1f)]
+        [TestCase(0.9f)]
+        public void 手前と奥で煙の接地点と幅に投影を適用する(float depth)
+        {
+            var projection = new StageProjection(content.Catalog.Stage);
+            var pos = new Vec2(3, projection.Board.y * depth);
+            Publish(new DishFailed(1, dish, pos, DishFailureReason.Burn));
+            view.Advance(0.45f);
+            var cloud = Smoke()[2];
+            var slot = content.Catalog.Slots[GameSlotIds.Smoke];
+            var pivot = Vector2.Scale(new Vector2(slot.Pivot.X, slot.Pivot.Y), cloud.sprite.rect.size);
+            var local = (pivot - cloud.sprite.pivot) / cloud.sprite.pixelsPerUnit;
+            var logical = new Vector2(pos.X, pos.Z);
+            var distortion = projection.Distortion(GameSlotIds.Smoke, logical);
+            var offset = Vector2.up * (slot.Elevation + 1.9f * 1.5f + 2.4f * 0.45f / 2f);
+            var expected = projection.ToWorld(logical) + (Vector2)board.transform.position + distortion.Apply(offset);
+            Assert.That(Vector2.Distance(cloud.transform.TransformPoint(local), expected), Is.LessThan(0.0001f));
+            var width = Vector2.right * (slot.Scale * 1.55f * 1.5f);
+            Assert.That(Vector2.Distance(cloud.transform.TransformVector(Vector3.right), distortion.Apply(width)),
+                Is.LessThan(0.0001f));
         }
 
         [Test]

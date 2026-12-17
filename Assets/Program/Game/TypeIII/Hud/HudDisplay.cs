@@ -9,7 +9,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
     // 鍋側キャラの表情の状態。焦げ警告（慌てる）→完成（喜ぶ）→通常 の優先順で1つに決める（#123）。
     // 台詞と音の1回だけの発火はここでは扱わない（W17）。
-    public enum PotFace { Normal, Completed, NearBurnWarning }
+    public enum PotFace { Normal, Completed, NearBurnWarning, Burnt }
 
     // メニューカードの工程1行分。
     public readonly struct StepRowDisplay

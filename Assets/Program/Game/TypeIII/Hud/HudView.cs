@@ -185,6 +185,27 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void ShowScore(string text) => scoreText.text = text;
 
+        float _scoreTime;
+        Vector3 _scoreScale;
+
+        internal void PulseScore()
+        {
+            if (_scoreTime <= 0f) _scoreScale = scoreText.transform.localScale;
+            _scoreTime = 0.35f;
+            AdvanceScore(0f);
+        }
+
+        void AdvanceScore(float delta)
+        {
+            if (_scoreTime <= 0f) return;
+            _scoreTime = Mathf.Max(0f, _scoreTime - delta);
+            float t = _scoreTime / 0.35f;
+            scoreText.transform.localScale = _scoreScale * (1f + 0.22f * t * t);
+        }
+
+        internal void StopScorePulse() => AdvanceScore(_scoreTime);
+
+
         // 位置は Presenter が 0〜1 にそろえて渡す（D05-4 の端で止めるのも Presenter）。
         // View の Clamp01 は範囲外の念のための守りで、NaN は通すので、NaN を落とすのは Presenter の Position01 だけ
         public void ShowTemperature(float position01, string text)
@@ -276,6 +297,7 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             if (_paused) return;
             float delta = Time.deltaTime;
+            AdvanceScore(delta);
             _faceMotion.Advance(delta);
             knob.AdvanceFlame(delta);
             if (_clockTime < 0.5f) AdvanceClock(delta);
@@ -428,7 +450,11 @@ namespace Hackathon26Win07.Game.TypeIII
             HideReaction();
         }
 
-        void OnDisable() => ResetMotion();
+        void OnDisable()
+        {
+            StopScorePulse();
+            ResetMotion();
+        }
 
         public void ShowDishRemaining(string text)
         {

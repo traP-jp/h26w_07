@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Hackathon26Win07.Contracts.Game;
 using UnityEngine;
 
 namespace Hackathon26Win07.Game.TypeIII
@@ -15,17 +16,24 @@ namespace Hackathon26Win07.Game.TypeIII
 
         Vector3 restPosition;
         Vector2 shake;
+        Transform backdrop;
+        Vector3 backdropPosition;
 
-        // 固定画と動く絵を一緒に揺らす。HUD・カメラ・論理座標は動かさない。
+        // 背景以外の盤面を揺らす。HUD・カメラ・論理座標は動かさない。
         internal void SetShake(Vector2 offset)
         {
             if (shake.Equals(Vector2.zero))
             {
                 if (offset.Equals(Vector2.zero)) return;
                 restPosition = transform.position;
+                var background = fixedViews.Find(view => view != null && view.SlotId == GameSlotIds.Backdrop);
+                backdrop = background != null ? background.transform : null;
+                if (backdrop != null) backdropPosition = backdrop.position;
             }
             shake = offset;
             transform.position = restPosition + (Vector3)offset;
+            // 背景はカメラ幅ぴったりなので、揺れの開始時の位置に固定する。
+            if (backdrop != null) backdrop.position = backdropPosition;
         }
 
         // 揺れの途中に再描画した絵も、親と同じ変位を保つ。
