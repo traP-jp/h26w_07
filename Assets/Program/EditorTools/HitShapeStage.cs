@@ -15,7 +15,8 @@ namespace Hackathon26Win07.EditorTools
         static StageProjection current = new StageProjection(new Vector2(12, 6),
             new Vector2(-6, -3), new Vector2(6, -3), new Vector2(4, 2), new Vector2(-4, 2), new Vector2(6, 3));
 
-        static HitShapeStage() => EditorApplication.projectChanged += () => loaded = false;
+        // 既存の JSON の再インポートでは projectChanged が届かないので、取込通知で再読込する。
+        internal static void Invalidate() => loaded = false;
 
         static bool loaded;
         public static StageProjection Current
@@ -65,7 +66,15 @@ namespace Hackathon26Win07.EditorTools
                 return new Vector2(Number(stage, $"{path}[0]"), Number(stage, $"{path}[1]"));
             }
 
-            var board = new Vector2(Number(rules, "core.board.width"), Number(rules, "core.board.depth"));
+            // 実行時の RulesBuilder と同じ範囲だけを受け入れる。
+            float Dimension(string key)
+            {
+                float value = Number(rules, key);
+                if (value >= 1 && value <= 100) return value;
+                throw new InvalidDataException($"{key} は1以上100以下で指定してください。");
+            }
+
+            var board = new Vector2(Dimension("core.board.width"), Dimension("core.board.depth"));
             return new StageProjection(board, Pair("corners.frontLeft"), Pair("corners.frontRight"),
                 Pair("corners.backRight"), Pair("corners.backLeft"), Pair("artAnchor"));
         }
