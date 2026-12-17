@@ -527,20 +527,22 @@ namespace Hackathon26Win07.Tests.EditMode
             Undo.IncrementCurrentGroup();
             EditorPreview.Refresh();
             AssertPicking(4, "口数変更後");
+            // 口の作り直しで予約された更新を先に消化する。
+            yield return null;
+            yield return null;
 
             Undo.PerformUndo();
             AssertPicking(4, "Undo 直後");
             Assert.That(layout.Ports.Count, Is.EqualTo(6));
-            // バッチモードでは Scene ビューの再描画が来ないため、OnSceneGUI と同じ遅延更新を予約する。
-            if (EditorPreview.IsStale()) EditorPreview.Schedule();
             var deadline = After(MaxWaitSeconds);
             while (EditorPreview.PortsOf(layout).Count != 6 && Before(deadline)) yield return null;
             AssertPicking(6, "Undo の次の更新後");
+            yield return null;
+            yield return null;
 
             Undo.PerformRedo();
             AssertPicking(6, "Redo 直後");
             Assert.That(layout.Ports.Count, Is.EqualTo(4));
-            if (EditorPreview.IsStale()) EditorPreview.Schedule();
             deadline = After(MaxWaitSeconds);
             while (EditorPreview.PortsOf(layout).Count != 4 && Before(deadline)) yield return null;
             AssertPicking(4, "Redo の次の更新後");
@@ -634,6 +636,66 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(view.transform.Find(path).GetComponent<SpriteRenderer>() != null, Is.True);
             Assert.That(EditorPreview.IsStale(), Is.False);
             Assert.That(Art(view).sprite.name, Is.EqualTo(GameSlotIds.Pot));
+        }
+
+        [TestCase(EntityView.VisualName)]
+        [TestCase(EntityView.ShadowName)]
+        [Description("B14-39")]
+        public void 絵だけを複製しても手配置の同名の子は残り複製は保存されない(string name)
+        {
+            var view = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+            var copy = Object.Instantiate(view.transform.Find(name).gameObject, view.transform);
+            copy.name = name + " (1)";
+            copy.hideFlags = HideFlags.None;
+            var manual = Create(name);
+            manual.transform.SetParent(view.transform, false);
+
+            bool stale = EditorPreview.IsStale();
+            EditorPreview.Refresh();
+
+            Assert.That(manual != null, Is.True);
+            Assert.That(manual.hideFlags, Is.EqualTo(HideFlags.None));
+            Assert.That(view.HasPreviewParts, Is.True);
+            Assert.That(EditorPreview.IsStale(), Is.False);
+            var path = $"{folder}/duplicate.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            var text = File.ReadAllText(path);
+            Assert.That(text, Does.Contain("m_Name: " + name));
+            Assert.That(text, Does.Not.Contain(name + " (1)"));
+            Assert.That(stale, Is.True);
+            Assert.That(copy == null, Is.True);
+        }
+
+        [Test, Description("B14-40")]
+        public void 口と同じ接頭辞の手配置Viewにも絵が付きスロット変更に追従する()
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            view.name = "__portGuide";
+            EditorPreview.Refresh();
+            Assert.That(view.HasPreviewParts, Is.True);
+            view.SlotId = "";
+            EditorPreview.Refresh();
+            Assert.That(view.HasPreviewParts, Is.False);
+            Assert.That(view != null, Is.True);
+        }
+
+        [Test, Description("B14-41")]
+        public void 同じ物体にViewが二つあっても再生成を繰り返さない()
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            var second = view.gameObject.AddComponent<EntityView>();
+            second.SlotId = GameSlotIds.Port;
+            EditorPreview.Refresh();
+            Assert.That(EditorPreview.IsStale(), Is.False);
+            var visual = Visual(view);
+            Assert.That(visual, Is.Not.Null);
+            EditorPreview.Refresh();
+            Assert.That(Visual(view), Is.SameAs(visual));
+            Object.DestroyImmediate(view);
+            EditorPreview.Refresh();
+            Assert.That(second.HasPreviewParts, Is.True);
+            Assert.That(EditorPreview.IsStale(), Is.False);
         }
 
         // 複製で DontSave が落ちても、手動の子に影響を与えずにプレビューを復旧する
