@@ -1,12 +1,15 @@
 using System;
+using System.Text.RegularExpressions;
 using Hackathon26Win07.EditorTools;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeII;
+using Hackathon26Win07.Game.TypeIII;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 using Grip = Hackathon26Win07.EditorTools.HitShapeAuthoringEditor.Grip;
 
@@ -111,7 +114,7 @@ namespace Hackathon26Win07.Tests.EditMode
         public void ProjectedGripEditsMatchTheOutlineAndUndo(string name, HitShapeType type, bool prefab)
         {
             var item = Place(name, type);
-            var projection = new HitShapeProjection(new Vector2(12, 6), new Vector2(-6, -3),
+            var projection = new StageProjection(new Vector2(12, 6), new Vector2(-6, -3),
                 new Vector2(6, -3), new Vector2(4, 4), new Vector2(-5, 2), new Vector2(6, 3));
             // Scene は配置した足元、Prefab は作画基準を原点にハンドルの移動先を求める。
             var origin = prefab ? new Vector2(6, 3) : new Vector2(3, 2);
@@ -201,6 +204,60 @@ namespace Hackathon26Win07.Tests.EditMode
 
     public sealed class HitShapeProjectionTests
     {
+        [TestCase(0.5f, 6f)]
+        [TestCase(200f, 6f)]
+        [TestCase(12f, 0.5f)]
+        [TestCase(12f, 200f)]
+        [Description("W40-01")]
+        public void OutOfRangeSavedBoardKeepsTheLastValidStage(float width, float depth)
+        {
+            var good = HitShapeStage.ReadStage(SavedBoard(12, 6), SmallAnchorVisuals, null);
+            Assert.That(good, Is.Not.Null);
+            LogAssert.Expect(LogType.Warning, new Regex("^判定形状の投影に前回の設定を使います。"));
+            Assert.That(HitShapeStage.ReadStage(SavedBoard(width, depth), SmallAnchorVisuals, good),
+                Is.SameAs(good));
+        }
+
+        [TestCase(1, 100)]
+        [TestCase(100, 1)]
+        [Description("W40-01")]
+        public void SavedBoardAcceptsBothLimits(int width, int depth)
+        {
+            var stage = HitShapeStage.ReadStage(SavedBoard(width, depth), SmallAnchorVisuals, null);
+            Assert.That(stage.Board, Is.EqualTo(new Vector2(width, depth)));
+        }
+
+        // 0.5 の寸法でも基準点が内側に入り、基準点の検査とは独立して寸法だけを検査できる。
+        const string SmallAnchorVisuals = @"{""stage"":{""artAnchor"":[0.25,0.25],""corners"":{
+            ""frontLeft"":[-6,-3],""frontRight"":[6,-3],""backRight"":[4,4],""backLeft"":[-5,2]}}}";
+
+        static string SavedBoard(float width, float depth) =>
+            FormattableString.Invariant($@"{{""core"":{{""board"":{{""width"":{width},""depth"":{depth}}}}}}}");
+
+        [TestCase("[4,4]", "[6,-3]")]
+        [TestCase("[6,3]", "[7,3,99]")]
+        [TestCase("[-6,-3]", "[-7,-3,99]")]
+        [TestCase("[6,-3]", "[7,-3,99]")]
+        [TestCase("[4,4]", "[5,4,99]")]
+        [TestCase("[-5,2]", "[-4,2,99]")]
+        [TestCase("[6,3]", "[6]")]
+        [TestCase("[6,3]", "null")]
+        [Description("W40-01")]
+        public void InvalidSavedCoordinatesKeepTheLastValidStage(string original, string invalid)
+        {
+            const string balance = @"{""core"":{""board"":{""width"":12,""depth"":6}}}";
+            const string visuals = @"{""stage"":{""artAnchor"":[6,3],""corners"":{
+                ""frontLeft"":[-6,-3],""frontRight"":[6,-3],""backRight"":[4,4],""backLeft"":[-5,2]}}}";
+            var good = HitShapeStage.ReadStage(balance, visuals, null);
+            Assert.That(good.BackRight, Is.EqualTo(new Vector2(4, 4)));
+            Assert.That(good.ArtAnchor, Is.EqualTo(new Vector2(6, 3)));
+
+            LogAssert.Expect(LogType.Warning, new Regex("^判定形状の投影に前回の設定を使います。"));
+            var retained = HitShapeStage.ReadStage(balance, visuals.Replace(original, invalid), good);
+            Assert.That(retained, Is.SameAs(good));
+            Assert.That((retained.FromWorld(new Vector2(4, 4)) - new Vector2(12, 6)).magnitude, Is.LessThan(1e-5f));
+        }
+
         [TestCase("width")]
         [TestCase("anchor")]
         [TestCase("corner")]
@@ -210,7 +267,7 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var board = new Vector2(12, 6);
             var anchor = new Vector2(6, 3);
-            var stage = new HitShapeProjection(board, new Vector2(-6, -3), new Vector2(6, -3),
+            var stage = new StageProjection(board, new Vector2(-6, -3), new Vector2(6, -3),
                 new Vector2(4, 2), new Vector2(-4, 2), anchor);
             var backRight = new Vector2(4, 2);
             switch (problem)
@@ -221,7 +278,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 case "flat": backRight.y = -3; break;
                 case "overflow": backRight.y = float.MaxValue; break;
             }
-            Assert.Throws<ArgumentException>(() => stage = new HitShapeProjection(board, new Vector2(-6, -3),
+            Assert.Throws<ArgumentException>(() => stage = new StageProjection(board, new Vector2(-6, -3),
                 new Vector2(6, -3), backRight, new Vector2(-4, 2), anchor));
             Assert.That((stage.FromWorld(Vector2.zero) - new Vector2(6, 3)).magnitude, Is.LessThan(0.00001f));
         }
@@ -229,7 +286,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test, Description("W40-01")]
         public void MapsAllFourCornersOnAnAsymmetricBoard()
         {
-            var projection = new HitShapeProjection(new Vector2(12, 6), new Vector2(-6, -3),
+            var projection = new StageProjection(new Vector2(12, 6), new Vector2(-6, -3),
                 new Vector2(6, -3), new Vector2(4, 4), new Vector2(-5, 2), new Vector2(6, 3));
             const float epsilon = 0.00001f;
             void Check(Vector2 logical, Vector2 world)
@@ -248,7 +305,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [Description("W40-01")]
         public void ProjectedOutlineAndHandlesRoundTripAtTheSceneFootOrPrefabAnchor(bool prefab)
         {
-            var projection = new HitShapeProjection(new Vector2(12, 6), new Vector2(-6, -3),
+            var projection = new StageProjection(new Vector2(12, 6), new Vector2(-6, -3),
                 new Vector2(6, -3), new Vector2(4, 2), new Vector2(-4, 2), new Vector2(6, 3));
             const float epsilon = 0.00001f;
             Assert.That(projection.ToWorld(new Vector2(6, 3)).magnitude, Is.LessThan(epsilon));
