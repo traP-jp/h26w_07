@@ -233,7 +233,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             public void AssertClosed()
             {
                 Assert.That(Scope == null, Is.True);
-                Assert.That(_worldClosed && _statusClosed && _eventsClosed, Is.True, "旧営業の配信が残っています。");
+                Assert.That(_worldClosed && _statusClosed && _eventsClosed, Is.True,
+                    $"旧営業の配信が残っています。終了済み: World={_worldClosed}, Status={_statusClosed}, Events={_eventsClosed}");
             }
         }
     }
