@@ -401,6 +401,46 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(File.ReadAllText(path), Is.EqualTo(external));
         }
 
+        [Test, Description("W39-01 秒数が decimal への変換で Tick 境界を越える入力を拒否する")]
+        public void SecondsRejectRoundingAcrossTickBoundary()
+        {
+            const string key = "core.dishes[0].timeLimitSec";
+            const string previous = "8.0249999999999999999";
+            var field = root.Q<TextField>(key);
+            var error = root.Q<HelpBox>(key + ".error");
+            long Ticks() => RulesBuilder.Build(ContentStore.Current.Balance.Core, "normal")
+                .Dishes["fried_rice"].TimeLimitTicks;
+
+            field.value = previous;
+            Assert.That(Ticks(), Is.EqualTo(481));
+            field.value = "8.02499999999999999999999999999";
+            Assert.That(field.value, Is.EqualTo(previous));
+            Assert.That(Ticks(), Is.EqualTo(481));
+            Assert.That(error.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(error.text, Does.Contain("正確"));
+
+            field.value = "0008.02500000000000000000000000000";
+            Assert.That(error.style.display.value, Is.EqualTo(DisplayStyle.None));
+            Assert.That(ContentStore.Current.Balance.Core.Dishes[0].TimeLimitSec, Is.EqualTo(8.025m));
+            Assert.That(Ticks(), Is.EqualTo(482));
+        }
+
+        [TestCase("0.00000000000000000000000000001")]
+        [TestCase("1.25000000000000000000000000001")]
+        [Description("W39-02 必要時間の精度が失われても変更一覧に追加しない")]
+        public void SecondsRejectInexactStepDuration(string input)
+        {
+            const string key = "core.dishes[0].steps[0].requiredSec";
+            var field = root.Q<TextField>(key);
+            var original = field.value;
+            field.value = input;
+            Assert.That(field.value, Is.EqualTo(original));
+            Assert.That(ContentStore.AnyDirty, Is.False);
+            Assert.That(root.Q<HelpBox>(key + ".error").style.display.value, Is.EqualTo(DisplayStyle.Flex));
+            field.value = ".500";
+            Assert.That(ContentStore.Current.Balance.Core.Dishes[0].Steps[0].RequiredSec, Is.EqualTo(0.5m));
+        }
+
         [Test, Description("W39-05")]
         public void NewlineOnlyChangeAllowsIndividualSave()
         {

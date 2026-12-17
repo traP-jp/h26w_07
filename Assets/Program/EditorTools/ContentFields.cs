@@ -61,26 +61,38 @@ namespace Hackathon26Win07.EditorTools
         {
             // 秒は decimal のまま編集し、float を経由して Tick 境界をずらさない。
             var field = new TextField(label) { name = key, tooltip = key, isDelayed = true };
-            var error = new HelpBox("秒数を半角数字で入力してください（例 1.25）。元の値に戻しました。",
-                HelpBoxMessageType.Error) { name = key + ".error" };
+            var error = new HelpBox("", HelpBoxMessageType.Error) { name = key + ".error" };
             error.style.display = DisplayStyle.None;
             var culture = System.Globalization.CultureInfo.InvariantCulture;
             field.SetValueWithoutNotify(value.ToString(culture));
             field.RegisterValueChangedCallback(e =>
             {
-                if (decimal.TryParse(e.newValue, System.Globalization.NumberStyles.AllowDecimalPoint, culture, out var seconds))
+                // TryParse が成功しても、有効桁が落ちると Tick の丸め結果が変わる。
+                bool parsed = decimal.TryParse(e.newValue, System.Globalization.NumberStyles.AllowDecimalPoint,
+                    culture, out var seconds);
+                if (parsed && Normalize(e.newValue) == Normalize(seconds.ToString(culture)))
                 {
                     error.style.display = DisplayStyle.None;
                     edit(ContentFiles.Balance, () => set(seconds));
                 }
                 else
                 {
+                    error.text = parsed
+                        ? "秒数を正確に保存できないため、元の値に戻しました。小数の桁数を減らしてください。"
+                        : "秒数を半角数字で入力してください（例 1.25）。元の値に戻しました。";
                     error.style.display = DisplayStyle.Flex;
                     field.SetValueWithoutNotify(e.previousValue);
                 }
             });
             parent.Add(field);
             parent.Add(error);
+
+            static string Normalize(string text)
+            {
+                // 整数部の先頭と小数部の末尾のゼロだけを無視する。
+                text = text.TrimStart('0');
+                return text.Contains(".") ? text.TrimEnd('0').TrimEnd('.') : text;
+            }
         }
 
         public VisualElement Images(VisualsData data)
