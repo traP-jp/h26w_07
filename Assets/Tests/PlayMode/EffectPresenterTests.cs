@@ -268,12 +268,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(clouds[2].transform.localScale.x, Is.EqualTo(scale * 1.55f * 1.5f).Within(0.001f));
             Assert.That(clouds[0].transform.position.x, Is.LessThan(foot.x));
             Assert.That(clouds[4].transform.position.x, Is.GreaterThan(foot.x));
-            view.Advance(0.94f); // 1.22秒
+            view.Advance(0.66f); // 0.94秒
             Assert.That(board.transform.position.x, Is.Not.EqualTo(origin.x));
             Assert.That(board.transform.position.y, Is.EqualTo(origin.y));
-            view.Advance(0.12f); // 1.34秒
+            view.Advance(0.06f); // 1秒
             Assert.That(board.transform.position, Is.EqualTo(origin));
-            view.Advance(0.41f); // 1.75秒
+            view.Advance(0.75f); // 1.75秒
             Assert.That(clouds[2].color.a, Is.InRange(0.1f, 0.9f));
             view.Advance(0.26f);
             Assert.That(board.transform.position, Is.EqualTo(origin));

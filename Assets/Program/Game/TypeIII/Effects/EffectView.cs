@@ -11,7 +11,7 @@ namespace Hackathon26Win07.Game.TypeIII
     {
         const float Duration = 0.45f;
         const float BurntDuration = 2f;
-        const float ShakeDuration = 4f / 3f;
+        const float ShakeDuration = 1f;
         const float DishDuration = 1.5f;
         const float SmokeScale = 1.5f;
         const float FadeDuration = 0.3f;
