@@ -106,6 +106,23 @@ namespace Hackathon26Win07.EditorTools
             bound = data;
             fields.Clear();
             fields.scrollOffset = UnityEngine.Vector2.zero;
+            if (tab == "検証")
+            {
+                if (data != null)
+                {
+                    fields.Add(new Label("編集中の値と参照"));
+                    var issues = ContentValidator.ValidateCatalog(file => file switch
+                    {
+                        ContentFiles.Balance => ContentJson.ToBytes(data.Balance),
+                        ContentFiles.Visuals => ContentJson.ToBytes(data.Visuals),
+                        _ => ContentJson.ToBytes(data.Text)
+                    });
+                    fields.Add(ContentFields.Validation(issues));
+                }
+                fields.Add(new Label("保存済みのファイルと画像"));
+                fields.Add(ContentFields.Validation(ContentValidator.ValidateDirectory(directory)));
+                return;
+            }
             if (data == null) return;
             var editor = new ContentFields((_, change) =>
             {
@@ -116,18 +133,6 @@ namespace Hackathon26Win07.EditorTools
                 case "料理": fields.Add(editor.Cooking(data.Balance)); break;
                 case "画像": fields.Add(editor.Images(data.Visuals)); break;
                 case "文言": fields.Add(editor.Words(data.Text)); break;
-                case "検証":
-                    fields.Add(new Label("編集中の値と参照"));
-                    var issues = ContentValidator.ValidateCatalog(file => file switch
-                    {
-                        ContentFiles.Balance => ContentJson.ToBytes(data.Balance),
-                        ContentFiles.Visuals => ContentJson.ToBytes(data.Visuals),
-                        _ => ContentJson.ToBytes(data.Text)
-                    });
-                    fields.Add(ContentFields.Validation(issues));
-                    fields.Add(new Label("保存済みのファイルと画像"));
-                    fields.Add(ContentFields.Validation(ContentValidator.ValidateDirectory(directory)));
-                    break;
             }
         }
 

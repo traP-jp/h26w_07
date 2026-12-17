@@ -189,10 +189,40 @@ namespace Hackathon26Win07.Tests.EditMode
                 box.messageType == HelpBoxMessageType.Error && box.text.Contains("kitchen.pot")), Is.True);
         }
 
+        [TestCase("syntax")]
+        [TestCase("missing-file")]
+        [Description("W39-03 読み込みに失敗しても保存済みのファイルを検証できる")]
+        public void ValidationShowsDiskErrorsUntilReloadSucceeds(string code)
+        {
+            var path = PathOf(ContentFiles.Balance);
+            var original = File.ReadAllBytes(path);
+            if (code == "syntax") File.WriteAllText(path, "{");
+            else File.Delete(path);
+            ContentStore.Reload();
+            Assert.That(ContentStore.Current, Is.Null);
+            Click("検証");
+            bool HasLabel(string text) => root.Query<Label>().ToList().Any(label => label.text == text);
+            Assert.That(HasLabel("編集中の値と参照"), Is.False);
+            Assert.That(HasLabel("保存済みのファイルと画像"), Is.True);
+            Assert.That(root.Q<ScrollView>().Query<HelpBox>().ToList().Any(box =>
+                box.messageType == HelpBoxMessageType.Error && box.text.Contains(ContentFiles.Balance)
+                && box.text.Contains($"[{code}]")), Is.True);
+
+            File.WriteAllBytes(path, original);
+            ContentStore.Reload();
+            Assert.That(HasLabel("編集中の値と参照"), Is.True);
+            Assert.That(HasLabel("保存済みのファイルと画像"), Is.True);
+            Assert.That(root.Query<HelpBox>().ToList().Any(box => box.text.Contains($"[{code}]")), Is.False);
+            Click("料理");
+            Assert.That(root.Q<FloatField>("core.heatLevels.mid.minTemp"), Is.Not.Null);
+        }
+
         [TestCase(1e29f)]
         [TestCase(-1e30f)]
         [TestCase(float.MaxValue)]
         [TestCase(1e-30f)]
+        [TestCase(1.4e-28f)]
+        [TestCase(-1.4e-28f)]
         [TestCase(float.PositiveInfinity)]
         [TestCase(float.NaN)]
         [Description("W39-02")]
@@ -230,8 +260,14 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(pivot.value, Is.EqualTo(before));
             pivot.value = new Vector2(0.25f, 1e30f);
             Assert.That(pivot.value, Is.EqualTo(before));
+            pivot.value = new Vector2(1.4e-28f, 0.25f);
+            Assert.That(pivot.value, Is.EqualTo(before));
+            pivot.value = new Vector2(0.25f, -1.4e-28f);
+            Assert.That(pivot.value, Is.EqualTo(before));
             Assert.That(ContentStore.AnyDirty, Is.False);
             var scale = root.Q<FloatField>("kitchen.pot.scale");
+            scale.value = 1e-28f;
+            Assert.That(ContentStore.Current.Visuals.Kitchen["pot"].Scale, Is.EqualTo(1e-28f));
             scale.value = 1e28f;
             Assert.That(ContentStore.Current.Visuals.Kitchen["pot"].Scale, Is.EqualTo(1e28f));
             Assert.That(ContentStore.PendingChanges.Count, Is.EqualTo(1));

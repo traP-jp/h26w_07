@@ -162,12 +162,12 @@ namespace Hackathon26Win07.EditorTools
             return member[0] == '[' ? prefix + member : prefix + "." + member;
         }
 
-        // 変更一覧は JSON の小数を decimal として読み直す。変換できない値は Undo 記録前に除く。
+        // 変更一覧は JSON の小数を decimal として読み直す。丸めで値が変わる入力も Undo 記録前に除く。
         static bool CanReadNumber(float value)
         {
             var culture = System.Globalization.CultureInfo.InvariantCulture;
             return decimal.TryParse(value.ToString("R", culture), System.Globalization.NumberStyles.Float,
-                culture, out var number) && (value == 0 || number != 0);
+                culture, out var number) && (float)number == value;
         }
 
         void Add<T>(VisualElement parent, string file, string key, BaseField<T> field, T current, Action<T> set)
@@ -185,7 +185,7 @@ namespace Hackathon26Win07.EditorTools
                     field.SetValueWithoutNotify(e.previousValue);
                     if (error == null)
                     {
-                        error = new HelpBox("保存できる数値の範囲を超えたため、元の値に戻しました。",
+                        error = new HelpBox("入力した数値を正確に保存できないため、元の値に戻しました。",
                             HelpBoxMessageType.Error) { name = key + ".error" };
                         parent.Insert(parent.IndexOf(field) + 1, error);
                     }
