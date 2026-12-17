@@ -256,10 +256,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
-        public void 工程変更は火力を指示しない()
+        public void 工程変更は盤面にカードを出さず完了音を一度鳴らす()
         {
-            source.Requests.OnNext(new EffectRequest(EffectKind.StepAdvanced, 1, null, null, null, dish, stepIndex: 1));
-            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.MenuCard));
+            Publish(new StepAdvanced(1, dish, 1));
+            Assert.That(Active, Is.Empty);
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.StepAdvanced }));
         }
 
         [Test]
