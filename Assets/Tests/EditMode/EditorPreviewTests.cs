@@ -739,6 +739,8 @@ namespace Hackathon26Win07.Tests.EditMode
             EditorPreview.Refresh();
             EditorPreview.Refresh();
 
+            Assert.That(keep.transform.parent, Is.EqualTo(group.transform), "保存を待たず更新で退避する");
+            Assert.That(original != null && copy == null, Is.True);
             var path = $"{folder}/keep.unity";
             var prefab = $"{folder}/keep.prefab";
             Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
@@ -748,7 +750,6 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(File.ReadAllText(path), Does.Contain("m_Name: KeepDecoration"));
             Assert.That(keep.transform.parent, Is.EqualTo(group.transform));
             Assert.That(Vector3.Distance(keep.transform.position, position), Is.LessThan(Tolerance));
-            Assert.That(original != null && copy == null, Is.True);
             Assert.That(stale, Is.True);
             Assert.That(EditorPreview.IsStale(), Is.False);
 
@@ -769,16 +770,20 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Vector3.Distance(saved.position, position), Is.LessThan(Tolerance));
         }
 
-        [TestCase(HideFlags.None)]
-        [TestCase(HideFlags.DontSave | HideFlags.NotEditable)]
+        [TestCase(HideFlags.None, "ManualGroup")]
+        [TestCase(HideFlags.DontSave | HideFlags.NotEditable, "ManualGroup")]
+        [TestCase(HideFlags.DontSave | HideFlags.NotEditable, "")]
+        [TestCase(HideFlags.DontSave | HideFlags.NotEditable, EntityView.VisualName)]
         [Description("B14-43")]
-        public void 複製直後のシーン保存でも生成物だけを除く(HideFlags flags)
+        public void 複製直後のシーン保存でも生成物だけを除く(HideFlags flags, string parent)
         {
             var view = Place(GameSlotIds.Pot, Vector2.zero);
             var group = Create("ManualGroup");
             group.transform.SetParent(view.transform, false);
             EditorPreview.Refresh();
-            var copy = Object.Instantiate(view.transform.Find(EntityView.ShadowName).gameObject, group.transform);
+            var target = parent == "" ? view.transform : view.transform.Find(parent);
+            var original = view.transform.Find(EntityView.ShadowName);
+            var copy = Object.Instantiate(original.gameObject, target);
             copy.hideFlags = flags;
             var keep = Create("KeepDecoration");
             keep.transform.SetParent(copy.transform, false);
@@ -787,7 +792,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
             AssertNotSaved(path);
             Assert.That(File.ReadAllText(path), Does.Contain("m_Name: KeepDecoration"));
-            Assert.That(keep.transform.parent, Is.EqualTo(group.transform));
+            Assert.That(keep.transform.parent, Is.EqualTo(parent == "ManualGroup" ? group.transform : view.transform));
+            Assert.That(original != null && copy == null, Is.True);
             Assert.That(view.HasPreviewParts, Is.True);
         }
 

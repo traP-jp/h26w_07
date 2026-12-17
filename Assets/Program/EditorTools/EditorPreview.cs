@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
@@ -209,13 +210,22 @@ namespace Hackathon26Win07.EditorTools
             }
         }
 
-        static bool HasOwner(PreviewPart part)
+        // 名前やフラグ、親まで同じ複製もある。生成時の部品と親の組だけを正規の絵として扱う。
+        // 破棄された部品をこの記録のために残さない。
+        static readonly ConditionalWeakTable<PreviewPart, Transform> Owners = new();
+
+        static bool HasOwner(PreviewPart part) =>
+            Owners.TryGetValue(part, out var parent) && parent != null && part.transform.parent == parent;
+
+        static void RememberParts(Transform parent)
         {
-            var parent = part.transform.parent;
-            if (parent == null) return false;
-            if (part.IsPort) return parent.TryGetComponent<StageLayout>(out _);
-            // 絵の中身は生成物の親とまとめて扱う。View 直下の余分な絵は HasAllParts で検出する。
-            return parent.TryGetComponent<PreviewPart>(out _) || parent.TryGetComponent<EntityView>(out _);
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                var child = parent.GetChild(i);
+                if (!child.TryGetComponent<PreviewPart>(out var part) || part.IsPort) continue;
+                Owners.Add(part, parent);
+                RememberParts(child);
+            }
         }
 
         static List<EntityView> CollectViews()
@@ -295,7 +305,8 @@ namespace Hackathon26Win07.EditorTools
         static void Show(EntityView view, Shown shown)
         {
             // 片方だけ残っていると EntityView が作り直せないので、そろえて作り直させる
-            if (!HasAllParts(view)) RemoveChildren(view.transform);
+            bool rebuild = !HasAllParts(view);
+            if (rebuild) RemoveChildren(view.transform);
             var slotId = view.SlotId;
             var layer = SortingLayers.ForSlot(slotId);
             if (catalog.Slots.TryGetValue(slotId, out var slot))
@@ -308,6 +319,7 @@ namespace Hackathon26Win07.EditorTools
                 Warn(Warned, $"{view.name}: visuals.json にスロット {slotId} がありません");
                 view.Show(new EntityVisual(null, 1f, Vector2.zero, 0f, layer));
             }
+            if (rebuild) RememberParts(view.transform);
             shown.Transform = view.transform;
             shown.SlotId = slotId;
             shown.Placed = false;
@@ -324,8 +336,10 @@ namespace Hackathon26Win07.EditorTools
             for (int i = 0; i < ports.Length; i++)
             {
                 var instance = EditorUtility.CreateGameObjectWithHideFlags(PortPrefix + i, PreviewFlags, typeof(EntityView));
-                instance.AddComponent<PreviewPart>().IsPort = true;
+                var part = instance.AddComponent<PreviewPart>();
+                part.IsPort = true;
                 instance.transform.SetParent(layout.transform, false);
+                Owners.Add(part, layout.transform);
                 ports[i] = instance.GetComponent<EntityView>();
                 ports[i].SlotId = GameSlotIds.Port;
                 Show(ports[i], new Shown { Layout = layout, PortIndex = i });
