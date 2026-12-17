@@ -716,12 +716,13 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(EditorPreview.IsStale(), Is.False);
         }
 
-        [TestCase(EntityView.VisualName, true)]
-        [TestCase(EntityView.ShadowName, true)]
-        [TestCase(EntityView.VisualName, false)]
-        [TestCase(EntityView.ShadowName, false)]
+        [TestCase(EntityView.VisualName, true, false)]
+        [TestCase(EntityView.ShadowName, true, false)]
+        [TestCase(EntityView.VisualName, false, false)]
+        [TestCase(EntityView.ShadowName, false, false)]
+        [TestCase(EntityView.ShadowName, true, true)]
         [Description("B14-42")]
-        public void 更新で複製の子を退避してからPrefabを直接保存する(string name, bool keepFlags)
+        public void 更新で複製の子を退避してからPrefabを直接保存する(string name, bool keepFlags, bool nested)
         {
             var view = Place(GameSlotIds.Pot, Vector2.zero);
             var group = Create("ManualGroup");
@@ -735,6 +736,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var copy = GameObjectUtility.DuplicateGameObject(original.gameObject);
             Assert.That(copy.hideFlags & HideFlags.DontSaveInEditor, Is.EqualTo(HideFlags.DontSaveInEditor));
             if (!keepFlags) copy.hideFlags = HideFlags.None;
+            if (nested) group.transform.SetParent(view.transform.Find(EntityView.VisualName), true);
             copy.transform.SetParent(group.transform, true);
             keep.transform.SetParent(copy.transform, true);
 
@@ -760,17 +762,16 @@ namespace Hackathon26Win07.Tests.EditMode
             bool onlyScene = SceneManager.sceneCount == 1;
             if (!onlyScene) CloseScene();
             scene = EditorSceneManager.OpenScene(path, onlyScene ? OpenSceneMode.Single : OpenSceneMode.Additive);
-            var saved = scene.GetRootGameObjects().Single().transform.Find("ManualGroup/KeepDecoration");
-            Assert.That(saved, Is.Not.Null);
-            Assert.That(Vector3.Distance(saved.position, position), Is.LessThan(Tolerance));
+            AssertSingleDecoration(scene.GetRootGameObjects().Single(), position);
         }
 
-        [TestCase(EntityView.VisualName, true)]
-        [TestCase(EntityView.ShadowName, true)]
-        [TestCase(EntityView.VisualName, false)]
-        [TestCase(EntityView.ShadowName, false)]
+        [TestCase(EntityView.VisualName, true, false)]
+        [TestCase(EntityView.ShadowName, true, false)]
+        [TestCase(EntityView.VisualName, false, false)]
+        [TestCase(EntityView.ShadowName, false, false)]
+        [TestCase(EntityView.ShadowName, true, true)]
         [Description("B14-45")]
-        public void 複製直後のPrefabStage保存でも生成物だけを除く(string name, bool keepFlags)
+        public void 複製直後のPrefabStage保存でも生成物だけを除く(string name, bool keepFlags, bool nested)
         {
             var view = Place(GameSlotIds.Pot, Vector2.zero);
             var path = $"{folder}/immediate.prefab";
@@ -788,7 +789,9 @@ namespace Hackathon26Win07.Tests.EditMode
                 keep.SetParent(group, false);
                 keep.position = position;
                 var copy = GameObjectUtility.DuplicateGameObject(root.Find(name).gameObject);
+                Assert.That(copy.hideFlags & HideFlags.DontSaveInEditor, Is.EqualTo(HideFlags.DontSaveInEditor));
                 if (!keepFlags) copy.hideFlags = HideFlags.None;
+                if (nested) group.SetParent(root.Find(EntityView.VisualName), true);
                 copy.transform.SetParent(group, true);
                 keep.SetParent(copy.transform, true);
 
@@ -814,15 +817,47 @@ namespace Hackathon26Win07.Tests.EditMode
             var root = PrefabUtility.LoadPrefabContents(path);
             try
             {
-                var saved = root.transform.Find("ManualGroup/KeepDecoration");
-                Assert.That(saved, Is.Not.Null);
-                Assert.That(root.GetComponentsInChildren<Transform>(true).Count(t => t.name == "KeepDecoration"), Is.EqualTo(1));
-                Assert.That(Vector3.Distance(saved.position, position), Is.LessThan(Tolerance));
+                AssertSingleDecoration(root, position);
             }
             finally
             {
                 PrefabUtility.UnloadPrefabContents(root);
             }
+        }
+
+        static void AssertSingleDecoration(GameObject root, Vector3 position)
+        {
+            var saved = root.transform.Find("ManualGroup/KeepDecoration");
+            Assert.That(saved, Is.Not.Null);
+            var children = root.GetComponentsInChildren<Transform>(true);
+            Assert.That(children.Count(t => t.name == "ManualGroup"), Is.EqualTo(1));
+            Assert.That(children.Count(t => t.name == "KeepDecoration"), Is.EqualTo(1));
+            Assert.That(Vector3.Distance(saved.position, position), Is.LessThan(Tolerance));
+        }
+
+        [Test, Description("B14-46")]
+        public void 正規の絵の下の手配置グループを複製の子と一緒に即時保存する()
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            EditorPreview.Refresh();
+            var group = Create("ManualGroup").transform;
+            group.SetParent(view.transform.Find(EntityView.VisualName), true);
+            var copy = GameObjectUtility.DuplicateGameObject(view.transform.Find(EntityView.ShadowName).gameObject);
+            copy.transform.SetParent(group, true);
+            var keep = Create("KeepDecoration").transform;
+            keep.SetParent(copy.transform, true);
+            var position = new Vector3(1f, 2f, 0f);
+            keep.position = position;
+
+            var path = $"{folder}/nested.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            AssertNotSaved(path);
+            Assert.That(group.parent, Is.EqualTo(view.transform));
+            Assert.That(keep.parent, Is.EqualTo(group));
+            bool onlyScene = SceneManager.sceneCount == 1;
+            if (!onlyScene) CloseScene();
+            scene = EditorSceneManager.OpenScene(path, onlyScene ? OpenSceneMode.Single : OpenSceneMode.Additive);
+            AssertSingleDecoration(scene.GetRootGameObjects().Single(), position);
         }
 
         [TestCase(EntityView.VisualName, HideFlags.None, "ManualGroup")]

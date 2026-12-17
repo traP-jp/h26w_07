@@ -521,12 +521,24 @@ namespace Hackathon26Win07.EditorTools
             }
         }
 
+        static Transform ManualParent(Transform child)
+        {
+            var parent = child.parent;
+            while (parent != null && parent.TryGetComponent<PreviewPart>(out _))
+                parent = parent.parent;
+            return parent;
+        }
+
         static void DestroyGenerated(Transform root)
         {
-            // 複製の下に手配置の子が入っていたら、生成物だけを消し、手配置の枝はワールド位置を保って残す。
-            var destination = root.parent;
-            while (destination != null && destination.TryGetComponent<PreviewPart>(out _))
-                destination = destination.parent;
+            // 手配置のグループ自体が正規の絵の下にあると、子を戻しても枝ごと保存から外れる。
+            // 生成物との境界だけをつなぎ直し、手配置どうしの親子関係とワールド位置を保つ。
+            var destination = ManualParent(root);
+            for (var branch = destination; branch != null; branch = branch.parent)
+            {
+                var parent = ManualParent(branch);
+                if (parent != branch.parent) branch.SetParent(parent, worldPositionStays: true);
+            }
             PreserveManualChildren(root, destination);
             Object.DestroyImmediate(root.gameObject);
         }
