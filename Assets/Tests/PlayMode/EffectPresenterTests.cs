@@ -123,8 +123,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var shape = HitShape.Circle(0.3f);
             var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
-            using var boardPresenter = new BoardPresenter(source, board, content.Catalog, services, shapes);
-            boardPresenter.Initialize();
+            // 盤面と演出で同じ入力元を使い、営業状態の購読も本番と同様に解決する。
+            presenter.Dispose();
+            using var scope = BuildScope(shapes);
             var warning = new BoardItem(Point, GameSlotIds.Warning, opacity: 0.5f);
             source.SetHazards(new HazardDisplay(7, HazardKinds.Oil, warning));
             var original = Active.Single(entity => entity.SlotId == GameSlotIds.Warning);
@@ -184,7 +185,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + id, "-" + id, "+" + id, "-" + id }));
         }
 
-        LifetimeScope BuildScope() => LifetimeScope.Create(builder =>
+        LifetimeScope BuildScope(HitShapeSet shapes = null) => LifetimeScope.Create(builder =>
         {
             builder.RegisterInstance<IEffectHandler>(source);
             builder.RegisterInstance<IGameStatusReader>(source);
@@ -193,6 +194,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             builder.RegisterInstance<ISpriteResolver>(services);
             builder.RegisterInstance(content.Catalog);
             builder.RegisterInstance(board);
+            if (shapes != null)
+            {
+                builder.RegisterInstance(shapes);
+                builder.RegisterEntryPoint<BoardPresenter>();
+            }
             builder.RegisterEffects();
         });
 
