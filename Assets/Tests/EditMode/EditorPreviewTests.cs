@@ -527,20 +527,22 @@ namespace Hackathon26Win07.Tests.EditMode
             Undo.IncrementCurrentGroup();
             EditorPreview.Refresh();
             AssertPicking(4, "口数変更後");
+            // 口の作り直しで予約された更新を先に消化する。
+            yield return null;
+            yield return null;
 
             Undo.PerformUndo();
             AssertPicking(4, "Undo 直後");
             Assert.That(layout.Ports.Count, Is.EqualTo(6));
-            // バッチモードでは Scene ビューの再描画が来ないため、OnSceneGUI と同じ遅延更新を予約する。
-            if (EditorPreview.IsStale()) EditorPreview.Schedule();
             var deadline = After(MaxWaitSeconds);
             while (EditorPreview.PortsOf(layout).Count != 6 && Before(deadline)) yield return null;
             AssertPicking(6, "Undo の次の更新後");
+            yield return null;
+            yield return null;
 
             Undo.PerformRedo();
             AssertPicking(6, "Redo 直後");
             Assert.That(layout.Ports.Count, Is.EqualTo(4));
-            if (EditorPreview.IsStale()) EditorPreview.Schedule();
             deadline = After(MaxWaitSeconds);
             while (EditorPreview.PortsOf(layout).Count != 4 && Before(deadline)) yield return null;
             AssertPicking(4, "Redo の次の更新後");
@@ -636,9 +638,132 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Art(view).sprite.name, Is.EqualTo(GameSlotIds.Pot));
         }
 
+        [TestCase(EntityView.VisualName)]
+        [TestCase(EntityView.ShadowName)]
+        [Description("B14-39")]
+        public void 絵だけを複製しても手配置の同名の子は残り複製は保存されない(string name)
+        {
+            var view = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+            var copy = Object.Instantiate(view.transform.Find(name).gameObject, view.transform);
+            copy.name = name + " (1)";
+            copy.hideFlags = HideFlags.None;
+            var manual = Create(name);
+            manual.transform.SetParent(view.transform, false);
+
+            var nested = Create("ManualDecoration");
+            nested.transform.SetParent(copy.GetComponentsInChildren<Transform>(true).Last(), false);
+            var position = nested.transform.position;
+
+            bool stale = EditorPreview.IsStale();
+            EditorPreview.Refresh();
+
+            Assert.That(manual != null, Is.True);
+            Assert.That(manual.hideFlags, Is.EqualTo(HideFlags.None));
+            Assert.That(view.HasPreviewParts, Is.True);
+            Assert.That(EditorPreview.IsStale(), Is.False);
+            var path = $"{folder}/duplicate.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            var text = File.ReadAllText(path);
+            Assert.That(text, Does.Contain("m_Name: " + name));
+            Assert.That(text, Does.Not.Contain(name + " (1)"));
+            Assert.That(stale, Is.True);
+            Assert.That(copy == null, Is.True);
+            Assert.That(nested != null, Is.True);
+            Assert.That(nested.transform.parent, Is.EqualTo(view.transform));
+            Assert.That(Vector3.Distance(nested.transform.position, position), Is.LessThan(Tolerance));
+            Assert.That(text, Does.Contain("m_Name: ManualDecoration"));
+
+            var asset = PrefabUtility.SaveAsPrefabAsset(view.gameObject, $"{folder}/duplicate.prefab");
+            Assert.That(asset.transform.Find("ManualDecoration"), Is.Not.Null);
+            Assert.That(asset.transform.Find(name), Is.Not.Null);
+            Assert.That(asset.GetComponentsInChildren<PreviewPart>(true), Is.Empty);
+            bool onlyScene = SceneManager.sceneCount == 1;
+            if (!onlyScene) CloseScene();
+            scene = EditorSceneManager.OpenScene(path, onlyScene ? OpenSceneMode.Single : OpenSceneMode.Additive);
+            Assert.That(scene.GetRootGameObjects().Single().transform.Find("ManualDecoration"), Is.Not.Null);
+        }
+
+        [TestCase(EntityView.ShadowName)]
+        [TestCase(EntityView.VisualName)]
+        [Description("B14-39")]
+        public void 手配置の枝に複製した絵もシーンとPrefabに残さない(string name)
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            var manual = Create("Manual");
+            manual.transform.SetParent(view.transform, false);
+            EditorPreview.Refresh();
+            var original = view.transform.Find(name);
+            var copy = Object.Instantiate(original.gameObject, manual.transform);
+            copy.name = name + "Orphan";
+            copy.hideFlags = HideFlags.None;
+            var child = Create("Decoration");
+            child.transform.SetParent(copy.transform, false);
+
+            bool stale = EditorPreview.IsStale();
+            EditorPreview.Refresh();
+
+            var path = $"{folder}/manual-branch.unity";
+            var prefab = $"{folder}/manual-branch.prefab";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            var asset = PrefabUtility.SaveAsPrefabAsset(view.gameObject, prefab);
+            AssertNotSaved(path);
+            AssertNotSaved(prefab);
+            Assert.That(asset.transform.Find("Manual/Decoration"), Is.Not.Null);
+            Assert.That(child.transform.parent, Is.EqualTo(manual.transform));
+            Assert.That(original != null && copy == null, Is.True);
+            Assert.That(stale, Is.True);
+            Assert.That(EditorPreview.IsStale(), Is.False);
+        }
+
+        [Test, Description("B14-40")]
+        public void 口と同じ接頭辞の手配置Viewにも絵が付きスロット変更に追従する()
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            view.name = "__portGuide";
+            EditorPreview.Refresh();
+            Assert.That(view.HasPreviewParts, Is.True);
+            view.SlotId = "";
+            EditorPreview.Refresh();
+            Assert.That(view.HasPreviewParts, Is.False);
+            Assert.That(view != null, Is.True);
+        }
+
+        [Test, Description("B14-41")]
+        public void 同じ物体にViewが二つあっても再生成を繰り返さない()
+        {
+            var view = Create("B14_multiple").AddComponent<EntityView>();
+            view.SlotId = GameSlotIds.Pot;
+            var second = view.gameObject.AddComponent<EntityView>();
+            second.SlotId = GameSlotIds.Port;
+            EditorPreview.Refresh();
+            Assert.That(EditorPreview.IsStale(), Is.False);
+            var visual = Visual(view);
+            Assert.That(visual, Is.Not.Null);
+            EditorPreview.Refresh();
+            Assert.That(Visual(view), Is.SameAs(visual));
+
+            second.SlotId = "";
+            Assert.That(UnityEditorInternal.ComponentUtility.MoveComponentUp(second), Is.True);
+            Assert.That(view.GetComponent<EntityView>(), Is.SameAs(second));
+            EditorPreview.Refresh();
+            Assert.That(view.HasPreviewParts, Is.False);
+            Assert.That(EditorPreview.IsStale(), Is.False);
+            Assert.That(UnityEditorInternal.ComponentUtility.MoveComponentUp(view), Is.True);
+            second.SlotId = GameSlotIds.Port;
+            EditorPreview.Refresh();
+            Assert.That(view.HasPreviewParts, Is.True);
+            Object.DestroyImmediate(view);
+            EditorPreview.Refresh();
+            Assert.That(second.HasPreviewParts, Is.True);
+            Assert.That(EditorPreview.IsStale(), Is.False);
+        }
+
         // 複製で DontSave が落ちても、手動の子に影響を与えずにプレビューを復旧する
-        [Test, Description("B14-32")]
-        public void 複製で目印が落ちた子にも保存除けの目印を付け直す()
+        [TestCase(false)]
+        [TestCase(true)]
+        [Description("B14-32")]
+        public void 複製で目印が落ちた子にも保存除けの目印を付け直す(bool clearSlot)
         {
             var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
             EditorPreview.Refresh();
@@ -651,9 +776,12 @@ namespace Hackathon26Win07.Tests.EditMode
                 EntityView.VisualName, EntityView.ArtName, EntityView.ContentName, EntityView.ShadowName
             }), "前提: 複製に画像と影の子が付いてくる");
             foreach (var child in children) child.gameObject.hideFlags = HideFlags.None;
+            if (clearSlot) copy.GetComponent<EntityView>().SlotId = "";
 
             EditorPreview.Refresh();
 
+            Assert.That(copy.transform.childCount, Is.EqualTo(clearSlot ? 0 : 2));
+            Assert.That(EditorPreview.IsStale(), Is.False);
             const HideFlags flags = HideFlags.DontSave | HideFlags.NotEditable;
             foreach (var child in copy.GetComponentsInChildren<Transform>(true).Where(t => t != copy.transform))
                 Assert.That(child.gameObject.hideFlags & flags, Is.EqualTo(flags), child.name);
@@ -761,6 +889,13 @@ namespace Hackathon26Win07.Tests.EditMode
                 EditorPreview.Refresh();
                 Assert.That(Children(root.transform, "__").Count, Is.EqualTo(2));
 
+                var manual = new GameObject("Manual");
+                manual.transform.SetParent(root.transform, false);
+                manual.SetActive(false);
+                var shadow = Object.Instantiate(root.transform.Find(EntityView.ShadowName).gameObject, manual.transform);
+                shadow.hideFlags = HideFlags.None;
+                EditorPreview.Refresh();
+                Assert.That(shadow == null && manual != null, Is.True);
                 root.GetComponent<HitShapeAuthoring>().Shape = new HitShapeData { type = HitShapeType.Circle, radius = 0.75f };
                 Assert.That(PrefabUtility.SaveAsPrefabAsset(root, path), Is.Not.Null);
                 Assert.That(File.ReadAllText(path), Does.Contain("radius: 0.75"), "編集した内容は保存される");
