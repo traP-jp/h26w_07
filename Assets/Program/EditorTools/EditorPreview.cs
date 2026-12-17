@@ -100,7 +100,7 @@ namespace Hackathon26Win07.EditorTools
                 if (!all && !NeedsShow(view)) continue;
                 if (string.IsNullOrEmpty(view.SlotId))
                 {
-                    if (!ShownViews.Remove(view)) continue;
+                    ShownViews.Remove(view);
                     RemoveChildren(view.transform);
                 }
                 else
@@ -172,7 +172,7 @@ namespace Hackathon26Win07.EditorTools
         }
 
         internal static bool IsStale() =>
-            ShownViews.Any(pair => pair.Key == null) || Ports.Any(pair => pair.Key == null) ||
+            ShownViews.Keys.Any(IsObsolete) || Ports.Any(pair => pair.Key == null) ||
             CollectViews().Any(NeedsShow) || CollectLayouts().Any(layout => !HasAllPorts(layout));
 
         // Edit モードには DI のコンテナが無いので、開いているシーンから集める（13.1）。Prefab Mode の中は別に集める
@@ -197,7 +197,8 @@ namespace Hackathon26Win07.EditorTools
         static bool NeedsShow(EntityView view)
         {
             bool known = ShownViews.TryGetValue(view, out var shown);
-            if (string.IsNullOrEmpty(view.SlotId)) return known;
+            if (string.IsNullOrEmpty(view.SlotId))
+                return known || !HasExpectedChildren(view.transform, 0, ports: false);
             return !known || shown.SlotId != view.SlotId || !HasAllParts(view);
         }
 
@@ -305,8 +306,8 @@ namespace Hackathon26Win07.EditorTools
         }
 
         // Unity 6000.3.18f1 の DisablePicking は SceneVisibilityState を Undo に記録する。
-        // Unity 更新時は内部型名と B14-36 を確認する。口の自動再生成が
         // 直前の編集の Undo・Redo を妨げないように、この呼び出し中の表示設定だけを除く。
+        // Unity 更新時は内部型名と B14-36 を確認する。
         static void DisablePicking(EntityView[] ports)
         {
             if (ports.Length == 0) return;
@@ -333,7 +334,7 @@ namespace Hackathon26Win07.EditorTools
             foreach (var port in ports)
             {
                 ShownViews.Remove(port);
-                if (port != null) Object.DestroyImmediate(port.gameObject);
+                if (port != null) DestroyGenerated(port.transform);
             }
         }
 
@@ -409,12 +410,15 @@ namespace Hackathon26Win07.EditorTools
             return true;
         }
 
+        // 部品の並べ替えで先頭でなくなった View も、表示の担当から外す。
+        static bool IsObsolete(EntityView view) => view == null || view.GetComponent<EntityView>() != view;
+
         // 消えた View と StageLayout の分を片付ける。部品だけが消えたときは、絵が残っている
         static bool Prune()
         {
             var layouts = Ports.Keys.Where(layout => layout == null).ToList();
             foreach (var layout in layouts) RemovePorts(layout);
-            var views = ShownViews.Keys.Where(view => view == null).ToList();
+            var views = ShownViews.Keys.Where(IsObsolete).ToList();
             foreach (var view in views) Forget(view);
             return layouts.Count > 0 || views.Count > 0;
         }
@@ -445,7 +449,26 @@ namespace Hackathon26Win07.EditorTools
             {
                 var child = target.GetChild(i);
                 if (child.TryGetComponent<PreviewPart>(out var part) && part.IsPort == portsOnly)
-                    Object.DestroyImmediate(child.gameObject);
+                    DestroyGenerated(child);
+            }
+        }
+
+        static void DestroyGenerated(Transform root)
+        {
+            // 複製の下に手配置の子が入っていたら、生成物だけを消し、手配置の枝はワールド位置を保って残す。
+            PreserveManualChildren(root, root.parent);
+            Object.DestroyImmediate(root.gameObject);
+        }
+
+        static void PreserveManualChildren(Transform generated, Transform destination)
+        {
+            for (int i = generated.childCount - 1; i >= 0; i--)
+            {
+                var child = generated.GetChild(i);
+                if (child.TryGetComponent<PreviewPart>(out _))
+                    PreserveManualChildren(child, destination);
+                else
+                    child.SetParent(destination, worldPositionStays: true);
             }
         }
 
