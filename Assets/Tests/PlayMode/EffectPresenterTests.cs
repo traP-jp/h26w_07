@@ -25,9 +25,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             public readonly Subject<EffectRequest> Requests = new Subject<EffectRequest>();
             public readonly ReactiveProperty<bool> Heating = new ReactiveProperty<bool>();
             public readonly ReactiveProperty<GameStatus> State = new ReactiveProperty<GameStatus>(GameStatus.Running);
-            readonly ReactiveProperty<BoardDisplay> board = new ReactiveProperty<BoardDisplay>(new BoardDisplay(
-                new BoardItem(new Vec2(5, 3), GameSlotIds.Pot), null, default, false, null,
-                new[] { new PortDisplay(new Vec2(0, 1), true) }, Array.Empty<HazardDisplay>()));
+            readonly ReactiveProperty<BoardDisplay> board = new ReactiveProperty<BoardDisplay>(Display());
+
+            static BoardDisplay Display(params HazardDisplay[] hazards) => new BoardDisplay(
+                new BoardItem(new Vec2(5, 3), GameSlotIds.Pot), null,
+                new BoardItem(new Vec2(4, 3), GameSlotIds.Fire(1)), false, null,
+                new[] { new PortDisplay(new Vec2(0, 1), true) }, hazards);
+
+            public void SetHazards(params HazardDisplay[] hazards) => board.Value = Display(hazards);
+
             public Observable<EffectRequest> Effects => Requests;
             public ReadOnlyReactiveProperty<bool> CookingLoop => Heating;
             public ReadOnlyReactiveProperty<GameStatus> Status => State;
@@ -113,6 +119,30 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W18_皿終了で盤面から消えた落下予告を同じTickの演出が再生成しない()
+        {
+            var shape = HitShape.Circle(0.3f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            // 盤面と演出で同じ入力元を使い、営業状態の購読も本番と同様に解決する。
+            presenter.Dispose();
+            using var scope = BuildScope(shapes);
+            var warning = new BoardItem(Point, GameSlotIds.Warning, opacity: 0.5f);
+            source.SetHazards(new HazardDisplay(7, HazardKinds.Oil, warning));
+            var original = Active.Single(entity => entity.SlotId == GameSlotIds.Warning);
+            Assert.That(original.name, Is.EqualTo("hazard.7"));
+
+            // GameOutput と同じ順序で、皿終了後の盤面を先に、同じ Tick の事象を後に渡す。
+            source.SetHazards();
+            Publish(new FallingWarned(1, 7, HazardKinds.Oil, Point));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.FallingWarned }));
+            Assert.That(Active.Any(entity => entity != original && entity.SlotId == GameSlotIds.Warning), Is.False);
+            yield return null; // BoardView.Release の Destroy を待つ。
+            Assert.That(original == null, Is.True);
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.Warning), Is.False);
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.Pot), Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator W18_01_消滅後の焼却は事象の位置に一度だけ出る()
         {
             source.Requests.OnNext(new EffectRequest(EffectKind.BugBurned, 1, 99, Point, "test.se"));
@@ -155,7 +185,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + id, "-" + id, "+" + id, "-" + id }));
         }
 
-        LifetimeScope BuildScope() => LifetimeScope.Create(builder =>
+        LifetimeScope BuildScope(HitShapeSet shapes = null) => LifetimeScope.Create(builder =>
         {
             builder.RegisterInstance<IEffectHandler>(source);
             builder.RegisterInstance<IGameStatusReader>(source);
@@ -164,6 +194,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             builder.RegisterInstance<ISpriteResolver>(services);
             builder.RegisterInstance(content.Catalog);
             builder.RegisterInstance(board);
+            if (shapes != null)
+            {
+                builder.RegisterInstance(shapes);
+                builder.RegisterEntryPoint<BoardPresenter>();
+            }
             builder.RegisterEffects();
         });
 
