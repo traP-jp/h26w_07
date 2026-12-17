@@ -1,8 +1,11 @@
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.Session;
 using Hackathon26Win07.Game.TypeI;
 using NUnit.Framework;
+using R3;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -11,6 +14,7 @@ using UnityEngine.InputSystem.HID;
 using UnityEngine.InputSystem.Layouts;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.InputSystem.Utilities;
+using VContainer;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
@@ -229,6 +233,135 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(game.Targets[2], Is.Null);
             Assert.That(game.Deltas, Is.Empty);
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void H01_リセット前の古い軸報告を現在値にも入場履歴にも使わない(bool reenter)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = new KnobReportHistory(source.FindAction("Fire/Knob"));
+            using var view = new GameInputView(Object.Instantiate(source), history);
+            using var presenter = new GameInputPresenter(view, handler);
+            var pico = AddPico();
+            presenter.Start();
+            currentTime = 3;
+            Report(pico, 3276);
+            InputSystem.ResetDevice(pico, alsoResetDontResetControls: true);
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(0.8f).Within(Tolerance));
+            Assert.That(handler.KnobPositions[1], Is.Null);
+            if (reenter) view.Disable();
+            InputSystem.QueueStateEvent(pico, new PicoReport { id = 4, x = 1229, y = 2048 }, time: 2);
+            InputSystem.Update();
+            if (reenter) view.Enable();
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(2));
+            currentTime = 4;
+            Report(pico, 0);
+            Assert.That(handler.KnobPositions[2], Is.Zero);
+        }
+
+        [TestCase(0, 0)]
+        [TestCase(3276, -1)]
+        public void H01_初報と切断が同じ更新でもSessionには切断後の差分だけ残る(int x, int after)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            var builder = new ContainerBuilder();
+            builder.RegisterSession();
+            using var scope = builder.Build();
+            var reader = scope.Resolve<IInputSessionReader>();
+            using var game = new GameInputHandlerTests.RecordingGame();
+            var input = new GameInputUseCase(scope.Resolve<IInputSessionWriter>(), game);
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var positions = view.KnobChanged.Subscribe(handler.OnKnobPosition);
+            using var presenter = new GameInputPresenter(view, new GameInputHandler(input, game, game));
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var pico = AddPico();
+            presenter.Start();
+            QueueScroll(mouse, 2);
+            InputSystem.Update();
+            // 前の差分を消費する前に、つまみが有効になってすぐ切断される。
+            InputSystem.QueueStateEvent(pico, new PicoReport { id = 4, x = (ushort)x, y = 2048 });
+            QueueRemoval(pico);
+            if (after != 0) QueueScroll(mouse, after);
+            InputSystem.Update();
+            Assert.That(reader.TryTake(out var frame), Is.True);
+            Assert.That(frame.Fire.PowerTarget, Is.Null);
+            Assert.That(frame.Fire.PowerDelta, Is.EqualTo(after * 0.05f).Within(Tolerance));
+            Assert.That(handler.KnobPositions, Has.Count.EqualTo(2));
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(x / 4095f).Within(Tolerance));
+            Assert.That(handler.KnobPositions[1], Is.Null);
+            Assert.That(reader.TryTake(out var next), Is.True);
+            Assert.That(next.Fire.PowerDelta, Is.Zero);
+        }
+
+#if UNITY_EDITOR_WIN
+        [Test]
+        public void H01_古い解放報告では切断時の矢印を再開しない()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var view = new GameInputView(Object.Instantiate(source), null);
+            using var presenter = new GameInputPresenter(view, handler);
+            var keys = AddSystemKeyboard();
+            var pico = AddPico();
+            presenter.Start();
+            currentTime = 3;
+            Report(pico, 3276);
+            InputSystem.QueueStateEvent(keys, new KeyboardState(Key.RightArrow), time: 3);
+            InputSystem.Update();
+            InputSystem.RemoveDevice(pico);
+            InputSystem.Update();
+            InputSystem.QueueStateEvent(keys, new KeyboardState(), time: 2);
+            InputSystem.Update();
+            Assert.That(keys.rightArrowKey.isPressed, Is.True);
+            var right = new Vector2F(1, 0);
+            AssertDirections(handler.FireMoves, right, default);
+            // 同時刻の解放と押し直しはどちらも有効。
+            InputSystem.QueueStateEvent(keys, new KeyboardState(), time: 3);
+            InputSystem.QueueStateEvent(keys, new KeyboardState(Key.RightArrow), time: 3);
+            InputSystem.Update();
+            AssertDirections(handler.FireMoves, right, default, right);
+        }
+
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void H01_初報と同じ更新や入場前に別のPicoを外しても矢印を保つ(bool removeFirst, bool beforeScope)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            using var history = beforeScope ? new KnobReportHistory(source.FindAction("Fire/Knob")) : null;
+            var keys = AddSystemKeyboard();
+            var first = AddPico();
+            var second = AddPico();
+            var active = removeFirst ? second : first;
+            var unused = removeFirst ? first : second;
+            if (beforeScope)
+            {
+                Report(active, 3276);
+                Press(keys.rightArrowKey);
+                InputSystem.RemoveDevice(unused);
+            }
+            using var view = new GameInputView(Object.Instantiate(source), history);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            if (!beforeScope)
+            {
+                InputSystem.QueueStateEvent(active, new PicoReport { id = 4, x = 3276, y = 2048 });
+                InputSystem.QueueStateEvent(keys, new KeyboardState(Key.RightArrow));
+                QueueRemoval(unused);
+            }
+            InputSystem.Update();
+            Assert.That(handler.KnobPositions[0], Is.EqualTo(0.8f).Within(Tolerance));
+            var right = new Vector2F(1, 0);
+            AssertDirections(handler.FireMoves, right);
+            InputSystem.Update();
+            AssertDirections(handler.FireMoves, right);
+            InputSystem.RemoveDevice(active);
+            InputSystem.Update();
+            AssertDirections(handler.FireMoves, right, default);
+        }
+#endif
 
         static int CountActionAssets() => Resources.FindObjectsOfTypeAll<InputActionAsset>().Length;
 
