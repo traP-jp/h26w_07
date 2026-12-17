@@ -716,10 +716,12 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(EditorPreview.IsStale(), Is.False);
         }
 
-        [TestCase(EntityView.VisualName)]
-        [TestCase(EntityView.ShadowName)]
+        [TestCase(EntityView.VisualName, true)]
+        [TestCase(EntityView.ShadowName, true)]
+        [TestCase(EntityView.VisualName, false)]
+        [TestCase(EntityView.ShadowName, false)]
         [Description("B14-42")]
-        public void 保存除外を保った複製の子も手配置の枝に戻して保存する(string name)
+        public void 更新で複製の子を退避してからPrefabを直接保存する(string name, bool keepFlags)
         {
             var view = Place(GameSlotIds.Pot, Vector2.zero);
             var group = Create("ManualGroup");
@@ -732,6 +734,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var original = view.transform.Find(name);
             var copy = GameObjectUtility.DuplicateGameObject(original.gameObject);
             Assert.That(copy.hideFlags & HideFlags.DontSaveInEditor, Is.EqualTo(HideFlags.DontSaveInEditor));
+            if (!keepFlags) copy.hideFlags = HideFlags.None;
             copy.transform.SetParent(group.transform, true);
             keep.transform.SetParent(copy.transform, true);
 
@@ -741,33 +744,85 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Assert.That(keep.transform.parent, Is.EqualTo(group.transform), "保存を待たず更新で退避する");
             Assert.That(original != null && copy == null, Is.True);
-            var path = $"{folder}/keep.unity";
+            // SaveAsPrefabAsset は保存前通知を通らない。先に Refresh で回収し、シーン保存の助けなしで検査する。
             var prefab = $"{folder}/keep.prefab";
-            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
             Assert.That(PrefabUtility.SaveAsPrefabAsset(view.gameObject, prefab), Is.Not.Null);
+            AssertSavedDecoration(prefab, position);
+            var path = $"{folder}/keep.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
             AssertNotSaved(path);
-            AssertNotSaved(prefab);
             Assert.That(File.ReadAllText(path), Does.Contain("m_Name: KeepDecoration"));
             Assert.That(keep.transform.parent, Is.EqualTo(group.transform));
             Assert.That(Vector3.Distance(keep.transform.position, position), Is.LessThan(Tolerance));
             Assert.That(stale, Is.True);
             Assert.That(EditorPreview.IsStale(), Is.False);
 
-            var root = PrefabUtility.LoadPrefabContents(prefab);
-            try
-            {
-                Assert.That(root.transform.Find("ManualGroup/KeepDecoration"), Is.Not.Null);
-            }
-            finally
-            {
-                PrefabUtility.UnloadPrefabContents(root);
-            }
             bool onlyScene = SceneManager.sceneCount == 1;
             if (!onlyScene) CloseScene();
             scene = EditorSceneManager.OpenScene(path, onlyScene ? OpenSceneMode.Single : OpenSceneMode.Additive);
             var saved = scene.GetRootGameObjects().Single().transform.Find("ManualGroup/KeepDecoration");
             Assert.That(saved, Is.Not.Null);
             Assert.That(Vector3.Distance(saved.position, position), Is.LessThan(Tolerance));
+        }
+
+        [TestCase(EntityView.VisualName, true)]
+        [TestCase(EntityView.ShadowName, true)]
+        [TestCase(EntityView.VisualName, false)]
+        [TestCase(EntityView.ShadowName, false)]
+        [Description("B14-45")]
+        public void 複製直後のPrefabStage保存でも生成物だけを除く(string name, bool keepFlags)
+        {
+            var view = Place(GameSlotIds.Pot, Vector2.zero);
+            var path = $"{folder}/immediate.prefab";
+            Assert.That(PrefabUtility.SaveAsPrefabAsset(view.gameObject, path), Is.Not.Null);
+            Object.DestroyImmediate(view.gameObject);
+            var position = new Vector3(1f, 2f, 0f);
+            try
+            {
+                var stage = PrefabStageUtility.OpenPrefab(path);
+                var root = stage.prefabContentsRoot.transform;
+                EditorPreview.Refresh();
+                var group = new GameObject("ManualGroup").transform;
+                group.SetParent(root, false);
+                var keep = new GameObject("KeepDecoration").transform;
+                keep.SetParent(group, false);
+                keep.position = position;
+                var copy = GameObjectUtility.DuplicateGameObject(root.Find(name).gameObject);
+                if (!keepFlags) copy.hideFlags = HideFlags.None;
+                copy.transform.SetParent(group, true);
+                keep.SetParent(copy.transform, true);
+
+                // Unity 6000.3 では Prefab Stage の保存操作は非公開。テストだけで通常の保存経路を呼ぶ。
+                var save = typeof(PrefabStage).GetMethod("SavePrefab",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+                    null, Type.EmptyTypes, null);
+                Assert.That(save, Is.Not.Null);
+                save.Invoke(stage, null);
+                Assert.That(copy == null, Is.True);
+                Assert.That(keep.parent, Is.EqualTo(group));
+            }
+            finally
+            {
+                StageUtility.GoToMainStage();
+            }
+            AssertSavedDecoration(path, position);
+        }
+
+        static void AssertSavedDecoration(string path, Vector3 position)
+        {
+            AssertNotSaved(path);
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var saved = root.transform.Find("ManualGroup/KeepDecoration");
+                Assert.That(saved, Is.Not.Null);
+                Assert.That(root.GetComponentsInChildren<Transform>(true).Count(t => t.name == "KeepDecoration"), Is.EqualTo(1));
+                Assert.That(Vector3.Distance(saved.position, position), Is.LessThan(Tolerance));
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
         }
 
         [TestCase(EntityView.VisualName, HideFlags.None, "ManualGroup")]
