@@ -38,7 +38,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 activeOrder,
                 activeOrder ? order.MinTemperature : 0f,
                 activeOrder ? order.MaxTemperature : 0f,
-                Face(pot, order),
+                Face(pot, order, world.Customer.ReactionId == ReactionIds.Success),
                 fire.Power,
                 fire.EffectivePower,
                 fire.Chilled,
@@ -80,12 +80,13 @@ namespace Hackathon26Win07.Game.TypeIII
         }
 
         // 焦げ警告→完成→通常 の優先順（#123）。焦げ割合がしきい値を超えている間だけ警告にする。
-        // 鍋に皿がないときは通常に戻すので、前の皿の警告を次の皿に残さない
-        PotFace Face(PotState pot, OrderState order)
+        // 鍋に皿がないときは前の皿の警告を残さない
+        PotFace Face(PotState pot, OrderState order, bool successReaction)
         {
             if (!pot.HasOrder || order.DishId == null)
             {
-                return PotFace.Normal;
+                // 納品後は鍋が空でも、客の成功反応が終わるまで温度計で喜ぶ。
+                return successReaction ? PotFace.Completed : PotFace.Normal;
             }
             if (order.BurnRatio > _catalog.Rules.NearBurnSmokeThreshold)
             {

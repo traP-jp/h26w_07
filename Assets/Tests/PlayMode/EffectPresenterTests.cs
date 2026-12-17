@@ -189,6 +189,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active.Select(e => e.SlotId), Is.EqualTo(new[] { GameSlotIds.Flare, GameSlotIds.DishBurnt(dish) }));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire }));
             view.Advance(1f);
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishBurnt(dish)));
+            Assert.That(renderer.color.a, Is.EqualTo(1f));
+            view.Advance(0.35f);
+            Assert.That(renderer.color.a, Is.EqualTo(0.5f).Within(0.001f));
+            view.Advance(0.15f);
             Assert.That(Active, Is.Empty);
             Publish(new OilHitFire(2, 3, Point));
             presenter.Dispose();
@@ -260,10 +265,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
-        public void 工程変更は火力を指示しない()
+        public void 工程変更は盤面にカードを出さず完了音を一度鳴らす()
         {
-            source.Requests.OnNext(new EffectRequest(EffectKind.StepAdvanced, 1, null, null, null, dish, stepIndex: 1));
-            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.MenuCard));
+            Publish(new StepAdvanced(1, dish, 1));
+            Assert.That(Active, Is.Empty);
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.StepAdvanced }));
         }
 
         [Test]
@@ -271,7 +277,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             Publish(new DishCompleted(4, dish, Point));
             Publish(new DeliverySucceeded(4, 200, 1f));
-            Assert.That(Active.Length, Is.EqualTo(2));
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishDone(dish)));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
         }
     }

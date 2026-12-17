@@ -10,6 +10,8 @@ namespace Hackathon26Win07.Game.TypeIII
     public sealed class EffectView
     {
         const float Duration = 0.45f;
+        const float BurntDuration = 1.5f;
+        const float FadeDuration = 0.3f;
         readonly BoardView board;
         readonly PresentationCatalog catalog;
         readonly ISpriteResolver sprites;
@@ -20,6 +22,7 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             public EntityView Entity;
             public bool Dish;
+            public bool Burnt;
             public float Elapsed;
         }
 
@@ -33,6 +36,9 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Play(EffectRequest request, Vec2 position)
         {
+            // 工程は注文カード、納品は温度計と客の反応で示す。SE は Presenter で再生済み。
+            if (request.Kind is EffectKind.StepAdvanced or EffectKind.DeliverySucceeded) return;
+
             if (request.Kind == EffectKind.DishPickedUp || request.Kind == EffectKind.DishFailed)
             {
                 // 反応時間が0でも次の皿に古い料理を重ねない。
@@ -53,8 +59,6 @@ namespace Hackathon26Win07.Game.TypeIII
                 EffectKind.IceHit => GameSlotIds.Chill,
                 EffectKind.FallingWarned => GameSlotIds.Warning,
                 EffectKind.OrderArrived or EffectKind.DishPickedUp => GameSlotIds.PortHighlight,
-                EffectKind.DeliverySucceeded => GameSlotIds.PotHappy,
-                EffectKind.StepAdvanced => GameSlotIds.MenuCard,
                 _ => dish == null ? GameSlotIds.Smoke : GameSlotIds.Pot
             };
 
@@ -72,7 +76,12 @@ namespace Hackathon26Win07.Game.TypeIII
             entity.transform.position = new Vector3(foot.x, foot.y, board.transform.position.z);
             entity.SetDistortion(projection.Distortion(id, logical));
             entity.SetSortingOrder(SortingLayers.OrderFor(SortingLayers.Effect, position.Z, slot.Elevation, slot.Order));
-            active.Add(new Playing { Entity = entity, Dish = dish != null });
+            active.Add(new Playing
+            {
+                Entity = entity,
+                Dish = dish != null,
+                Burnt = dish != null && request.Kind == EffectKind.DishFailed
+            });
         }
 
         public void Advance(float seconds)
@@ -81,12 +90,20 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 var effect = active[i];
                 effect.Elapsed += seconds;
-                if (effect.Elapsed >= Duration || effect.Entity == null)
+                if (effect.Elapsed >= (effect.Burnt ? BurntDuration : Duration) || effect.Entity == null)
                 {
                     Release(i);
                     continue;
                 }
-                if (!effect.Dish)
+                if (effect.Burnt)
+                {
+                    // 失敗地点を軸に短く揺らし、静止してから料理だけを消す。
+                    float t = Mathf.Clamp01(effect.Elapsed / 0.2f);
+                    float angle = -10f * (1f - t) * Mathf.Sin(2f * Mathf.PI * t);
+                    effect.Entity.transform.localRotation = Quaternion.Euler(0f, 0f, angle);
+                    effect.Entity.SetContentAlpha(Mathf.Clamp01((BurntDuration - effect.Elapsed) / FadeDuration));
+                }
+                else if (!effect.Dish)
                 {
                     float progress = effect.Elapsed / Duration;
                     effect.Entity.transform.localScale = Vector3.one * (1f + 0.3f * Mathf.Sin(Mathf.PI * progress));

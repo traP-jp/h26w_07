@@ -137,6 +137,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(cooking.Card.DishRemainingTicks, Is.EqualTo(300));
             Assert.That(reacting.ReactionId, Is.EqualTo(ReactionIds.Success));
             Assert.That(reacting.ReactionQuality, Is.EqualTo(0.9f));
+            Assert.That(reacting.Face, Is.EqualTo(PotFace.Completed));
+            Assert.That(next.Face, Is.EqualTo(PotFace.Normal));
             Assert.That(next.Card.DishId, Is.EqualTo("mapo_tofu"));
             Assert.That(next.Card.DishName, Is.EqualTo("麻婆豆腐"));
             Assert.That(next.Card.DishRemainingTicks, Is.Null);

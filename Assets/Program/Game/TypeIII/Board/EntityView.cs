@@ -68,6 +68,13 @@ namespace Hackathon26Win07.Game.TypeIII
             AlignContent();
         }
 
+        internal void SetContentAlpha(float alpha)
+        {
+            var color = _content.color;
+            color.a = alpha;
+            _content.color = color;
+        }
+
         public void HideContent()
         {
             if (_content != null)
