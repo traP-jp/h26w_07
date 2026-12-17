@@ -33,6 +33,9 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Play(EffectRequest request, Vec2 position)
         {
+            // 工程は注文カードで示す。完了音は Presenter で再生済み。
+            if (request.Kind == EffectKind.StepAdvanced) return;
+
             if (request.Kind == EffectKind.DishPickedUp || request.Kind == EffectKind.DishFailed)
             {
                 // 反応時間が0でも次の皿に古い料理を重ねない。
@@ -51,10 +54,8 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 EffectKind.OilHitFire => GameSlotIds.Flare,
                 EffectKind.IceHit => GameSlotIds.Chill,
-                EffectKind.FallingWarned => GameSlotIds.Warning,
                 EffectKind.OrderArrived or EffectKind.DishPickedUp => GameSlotIds.PortHighlight,
                 EffectKind.DeliverySucceeded => GameSlotIds.PotHappy,
-                EffectKind.StepAdvanced => GameSlotIds.MenuCard,
                 _ => dish == null ? GameSlotIds.Smoke : GameSlotIds.Pot
             };
 

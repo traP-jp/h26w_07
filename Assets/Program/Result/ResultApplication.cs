@@ -6,7 +6,7 @@ using Hackathon26Win07.Contracts.Game;
 
 namespace Hackathon26Win07.Result
 {
-    public sealed class ResultApplication : IGameSessionRegistry, IGameResultSink, IResultQuery
+    public sealed class ResultApplication : IGameSessionRegistry, IGameResultSink, IResultQuery, IResultTransitionRetry
     {
         readonly IHighScoreWriter scores;
         readonly ISceneNavigator scenes;

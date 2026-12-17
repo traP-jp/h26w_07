@@ -14,6 +14,7 @@ using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -331,23 +332,32 @@ namespace Hackathon26Win07.Tests.PlayMode
             var screen = scope.Container.Resolve<ISettingsScreen>();
             using var start = new Caller();
             using var pause = new Caller();
-            var input = new InputTestFixture();
+            // 先行テストの Action が参照する機器を残し、設定画面の UI だけを仮想マウスに限定する。
+            using var actions = new DefaultInputActions();
+            var point = InputActionReference.Create(actions.UI.Point);
+            var click = InputActionReference.Create(actions.UI.Click);
             var events = new GameObject("Settings test EventSystem");
-            input.Setup();
+            var mouse = InputSystem.AddDevice<Mouse>();
             try
             {
-                var mouse = InputSystem.AddDevice<Mouse>();
+                // バッチ実行では Game ビューにフォーカスがなく、追加時に無効になることがある。
+                InputSystem.EnableDevice(mouse);
+                actions.devices = new InputDevice[] { mouse };
+                events.SetActive(false);
                 events.AddComponent<EventSystem>();
                 var module = events.AddComponent<InputSystemUIInputModule>();
+                module.point = point;
+                module.leftClick = click;
+                events.SetActive(true);
                 start.Open(screen);
                 yield return null;
-                yield return ClickClose(input, mouse, module);
+                yield return ClickClose(mouse, module);
                 Assert.That((start.Closed, pause.Closed, storage.Saves), Is.EqualTo((1, 0, 1)));
 
                 Time.timeScale = 0;
                 pause.Open(screen);
                 yield return null;
-                yield return ClickClose(input, mouse, module);
+                yield return ClickClose(mouse, module);
                 Assert.That((start.Closed, pause.Closed, storage.Saves), Is.EqualTo((1, 1, 2)));
                 Assert.That(screen.IsOpen.CurrentValue, Is.False);
                 Assert.That(game.Resumes, Is.Zero);
@@ -357,22 +367,26 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 events.SetActive(false);
                 Object.Destroy(events);
-                input.TearDown();
+                Object.Destroy(point);
+                Object.Destroy(click);
+                InputSystem.RemoveDevice(mouse);
             }
         }
 
-        IEnumerator ClickClose(InputTestFixture input, Mouse mouse, InputSystemUIInputModule module)
+        IEnumerator ClickClose(Mouse mouse, InputSystemUIInputModule module)
         {
             var close = Find<Button>("Close");
             var rect = (RectTransform)close.transform;
             var center = RectTransformUtility.WorldToScreenPoint(view.GetComponent<Canvas>().worldCamera,
                 rect.TransformPoint(rect.rect.center));
-            input.Set(mouse.position, center);
+            // 非フォーカス時の既定の更新先は Editor なので、プレイヤーの入力状態を明示して更新する。
+            var state = new MouseState { position = center };
+            InputState.Change(mouse, state, InputUpdateType.Dynamic);
             yield return null;
             Assert.That(module.GetLastRaycastResult(mouse.deviceId).gameObject, Is.SameAs(close.gameObject));
-            input.Press(mouse.leftButton);
+            InputState.Change(mouse, state.WithButton(MouseButton.Left), InputUpdateType.Dynamic);
             yield return null;
-            input.Release(mouse.leftButton);
+            InputState.Change(mouse, state.WithButton(MouseButton.Left, false), InputUpdateType.Dynamic);
             yield return null;
             Assert.That(close.gameObject.activeInHierarchy, Is.False);
         }
