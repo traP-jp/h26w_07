@@ -877,6 +877,48 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertSingleDecoration(scene.GetRootGameObjects().Single(), position);
         }
 
+        [Test, Description("B14-47")]
+        public void 保存したシーンだけ手配置を戻し正規の絵と影は作り直さない()
+        {
+            var path = $"{folder}/target.unity";
+            var target = Place(GameSlotIds.Pot, Vector2.zero);
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            var other = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            try
+            {
+                var untouched = Place(GameSlotIds.Pot, Vector2.zero);
+                SceneManager.MoveGameObjectToScene(untouched.gameObject, other);
+                EditorPreview.Refresh();
+                var visual = Visual(target);
+                var shadow = Shadow(target);
+                var otherVisual = Visual(untouched);
+                Assert.That(visual != null && shadow != null && otherVisual != null, Is.True);
+                var saved = Create("KeepDecoration").transform;
+                saved.SetParent(visual, false);
+                var manual = Create("KeepDecoration").transform;
+                SceneManager.MoveGameObjectToScene(manual.gameObject, other);
+                manual.SetParent(otherVisual, false);
+                manual.position = new Vector3(1f, 2f, 0f);
+                var position = manual.position;
+                bool dirty = other.isDirty;
+
+                Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+
+                AssertNotSaved(path);
+                Assert.That(File.ReadAllText(path), Does.Contain("m_Name: KeepDecoration"));
+                Assert.That(saved.parent, Is.SameAs(target.transform));
+                Assert.That(Visual(target), Is.SameAs(visual));
+                Assert.That(Shadow(target), Is.SameAs(shadow));
+                Assert.That(manual.parent, Is.SameAs(otherVisual));
+                Assert.That(Vector3.Distance(manual.position, position), Is.LessThan(Tolerance));
+                Assert.That(other.isDirty, Is.EqualTo(dirty));
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(other, true);
+            }
+        }
+
         [TestCase(EntityView.VisualName, HideFlags.None, "ManualGroup")]
         [TestCase(EntityView.ShadowName, HideFlags.None, "ManualGroup")]
         [TestCase(EntityView.ShadowName, HideFlags.DontSave | HideFlags.NotEditable, "ManualGroup")]
