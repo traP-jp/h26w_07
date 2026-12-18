@@ -10,7 +10,7 @@ using VContainer.Unity;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
-    // 表情は最新状態から、完成の台詞だけは再生履歴のない事象から受け取る（#123）。
+    // 基本の表情は最新状態から、完成の台詞と納品の強調は事象から受け取る（#123）。
     public sealed class PotSpeechSource
     {
         readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _lines;
@@ -41,6 +41,7 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly ReactionSlots _reactions;
         readonly PresentationCatalog _catalog;
         PotFace? _previousFace;
+        long? _lastSeconds;
         int? _completionFrame;
         // 客の反応が失敗（成功以外）の間は、完成の台詞を出さない（moppu599 の決定。残すのは納品に成功したときだけ）
         bool _failureReaction;
@@ -62,16 +63,25 @@ namespace Hackathon26Win07.Game.TypeIII
             _view.ShowArtwork(_images, _catalog.Slots);
             _view.ShowLabels(_texts.GetText(GameUiTextKeys.TimeLeft), _texts.GetText(GameUiTextKeys.Score));
             _view.ShowSpeech(null);
+            _handler.MenuOpen.Subscribe(_view.SetPaused).AddTo(_subscriptions);
             _handler.Hud.Subscribe(Apply).AddTo(_subscriptions);
-            _handler.MenuOpen.Subscribe(paused =>
-            {
-                foreach (var row in _view.ActiveRows()) row.ShakePaused = paused;
-            }).AddTo(_subscriptions);
             _speech.Events.Subscribe(OnEvent).AddTo(_subscriptions);
         }
 
         void OnEvent(GameEvent gameEvent)
         {
+            if (!_view.isActiveAndEnabled) return;
+            // 同じ Tick に納品・失敗してカードが消えていたら再生しない。
+            if (gameEvent is StepAdvanced step && _handler.Hud.CurrentValue?.Card is MenuCardDisplay card &&
+                card.DishId == step.DishId && card.CurrentRow == step.StepIndex)
+            {
+                _view.PlayStepChange(step.StepIndex);
+            }
+
+            // 反応が 0 Tick でも、完成とは独立して得点欄で納品を示す。
+            if (gameEvent is DeliverySucceeded delivery && delivery.Score > 0)
+                _view.PulseScore(delivery.Score);
+
             // 同じ Tick に納品してカードが消えた後も、完成の台詞は残す。警告中は上書きしない。
             // 失敗の反応が出ている間は出さない（公開状態の配信の後に完成の事象が届く順でも同じ）
             if (gameEvent is DishCompleted && _previousFace != PotFace.NearBurnWarning && !_failureReaction)
@@ -84,7 +94,12 @@ namespace Hackathon26Win07.Game.TypeIII
         public void Dispose()
         {
             _subscriptions.Dispose();
-            if (_view != null) _view.ShowSpeech(null);
+            if (_view != null)
+            {
+                _view.ResetMotion();
+                _view.SetPaused(true);
+                _view.ShowSpeech(null);
+            }
         }
 
         void Apply(HudDisplay hud)
@@ -93,15 +108,24 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 return;
             }
-            _view.ShowRemainingTime(Clock(hud.RemainingTicks));
-            _view.ShowScore(hud.Score.ToString(CultureInfo.InvariantCulture));
+            bool restoring = !_previousFace.HasValue;
+            long seconds = Seconds(hud.RemainingTicks);
+            if (_lastSeconds != seconds)
+            {
+                _view.ShowRemainingTime(Clock(seconds));
+                // 1 秒以上飛んで節目を通り過ぎた場合も、1 回だけ強調する
+                if (CrossedClockMark(_lastSeconds, seconds)) _view.PulseClock();
+                _lastSeconds = seconds;
+            }
+            _view.ShowScore(hud.Score);
 
             ApplyThermometer(hud);
             ApplyPower(hud);
 
             var warning = hud.Face == PotFace.NearBurnWarning;
             _failureReaction = hud.ReactionId != null && hud.ReactionId != ReactionIds.Success;
-            _view.ShowFace(_images.GetSprite(FaceSlot(hud.Face)), warning);
+            _view.ShowFace(_images.GetSprite(FaceSlot(hud.Face)), warning, hud.Face,
+                hud.ReactionId == ReactionIds.Success);
             // 反応が0 Tickでも、同じ描画フレームの次の注文通知で完成台詞を消さない。
             // 次の皿を受け取った場合と警告への切り替えは即時に反映する。
             bool keepCompletion = _completionFrame == Time.frameCount && hud.Card?.DishRemainingTicks == null;
@@ -119,7 +143,7 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             _previousFace = hud.Face;
 
-            ApplyCard(hud.Card);
+            ApplyCard(hud.Card, hud.ReactionId != null);
 
             if (hud.ReactionId == null)
             {
@@ -128,8 +152,12 @@ namespace Hackathon26Win07.Game.TypeIII
             else
             {
                 _view.ShowReaction(_images.GetSprite(_reactions.SlotFor(hud.ReactionId, hud.ReactionQuality)),
-                    hud.ReactionQuality.HasValue ? Percent(hud.ReactionQuality.Value) : null);
+                    hud.ReactionQuality.HasValue ? Percent(hud.ReactionQuality.Value) : null,
+                    hud.ShowMixedBug,
+                    hud.ShowMixedBug ? _images.GetSprite(GameSlotIds.Bug) : null,
+                    hud.ReactionRemainingTicks);
             }
+            if (restoring) _view.SettleMotion();
         }
 
         void ApplyThermometer(HudDisplay hud)
@@ -153,19 +181,20 @@ namespace Hackathon26Win07.Game.TypeIII
         void ApplyPower(HudDisplay hud)
         {
             _view.ShowSetPower(Position01(hud.SetPower), Percent(hud.SetPower));
-            _view.ShowEffectivePower(Position01(hud.EffectivePower), Percent(hud.EffectivePower));
+            _view.ShowEffectivePower(Position01(hud.EffectivePower), Percent(hud.EffectivePower), hud.FlameStage);
             _view.ShowFireWeakened(hud.FireWeakened);
             _view.ShowBurnMark(Position01(hud.BurnMark));
             _view.ShowFlameStage(hud.FlameStage.ToString(CultureInfo.InvariantCulture));
         }
 
-        void ApplyCard(MenuCardDisplay card)
+        void ApplyCard(MenuCardDisplay card, bool reacting)
         {
             if (card == null)
             {
-                _view.HideCard();
+                _view.HideCard(reacting);
                 return;
             }
+            if (card.CurrentRow == 0) _view.StopStepChange();
             _view.ShowCard(card.DishName);
             if (card.DishRemainingTicks.HasValue)
             {
@@ -181,7 +210,6 @@ namespace Hackathon26Win07.Game.TypeIII
             for (var i = 0; i < rows.Count; i++)
             {
                 var row = card.Rows[i];
-                rows[i].ShakePaused = _handler.MenuOpen.CurrentValue;
                 rows[i].Show(row.Name, _images.GetSprite(HeatSlot(row.Heat)), Position01(row.Bar), row.IsCurrent);
                 // 完成は最後の工程のバーを光らせ、加熱しすぎは最後の工程のバーを振動させて煙を出す（仕様書 12.2）
                 var isLast = i == last;
@@ -197,6 +225,7 @@ namespace Hackathon26Win07.Game.TypeIII
             switch (face)
             {
                 case PotFace.Completed: return GameSlotIds.PotHappy;
+                case PotFace.Burnt:
                 case PotFace.NearBurnWarning: return GameSlotIds.PotPanic;
                 default: return GameSlotIds.PotCalm;
             }
@@ -239,9 +268,20 @@ namespace Hackathon26Win07.Game.TypeIII
             return (ticks + GameRules.TicksPerSecond - 1) / GameRules.TicksPerSecond;
         }
 
-        static string Clock(long ticks)
+        static readonly long[] ClockMarks = { 120, 60, 30, 10 };
+
+        static bool CrossedClockMark(long? previous, long seconds)
         {
-            var seconds = Seconds(ticks);
+            if (!previous.HasValue) return false;
+            foreach (var mark in ClockMarks)
+            {
+                if (previous.Value > mark && seconds <= mark) return true;
+            }
+            return false;
+        }
+
+        static string Clock(long seconds)
+        {
             return (seconds / 60).ToString(CultureInfo.InvariantCulture) + ":" +
                 (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
         }

@@ -55,13 +55,13 @@ namespace Hackathon26Win07.Tests.EditMode
 
         static OrderState Order(string dishId, int stepIndex, float[] stepProgress, float progress = 0f,
             float min = 120f, float max = 160f, long remainingTicks = 1800, bool arrived = true,
-            float burnRatio = 0f, bool heating = false)
+            float burnRatio = 0f, bool heating = false, int bugs = 0)
         {
             var stepIds = new[] { "fry", "finish" };
             var heats = new[] { HeatLevel.High, HeatLevel.Mid };
             var steps = stepProgress.Select((p, i) => new StepState(stepIds[i], heats[i], p)).ToArray();
             return new OrderState(dishId, stepIds[stepIndex], progress, min, max, remainingTicks, 0, 1,
-                arrived, 0m, 0, burnRatio, stepIndex, steps, heating);
+                arrived, 0m, bugs, burnRatio, stepIndex, steps, heating);
         }
 
         [Test]
@@ -118,6 +118,26 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(second.Card.Rows[1].Heat, Is.EqualTo(HeatLevel.Mid));
         }
 
+        [TestCase(DishFailureReason.Burn, PotFace.Burnt)]
+        [TestCase(DishFailureReason.Overcook, PotFace.Burnt)]
+        [TestCase(DishFailureReason.Oil, PotFace.Burnt)]
+        [TestCase(DishFailureReason.TimeUp, PotFace.Normal)]
+        [TestCase(DishFailureReason.ZeroScore, PotFace.Normal)]
+        public void 失敗の反応中だけ最新の表情を再購読できる(DishFailureReason reason, PotFace expected)
+        {
+            using var output = new FakeGameOutput(World(pot: Pot(false),
+                customer: new CustomerState("c1", ReactionIds.Angry, 60, null)));
+            using var settings = new FakeSettingsScreen();
+            using var handler = new HudHandler(output, UseCase(), new FakeGameControl(), settings);
+            output.Publish(new DishFailed(8, "rice", default, reason));
+            output.SetStatus(GameStatus.Paused);
+            var face = PotFace.Completed;
+            using var sub = handler.Hud.Subscribe(hud => face = hud.Face);
+            Assert.That(face, Is.EqualTo(expected));
+            output.WorldProperty.Value = World(pot: Pot(false));
+            Assert.That(face, Is.EqualTo(PotFace.Normal));
+        }
+
         [Test]
         public void W15_02_注文が交代すると前の料理名と残り時間と反応が残らない()
         {
@@ -126,7 +146,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var cooking = useCase.Build(World(pot: Pot(true),
                 order: Order("fried_rice", 0, new[] { 0.5f, 0f }, remainingTicks: 300)));
             var reacting = useCase.Build(World(pot: Pot(false),
-                order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, remainingTicks: 120),
+                order: Order("fried_rice", 0, new[] { 0f, 0f }, 0f, remainingTicks: 0),
                 customer: new CustomerState("c1", ReactionIds.Success, 60, 0.9f)));
             // 反応が終わった客の Quality が残っていても、反応がなければ出さない
             var next = useCase.Build(World(pot: Pot(false),
@@ -137,6 +157,12 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(cooking.Card.DishRemainingTicks, Is.EqualTo(300));
             Assert.That(reacting.ReactionId, Is.EqualTo(ReactionIds.Success));
             Assert.That(reacting.ReactionQuality, Is.EqualTo(0.9f));
+            Assert.That(reacting.Face, Is.EqualTo(PotFace.Completed));
+            var angry = useCase.Build(World(pot: Pot(false),
+                order: Order("fried_rice", 0, new[] { 0f, 0f }, 0f, remainingTicks: 0),
+                customer: new CustomerState("c1", ReactionIds.Angry, 60, null)));
+            Assert.That(angry.Face, Is.EqualTo(PotFace.Normal));
+            Assert.That(next.Face, Is.EqualTo(PotFace.Normal));
             Assert.That(next.Card.DishId, Is.EqualTo("mapo_tofu"));
             Assert.That(next.Card.DishName, Is.EqualTo("麻婆豆腐"));
             Assert.That(next.Card.DishRemainingTicks, Is.Null);
@@ -207,6 +233,20 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(pickedUp.PortsHighlighted, Is.True);
             Assert.That(pickedUp.Card.DishRemainingTicks, Is.EqualTo(1800));
             Assert.That(pickedUp.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 0f, 0f }));
+        }
+
+        [TestCase(ReactionIds.Angry, 0.70f, 1, true)]
+        [TestCase(ReactionIds.Angry, 0.40f, 2, true)]
+        [TestCase(ReactionIds.Angry, 0f, 1, false)]
+        [TestCase(ReactionIds.Angry, 0.70f, 0, false)]
+        [TestCase(ReactionIds.Success, 0.70f, 0, false)]
+        [TestCase(null, 0.70f, 1, false)]
+        public void 品質が残っても虫の混入で怒られたときだけ理由を添える(string reaction, float quality, int bugs, bool show)
+        {
+            var hud = UseCase().Build(World(pot: Pot(false),
+                order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, bugs: bugs),
+                customer: new CustomerState("c1", reaction, 30, quality)));
+            Assert.That(hud.ShowMixedBug, Is.EqualTo(show));
         }
 
         [Test]
@@ -583,6 +623,7 @@ namespace Hackathon26Win07.Tests.EditMode
             public ReadOnlyReactiveProperty<WorldState> World => world;
             public ReadOnlyReactiveProperty<GameStatus> Status => countedStatus;
             public Observable<GameEvent> Events => events;
+            public void Publish(GameEvent value) => events.OnNext(value);
 
             // いま World・Status を購読している数（購読解除の漏れを見つけるため）
             public int WorldSubscriberCount => world.SubscriberCount;

@@ -38,6 +38,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             public ReadOnlyReactiveProperty<bool> CookingLoop => Heating;
             public ReadOnlyReactiveProperty<GameStatus> Status => State;
             public ReadOnlyReactiveProperty<BoardDisplay> Board => board;
+            public void SetBoard(BoardDisplay display)
+            {
+                if (board.Value == display) board.ForceNotify();
+                else board.Value = display;
+            }
 
             public void Dispose()
             {
@@ -231,45 +236,424 @@ namespace Hackathon26Win07.Tests.PlayMode
             var projection = new StageProjection(content.Catalog.Stage);
             Assert.That((Vector2)Active.Single().transform.position, Is.EqualTo(projection.ToWorld(new Vector2(3, 2))));
             Publish(new DishFailed(1, dish, new Vec2(7, 4), DishFailureReason.Oil));
-            Assert.That((Vector2)Active.Last().transform.position, Is.EqualTo(projection.ToWorld(new Vector2(7, 4))));
+            Assert.That((Vector2)Active.Last().transform.localPosition, Is.EqualTo(projection.ToWorld(new Vector2(7, 4))));
+            Assert.That(Smoke(), Has.Length.EqualTo(3));
             var renderer = Active.Last().GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == EntityView.ContentName);
             Assert.That(renderer.enabled && renderer.sprite == services.Sprite, Is.True);
             Assert.That(Active.Select(e => e.SlotId), Is.EqualTo(new[] { GameSlotIds.Flare, GameSlotIds.DishBurnt(dish) }));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire }));
             view.Advance(1f);
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishBurnt(dish)));
+            Assert.That(renderer.color.a, Is.EqualTo(1f));
+            view.Advance(0.35f);
+            Assert.That(renderer.color.a, Is.EqualTo(0.5f).Within(0.001f));
+            view.Advance(0.15f);
+            Assert.That(renderer.color.a, Is.Zero.Within(0.001f));
+            Assert.That(Smoke(), Has.Length.EqualTo(3));
+            view.Advance(0.5f);
             Assert.That(Active, Is.Empty);
             Publish(new OilHitFire(2, 3, Point));
             presenter.Dispose();
             Assert.That(Active, Is.Empty);
         }
 
-        // 常設の口の強調（BoardPresenter）と同じ絵を重ねるので、左の口では同じように裏返っていないと二重に見える。
-        // 歪みの傾きは位置ごとに違うため、絵の横軸が画面の右を向くか左を向くかで確かめる
-        [TestCase(EffectKind.OrderArrived, 0f, true)]
-        [TestCase(EffectKind.DishPickedUp, 0f, true)]
-        [TestCase(EffectKind.OrderArrived, 12f, false)]
-        [TestCase(EffectKind.BugBurned, 0f, false)]
-        public void 一時的な口の強調だけが左の口で左右反転する(EffectKind kind, float x, bool mirrored)
+        [Test]
+        public void 受け渡しの伸縮は再描画中も足元を動かさず中断時に元へ戻す()
         {
-            foreach (var z in new[] { 5f, 3f, 1f })
-            {
-                view.Clear();
-                view.Play(new EffectRequest(kind, 1, null, null, null, dish), new Vec2(x, z));
+            const string id = "hamburg_steak";
+            var shape = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var potAt = new Vec2(2, 1);
+            var display = new BoardDisplay(new BoardItem(potAt, GameSlotIds.Pot),
+                new BoardItem(potAt, GameSlotIds.DishCooking(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
+                false, null, new[] { new PortDisplay(new Vec2(0, 1), true), new PortDisplay(new Vec2(12, 3), true) },
+                Array.Empty<HazardDisplay>());
+            source.SetBoard(display);
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(scene.TryGetView("pot", out var pot), Is.True);
+            Assert.That(scene.TryGetView("port.0", out var box), Is.True);
+            Assert.That(scene.TryGetView("port.1", out var destination), Is.True);
+            var food = pot.GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == EntityView.ContentName);
+            var boxArt = box.transform.Find(EntityView.VisualName);
+            var potArt = pot.transform.Find(EntityView.VisualName);
+            var destinationArt = destination.transform.Find(EntityView.VisualName);
+            var origin = box.transform.position;
+            var scale = destinationArt.localScale;
+            Publish(new DishPickedUp(1, id, 0));
+            view.Advance(0.09f);
+            source.SetBoard(display);
+            Assert.That(box.transform.position, Is.EqualTo(origin));
+            Assert.That(boxArt.localPosition.y, Is.Positive);
+            Assert.That(food.color.a, Is.Zero);
+            view.Advance(0.17f);
+            Assert.That(potArt.localPosition.y, Is.Negative);
+            Assert.That(food.color.a, Is.EqualTo(1f));
+            view.Clear();
+            Assert.That(potArt.localPosition, Is.EqualTo(Vector3.zero));
+            Assert.That(boxArt.localPosition, Is.EqualTo(Vector3.zero));
+            source.Requests.OnNext(new EffectRequest(EffectKind.DeliverySucceeded, 2, null, null,
+                AudioIds.DeliverySucceeded, id, 1));
+            view.Advance(0.27f);
+            Assert.That(destinationArt.localScale.y, Is.LessThan(scale.y));
+            presenter.Stop();
+            Assert.That(destinationArt.localScale, Is.EqualTo(scale));
+        }
 
-                var entity = Active.Single();
-                var art = entity.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
-                var foot = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(x, z));
-                Assert.That(art.TransformVector(Vector3.right).x, mirrored ? Is.Negative : Is.Positive, $"z={z}");
-                if (kind != EffectKind.BugBurned)
+        // 受け取りの途中（箱が上がり、鍋の中身が透明な 0.09 秒）で中断しても、箱と鍋が元の姿勢に戻る
+        sealed class PickupScene : IDisposable
+        {
+            public BoardPresenter Scene;
+            public Transform BoxArt, PotArt;
+            public SpriteRenderer Food;
+            public Vector3 BoxScale, PotScale;
+            public void Dispose() => Scene.Dispose();
+        }
+
+        PickupScene StartPickup(string id, float seconds = 0.09f)
+        {
+            var shape = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var potAt = new Vec2(2, 1);
+            var display = new BoardDisplay(new BoardItem(potAt, GameSlotIds.Pot),
+                new BoardItem(potAt, GameSlotIds.DishCooking(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
+                false, null, new[] { new PortDisplay(new Vec2(0, 1), true), new PortDisplay(new Vec2(12, 3), true) },
+                Array.Empty<HazardDisplay>());
+            source.SetBoard(display);
+            var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(scene.TryGetView("pot", out var pot), Is.True);
+            Assert.That(scene.TryGetView("port.0", out var box), Is.True);
+            var result = new PickupScene
+            {
+                Scene = scene,
+                Food = pot.GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == EntityView.ContentName),
+                BoxArt = box.transform.Find(EntityView.VisualName),
+                PotArt = pot.transform.Find(EntityView.VisualName)
+            };
+            result.BoxScale = result.BoxArt.localScale;
+            result.PotScale = result.PotArt.localScale;
+            Publish(new DishPickedUp(1, id, 0));
+            view.Advance(seconds);
+            return result;
+        }
+
+        // 中断前は、箱が上がり、鍋の中身は透明になっている
+        static void AssertBoxRising(PickupScene scene)
+        {
+            Assert.That(scene.BoxArt.localPosition.y, Is.Positive);
+            Assert.That(scene.Food.color.a, Is.Zero);
+        }
+
+        // 中断前は、鍋が沈み、鍋の中身が消えかけている（0 と 1 の間）
+        static void AssertPotSinking(PickupScene scene)
+        {
+            Assert.That(scene.PotArt.localPosition.y, Is.Negative);
+            Assert.That(scene.Food.color.a, Is.GreaterThan(0f).And.LessThan(1f));
+        }
+
+        void AssertRestored(PickupScene scene)
+        {
+            Assert.That(scene.BoxArt.localPosition, Is.EqualTo(Vector3.zero), "箱の高さ");
+            Assert.That(scene.BoxArt.localScale, Is.EqualTo(scene.BoxScale), "箱の伸縮");
+            Assert.That(scene.PotArt.localPosition, Is.EqualTo(Vector3.zero), "鍋の沈み");
+            Assert.That(scene.PotArt.localScale, Is.EqualTo(scene.PotScale), "鍋の伸縮");
+            Assert.That(scene.Food.color.a, Is.EqualTo(1f), "鍋の中身のα");
+        }
+
+        [Test]
+        public void 受け取りの途中で退出すると箱と鍋の中身が元に戻る()
+        {
+            using var scene = StartPickup("hamburg_steak");
+            AssertBoxRising(scene);
+            presenter.Stop();
+            AssertRestored(scene);
+        }
+
+        [Test]
+        public void 受け取りの途中で皿が終わると箱と鍋の中身が元に戻る()
+        {
+            using var scene = StartPickup("hamburg_steak");
+            AssertBoxRising(scene);
+            Publish(new DishFailed(2, "hamburg_steak", new Vec2(2, 1), DishFailureReason.TimeUp));
+            AssertRestored(scene);
+        }
+
+        // 着地（0.19 秒〜）の途中で中断しても、沈んだ鍋と消えかけた中身が元に戻る
+        [Test]
+        public void 受け取りの着地中に退出すると鍋の沈みと中身が元に戻る()
+        {
+            using var scene = StartPickup("hamburg_steak", 0.22f);
+            AssertPotSinking(scene);
+            presenter.Stop();
+            AssertRestored(scene);
+        }
+
+        [Test]
+        public void 受け取りの着地中に皿が終わると鍋の沈みと中身が元に戻る()
+        {
+            using var scene = StartPickup("hamburg_steak", 0.22f);
+            AssertPotSinking(scene);
+            Publish(new DishFailed(2, "hamburg_steak", new Vec2(2, 1), DishFailureReason.TimeUp));
+            AssertRestored(scene);
+        }
+
+        [UnityTest]
+        public IEnumerator Tickは移動した鍋の現在位置を演出へ渡す()
+        {
+            const string id = "hamburg_steak";
+            var oldPot = new Vec2(5, 3);
+            var newPot = new Vec2(11, 4);
+            var previousDelta = Time.captureDeltaTime;
+            Time.captureDeltaTime = 0.1f;
+            try
+            {
+                yield return null; // 固定の経過時間が効くのを待つ
+                Publish(new DishPickedUp(1, id, 0));
+                var food = Active.Single();
+                source.SetBoard(new BoardDisplay(new BoardItem(newPot, GameSlotIds.Pot), null,
+                    new BoardItem(Point, GameSlotIds.Fire(1)), false, null,
+                    new[] { new PortDisplay(new Vec2(0, 1), true) }, Array.Empty<HazardDisplay>()));
+                float elapsed = 0f;
+                for (int i = 0; i < 3; i++)
                 {
-                    // 口の強調は傾きもせん断もせず、縦横同じ倍率になる（左右は向きだけが違う）
-                    Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
-                    Assert.That(right.y, Is.EqualTo(0f).Within(1e-4f), $"z={z} 横軸は水平");
-                    Assert.That(up.x, Is.EqualTo(0f).Within(1e-4f), $"z={z} 縦軸は垂直");
-                    Assert.That(Mathf.Abs(right.x), Is.EqualTo(up.y).Within(1e-4f), $"z={z} 縦横の倍率");
+                    yield return null;
+                    elapsed += Time.deltaTime;
+                    presenter.Tick();
                 }
-                Assert.That(Vector2.Distance(entity.transform.position, foot), Is.LessThan(1e-4f), $"z={z} の足元");
+                // 飛行の終わり（0.25 秒）を過ぎ、受け取り全体（0.36 秒）の前
+                Assert.That(elapsed, Is.InRange(0.25f, 0.35f));
+                var projection = new StageProjection(content.Catalog.Stage);
+                Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(newPot.X, newPot.Z))),
+                    Is.LessThan(0.001f));
+                Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(oldPot.X, oldPot.Z))),
+                    Is.GreaterThan(1f));
             }
+            finally
+            {
+                Time.captureDeltaTime = previousDelta;
+            }
+        }
+
+        [Test]
+        public void 到着と受取で発光を重ねず食材が移動する鍋を追い停止と退出に従う()
+        {
+            const string id = "hamburg_steak";
+            Publish(new OrderArrived(1, id, 0));
+            Assert.That(Active, Is.Empty);
+            Publish(new DishPickedUp(1, id, 0));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OrderArrived, AudioIds.DishPickedUp }));
+            var food = Active.Single();
+            Assert.That(food.SlotId, Is.EqualTo(GameSlotIds.DishIngredients(id)));
+            var projection = new StageProjection(content.Catalog.Stage);
+            var start = projection.ToWorld(new Vector2(0, 1));
+            Assert.That(Vector2.Distance(food.transform.position, start), Is.LessThan(0.001f));
+            view.Advance(0.125f, new Vec2(8, 3));
+            var middle = projection.ToWorld(new Vector2(4, 2));
+            Assert.That(food.transform.position.x, Is.EqualTo(middle.x).Within(0.001f));
+            Assert.That(food.transform.position.y, Is.GreaterThan(middle.y + 1f));
+            var frozen = food.transform.position;
+            source.State.Value = GameStatus.Paused;
+            presenter.Tick();
+            Assert.That(food.transform.position, Is.EqualTo(frozen));
+            source.State.Value = GameStatus.Running;
+            view.Advance(0.125f, new Vec2(9, 4));
+            var finish = projection.ToWorld(new Vector2(9, 4));
+            Assert.That(Vector2.Distance(food.transform.position, finish), Is.LessThan(0.001f));
+            presenter.Stop();
+            Assert.That(Active, Is.Empty);
+        }
+
+        [Test]
+        public void 飛んでいる料理の描画順は今いる位置の奥行きに従う()
+        {
+            const string id = "hamburg_steak";
+            Publish(new DishPickedUp(1, id, 0));
+            var food = Active.Single();
+            var art = food.GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == EntityView.ArtName);
+            var slot = content.Catalog.Slots[GameSlotIds.DishIngredients(id)];
+            // 口は奥行き 1。鍋の奥行き 4 に着くと、描画順も 4 の値になる。
+            Assert.That(art.sortingOrder,
+                Is.EqualTo(SortingLayers.OrderFor(SortingLayers.Effect, 1f, slot.Elevation, slot.Order)));
+            view.Advance(0.25f, new Vec2(11, 4));
+            Assert.That(art.sortingOrder,
+                Is.EqualTo(SortingLayers.OrderFor(SortingLayers.Effect, 4f, slot.Elevation, slot.Order)));
+        }
+
+        [Test]
+        public void 同時完成と納品は料理を二重に描かず指定口に運び音を順番に鳴らす()
+        {
+            const string id = "hamburg_steak";
+            Publish(new DishCompleted(4, id, new Vec2(5, 3)));
+            source.Requests.OnNext(new EffectRequest(EffectKind.DeliverySucceeded, 4, null, null,
+                AudioIds.DeliverySucceeded, id, 0));
+            var food = Active.Single();
+            var projection = new StageProjection(content.Catalog.Stage);
+            Assert.That(food.SlotId, Is.EqualTo(GameSlotIds.DishDone(id)));
+            Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(5, 3))),
+                Is.LessThan(0.001f));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
+            var origin = food.transform.position;
+            view.Advance(0.05f, new Vec2(10, 5));
+            Assert.That(food.transform.position, Is.EqualTo(origin));
+            Assert.That(food.transform.localScale.x, Is.GreaterThan(1f));
+            view.Advance(0.20f, new Vec2(10, 5));
+            Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(0, 1))),
+                Is.LessThan(0.001f));
+            view.Advance(0.12f);
+            Assert.That(Active, Is.Empty);
+        }
+
+        [Test]
+        public void 反応が0Tickでも納品中の料理を次皿に持ち越さない()
+        {
+            source.Requests.OnNext(new EffectRequest(EffectKind.DeliverySucceeded, 4, null, null,
+                AudioIds.DeliverySucceeded, "fried_rice", 0));
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishDone("fried_rice")));
+            Publish(new DishPickedUp(5, "hamburg_steak", 0));
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishIngredients("hamburg_steak")));
+        }
+
+        SpriteRenderer[] Smoke() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Where(r => r.name == "BurnSmoke" && r.enabled).ToArray();
+
+        [TestCase(GameSlotIds.LeftBelt, 0.25f)]
+        [TestCase(GameSlotIds.RightBelt, 0.75f)]
+        public void 焦げの揺れでベルトの外端が画面内へ入り込まず内端は盤面に追従する(string slot, float pivot)
+        {
+            var belt = board.CreateEntity(slot);
+            belt.SlotId = slot;
+            ((List<EntityView>)board.FixedViews).Add(belt);
+            belt.Show(new EntityVisual(services.Sprite, 200f, new Vector2(pivot, 0f), 0f, SortingLayers.Field));
+            var art = belt.GetComponentsInChildren<SpriteRenderer>().Single(r => r.sprite != null);
+            var initial = art.bounds;
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            CheckEdges();
+            view.Advance(0.28f);
+            CheckEdges();
+            view.Clear();
+            Assert.That(art.bounds, Is.EqualTo(initial));
+
+            void CheckEdges()
+            {
+                var x = board.transform.position.x;
+                Assert.That(art.bounds.min.x, Is.EqualTo(initial.min.x +
+                    (slot == GameSlotIds.LeftBelt ? Mathf.Min(0f, x) : x)).Within(0.0001f));
+                Assert.That(art.bounds.max.x, Is.EqualTo(initial.max.x +
+                    (slot == GameSlotIds.RightBelt ? Mathf.Max(0f, x) : x)).Within(0.0001f));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator 焦げで盤面が揺れ煙が広がり一時停止を挟んでも元の位置に戻る()
+        {
+            var origin = new Vector3(1, 2, 0);
+            board.transform.position = origin;
+            var background = board.CreateEntity("Backdrop");
+            background.SlotId = GameSlotIds.Backdrop;
+            ((List<EntityView>)board.FixedViews).Add(background);
+            var fixedPoint = background.transform.position;
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            var clouds = Smoke();
+            Assert.That(clouds, Has.Length.EqualTo(5));
+            var initialScale = clouds[2].transform.localScale.x;
+            var offset = board.transform.position - origin;
+            Assert.That(offset.x, Is.EqualTo(0.34f).Within(0.001f));
+            Assert.That(offset.y, Is.Zero);
+            Assert.That(Vector3.Distance(background.transform.position, fixedPoint), Is.LessThan(0.0001f));
+            Publish(new OilHitFire(2, 3, Point));
+            var flare = Active.Single(e => e.SlotId == GameSlotIds.Flare);
+            var foot = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(Point.X, Point.Z));
+            Assert.That(Vector2.Distance(flare.transform.position, foot + (Vector2)offset), Is.LessThan(0.0001f));
+
+            source.State.Value = GameStatus.Paused;
+            yield return null;
+            presenter.Tick();
+            Assert.That(board.transform.position, Is.EqualTo(origin + offset));
+            Assert.That(clouds[2].transform.localScale.x, Is.EqualTo(initialScale));
+            source.State.Value = GameStatus.Running;
+            view.Advance(0.28f);
+            var moved = board.transform.position - origin;
+            Assert.That(moved.x, Is.LessThan(-0.2f));
+            Assert.That(moved.y, Is.Zero);
+            Assert.That(Vector3.Distance(background.transform.position, fixedPoint), Is.LessThan(0.0001f));
+            Assert.That(Vector2.Distance(flare.transform.position, foot + (Vector2)moved), Is.LessThan(0.0001f));
+            var scale = content.Catalog.Slots[GameSlotIds.Smoke].Scale;
+            Assert.That(clouds[2].transform.localScale.x, Is.EqualTo(scale * 1.55f * 1.5f).Within(0.001f));
+            Assert.That(clouds[0].transform.position.x, Is.LessThan(foot.x));
+            Assert.That(clouds[4].transform.position.x, Is.GreaterThan(foot.x));
+            view.Advance(0.66f); // 0.94秒
+            Assert.That(board.transform.position.x, Is.Not.EqualTo(origin.x));
+            Assert.That(board.transform.position.y, Is.EqualTo(origin.y));
+            view.Advance(0.06f); // 1秒
+            Assert.That(board.transform.position, Is.EqualTo(origin));
+            view.Advance(0.75f); // 1.75秒
+            Assert.That(clouds[2].color.a, Is.InRange(0.1f, 0.9f));
+            view.Advance(0.26f);
+            Assert.That(board.transform.position, Is.EqualTo(origin));
+            Assert.That(Smoke(), Is.Empty);
+            Assert.That(Active.Single(), Is.SameAs(background));
+            Assert.That(Vector3.Distance(background.transform.position, fixedPoint), Is.LessThan(0.0001f));
+        }
+
+        [Test]
+        public void 焦げで揺れている途中に盤面が描き直した絵も揺れについてきて_止まると元の位置に戻る()
+        {
+            var shape = HitShape.Circle(0.3f);
+            using var boardPresenter = new BoardPresenter(source, source, board, content.Catalog, services,
+                new HitShapeSet(shape, shape, shape, shape, shape));
+            boardPresenter.Initialize();
+            var projection = new StageProjection(content.Catalog.Stage);
+            var potFoot = projection.ToWorld(new Vector2(5, 3));
+            var warningFoot = projection.ToWorld(new Vector2(Point.X, Point.Z));
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            view.Advance(0.28f);
+            var moved = (Vector2)board.transform.position;
+            Assert.That(moved.x, Is.LessThan(-0.2f), "揺れている途中");
+
+            // 公開状態の更新で、鍋と予告を揺れの途中に描き直す
+            source.SetHazards(new HazardDisplay(7, HazardKinds.Oil, new BoardItem(Point, GameSlotIds.Warning)));
+            var pot = Active.Single(entity => entity.SlotId == GameSlotIds.Pot);
+            var warning = Active.Single(entity => entity.SlotId == GameSlotIds.Warning);
+            Assert.That(Vector2.Distance(pot.transform.position, potFoot + moved), Is.LessThan(0.0001f), "描き直した鍋も揺れについてくる");
+            Assert.That(Vector2.Distance(warning.transform.position, warningFoot + moved), Is.LessThan(0.0001f), "新しい予告も揺れについてくる");
+
+            view.Advance(0.72f); // 1秒
+            Assert.That(board.transform.position, Is.EqualTo(Vector3.zero));
+            Assert.That(Vector2.Distance(pot.transform.position, potFoot), Is.LessThan(0.0001f), "揺れが止まれば元の位置");
+            Assert.That(Vector2.Distance(warning.transform.position, warningFoot), Is.LessThan(0.0001f), "予告も元の位置");
+        }
+
+        [TestCase(0.1f)]
+        [TestCase(0.9f)]
+        public void 手前と奥で煙の接地点と幅に投影を適用する(float depth)
+        {
+            var projection = new StageProjection(content.Catalog.Stage);
+            var pos = new Vec2(3, projection.Board.y * depth);
+            Publish(new DishFailed(1, dish, pos, DishFailureReason.Burn));
+            view.Advance(0.45f);
+            var cloud = Smoke()[2];
+            var slot = content.Catalog.Slots[GameSlotIds.Smoke];
+            var pivot = Vector2.Scale(new Vector2(slot.Pivot.X, slot.Pivot.Y), cloud.sprite.rect.size);
+            var local = (pivot - cloud.sprite.pivot) / cloud.sprite.pixelsPerUnit;
+            var logical = new Vector2(pos.X, pos.Z);
+            var distortion = projection.Distortion(GameSlotIds.Smoke, logical);
+            var offset = Vector2.up * (slot.Elevation + 1.9f * 1.5f + 2.4f * 0.45f / 2f);
+            var expected = projection.ToWorld(logical) + (Vector2)board.transform.position + distortion.Apply(offset);
+            Assert.That(Vector2.Distance(cloud.transform.TransformPoint(local), expected), Is.LessThan(0.0001f));
+            var width = Vector2.right * (slot.Scale * 1.55f * 1.5f);
+            Assert.That(Vector2.Distance(cloud.transform.TransformVector(Vector3.right), distortion.Apply(width)),
+                Is.LessThan(0.0001f));
+        }
+
+        [Test]
+        public void 揺れの途中に退出しても盤面の位置を戻し煙を残さない()
+        {
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Overcook));
+            Assert.That(Smoke(), Has.Length.EqualTo(5));
+            presenter.Dispose();
+            Assert.That(board.transform.position, Is.EqualTo(Vector3.zero));
+            Assert.That(Smoke(), Is.Empty);
         }
 
         [TestCase(DishFailureReason.Burn, true)]
@@ -280,12 +664,40 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             Publish(new DishFailed(1, dish, Point, reason));
             Assert.That(Active.Single().SlotId == GameSlotIds.DishBurnt(dish), Is.EqualTo(burnt));
+            Assert.That(Smoke().Length, Is.EqualTo(burnt ? 5 : 0));
+            Assert.That(board.transform.position != Vector3.zero, Is.EqualTo(burnt));
             source.Requests.OnNext(new EffectRequest(EffectKind.DishPickedUp, 1, null, null, null, dish, 0));
+            Assert.That(board.transform.position, Is.EqualTo(Vector3.zero));
+            Assert.That(Smoke(), Is.Empty);
             Assert.That(Active.Any(e => e.SlotId == GameSlotIds.DishBurnt(dish)), Is.False);
         }
 
-        // 料理の絵は鍋と同じ範囲で書き出してある。演出の間に常設の鍋が動いても、もう1つの鍋が見えてはいけない。
-        // スロットごとに別の絵を返す代役で、鍋・完成・焦げのどの絵がどこに入ったかを見分ける
+        [Test]
+        public void 完成直後に鍋を動かしても元の位置にもう一皿残らない()
+        {
+            const string id = "hamburg_steak";
+            var shape = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            BoardDisplay DoneAt(Vec2 position) => new BoardDisplay(new BoardItem(position, GameSlotIds.Pot),
+                new BoardItem(position, GameSlotIds.DishDone(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
+                false, null, Array.Empty<PortDisplay>(), Array.Empty<HazardDisplay>());
+            source.SetBoard(DoneAt(Point));
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(scene.TryGetView("pot", out var pot), Is.True);
+            var origin = pot.transform.position;
+            Publish(new DishCompleted(4, id, Point));
+            source.SetBoard(DoneAt(new Vec2(7, 3)));
+            view.Advance(0.2f);
+            Assert.That(pot.transform.position, Is.Not.EqualTo(origin));
+            var dishes = board.GetComponentsInChildren<SpriteRenderer>()
+                .Where(r => r.name == EntityView.ContentName && r.enabled && r.color.a > 0f).ToArray();
+            Assert.That(dishes, Has.Length.EqualTo(1));
+            Assert.That(dishes[0].transform.IsChildOf(pot.transform), Is.True);
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted }));
+        }
+
+        // 料理の絵は鍋と同じ範囲で書き出してある。演出の間に常設の鍋が動いても、もう1つの鍋が見えてはいけない
         [Test]
         public void W48_ハンバーグの完成と焦げの演出は鍋を見せず料理だけを残す()
         {
@@ -329,18 +741,12 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
-        public void 到着と受取が同じTickでも口の強調をFieldに置き両方の音を鳴らす()
+        public void 到着と受取が同じTickでも発光を重ねず両方の音を鳴らす()
         {
             Publish(new OrderArrived(1, dish, 0));
             Publish(new DishPickedUp(1, dish, 0));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OrderArrived, AudioIds.DishPickedUp }));
-            Assert.That(Active, Has.Length.EqualTo(2));
-            foreach (var entity in Active)
-            {
-                Assert.That(entity.SlotId, Is.EqualTo(GameSlotIds.PortHighlight));
-                var art = entity.GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == EntityView.ArtName);
-                Assert.That(art.sortingLayerName, Is.EqualTo(SortingLayers.Field));
-            }
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.PortHighlight), Is.False);
         }
 
         [Test]
@@ -356,7 +762,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             Publish(new DishCompleted(4, dish, Point));
             Publish(new DeliverySucceeded(4, 200, 1f));
-            Assert.That(Active.Length, Is.EqualTo(2));
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishDone(dish)));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
         }
     }

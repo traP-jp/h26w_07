@@ -26,8 +26,6 @@ namespace Hackathon26Win07.Game.TypeIII
             // 1匹ごとに、その虫の地点で焼却の演出と SE。同じ Tick の複数匹もそれぞれ出す
             Map<BugBurned>(e => One(new EffectRequest(EffectKind.BugBurned, e.Tick, e.BugId,
                 e.LogicalPosition, EffectSeIds.BugBurned)));
-            Map<DeliverySucceeded>(e => One(new EffectRequest(EffectKind.DeliverySucceeded, e.Tick, null, null,
-                EffectSeIds.DeliverySucceeded)));
             Map<OrderArrived>(e => One(new EffectRequest(EffectKind.OrderArrived, e.Tick, null, null, AudioIds.OrderArrived,
                 dishId: e.DishId, portIndex: e.PickupPortIndex)));
             Map<DishPickedUp>(e => One(new EffectRequest(EffectKind.DishPickedUp, e.Tick, null, null, AudioIds.DishPickedUp,
@@ -48,8 +46,14 @@ namespace Hackathon26Win07.Game.TypeIII
         }
 
         // 1件の事象を、受け手がそのまま順に再生する要求の列にする。対応表にない事象は要求にしない
-        public IReadOnlyList<EffectRequest> Translate(GameEvent gameEvent)
+        public IReadOnlyList<EffectRequest> Translate(GameEvent gameEvent) => Translate(gameEvent, default);
+
+        internal IReadOnlyList<EffectRequest> Translate(GameEvent gameEvent, OrderState held)
         {
+            if (gameEvent is DeliverySucceeded delivery)
+                return One(new EffectRequest(EffectKind.DeliverySucceeded, delivery.Tick, null, null,
+                    EffectSeIds.DeliverySucceeded, dishId: held.DishId,
+                    portIndex: held.DishId == null ? null : held.DeliveryPortIndex));
             if (gameEvent != null && _table.TryGetValue(gameEvent.GetType(), out var translate))
             {
                 return translate(gameEvent);

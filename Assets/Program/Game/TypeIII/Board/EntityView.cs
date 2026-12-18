@@ -30,6 +30,29 @@ namespace Hackathon26Win07.Game.TypeIII
         Linear2 _distortion = Linear2.Identity;
         EntityVisual _visualValue;
         bool _hasVisual;
+        float _stretch;
+
+        // 足元と影を固定し、投影した絵だけを上下に弾ませる。再描画でも伸縮を保つ。
+        internal void SetTransferPose(float height, float stretch, float contentAlpha)
+        {
+            _stretch = stretch;
+            _visual.localPosition = Vector3.up * height;
+            SetContentAlpha(contentAlpha);
+            ApplyTransforms();
+        }
+
+        // 水平ベルトの内端を盤面に固定し、外端が画面内に入る分だけ絵を延ばす。
+        // 毎回元の幅と接地点から求めるので、揺れの往復で誤差が累積しない。
+        internal void ExtendBelt(float inward)
+        {
+            if (!_hasVisual || _visualValue.Sprite == null) return;
+            float width = Size(_visualValue.Sprite).x * _visualValue.Scale;
+            if (width <= 0f) return;
+            float shift = transform.InverseTransformVector(Vector3.right * inward).x;
+            float pivot = _visualValue.Pivot.x;
+            _visual.localScale = new Vector3(1f + Mathf.Abs(shift) / width, 1f, 1f);
+            _visual.localPosition = Vector3.left * (shift * (shift > 0f ? 1f - pivot : pivot));
+        }
 
         // 表示しているスロット。Edit モードのツールはこの値から画像を選ぶ
         public string SlotId
@@ -66,6 +89,13 @@ namespace Hackathon26Win07.Game.TypeIII
             _content.sprite = sprite;
             _content.enabled = sprite != null;
             AlignContent();
+        }
+
+        internal void SetContentAlpha(float alpha)
+        {
+            var color = _content.color;
+            color.a = alpha;
+            _content.color = color;
         }
 
         public void HideContent()
@@ -135,12 +165,22 @@ namespace Hackathon26Win07.Game.TypeIII
             offset += Vector2.up * visual.Elevation;
 
             _visual.localRotation = Quaternion.Euler(0f, 0f, decomposition.Phi * Mathf.Rad2Deg);
-            _visual.localScale = new Vector3(decomposition.ScaleX, decomposition.ScaleY, 1f);
+            _visual.localScale = new Vector3(decomposition.ScaleX * (1f - 0.6f * _stretch),
+                decomposition.ScaleY * (1f + _stretch), 1f);
 
             _art.localPosition = Linear2.Rotation(decomposition.Theta).Apply(offset);
             _art.localRotation = Quaternion.Euler(0f, 0f, decomposition.Theta * Mathf.Rad2Deg);
             _art.localScale = new Vector3(visual.Scale, visual.Scale, 1f);
             AlignContent();
+        }
+
+        // 付随する絵にも、鍋と同じ M = Rφ × S × Rθ を適用する。鍋固有の倍率・接地点は引き継がない。
+        internal Transform CreateProjectedRoot(string childName)
+        {
+            var root = new GameObject(childName).transform;
+            root.SetParent(_visual, false);
+            root.localRotation = _art.localRotation;
+            return root;
         }
 
         // 料理の画像の左下を鍋の画像の左下にそろえる。どちらも __art の中では倍率 1
