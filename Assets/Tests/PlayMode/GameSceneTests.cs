@@ -136,7 +136,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator W45_07_注文カードは6か所の受け渡し口の強調を隠さない()
+        public IEnumerator W45_07_注文カードは6か所の受け渡し口と矢印を隠さない()
         {
             yield return LoadGameAt4K();
             var card = ScreenRect((RectTransform)Get<HudView>().Card.transform);
@@ -144,13 +144,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             var ports = Get<LayoutRule>().Ports;
             Assert.That(ports, Has.Count.EqualTo(6));
 
-            // 強調が出るのは注文の口だけなので、6か所とも BoardPresenter が置いた口の位置に強調の絵を置いて測る
+            // 6か所の箱と、各口を指定した場合の▼の範囲を測る。
             var hidden = new List<string>();
             for (int i = 0; i < ports.Count; i++)
             {
                 Assert.That(presenter.TryGetView("port." + i, out var port), Is.True, $"口{i}");
                 var logical = new Vector2(ports[i].X, ports[i].Z);
-                var area = ArtOnBoard(GameSlotIds.PortHighlight, logical, port.transform.position);
+                var area = ArtOnBoard(GameSlotIds.Port, logical, port.transform.position);
                 if (area.Overlaps(card)) hidden.Add($"口{i} {area}");
                 // ▼は跳ね上がって大きくなる動きの間も、カードの裏に入らない
                 var arrow = ArrowOnBoard(logical, port.transform.position);

@@ -14,6 +14,15 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public IReadOnlyList<EntityView> FixedViews => fixedViews;
 
+        // 常設の絵だけを登録する。演出は盤面を作り直した後も現在の鍋と箱に作用する。
+        internal readonly Dictionary<string, EntityView> Entities = new Dictionary<string, EntityView>();
+
+        internal void SetTransferPose(string key, float height, float stretch, float contentAlpha = 1f)
+        {
+            if (Entities.TryGetValue(key, out var entity) && entity != null)
+                entity.SetTransferPose(height, stretch, contentAlpha);
+        }
+
         Vector3 restPosition;
         Vector2 shake;
         Transform backdrop;
@@ -34,6 +43,12 @@ namespace Hackathon26Win07.Game.TypeIII
             transform.position = restPosition + (Vector3)offset;
             // 背景はカメラ幅ぴったりなので、揺れの開始時の位置に固定する。
             if (backdrop != null) backdrop.position = backdropPosition;
+            foreach (var view in fixedViews)
+            {
+                if (view == null) continue;
+                if (view.SlotId == GameSlotIds.LeftBelt) view.ExtendBelt(Mathf.Max(0f, offset.x));
+                if (view.SlotId == GameSlotIds.RightBelt) view.ExtendBelt(Mathf.Min(0f, offset.x));
+            }
         }
 
         // 揺れの途中に再描画した絵も、親と同じ変位を保つ。
