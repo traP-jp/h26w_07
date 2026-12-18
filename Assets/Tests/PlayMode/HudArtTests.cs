@@ -293,6 +293,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var max = content.Catalog.Rules.ThermometerMaxTemp;
             var image = Part(Band + "/Mark").GetComponent<Image>();
             Assert.That(image.type, Is.EqualTo(Image.Type.Sliced));
+            var mark = image.rectTransform;
             var localScale = mark.rect.width / CanvasWidth;
             float scale = LocalRect(mark, (RectTransform)_hud.transform).width / CanvasWidth;
             Assert.That(image.pixelsPerUnitMultiplier * localScale, Is.EqualTo(1f).Within(0.01f), "上下の線を幅と同じ縮尺で描く");
