@@ -478,6 +478,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: 0.75f, burnMark: 0.75f);
             Assert.That(_hud.Knob.BurnMarkLit, Is.True);
             Assert.That(mark.color, Is.Not.EqualTo(idle));
+            // 色に加えて太さでも示し、境目を下回ったら戻す
+            Assert.That(mark.rectTransform.localScale, Is.EqualTo(new Vector3(1.6f, 1f, 1f)));
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: 0.74f, burnMark: 0.75f);
+            Assert.That(mark.rectTransform.localScale, Is.EqualTo(Vector3.one));
         }
 
         [Test]

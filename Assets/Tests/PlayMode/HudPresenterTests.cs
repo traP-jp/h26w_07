@@ -697,31 +697,77 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(anger.rect.width, Is.EqualTo(242f));
         }
 
+        // 本番の PresentationService.GetSprite は画像が無いとダミーの絵を返し、null は返さない（制作データ管理設計書 9章）。
+        // そのため虫の画像が無いときは、虫の位置にダミーが出て、怒り記号の配置は変わらない。
         [Test]
-        public void 虫の絵が解決できなくても_Presenter_経由で怒り記号の配置を保つ()
+        public void 虫の画像が無いと_Presenter_経由ではダミーが虫の位置に出て怒り記号の配置を保つ()
         {
             _hudPresenter.Dispose();
             _hudPresenter = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events),
-                new WithoutSprite(_images, GameSlotIds.Bug), new PauseMenuTexts(), new ReactionSlots(Rules()), Catalog());
+                new DummyFor(_images, GameSlotIds.Bug), new PauseMenuTexts(), new ReactionSlots(Rules()), Catalog());
             _hudPresenter.Initialize();
             _handler.HudValue.Value = Display(reactionId: ReactionIds.Angry, reactionQuality: 0.7f, showMixedBug: true);
             Assert.That(_hud.ReactionImage.rectTransform.rect.width, Is.EqualTo(333f));
             var bug = _hud.Reaction.GetComponentsInChildren<Image>(true).Single(img => img.name == "MixedBug");
-            Assert.That(bug.enabled, Is.False);
+            Assert.That(bug.enabled, Is.True);
+            Assert.That(bug.sprite, Is.SameAs(_images.GetSprite("dummy")));
         }
 
-        sealed class WithoutSprite : ISpriteResolver
+        // 指定したスロットだけ、本番と同じく null ではなくダミーの絵を返す
+        sealed class DummyFor : ISpriteResolver
         {
             readonly ISpriteResolver _inner;
             readonly string _missing;
 
-            public WithoutSprite(ISpriteResolver inner, string missing)
+            public DummyFor(ISpriteResolver inner, string missing)
             {
                 _inner = inner;
                 _missing = missing;
             }
 
-            public Sprite GetSprite(string slotId) => slotId == _missing ? null : _inner.GetSprite(slotId);
+            public Sprite GetSprite(string slotId) => _inner.GetSprite(slotId == _missing ? "dummy" : slotId);
+        }
+
+        [Test]
+        public void 評価記号の通常の位置と大きさおよび虫の配置は_Prefab_の値を使う()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPrefabPath);
+            var host = new GameObject("InactiveHost");
+            host.SetActive(false);
+            try
+            {
+                // 非表示の親の下に置くと Awake が遅れるので、起動前に Prefab の値を書き換えられる
+                var hud = Object.Instantiate(prefab, host.transform).GetComponent<HudView>();
+                var symbol = hud.ReactionImage.rectTransform;
+                symbol.anchoredPosition = new Vector2(10f, -20f);
+                symbol.sizeDelta = new Vector2(100f, 120f);
+                using (var serialized = new SerializedObject(hud))
+                {
+                    serialized.FindProperty("reactionWithBugPosition").vector2Value = new Vector2(7f, -9f);
+                    serialized.FindProperty("reactionWithBugSize").floatValue = 150f;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+                var bug = hud.Reaction.GetComponentsInChildren<Image>(true).Single(img => img.name == "MixedBug");
+                bug.rectTransform.anchoredPosition = new Vector2(30f, -40f);
+                host.SetActive(true);
+
+                Assert.That(bug.enabled, Is.False, "Prefab では虫を非表示にしておく");
+                hud.ShowReaction(null, null);
+                Assert.That(symbol.anchoredPosition, Is.EqualTo(new Vector2(10f, -20f)));
+                Assert.That(symbol.sizeDelta, Is.EqualTo(new Vector2(100f, 120f)));
+                hud.ShowReaction(null, null, true, _images.GetSprite(GameSlotIds.Bug));
+                Assert.That(symbol.anchoredPosition, Is.EqualTo(new Vector2(7f, -9f)));
+                Assert.That(symbol.sizeDelta, Is.EqualTo(new Vector2(150f, 150f)));
+                Assert.That(bug.rectTransform.anchoredPosition, Is.EqualTo(new Vector2(30f, -40f)), "虫の位置は Prefab のまま");
+                Assert.That(hud.Reaction.GetComponentsInChildren<Image>(true).Count(img => img.name == "MixedBug"), Is.EqualTo(1));
+                hud.ShowReaction(null, null);
+                Assert.That(symbol.anchoredPosition, Is.EqualTo(new Vector2(10f, -20f)));
+                Assert.That(symbol.sizeDelta, Is.EqualTo(new Vector2(100f, 120f)));
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
         }
 
         bool StarsVisible() => _hud.GetComponentsInChildren<Image>(true)
@@ -761,7 +807,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(panel.rect.Contains(panel.InverseTransformPoint(point)), Is.True);
             // 0.1 秒の時点の想定は起点から約 +14.5（拡大 1.1 倍の戻り分と横揺れ）。起点の取り違えや符号の逆転を両側で押さえる。
             Assert.That(balloon.anchoredPosition.x, Is.InRange(previous.x + 6f, previous.x + 24f));
-            Assert.That(balloon.Find("Balloon").localScale.x, Is.Positive);
+            // 背景の自身の倍率だけでなく、親（客欄・Canvas）をたどった向きも左右反転していない
+            Assert.That(balloon.Find("Balloon").lossyScale.x, Is.Positive);
             Assert.That(_hud.ReactionQualityText.transform.localScale.x, Is.Positive);
             _hud.Advance(0.2f); // 開始から0.30秒。新旧の枠が両方動いている。
             var frame = _hud.transform.Find("OutgoingFrame").GetComponent<Image>();

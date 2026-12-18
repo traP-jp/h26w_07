@@ -70,6 +70,11 @@ namespace Hackathon26Win07.Game.TypeIII
         [SerializeField] GameObject reaction;
         [SerializeField] Image reactionImage;
         [SerializeField] TMP_Text reactionQualityText;
+        // 虫（混入で怒られたときだけ出す）。Prefab で非表示（Image を無効）にしておき、ここでは出し入れだけをする
+        [SerializeField] Image mixedBugImage;
+        // 虫を出すときの怒り記号の位置と大きさ。出さないときは Prefab の reactionImage の値に戻す（どちらも Prefab で調整する）
+        [SerializeField] Vector2 reactionWithBugPosition = new Vector2(55f, -7f);
+        [SerializeField] float reactionWithBugSize = 333f;
 
         // 帯の絵（9スライス）が使えるか。ShowArtwork で決まり、帯の高さが端より低い間は単色の帯で出す
         bool _hasMark;
@@ -115,6 +120,9 @@ namespace Hackathon26Win07.Game.TypeIII
             ConfigureClock();
             _clockOrigin = remainingTimeText.rectTransform.anchoredPosition;
             _reactionOrigin = ((RectTransform)reaction.transform).anchoredPosition;
+            // 虫が出ないときの評価記号は、Prefab に置いた位置と大きさで出す
+            _symbolPosition = reactionImage.rectTransform.anchoredPosition;
+            _symbolSize = reactionImage.rectTransform.sizeDelta;
             _faceMotion = new HudFaceMotion(faceImage);
         }
 
@@ -510,7 +518,7 @@ namespace Hackathon26Win07.Game.TypeIII
             if (_incoming != null) _incoming.gameObject.SetActive(false);
         }
 
-        // 右上の客欄の左端から広げる。左右反転は吹き出しの背景だけに適用する。
+        // 右上の客欄の左端を起点に右へ広げる。吹き出しの背景は原画のまま反転しない（しっぽは右下）。
         const float ReactionEnter = 0.42f;
         float _reactionExit;
 
@@ -602,8 +610,12 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public IReadOnlyList<StepRowView> ActiveRows() => _active;
 
-        Image _mixedBug;
+        Vector2 _symbolPosition;
+        Vector2 _symbolSize;
 
+        // 品質の文字は #218 で表示しない（enabled=false）。部品と文字は残し、qualityText が無いときだけ部品ごと隠す。
+        // 虫は showBug が真のときだけ出す。bugSprite が null のとき（View を直接呼ぶ場合）は何も描かない。
+        // Presenter 経由では、画像が無くても GetSprite がダミーを返すので、虫の位置にダミーが出る（制作データ管理設計書 9章）。
         public void ShowReaction(Sprite reactionSprite, string qualityText, bool showBug = false, Sprite bugSprite = null, long ticksLeft = 0)
         {
             if (!reaction.activeSelf) _reactionTime = 0f;
@@ -616,26 +628,10 @@ namespace Hackathon26Win07.Game.TypeIII
             reactionQualityText.text = qualityText ?? string.Empty;
 
             var symbol = reactionImage.rectTransform;
-            symbol.anchoredPosition = !showBug ? new Vector2(155f, -54f) : new Vector2(55f, -7f);
-            symbol.sizeDelta = Vector2.one * (!showBug ? 242f : 333f);
-            if (showBug && _mixedBug == null)
-            {
-                _mixedBug = new GameObject("MixedBug", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-                _mixedBug.gameObject.layer = reactionQualityText.gameObject.layer;
-                _mixedBug.preserveAspect = true;
-                _mixedBug.raycastTarget = false;
-                var icon = _mixedBug.rectTransform;
-                icon.SetParent(reaction.transform, false);
-                icon.anchorMin = icon.anchorMax = new Vector2(0f, 1f);
-                icon.pivot = new Vector2(0.5f, 0.5f);
-                icon.anchoredPosition = new Vector2(384f, -228f);
-                icon.sizeDelta = Vector2.one * 146f;
-            }
-            if (_mixedBug != null)
-            {
-                _mixedBug.sprite = bugSprite;
-                _mixedBug.enabled = showBug && bugSprite != null;
-            }
+            symbol.anchoredPosition = showBug ? reactionWithBugPosition : _symbolPosition;
+            symbol.sizeDelta = showBug ? Vector2.one * reactionWithBugSize : _symbolSize;
+            mixedBugImage.sprite = bugSprite;
+            mixedBugImage.enabled = showBug && bugSprite != null;
         }
 
         public void HideReaction()

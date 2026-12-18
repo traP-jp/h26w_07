@@ -602,7 +602,7 @@
   },
   "ui": {
     "balloon": {
-      "image": "customer/customer_reaction_frame.png",
+      "image": "ui/customer_reaction_frame.png",
       "scale": 1,
       "pivot": [
         0.5,
