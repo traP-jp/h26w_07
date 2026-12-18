@@ -73,7 +73,9 @@ namespace Hackathon26Win07.Game.TypeIII
         // 虫（混入で怒られたときだけ出す）。Prefab で非表示（Image を無効）にしておき、ここでは出し入れだけをする
         [SerializeField] Image mixedBugImage;
         // 虫を出すときの怒り記号の位置と大きさ。出さないときは Prefab の reactionImage の値に戻す（どちらも Prefab で調整する）
+        [Tooltip("虫を出すときの怒り記号の位置。虫を出さないときの位置は ReactionImage の RectTransform で調整する")]
         [SerializeField] Vector2 reactionWithBugPosition = new Vector2(55f, -7f);
+        [Tooltip("虫を出すときの怒り記号の大きさ。虫を出さないときの大きさは ReactionImage の RectTransform で調整する")]
         [SerializeField] float reactionWithBugSize = 333f;
 
         // 帯の絵（9スライス）が使えるか。ShowArtwork で決まり、帯の高さが端より低い間は単色の帯で出す
@@ -630,6 +632,8 @@ namespace Hackathon26Win07.Game.TypeIII
             var symbol = reactionImage.rectTransform;
             symbol.anchoredPosition = showBug ? reactionWithBugPosition : _symbolPosition;
             symbol.sizeDelta = showBug ? Vector2.one * reactionWithBugSize : _symbolSize;
+            // 虫の Image が外れていても反応は出す（虫だけ出ない）
+            if (mixedBugImage == null) return;
             mixedBugImage.sprite = bugSprite;
             mixedBugImage.enabled = showBug && bugSprite != null;
         }

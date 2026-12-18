@@ -770,6 +770,31 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
+        [Test]
+        public void 虫の_Image_が未設定でも反応は例外なく出せる()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPrefabPath);
+            var host = new GameObject("InactiveHost");
+            host.SetActive(false);
+            try
+            {
+                var hud = Object.Instantiate(prefab, host.transform).GetComponent<HudView>();
+                using (var serialized = new SerializedObject(hud))
+                {
+                    serialized.FindProperty("mixedBugImage").objectReferenceValue = null;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+                host.SetActive(true);
+
+                Assert.DoesNotThrow(() => hud.ShowReaction(null, null, true, _images.GetSprite(GameSlotIds.Bug)));
+                Assert.That(hud.Reaction.activeSelf, Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
         bool StarsVisible() => _hud.GetComponentsInChildren<Image>(true)
             .Any(image => image.name == "Sparkle" && image.isActiveAndEnabled);
 
