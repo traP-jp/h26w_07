@@ -70,7 +70,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var view = scope.Container.Resolve<ResultView>();
             Assert.That(scope.GetComponentsInChildren<ResultView>(), Is.EqualTo(new[] { view }));
-            var labels = view.GetComponentsInChildren<Text>().ToDictionary(t => t.name, t => t.text);
+            var labels = view.GetComponentsInChildren<TMPro.TMP_Text>().ToDictionary(t => t.name, t => t.text);
             Assert.That(labels["Title"], Is.EqualTo("集計"));
             Assert.That(labels["Score"], Is.EqualTo("166"));
             Assert.That(labels["Success"], Is.EqualTo("2"));

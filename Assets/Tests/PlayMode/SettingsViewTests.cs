@@ -11,6 +11,7 @@ using Hackathon26Win07.Infrastructure.Content;
 using Hackathon26Win07.Settings;
 using NUnit.Framework;
 using R3;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -161,8 +162,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         T Find<T>(string name) where T : Component =>
             view.GetComponentsInChildren<T>().Single(item => item.name == name);
 
-        string Label(string name) => Find<Text>(name).text;
-        string Caption(string name) => Find<Button>(name).GetComponentInChildren<Text>().text;
+        string Label(string name) => Find<TMP_Text>(name).text;
+        string Caption(string name) => Find<Button>(name).GetComponentInChildren<TMP_Text>().text;
 
         void Click(string name)
         {
@@ -215,7 +216,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Click("Close");
             Assert.That(view.GetComponentsInChildren<Button>(), Is.Empty);
             handler.Open();
-            Assert.That(view.GetComponentsInChildren<Text>().Any(t => t.name == "Error"), Is.False);
+            Assert.That(view.GetComponentsInChildren<TMP_Text>().Any(t => t.name == "Error"), Is.False);
         }
 
         [UnityTest, Description("W25-03")]

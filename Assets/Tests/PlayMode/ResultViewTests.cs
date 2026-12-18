@@ -8,6 +8,7 @@ using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Result;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
@@ -93,7 +94,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         static ResultDisplay Second() => new(new GameStatistics(381, 5, 0, 0.92f, 480),
             new HighScoreUpdate(200, 381, true, false));
 
-        string Value(string name) => view.GetComponentsInChildren<Text>().Single(t => t.name == name).text;
+        string Value(string name) => view.GetComponentsInChildren<TMP_Text>().Single(t => t.name == name).text;
 
         void Check(string score, string best, string success, string failure, string quality, bool warning = false)
         {
@@ -102,13 +103,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Value("Success"), Is.EqualTo(success));
             Assert.That(Value("Failure"), Is.EqualTo(failure));
             Assert.That(Value("AverageQuality"), Is.EqualTo(quality));
-            Assert.That(view.GetComponentsInChildren<Text>().Any(t => t.name == "SaveWarning"), Is.EqualTo(warning));
+            Assert.That(view.GetComponentsInChildren<TMP_Text>().Any(t => t.name == "SaveWarning"), Is.EqualTo(warning));
         }
 
         [Test, Description("W23-01")]
         public void PrefabLeavesCatalogLabelsEmpty()
         {
-            var labels = Resources.Load<ResultView>("ResultView").GetComponentsInChildren<Text>(true);
+            var labels = Resources.Load<ResultView>("ResultView").GetComponentsInChildren<TMP_Text>(true);
             foreach (var name in new[] { "Title", "ScoreLabel", "HighScoreLabel", "SuccessLabel",
                          "FailureLabel", "AverageQualityLabel", "SaveWarning", "BackLabel" })
                 Assert.That(labels.Single(t => t.name == name).text, Is.Empty, name);
