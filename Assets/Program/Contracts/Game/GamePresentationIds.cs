@@ -48,6 +48,13 @@ namespace Hackathon26Win07.Contracts.Game
         public const string KnobGrip = "ui.knob.grip";
         public const string Check = "ui.check";
         public const string Star = "ui.star";
+        public const string LabelTime = "ui.label.time";
+        public const string LabelScore = "ui.label.score";
+        public const string StepRowDone = "ui.step_row.done";
+        public const string GaugeSmallFrame = "ui.gauge_small.frame";
+        public const string GaugeSmallFillDone = "ui.gauge_small.fill_done";
+        public const string KnobLit = "ui.knob.lit";
+        public const string ThermometerBracket = "ui.thermometer.bracket";
 
         public static string Fire(int stage) => "kitchen.fire." + stage.ToString(CultureInfo.InvariantCulture);
         public static string DishIngredients(string dishId) => $"dish.{dishId}.ingredients";

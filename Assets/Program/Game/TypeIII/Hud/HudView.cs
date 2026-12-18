@@ -1,5 +1,6 @@
 using System.Collections.Generic;
-using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -7,7 +8,8 @@ namespace Hackathon26Win07.Game.TypeIII
 {
     // HUD の View（W16）。Game のシーンに1つ置く Prefab（Assets/Prefabs/Game/Hud.prefab）。
     // 部品の参照を持ち、HudPresenter から受け取った値を表示するだけにする。値は計算し直さない。
-    // 画像と文言は制作データから割り当てる（#132 の後）。今は単色の図形と数だけを出す。
+    // 画像と文言は制作データから受け取る。Prefab には画像も文言も保存しない。
+    // 文字の大きさ・色・ふち・影は Prefab の Text が持ち、ここでは文字だけを書く（W48）。
     public sealed class HudView : MonoBehaviour
     {
         [SerializeField] Canvas canvas;
@@ -15,47 +17,52 @@ namespace Hackathon26Win07.Game.TypeIII
         [Header("営業")]
         [SerializeField] Text remainingTimeText;
         [SerializeField] Text scoreText;
+        [SerializeField] Text timeLabelText;
+        [SerializeField] Text scoreLabelText;
+        [SerializeField] Image scorePanelImage;
+        [SerializeField] Image timeLabelImage;
+        [SerializeField] Image scoreLabelImage;
 
         [Header("温度計")]
-        // 目印と適温帯は anchor の y（0〜1）で位置を出す
+        [SerializeField] Image thermometerImage;
+        [SerializeField] Image bracketImage;
+        // 目印・中身・適温帯は anchor の y（0〜1）で位置を出す
         [SerializeField] RectTransform temperatureMarker;
+        [SerializeField] RectTransform temperatureFill;
         [SerializeField] RectTransform targetBand;
         [SerializeField] Text temperatureText;
 
         [Header("火力のつまみ")]
-        [SerializeField] RectTransform setPowerFill;
-        [SerializeField] RectTransform effectivePowerFill;
+        [SerializeField] KnobView knob;
         [SerializeField] Text setPowerText;
         [SerializeField] Text effectivePowerText;
         [SerializeField] GameObject weakenedMark;
-        [SerializeField] RectTransform burnMark;
+        [SerializeField] Image weakenedIcon;
         [SerializeField] Text flameStageText;
 
         [Header("鍋側の表情")]
         [SerializeField] Image faceImage;
         [SerializeField] GameObject speechBubble;
+        [SerializeField] Image speechBubbleImage;
+        [SerializeField] Text speechText;
         [SerializeField] GameObject warningMark;
-        [SerializeField] Color faceNormal = new Color(0.85f, 0.85f, 0.85f);
-        [SerializeField] Color faceCompleted = new Color(0.4f, 0.8f, 0.4f);
-        [SerializeField] Color faceWarning = new Color(0.95f, 0.35f, 0.2f);
 
         [Header("メニューカード")]
         [SerializeField] GameObject card;
+        [SerializeField] Image cardImage;
         [SerializeField] Text dishNameText;
         [SerializeField] Text dishRemainingText;
         [SerializeField] RectTransform rowContainer;
         // 行の型。非表示のまま rowContainer の子に置き、必要な数だけ複製する
         [SerializeField] StepRowView rowTemplate;
-        [SerializeField] Color heatLow = new Color(0.4f, 0.6f, 1f);
-        [SerializeField] Color heatMid = new Color(1f, 0.75f, 0.3f);
-        [SerializeField] Color heatHigh = new Color(1f, 0.3f, 0.25f);
 
         [Header("客の反応")]
+        [SerializeField] Image customerPanelImage;
+        [SerializeField] Image customerBodyImage;
+        [SerializeField] Image balloonImage;
         [SerializeField] GameObject reaction;
         [SerializeField] Image reactionImage;
         [SerializeField] Text reactionQualityText;
-        [SerializeField] Color reactionSuccess = new Color(0.4f, 0.8f, 0.4f);
-        [SerializeField] Color reactionAngry = new Color(0.9f, 0.25f, 0.25f);
 
         readonly List<StepRowView> _rows = new List<StepRowView>();
         readonly List<StepRowView> _active = new List<StepRowView>();
@@ -63,15 +70,15 @@ namespace Hackathon26Win07.Game.TypeIII
         public Canvas Canvas => canvas;
         public Text RemainingTimeText => remainingTimeText;
         public Text ScoreText => scoreText;
+        public Text TimeLabelText => timeLabelText;
+        public Text ScoreLabelText => scoreLabelText;
         public RectTransform TemperatureMarker => temperatureMarker;
         public RectTransform TargetBand => targetBand;
         public Text TemperatureText => temperatureText;
-        public RectTransform SetPowerFill => setPowerFill;
-        public RectTransform EffectivePowerFill => effectivePowerFill;
+        public KnobView Knob => knob;
         public Text SetPowerText => setPowerText;
         public Text EffectivePowerText => effectivePowerText;
         public GameObject WeakenedMark => weakenedMark;
-        public RectTransform BurnMark => burnMark;
         public Text FlameStageText => flameStageText;
         public Image FaceImage => faceImage;
         public GameObject SpeechBubble => speechBubble;
@@ -102,6 +109,32 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
+        // 画像は Root が共有しているので、ここでは破棄しない
+        public void ShowArtwork(ISpriteResolver images)
+        {
+            scorePanelImage.sprite = images.GetSprite(GameSlotIds.PanelScore);
+            timeLabelImage.sprite = images.GetSprite(GameSlotIds.LabelTime);
+            scoreLabelImage.sprite = images.GetSprite(GameSlotIds.LabelScore);
+            thermometerImage.sprite = images.GetSprite(GameSlotIds.Thermometer);
+            bracketImage.sprite = images.GetSprite(GameSlotIds.ThermometerBracket);
+            knob.ShowArtwork(images);
+            weakenedIcon.sprite = images.GetSprite(GameSlotIds.Chill);
+            speechBubbleImage.sprite = images.GetSprite(GameSlotIds.BalloonWide);
+            cardImage.sprite = images.GetSprite(GameSlotIds.MenuCard);
+            customerPanelImage.sprite = images.GetSprite(GameSlotIds.PanelCustomer);
+            customerBodyImage.sprite = images.GetSprite(GameSlotIds.CustomerBody);
+            balloonImage.sprite = images.GetSprite(GameSlotIds.Balloon);
+            // 後で複製する行は型の絵を引き継ぐ
+            rowTemplate.ShowArtwork(images);
+            foreach (var row in _rows) row.ShowArtwork(images);
+        }
+
+        public void ShowLabels(string timeLeft, string score)
+        {
+            timeLabelText.text = timeLeft;
+            scoreLabelText.text = score;
+        }
+
         public void ShowRemainingTime(string text) => remainingTimeText.text = text;
 
         public void ShowScore(string text) => scoreText.text = text;
@@ -110,7 +143,9 @@ namespace Hackathon26Win07.Game.TypeIII
         // View の Clamp01 は範囲外の念のための守りで、NaN は通すので、NaN を落とすのは Presenter の Position01 だけ
         public void ShowTemperature(float position01, string text)
         {
-            SetVertical(temperatureMarker, Mathf.Clamp01(position01), Mathf.Clamp01(position01));
+            var y = Mathf.Clamp01(position01);
+            SetVertical(temperatureMarker, y, y);
+            SetVertical(temperatureFill, 0f, y);
             temperatureText.text = text;
         }
 
@@ -128,85 +163,33 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void ShowSetPower(float power01, string text)
         {
-            SetHorizontalFill(setPowerFill, power01);
+            knob.ShowSetPower(power01);
             setPowerText.text = text;
         }
 
         public void ShowEffectivePower(float power01, string text)
         {
-            SetHorizontalFill(effectivePowerFill, power01);
+            knob.ShowEffectivePower(power01);
             effectivePowerText.text = text;
         }
 
         public void ShowFireWeakened(bool weakened) => weakenedMark.SetActive(weakened);
 
-        public void ShowBurnMark(float position01)
-        {
-            var x = Mathf.Clamp01(position01);
-            burnMark.anchorMin = new Vector2(x, burnMark.anchorMin.y);
-            burnMark.anchorMax = new Vector2(x, burnMark.anchorMax.y);
-        }
+        public void ShowBurnMark(float position01) => knob.ShowBurnMark(position01);
 
         public void ShowFlameStage(string text) => flameStageText.text = text;
 
-        public Color FaceColor(PotFace face)
-        {
-            switch (face)
-            {
-                case PotFace.Completed: return faceCompleted;
-                case PotFace.NearBurnWarning: return faceWarning;
-                default: return faceNormal;
-            }
-        }
-
-        Text _speechText;
-
         public void ShowSpeech(string line)
         {
-            if (string.IsNullOrEmpty(line))
-            {
-                speechBubble.SetActive(false);
-                if (_speechText != null) _speechText.text = string.Empty;
-                return;
-            }
-            if (_speechText == null)
-            {
-                var label = new GameObject("SpeechText", typeof(RectTransform), typeof(Text));
-                label.layer = speechBubble.layer;
-                _speechText = label.GetComponent<Text>();
-                var rect = _speechText.rectTransform;
-                rect.SetParent(speechBubble.transform, false);
-                rect.anchorMin = Vector2.zero;
-                rect.anchorMax = Vector2.one;
-                rect.offsetMin = new Vector2(12f, 8f);
-                rect.offsetMax = -rect.offsetMin;
-                _speechText.font = scoreText.font;
-                _speechText.fontSize = 32;
-                _speechText.resizeTextForBestFit = true;
-                _speechText.resizeTextMaxSize = 32;
-                _speechText.color = Color.black;
-                _speechText.alignment = TextAnchor.MiddleCenter;
-                _speechText.raycastTarget = false;
-                _speechText.supportRichText = false;
-            }
-            _speechText.text = line;
-            speechBubble.SetActive(true);
+            var visible = !string.IsNullOrEmpty(line);
+            speechText.text = visible ? line : string.Empty;
+            speechBubble.SetActive(visible);
         }
 
-        public void ShowFace(PotFace face, bool warning)
+        public void ShowFace(Sprite face, bool warning)
         {
-            faceImage.color = FaceColor(face);
+            faceImage.sprite = face;
             warningMark.SetActive(warning);
-        }
-
-        public Color HeatColor(HeatLevel heat)
-        {
-            switch (heat)
-            {
-                case HeatLevel.Low: return heatLow;
-                case HeatLevel.High: return heatHigh;
-                default: return heatMid;
-            }
         }
 
         public void ShowCard(string dishName)
@@ -249,12 +232,10 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public IReadOnlyList<StepRowView> ActiveRows() => _active;
 
-        public Color ReactionColor(bool success) => success ? reactionSuccess : reactionAngry;
-
-        public void ShowReaction(bool success, string qualityText)
+        public void ShowReaction(Sprite reactionSprite, string qualityText)
         {
             reaction.SetActive(true);
-            reactionImage.color = ReactionColor(success);
+            reactionImage.sprite = reactionSprite;
             reactionQualityText.gameObject.SetActive(qualityText != null);
             reactionQualityText.text = qualityText ?? string.Empty;
         }
@@ -265,11 +246,6 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             rect.anchorMin = new Vector2(rect.anchorMin.x, min);
             rect.anchorMax = new Vector2(rect.anchorMax.x, max);
-        }
-
-        static void SetHorizontalFill(RectTransform rect, float value)
-        {
-            rect.anchorMax = new Vector2(Mathf.Clamp01(value), rect.anchorMax.y);
         }
     }
 }

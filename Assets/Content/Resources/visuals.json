@@ -602,7 +602,7 @@
   },
   "ui": {
     "balloon": {
-      "image": null,
+      "image": "ui/balloon_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -613,7 +613,7 @@
       "shadow": false
     },
     "balloon.wide": {
-      "image": null,
+      "image": "ui/balloon_wide_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -624,7 +624,7 @@
       "shadow": false
     },
     "check": {
-      "image": null,
+      "image": "ui/check_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -635,7 +635,7 @@
       "shadow": false
     },
     "gauge.fill": {
-      "image": null,
+      "image": "ui/gauge_fill_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -646,7 +646,7 @@
       "shadow": false
     },
     "gauge.fill_done": {
-      "image": null,
+      "image": "ui/gauge_fill_done_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -657,7 +657,29 @@
       "shadow": false
     },
     "gauge.frame": {
-      "image": null,
+      "image": "ui/gauge_frame_kurabe_mock.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "gauge_small.fill_done": {
+      "image": "ui/gauge_small_fill_done_kurabe_mock.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "gauge_small.frame": {
+      "image": "ui/gauge_small_frame_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -668,7 +690,7 @@
       "shadow": false
     },
     "heat_icon.high": {
-      "image": null,
+      "image": "ui/ui_fire_icon_high.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -679,7 +701,7 @@
       "shadow": false
     },
     "heat_icon.low": {
-      "image": null,
+      "image": "ui/ui_fire_icon_low.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -690,7 +712,7 @@
       "shadow": false
     },
     "heat_icon.mid": {
-      "image": null,
+      "image": "ui/ui_fire_icon_mid.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -701,7 +723,7 @@
       "shadow": false
     },
     "knob": {
-      "image": null,
+      "image": "ui/knob_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -712,7 +734,7 @@
       "shadow": false
     },
     "knob.grip": {
-      "image": null,
+      "image": "ui/knob_grip_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -723,7 +745,40 @@
       "shadow": false
     },
     "knob.grip_side": {
-      "image": null,
+      "image": "ui/knob_grip_side_mock.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "knob.lit": {
+      "image": "ui/knob_lit_kurabe_mock.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "label.score": {
+      "image": "ui/label_score_kurabe_mock.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "label.time": {
+      "image": "ui/label_time_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -734,7 +789,7 @@
       "shadow": false
     },
     "menu_card": {
-      "image": null,
+      "image": "ui/menu_card_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -745,7 +800,7 @@
       "shadow": false
     },
     "panel.customer": {
-      "image": null,
+      "image": "ui/panel_customer_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -756,7 +811,7 @@
       "shadow": false
     },
     "panel.score": {
-      "image": null,
+      "image": "ui/panel_score_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -767,7 +822,7 @@
       "shadow": false
     },
     "panel.window": {
-      "image": null,
+      "image": "ui/panel_window_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -778,7 +833,7 @@
       "shadow": false
     },
     "select_marker": {
-      "image": null,
+      "image": "ui/select_marker_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -789,7 +844,7 @@
       "shadow": false
     },
     "star": {
-      "image": null,
+      "image": "ui/star_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -800,7 +855,18 @@
       "shadow": false
     },
     "step_row": {
-      "image": null,
+      "image": "ui/step_row_kurabe_mock.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "step_row.done": {
+      "image": "ui/step_row_done_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -822,7 +888,18 @@
       "shadow": false
     },
     "thermometer": {
-      "image": null,
+      "image": "ui/thermometer_kurabe_mock.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "thermometer.bracket": {
+      "image": "ui/thermometer_bracket_kurabe_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -835,7 +912,7 @@
   },
   "title": {
     "button": {
-      "image": null,
+      "image": "title/button_kurabe_normal_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -846,7 +923,7 @@
       "shadow": false
     },
     "button.disabled": {
-      "image": null,
+      "image": "title/button_kurabe_disabled_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -857,7 +934,7 @@
       "shadow": false
     },
     "button.pressed": {
-      "image": null,
+      "image": "title/button_kurabe_pressed_mock.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -868,7 +945,7 @@
       "shadow": false
     },
     "button.selected": {
-      "image": null,
+      "image": "title/button_kurabe_selected_mock.png",
       "scale": 1,
       "pivot": [
         0.5,

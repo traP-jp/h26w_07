@@ -483,6 +483,28 @@
       "elevation": 0,
       "shadow": false
     },
+    "gauge_small.fill_done": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "gauge_small.frame": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "heat_icon.high": {
       "image": null,
       "scale": 1,
@@ -539,6 +561,39 @@
       "shadow": false
     },
     "knob.grip_side": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "knob.lit": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "label.score": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "label.time": {
       "image": null,
       "scale": 1,
       "pivot": [
@@ -626,6 +681,17 @@
       "elevation": 0,
       "shadow": false
     },
+    "step_row.done": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "tape": {
       "image": null,
       "scale": 1,
@@ -638,6 +704,17 @@
       "shadow": false
     },
     "thermometer": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "thermometer.bracket": {
       "image": null,
       "scale": 1,
       "pivot": [
