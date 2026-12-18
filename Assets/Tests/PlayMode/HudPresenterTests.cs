@@ -395,6 +395,30 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator 営業停止中は設定を開閉しても工程バーが止まり_再開後に動く()
+        {
+            Time.timeScale = 1f;
+            var steps = new[] { Row("stir", HeatLevel.High, 1f, true) };
+            _handler.HudValue.Value = Display(card: Card(0, 60, steps, DishCookState.Overheated));
+            yield return null;
+            var row = _hud.ActiveRows()[0];
+            Assert.That(row.IsShaking, Is.True);
+            _handler.MenuOpenValue.Value = true;
+            var stopped = row.Bar.anchoredPosition;
+            foreach (var settings in new[] { false, true, false })
+            {
+                _handler.SettingsOpenValue.Value = settings;
+                yield return null;
+                yield return null;
+                Assert.That(row.Bar.anchoredPosition, Is.EqualTo(stopped));
+                Assert.That(Time.timeScale, Is.EqualTo(1f));
+            }
+            _handler.MenuOpenValue.Value = false;
+            for (var i = 0; i < 10 && row.Bar.anchoredPosition == stopped; i++) yield return null;
+            Assert.That(row.Bar.anchoredPosition, Is.Not.EqualTo(stopped));
+        }
+
+        [UnityTest]
         public IEnumerator 完成で最後の行が光り_加熱しすぎで最後の行が振動して煙が出る()
         {
             var twoRows = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 1f, true) };

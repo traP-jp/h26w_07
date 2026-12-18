@@ -63,6 +63,10 @@ namespace Hackathon26Win07.Game.TypeIII
             _view.ShowLabels(_texts.GetText(GameUiTextKeys.TimeLeft), _texts.GetText(GameUiTextKeys.Score));
             _view.ShowSpeech(null);
             _handler.Hud.Subscribe(Apply).AddTo(_subscriptions);
+            _handler.MenuOpen.Subscribe(paused =>
+            {
+                foreach (var row in _view.ActiveRows()) row.ShakePaused = paused;
+            }).AddTo(_subscriptions);
             _speech.Events.Subscribe(OnEvent).AddTo(_subscriptions);
         }
 
@@ -177,6 +181,7 @@ namespace Hackathon26Win07.Game.TypeIII
             for (var i = 0; i < rows.Count; i++)
             {
                 var row = card.Rows[i];
+                rows[i].ShakePaused = _handler.MenuOpen.CurrentValue;
                 rows[i].Show(row.Name, _images.GetSprite(HeatSlot(row.Heat)), Position01(row.Bar), row.IsCurrent);
                 // 完成は最後の工程のバーを光らせ、加熱しすぎは最後の工程のバーを振動させて煙を出す（仕様書 12.2）
                 var isLast = i == last;
