@@ -42,8 +42,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 
             Assert.That(data.Balance.Core.Overcook.GracePct, Is.EqualTo(115m));
             Assert.That(data.Balance.Core.Overcook.LimitPct, Is.EqualTo(150m));
-            Assert.That(content.GetRules().OvercookGrace, Is.EqualTo(1.15f));
-            Assert.That(content.Catalog.Rules.OverheatDisplayThreshold, Is.EqualTo(content.GetRules().OvercookGrace));
+            Assert.That(content.GetRules().OvercookGrace, Is.EqualTo(1.15m));
+            Assert.That(content.Catalog.Rules.OverheatDisplayThreshold, Is.EqualTo(1.15f));
         }
 
         [Test]
@@ -56,7 +56,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(With(balance, W38Directory));
             var content = new GameContent(data, "normal");
             Assert.That(data.Balance.Core.Overcook.GracePct, Is.EqualTo(100m));
-            Assert.That(content.GetRules().OvercookGrace, Is.EqualTo(1f));
+            Assert.That(content.GetRules().OvercookGrace, Is.EqualTo(1m));
             Assert.That(content.Catalog.Rules.OverheatDisplayThreshold, Is.EqualTo(1f));
         }
 
@@ -164,6 +164,36 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var issue = Validate(balance).Single();
 
             Assert.That(issue.Key, Is.EqualTo(Key));
+        }
+
+        // 減点は読み込んだ decimal、表示は float の比で始まる。float では境目と同じ値になる進捗があると、
+        // 減点だけが1 Tick 早く始まるので弾く。W38 は必要120Tick で、138 Tick 目がちょうど115%。
+        // 114.9999999% は、138 Tick 目で減点が始まるのに、表示は139 Tick 目からになる。
+        [TestCase("114.9999999", false, TestName = "減点の始まりが表示より1Tick早くなる値は弾く")]
+        [TestCase("115", true, TestName = "境目ちょうどのTickがある値は通す")]
+        [TestCase("114.99998", true, TestName = "floatでも区別できる小数の値は通す")]
+        public void TheQualityAndTheDisplayMustStartOnTheSameTick(string value, bool valid)
+        {
+            var balance = ReadBalance(W38Directory);
+            balance.SelectToken(Key).Replace(new JValue(
+                decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture)));
+
+            var issues = Validate(balance);
+
+            Assert.That(issues.Select(i => i.Key), Is.EqualTo(valid ? new string[0] : new[] { Key }));
+        }
+
+        // 小数の % も、採点には読み込んだ値のまま、表示にはその値を float にして渡す。
+        [Test]
+        public void AFractionalValueReachesTheScoringWithoutRounding()
+        {
+            var data = ContentData.Read(ContentFiles.ReadFrom(ProductionDirectory));
+            data.Balance.Core.Overcook.GracePct = 114.99998m;
+
+            var content = new GameContent(data, "normal");
+
+            Assert.That(content.GetRules().OvercookGrace, Is.EqualTo(1.1499998m));
+            Assert.That(content.Catalog.Rules.OverheatDisplayThreshold, Is.EqualTo(1.1499998f));
         }
 
         // 失敗の Tick も Core と同じ float の比で求める。限界125.0000001% は float では125% と同じ値になり、
