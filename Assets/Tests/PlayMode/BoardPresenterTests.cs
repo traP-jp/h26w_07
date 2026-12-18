@@ -395,6 +395,34 @@ namespace Hackathon26Win07.Tests.PlayMode
             AssertArt("port.0.highlight", at, PortPivot, mirrored: left, upright: true);
         }
 
+        // 周期（0.9 秒）をまたいで時間をためても、▼は始まりに戻ってくり返す（1回跳ねて止まらない）。
+        // 0.5 秒ずつ2回（合わせて 1.0 秒）は 0.1 秒の姿勢、1 フレームで 2 周期を超えるヒッチ（1.95 秒）は 0.15 秒の姿勢になる
+        [TestCase(false)]
+        [TestCase(true)]
+        [Description("W48")]
+        public void 矢印の時間は周期をまたいで折り返し_くり返し跳ねる(bool left)
+        {
+            var at = left ? new Vec2(0, 3) : new Vec2(12, 3);
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+
+            _presenter.Advance(0.5f);
+            _presenter.Advance(0.5f);
+            var pose = PortMarkerMotion.Evaluate(0.1f);
+            Assert.That(pose.LiftPx, Is.Not.EqualTo(0f).Within(1f), "確かめる姿勢は止まっている姿勢ではない");
+            AssertMarker(at, left, pose.LiftPx, pose.ScaleX, pose.ScaleY, "1.0 秒（周期の次の 0.1 秒）");
+
+            _presenter.Rebuild(); // 始まりの姿勢に戻す
+            _presenter.Advance(1.95f);
+            pose = PortMarkerMotion.Evaluate(0.15f);
+            Assert.That(pose.LiftPx, Is.Not.EqualTo(0f).Within(1f), "確かめる姿勢は止まっている姿勢ではない");
+            AssertMarker(at, left, pose.LiftPx, pose.ScaleX, pose.ScaleY, "1.95 秒のヒッチ（2 周期の次の 0.15 秒）");
+
+            // 続けて進めても、周期の位相がずれない
+            _presenter.Advance(0.1f);
+            pose = PortMarkerMotion.Evaluate(0.25f);
+            AssertMarker(at, left, pose.LiftPx, pose.ScaleX, pose.ScaleY, "ヒッチの後に 0.1 秒");
+        }
+
         // 営業中は鍋などが動くたびに一覧が届く。そのたびに動きが始まりへ戻ると、▼が跳ねた姿勢で固まって見える
         [Test, Description("W48")]
         public void 矢印の動きは_同じ口を指定したまま盤面の一覧が届いても始まりに戻らない()
