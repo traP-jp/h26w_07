@@ -40,9 +40,8 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Play(EffectRequest request, Vec2 position)
         {
-            // 工程は注文カード、納品は得点と温度計・客の反応、氷の弱体は盤面の炎で示す。
-            // SE は Presenter で再生済み。
-            if (request.Kind is EffectKind.StepAdvanced or EffectKind.DeliverySucceeded or EffectKind.IceHit) return;
+            // 工程は注文カード、氷の弱体は盤面の炎、納品は得点と温度計・客の反応で示す。SE は Presenter で再生済み。
+            if (request.Kind is EffectKind.StepAdvanced or EffectKind.IceHit or EffectKind.DeliverySucceeded) return;
 
             if (request.Kind == EffectKind.DishPickedUp || request.Kind == EffectKind.DishFailed)
             {
