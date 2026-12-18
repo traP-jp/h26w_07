@@ -66,6 +66,11 @@ namespace Hackathon26Win07.Game.TypeIII
                     if (active[i].Dish) Release(i);
             }
 
+            // 盤面に鍋があれば完成絵は BoardPresenter が鍋に重ねて運ぶ。
+            // 完成地点に同じ皿を残さない。鍋が空になる納品・失敗では下で演出用の絵を作る。
+            if (request.Kind == EffectKind.DishCompleted &&
+                board.Entities.TryGetValue("pot", out var pan) && pan != null) return;
+
             string dish = request.Kind switch
             {
                 EffectKind.DishCompleted or EffectKind.DeliverySucceeded => GameSlotIds.DishDone(request.DishId),
