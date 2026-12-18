@@ -697,6 +697,33 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(anger.rect.width, Is.EqualTo(242f));
         }
 
+        [Test]
+        public void 虫の絵が解決できなくても_Presenter_経由で怒り記号の配置を保つ()
+        {
+            _hudPresenter.Dispose();
+            _hudPresenter = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events),
+                new WithoutSprite(_images, GameSlotIds.Bug), new PauseMenuTexts(), new ReactionSlots(Rules()), Catalog());
+            _hudPresenter.Initialize();
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Angry, reactionQuality: 0.7f, showMixedBug: true);
+            Assert.That(_hud.ReactionImage.rectTransform.rect.width, Is.EqualTo(333f));
+            var bug = _hud.Reaction.GetComponentsInChildren<Image>(true).Single(img => img.name == "MixedBug");
+            Assert.That(bug.enabled, Is.False);
+        }
+
+        sealed class WithoutSprite : ISpriteResolver
+        {
+            readonly ISpriteResolver _inner;
+            readonly string _missing;
+
+            public WithoutSprite(ISpriteResolver inner, string missing)
+            {
+                _inner = inner;
+                _missing = missing;
+            }
+
+            public Sprite GetSprite(string slotId) => slotId == _missing ? null : _inner.GetSprite(slotId);
+        }
+
         bool StarsVisible() => _hud.GetComponentsInChildren<Image>(true)
             .Any(image => image.name == "Sparkle" && image.isActiveAndEnabled);
 
