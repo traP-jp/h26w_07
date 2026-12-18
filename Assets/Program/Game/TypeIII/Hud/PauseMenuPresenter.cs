@@ -18,6 +18,7 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly IUiTextReader _texts;
         readonly ISpriteResolver _images;
         readonly CompositeDisposable _subscriptions = new CompositeDisposable();
+        bool _exitStarted;
 
         public PauseMenuPresenter(IHudHandler handler, PauseMenuView view, IUiTextReader texts, ISpriteResolver images)
         {
@@ -33,10 +34,20 @@ namespace Hackathon26Win07.Game.TypeIII
             _view.SetLabels(_texts.GetText(GameUiTextKeys.Resume), _texts.GetText(CommonUiTextKeys.Settings),
                 _texts.GetText(GameUiTextKeys.ReturnToTitle));
             _handler.MenuOpen.Subscribe(open => _view.SetVisible(open)).AddTo(_subscriptions);
-            _handler.SettingsOpen.Subscribe(open => _view.SetInteractable(!open)).AddTo(_subscriptions);
+            _handler.SettingsOpen.Subscribe(open =>
+            {
+                if (!_exitStarted) _view.SetInteractable(!open);
+            }).AddTo(_subscriptions);
             _view.BindResume(_handler.Resume).AddTo(_subscriptions);
             _view.BindSettings(_handler.OpenSettings).AddTo(_subscriptions);
             _view.BindExit(_handler.ExitToTitle).AddTo(_subscriptions);
+        }
+
+        // Driver の停止後は設定の開閉で再開ボタンを有効に戻さない。
+        public void ShowExit(bool canRetry)
+        {
+            _exitStarted = true;
+            _view.ShowExitOnly(canRetry);
         }
 
         public void Dispose()

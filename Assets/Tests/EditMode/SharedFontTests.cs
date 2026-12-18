@@ -61,8 +61,37 @@ namespace Hackathon26Win07.Tests.EditMode
                 texts.AddRange(prefab.GetComponentsInChildren<TMP_Text>(true)
                     .Select(x => ($"{path} の {x.name}", x.text)));
             }
-            Assert.That(texts.Count(x => !string.IsNullOrEmpty(x.text)), Is.GreaterThan(0), "Prefab の固定文言を1件も読めていない");
+            AssertPrefabTextsCovered(fontName, texts);
+        }
+
+        static void AssertPrefabTextsCovered(string fontName, IReadOnlyCollection<(string source, string text)> texts)
+        {
+            // 表示時に文言を設定する Prefab は、保存時の文言がすべて空でもよい。
+            Assert.That(texts.Count, Is.GreaterThan(0), "Prefab の文字部品が1件も見つからない");
             AssertCovered(fontName, texts);
+        }
+
+        [Test]
+        public void PrefabTextCheckRequiresComponents()
+        {
+            var error = Assert.Throws<AssertionException>(() =>
+                AssertPrefabTextsCovered(Body, Array.Empty<(string, string)>()));
+            Assert.That(error.Message, Does.Contain("文字部品"));
+        }
+
+        [Test]
+        public void PrefabTextCheckAllowsAllLabelsToBeEmpty()
+        {
+            AssertPrefabTextsCovered(Body, new[] { ("Score", ""), ("Time", "") });
+        }
+
+        [Test]
+        public void PrefabTextCheckReportsUncoveredLabel()
+        {
+            var error = Assert.Throws<AssertionException>(() =>
+                AssertPrefabTextsCovered(Body, new[] { ("Score", ""), ("Time", "\U0010FFFF") }));
+            Assert.That(error.Message, Does.Contain("U+10FFFF"));
+            Assert.That(error.Message, Does.Contain("Time"));
         }
 
         [TestCase(Heading)]

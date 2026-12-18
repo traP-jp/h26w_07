@@ -8,7 +8,8 @@ namespace Hackathon26Win07.Result
         public static void RegisterResultApplication(this IContainerBuilder builder)
         {
             builder.Register<ResultApplication>(Lifetime.Singleton)
-                .AsSelf().As<IGameSessionRegistry, IGameResultSink, IResultQuery>();
+                .AsSelf().As<IGameSessionRegistry, IGameResultSink, IResultQuery>()
+                .As<IResultTransitionRetry>();
         }
     }
 }
