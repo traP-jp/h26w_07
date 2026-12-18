@@ -8,6 +8,7 @@ using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeIII;
 using Hackathon26Win07.Infrastructure.Content;
 using NUnit.Framework;
+using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -271,8 +272,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         [Test]
         public void W48_どの料理でも実際の工程の並びで注文カードに収まる()
         {
-            var content = new GameContent(ContentData.Read(file =>
-                Resources.Load<TextAsset>(System.IO.Path.GetFileNameWithoutExtension(file)).bytes), "normal");
+            var content = new GameContent(ReadContent(), "normal");
             var names = content.Catalog.Names;
             var problems = new List<string>();
             var card = (RectTransform)_hud.Card.transform;
@@ -285,6 +285,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                     dish.TimeLimitTicks, DishCookState.Cooking));
                 Canvas.ForceUpdateCanvases();
                 var label = $"{dish.Id} の {current + 1} 番目";
+                var measured = 0;
                 // 見えない切り抜きの枠は、割合の分だけ左へはみ出すので除く
                 foreach (var graphic in card.GetComponentsInChildren<Graphic>()
                              .Where(graphic => !(graphic.TryGetComponent<Mask>(out var mask) && !mask.showMaskGraphic)))
@@ -293,10 +294,12 @@ namespace Hackathon26Win07.Tests.PlayMode
                     if (rect.xMin < card.rect.xMin - 0.5f || rect.xMax > card.rect.xMax + 0.5f ||
                         rect.yMin < card.rect.yMin - 0.5f || rect.yMax > card.rect.yMax + 0.5f)
                         problems.Add($"{label}: {graphic.name} {rect} がカードの外");
-                    if (graphic is Text text && (text.preferredWidth > text.rectTransform.rect.width ||
-                                                 text.preferredHeight > text.rectTransform.rect.height))
+                    if (!(graphic is TMP_Text text)) continue;
+                    measured++;
+                    if (text.preferredWidth > text.rectTransform.rect.width || text.preferredHeight > text.rectTransform.rect.height)
                         problems.Add($"{label}: 「{text.text}」が {text.name} の枠に入らない");
                 }
+                Assert.That(measured, Is.EqualTo(2 + dish.Steps.Count), $"{label}: 測った文字（料理名・残り時間・工程名）の数");
                 var areas = _hud.ActiveRows().SelectMany(row => new[] { row.NameText.rectTransform, row.Bar })
                     .Append(_hud.DishNameText.rectTransform).Append(_hud.DishRemainingText.rectTransform).ToArray();
                 for (var i = 0; i < areas.Length; i++)
@@ -306,6 +309,102 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
             Assert.That(problems, Is.Empty);
         }
+
+        // ---- 文字（W47、#220 の2章） ----
+
+        // 料理名・工程名・注文の残りは、上の検査と W45_07 が料理ごとに見る
+        [Test]
+        public void W47_台詞と反応とメニューと数字が枠に収まる()
+        {
+            var text = ReadContent().Text;
+            var problems = new List<string>();
+            var measured = 0;
+            void Check(TMP_Text target, string value, bool checkHeight, bool wraps = false)
+            {
+                Assert.That(target.gameObject.activeInHierarchy, Is.True, target.name);
+                Assert.That(target.text, Is.EqualTo(value), target.name);
+                measured++;
+                var size = target.rectTransform.rect.size;
+                // preferredWidth は折り返す文字でも1行の幅を返すので、折り返す台詞は描いた後の幅で見る
+                var width = wraps ? target.textBounds.size.x : target.preferredWidth;
+                if (width > size.x || checkHeight && target.preferredHeight > size.y)
+                    problems.Add($"{target.name}「{value}」{width}×{target.preferredHeight} が枠 {size} に入らない");
+            }
+
+            // 台詞は制作データの全文。字が縮むとふちも細くなるので、大きさが決めたままなことも見る
+            var lines = text.Lines[GameLineKeys.PotBurnWarning].Concat(text.Lines[GameLineKeys.PotDone]).ToArray();
+            Assert.That(lines, Is.Not.Empty);
+            foreach (var line in lines)
+            {
+                _hud.ShowSpeech(line);
+                Canvas.ForceUpdateCanvases();
+                var speech = _hud.SpeechBubble.GetComponentInChildren<TMP_Text>();
+                speech.ForceMeshUpdate();
+                Assert.That(speech.fontSize, Is.EqualTo(91.2f).Within(0.01f), line);
+                Check(speech, line, true, true);
+            }
+
+            var resume = text.Ui[GameUiTextKeys.Resume];
+            var settings = text.Ui[CommonUiTextKeys.Settings];
+            var exit = text.Ui[GameUiTextKeys.ReturnToTitle];
+            _menu.SetVisible(true);
+            _menu.SetLabels(resume, settings, exit);
+            Canvas.ForceUpdateCanvases();
+            Check(_menu.ResumeButton.GetComponentInChildren<TMP_Text>(), resume, true);
+            Check(_menu.SettingsButton.GetComponentInChildren<TMP_Text>(), settings, true);
+            Check(_menu.ExitButton.GetComponentInChildren<TMP_Text>(), exit, true);
+
+            // 実行時に出る長めの値。1行なので幅だけを見る
+            _hud.ShowLabels(text.Ui[GameUiTextKeys.TimeLeft], text.Ui[GameUiTextKeys.Score]);
+            _hud.ShowRemainingTime("10:00");
+            _hud.ShowScore("99999");
+            _hud.ShowTemperature(0f, "-100");
+            _hud.ShowSetPower(1f, "100%");
+            _hud.ShowFireWeakened(true);
+            _hud.ShowEffectivePower(1f, "100%");
+            _hud.ShowCard("");
+            _hud.ShowDishRemaining("999");
+            _hud.ShowReaction(null, "100%");
+            Canvas.ForceUpdateCanvases();
+            Check(_hud.TimeLabelText, text.Ui[GameUiTextKeys.TimeLeft], false);
+            Check(_hud.ScoreLabelText, text.Ui[GameUiTextKeys.Score], false);
+            Check(_hud.RemainingTimeText, "10:00", false);
+            Check(_hud.ScoreText, "99999", false);
+            Check(_hud.TemperatureText, "-100", false);
+            Check(_hud.SetPowerText, "100%", false);
+            Check(_hud.EffectivePowerText, "100%", false);
+            Check(_hud.DishRemainingText, "999", false);
+            Check(_hud.ReactionQualityText, "100%", false);
+
+            Assert.That(problems, Is.Empty);
+            Assert.That(measured, Is.EqualTo(lines.Length + 12), "測った文字の数");
+        }
+
+        // 実行中に fontMaterial に触ると、その文字だけのマテリアルが複製される
+        [Test]
+        public void W47_表示した後も文字は共通のマテリアルを使う()
+        {
+            Show(Row(0.5f, true), Row(0f, false));
+            _hud.ShowSpeech("できた！");
+            _hud.ShowReaction(null, "100%");
+            _menu.SetVisible(true);
+            Canvas.ForceUpdateCanvases();
+
+            var texts = _hud.GetComponentsInChildren<TMP_Text>(true).Concat(_menu.GetComponentsInChildren<TMP_Text>(true)).ToArray();
+            Assert.That(texts, Is.Not.Empty);
+            Assert.That(texts.Where(text => !AssetDatabase.Contains(text.fontSharedMaterial)).Select(text => text.name), Is.Empty);
+
+            var names = _hud.ActiveRows().Select(row => row.NameText).ToArray();
+            Assert.That(names, Has.Length.EqualTo(2));
+            foreach (var name in names)
+            {
+                Assert.That(name, Is.InstanceOf<TextMeshProUGUI>());
+                Assert.That(AssetDatabase.GetAssetPath(name.font), Is.EqualTo("Assets/Fonts/Body SDF.asset"));
+            }
+        }
+
+        static ContentData ReadContent() => ContentData.Read(file =>
+            Resources.Load<TextAsset>(System.IO.Path.GetFileNameWithoutExtension(file)).bytes);
 
         void Show(params StepRowDisplay[] rows) => Show(DishCookState.Cooking, rows);
 

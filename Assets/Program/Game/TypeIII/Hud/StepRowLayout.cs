@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -6,7 +7,7 @@ namespace Hackathon26Win07.Game.TypeIII
     // 工程の行の形1つ分（今の工程の大きい行、それ以外の小さい行）。StepRowView が2つ持ち、片方だけを出す。
     public sealed class StepRowLayout : MonoBehaviour
     {
-        [SerializeField] Text nameText;
+        [SerializeField] TMP_Text nameText;
         [SerializeField] Image heatImage;
         [SerializeField] GaugeView gauge;
         // 振動させるバー全体（中身・枠・光・煙）
@@ -26,7 +27,7 @@ namespace Hackathon26Win07.Game.TypeIII
         float _shakeTime;
         internal bool ShakePaused { get; set; }
 
-        public Text NameText => nameText;
+        public TMP_Text NameText => nameText;
         public Image HeatImage => heatImage;
         public GaugeView Gauge => gauge;
         public RectTransform Bar => bar;

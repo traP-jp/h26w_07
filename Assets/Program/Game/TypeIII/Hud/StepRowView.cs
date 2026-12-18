@@ -1,5 +1,6 @@
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -25,7 +26,7 @@ namespace Hackathon26Win07.Game.TypeIII
         StepRowLayout _shown;
         StepRowLayout Shown => _shown != null ? _shown : large;
 
-        public Text NameText => Shown.NameText;
+        public TMP_Text NameText => Shown.NameText;
         public Image HeatImage => Shown.HeatImage;
         public RectTransform Fill => Shown.Gauge.Fill;
         public RectTransform Bar => Shown.Bar;

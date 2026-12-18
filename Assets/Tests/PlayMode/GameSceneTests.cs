@@ -10,6 +10,7 @@ using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
 using Hackathon26Win07.Settings;
 using NUnit.Framework;
+using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -294,14 +295,17 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Canvas.ForceUpdateCanvases();
 
                 var card = ScreenRect((RectTransform)cardTransform);
+                var measured = 0;
                 foreach (var graphic in hud.Card.GetComponentsInChildren<Graphic>())
                 {
                     var rect = ScreenRect(graphic.rectTransform);
                     if (!Contains(card, rect)) problems.Add($"{dish.Id}: {graphic.name} {rect} がカード {card} の外");
-                    if (graphic is Text text && (text.preferredWidth > text.rectTransform.rect.width ||
-                                                 text.preferredHeight > text.rectTransform.rect.height))
+                    if (!(graphic is TMP_Text text)) continue;
+                    measured++;
+                    if (text.preferredWidth > text.rectTransform.rect.width || text.preferredHeight > text.rectTransform.rect.height)
                         problems.Add($"{dish.Id}: 「{text.text}」が {text.name} の枠に入らない");
                 }
+                Assert.That(measured, Is.EqualTo(2 + rows.Count), $"{dish.Id}: 測った文字（料理名・残り時間・工程名）の数");
                 var areas = rows.SelectMany(row => new[] { row.NameText.rectTransform, row.Bar })
                     .Append(hud.DishNameText.rectTransform).Append(hud.DishRemainingText.rectTransform).ToArray();
                 for (int i = 0; i < areas.Length; i++)
