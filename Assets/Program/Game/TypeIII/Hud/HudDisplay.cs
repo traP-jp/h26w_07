@@ -8,6 +8,7 @@ namespace Hackathon26Win07.Game.TypeIII
     public enum DishCookState { Cooking, Completed, Overheated }
 
     // 鍋側キャラの表情の状態。焦げ警告（慌てる）→完成（喜ぶ）→通常 の優先順で1つに決める（#123）。
+    // Burnt は鍋が空になった焦げ・加熱しすぎ・油の失敗の反応中だけで、警告・完成とは同時に起きない。
     // 台詞と音の1回だけの発火はここでは扱わない（W17）。
     public enum PotFace { Normal, Completed, NearBurnWarning, Burnt }
 

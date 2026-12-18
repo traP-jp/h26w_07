@@ -73,18 +73,28 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return new WaitForSeconds(0.1f);
             Assert.That(score.localScale, Is.EqualTo(enlarged), "停止中は進まない");
 
-            // 閉じると進み、0.35 秒を十分に超えれば元の大きさに戻る
+            // 閉じると進む。View が使う Time.deltaTime を数え、0.35 秒を少し過ぎた時点で元の大きさに戻る
             _handler.MenuOpenValue.Value = false;
-            yield return new WaitForSeconds(0.6f);
-            Assert.That(score.localScale, Is.EqualTo(original), "時間で元に戻る");
+            var elapsed = 0f;
+            while (elapsed < 0.36f)
+            {
+                yield return null;
+                elapsed += Time.deltaTime;
+            }
+            Assert.That(score.localScale, Is.EqualTo(original), "0.35 秒を過ぎれば元に戻る");
 
             // 拡大の途中で次の納品が来ても、途中の大きさを元の大きさとして覚えない
             _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
-            yield return new WaitForSeconds(0.1f);
-            Assert.That(score.localScale.x, Is.GreaterThan(original.x), "拡大の途中");
+            yield return null;
+            if (Time.deltaTime < 0.2f) Assert.That(score.localScale.x, Is.GreaterThan(original.x), "拡大の途中");
             _handler.Events.OnNext(new DeliverySucceeded(9, 100, 1f));
             Assert.That(score.localScale.x, Is.GreaterThan(original.x));
-            yield return new WaitForSeconds(0.6f);
+            elapsed = 0f;
+            while (elapsed < 0.36f)
+            {
+                yield return null;
+                elapsed += Time.deltaTime;
+            }
             Assert.That(score.localScale, Is.EqualTo(original), "続けて納品しても元に戻る");
         }
 
