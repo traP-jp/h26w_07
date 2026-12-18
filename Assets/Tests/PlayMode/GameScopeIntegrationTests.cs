@@ -192,11 +192,13 @@ namespace Hackathon26Win07.Tests.PlayMode
         sealed class AudioProbe : IAudioOutput
         {
             public readonly List<AudioClip> Played = new List<AudioClip>();
+            // ループ出力の呼び出し順を記録する。停止は null。
+            public readonly List<AudioClip> LoopChanges = new List<AudioClip>();
             public void PlaySe(AudioClip clip) => Played.Add(clip);
             public void PlayBgm(AudioClip clip) { }
             public void StopBgm() { }
-            public void StartLoopSe(AudioClip clip) { }
-            public void StopLoopSe() { }
+            public void StartLoopSe(AudioClip clip) => LoopChanges.Add(clip);
+            public void StopLoopSe() => LoopChanges.Add(null);
         }
 
         [UnityTest, PrebuildSetup(typeof(SuccessSound)), PostBuildCleanup(typeof(SuccessSound))]
@@ -429,6 +431,62 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(band.gameObject.activeSelf, Is.True);
             Assert.That(band.anchorMin.y, Is.EqualTo(min / 250f).Within(0.0001f));
             Assert.That(band.anchorMax.y, Is.EqualTo(max / 250f).Within(0.0001f));
+        }
+
+        [UnityTest]
+        public IEnumerator W33_06_許容幅内は端数だけ進むTickも調理音が続き_範囲外で止まる()
+        {
+            var clip = Resources.Load<AudioClip>("Audio/" + AudioIds.Cooking);
+            Assert.That(clip, Is.Not.Null);
+            var audio = new AudioProbe();
+            var data = ContentData.Read(ReadSample);
+            // W38 の中火は 120〜145℃。この試験だけ 115〜160℃ で調理が進む。
+            data.Balance.Core.Cooking = new CookingData
+            {
+                LowToleranceTemp = 5, LowSpeedPct = 50, HighToleranceTemp = 15
+            };
+            Build(new GameContent(data, "normal"), stage =>
+            {
+                stage.PotSpawn = stage.FireSpawn = new Vector2(0.5f, 4);
+            }, audio);
+            yield return null;
+
+            var writer = Get<IInputSessionWriter>();
+            var driver = Get<FixedTickDriver>();
+            var world = Get<IGameOutput>().World;
+            void Tick(float power)
+            {
+                writer.SetPowerTarget(power);
+                driver.Advance(1d / GameRules.TicksPerSecond);
+            }
+
+            Tick(0.4f);
+            writer.PressInteract();
+            Tick(0.4f);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.True);
+            Assert.That(audio.LoopChanges, Is.Empty);
+
+            Tick(0.4f);
+            Assert.That(world.CurrentValue.Pot.Temperature, Is.EqualTo(115f));
+            Assert.That(world.CurrentValue.Order.Progress, Is.Zero);
+            Assert.That(audio.LoopChanges, Is.EqualTo(new[] { clip }));
+            Tick(0.4f);
+            var progress = world.CurrentValue.Order.Progress;
+            Assert.That(progress, Is.Positive);
+            Tick(0.4f);
+            Assert.That(world.CurrentValue.Order.Progress, Is.EqualTo(progress));
+            Assert.That(audio.LoopChanges, Is.EqualTo(new[] { clip }));
+
+            Tick(0.39f);
+            Assert.That(world.CurrentValue.Order.Progress, Is.EqualTo(progress));
+            Assert.That(audio.LoopChanges, Is.EqualTo(new[] { clip, null }));
+            Tick(0.6f);
+            Assert.That(world.CurrentValue.Pot.Temperature, Is.EqualTo(160f));
+            Assert.That(world.CurrentValue.Order.Progress, Is.GreaterThan(progress));
+            Assert.That(world.CurrentValue.Order.BurnPoints, Is.Positive);
+            Assert.That(audio.LoopChanges, Is.EqualTo(new[] { clip, null, clip }));
+            Tick(0.61f);
+            Assert.That(audio.LoopChanges, Is.EqualTo(new[] { clip, null, clip, null }));
         }
 
         [UnityTest]
