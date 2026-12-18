@@ -6,7 +6,6 @@ using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.TypeI;
 using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
-using Hackathon26Win07.Result;
 using R3;
 using UnityEngine;
 using VContainer.Unity;
@@ -23,14 +22,15 @@ namespace Hackathon26Win07.CompositionRoot
         readonly EffectPresenter effects;
         readonly ISettingsScreen settings;
         readonly GameInputView input;
-        readonly ResultApplication results;
+        readonly IResultTransitionRetry results;
+        readonly PauseMenuPresenter menu;
         readonly CompositeDisposable subscriptions = new();
         bool registered;
         bool exiting;
 
         public GameSessionLifetime(Guid sessionId, FixedTickDriver driver, IGameSessionRegistry sessions,
             ISceneNavigator navigator, EffectPresenter effects, ISettingsScreen settings,
-            GameInputView input, ResultApplication results)
+            GameInputView input, IResultTransitionRetry results, PauseMenuPresenter menu)
         {
             this.sessionId = sessionId;
             this.driver = driver;
@@ -40,6 +40,7 @@ namespace Hackathon26Win07.CompositionRoot
             this.settings = settings;
             this.input = input;
             this.results = results;
+            this.menu = menu;
         }
 
         public void Initialize()
@@ -64,6 +65,9 @@ namespace Hackathon26Win07.CompositionRoot
         {
             if (exiting) return;
             exiting = true;
+            menu.ShowExit(canRetry: false);
+            // 途中退出の再試行はメニューから行う。入力開始前の退出も含め、この営業の入力を終了する。
+            input.Dispose();
             effects.Stop();
             End();
             ReturnToStartAsync().Forget();
@@ -72,13 +76,16 @@ namespace Hackathon26Win07.CompositionRoot
         async UniTask ReturnToStartAsync()
         {
             var result = await navigator.GoToStartAsync(CancellationToken.None);
-            if (result == SceneTransitionResult.Success) return;
+            if (result == SceneTransitionResult.Success || !exiting) return;
             exiting = false;
+            menu.ShowExit(canRetry: true);
             Debug.LogWarning($"[Game] タイトル遷移は {result} です。再度退出できます。");
         }
 
         public void Dispose()
         {
+            // 遷移結果が破棄後に届いても、以前の画面を操作しない。
+            exiting = false;
             driver.ExitRequested -= Exit;
             driver.Stop();
             End();

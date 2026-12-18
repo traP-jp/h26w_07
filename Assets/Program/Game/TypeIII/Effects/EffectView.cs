@@ -54,7 +54,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public void Play(EffectRequest request, Vec2 position, Vec2? pot = null)
         {
             // 到着は常設の▼で示す。食材の前面に追加の発光を重ねない。SE は Presenter で再生済み。
-            if (request.Kind is EffectKind.StepAdvanced or EffectKind.OrderArrived) return;
+            if (request.Kind is EffectKind.StepAdvanced or EffectKind.OrderArrived or EffectKind.IceHit) return;
 
             bool pickup = request.Kind == EffectKind.DishPickedUp;
             bool delivery = request.Kind == EffectKind.DeliverySucceeded;
@@ -76,8 +76,6 @@ namespace Hackathon26Win07.Game.TypeIII
             string id = request.Kind switch
             {
                 EffectKind.OilHitFire => GameSlotIds.Flare,
-                EffectKind.IceHit => GameSlotIds.Chill,
-                EffectKind.FallingWarned => GameSlotIds.Warning,
                 EffectKind.DishPickedUp => GameSlotIds.DishIngredients(request.DishId),
                 _ => dish == null ? GameSlotIds.Smoke : GameSlotIds.Pot
             };

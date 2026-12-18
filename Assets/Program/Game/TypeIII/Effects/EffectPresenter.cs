@@ -62,7 +62,8 @@ namespace Hackathon26Win07.Game.TypeIII
             // 最終 Tick でも Finished に続いて事象が届く。
             if (disposed || game.Status.CurrentValue == GameStatus.Paused) return;
             if (!string.IsNullOrEmpty(request.SeId)) audio.PlaySe(request.SeId);
-            if (request.Kind == EffectKind.NearBurnWarning) return;
+            // 警告は HUD と盤面が最新の状態から描く。皿終了で消えた落下予告も再表示しない。
+            if (request.Kind is EffectKind.NearBurnWarning or EffectKind.FallingWarned) return;
 
             // 既に消えた虫や空になった鍋は探さない。地点がない要求だけ発生時の盤面から補う。
             var display = board.Board.CurrentValue;

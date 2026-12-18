@@ -116,6 +116,20 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(game.WriteCount, Is.Zero);
         }
 
+        [Test]
+        public void FinishedIgnoresMovementInteractKnobAndWheel()
+        {
+            using var game = new RecordingGame();
+            game.State.Value = GameStatus.Finished;
+            game.Handler.OnPotMove(new Vector2F(1, 0));
+            game.Handler.OnFireMove(new Vector2F(0, -1));
+            game.Handler.OnInteract();
+            game.Handler.OnWheel(0.25f);
+            game.Handler.OnKnobPosition(0.8f);
+            game.Handler.OnKnobPosition(null);
+            Assert.That(game.WriteCount, Is.Zero);
+        }
+
         internal sealed class RecordingGame : IInputSessionWriter, ISettingsReader, IGameStatusReader, IGameControl, ISettingsScreen, IDisposable
         {
             public readonly ReactiveProperty<float> Sensitivity = new(1f);

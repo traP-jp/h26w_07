@@ -224,19 +224,31 @@ namespace Hackathon26Win07.Game.TypeIII
             return renderer;
         }
 
+#if UNITY_EDITOR
+        // 同名の別オブジェクトが残っていても、実際に描画に使う参照が欠けていたら作り直す。
+        public bool HasPreviewParts => _visual != null && _art != null &&
+            _renderer != null && _content != null && _shadow != null;
+#endif
+
         // Edit モードで作った子はシーンに保存しない（制作データ管理設計書 12.4）
         static Transform FindOrCreateChild(Transform parent, string childName)
         {
+#if UNITY_EDITOR
+            // 手動で置かれた同名の子を絵や影として上書きしない。
+            if (!Application.isPlaying)
+            {
+                var preview = new GameObject(childName, typeof(PreviewPart));
+                preview.hideFlags = HideFlags.DontSave | HideFlags.NotEditable;
+                preview.transform.SetParent(parent, false);
+                return preview.transform;
+            }
+#endif
             var existing = parent.Find(childName);
             if (existing != null)
             {
                 return existing;
             }
             var child = new GameObject(childName);
-            if (!Application.isPlaying)
-            {
-                child.hideFlags = HideFlags.DontSave | HideFlags.NotEditable;
-            }
             child.transform.SetParent(parent, false);
             return child.transform;
         }

@@ -25,9 +25,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             public readonly Subject<EffectRequest> Requests = new Subject<EffectRequest>();
             public readonly ReactiveProperty<bool> Heating = new ReactiveProperty<bool>();
             public readonly ReactiveProperty<GameStatus> State = new ReactiveProperty<GameStatus>(GameStatus.Running);
-            readonly ReactiveProperty<BoardDisplay> board = new ReactiveProperty<BoardDisplay>(new BoardDisplay(
-                new BoardItem(new Vec2(5, 3), GameSlotIds.Pot), null, default, false, null,
-                new[] { new PortDisplay(new Vec2(0, 1), true) }, Array.Empty<HazardDisplay>()));
+            readonly ReactiveProperty<BoardDisplay> board = new ReactiveProperty<BoardDisplay>(Display());
+
+            static BoardDisplay Display(params HazardDisplay[] hazards) => new BoardDisplay(
+                new BoardItem(new Vec2(5, 3), GameSlotIds.Pot), null,
+                new BoardItem(new Vec2(4, 3), GameSlotIds.Fire(1)), false, null,
+                new[] { new PortDisplay(new Vec2(0, 1), true) }, hazards);
+
+            public void SetHazards(params HazardDisplay[] hazards) => board.Value = Display(hazards);
+
             public Observable<EffectRequest> Effects => Requests;
             public ReadOnlyReactiveProperty<bool> CookingLoop => Heating;
             public ReadOnlyReactiveProperty<GameStatus> Status => State;
@@ -104,6 +110,43 @@ namespace Hackathon26Win07.Tests.PlayMode
             foreach (var request in translate.Translate(gameEvent)) source.Requests.OnNext(request);
         }
 
+        [Test]
+        public void W18_落下予告は音だけ鳴らし_同じTickで皿が終了しても予告を描き直さない()
+        {
+            // 事象より先に皿終了後の World が届き、盤面の予告は消えている。
+            Assert.That(source.Board.CurrentValue.Hazards, Is.Empty);
+            Publish(new FallingWarned(1, 7, HazardKinds.Oil, Point));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.FallingWarned }));
+            Assert.That(Active, Is.Empty);
+
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishBurnt(dish)));
+        }
+
+        [UnityTest]
+        public IEnumerator W18_皿終了で盤面から消えた落下予告を同じTickの演出が再生成しない()
+        {
+            var shape = HitShape.Circle(0.3f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            // 盤面と演出で同じ入力元を使い、営業状態の購読も本番と同様に解決する。
+            presenter.Dispose();
+            using var scope = BuildScope(shapes);
+            var warning = new BoardItem(Point, GameSlotIds.Warning, opacity: 0.5f);
+            source.SetHazards(new HazardDisplay(7, HazardKinds.Oil, warning));
+            var original = Active.Single(entity => entity.SlotId == GameSlotIds.Warning);
+            Assert.That(original.name, Is.EqualTo("hazard.7"));
+
+            // GameOutput と同じ順序で、皿終了後の盤面を先に、同じ Tick の事象を後に渡す。
+            source.SetHazards();
+            Publish(new FallingWarned(1, 7, HazardKinds.Oil, Point));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.FallingWarned }));
+            Assert.That(Active.Any(entity => entity != original && entity.SlotId == GameSlotIds.Warning), Is.False);
+            yield return null; // BoardView.Release の Destroy を待つ。
+            Assert.That(original == null, Is.True);
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.Warning), Is.False);
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.Pot), Is.True);
+        }
+
         [UnityTest]
         public IEnumerator W18_01_消滅後の焼却は事象の位置に一度だけ出る()
         {
@@ -147,7 +190,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + id, "-" + id, "+" + id, "-" + id }));
         }
 
-        LifetimeScope BuildScope() => LifetimeScope.Create(builder =>
+        LifetimeScope BuildScope(HitShapeSet shapes = null) => LifetimeScope.Create(builder =>
         {
             builder.RegisterInstance<IEffectHandler>(source);
             builder.RegisterInstance<IGameStatusReader>(source);
@@ -156,6 +199,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             builder.RegisterInstance<ISpriteResolver>(services);
             builder.RegisterInstance(content.Catalog);
             builder.RegisterInstance(board);
+            if (shapes != null)
+            {
+                builder.RegisterInstance(shapes);
+                builder.RegisterEntryPoint<BoardPresenter>();
+            }
             builder.RegisterEffects();
         });
 
@@ -418,27 +466,57 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active.Any(e => e.SlotId == GameSlotIds.DishBurnt(dish)), Is.False);
         }
 
-        // 料理の絵は鍋と同じ範囲で書き出してある。演出の間に常設の鍋が動いても、もう1つの鍋が見えてはいけない
+        // 料理の絵は鍋と同じ範囲で書き出してある。演出の間に常設の鍋が動いても、もう1つの鍋が見えてはいけない。
+        // スロットごとに別の絵を返す代役で、鍋・完成・焦げのどの絵がどこに入ったかを見分ける
         [Test]
         public void W48_ハンバーグの完成と焦げの演出は鍋を見せず料理だけを残す()
         {
             const string hamburg = "hamburg_steak";
-            foreach (var (gameEvent, slotId) in new (GameEvent, string)[]
+            var sprites = new StubSprites();
+            presenter.Dispose();
+            view = new EffectView(board, content.Catalog, sprites);
+            presenter = new EffectPresenter(source, source, source, view, services);
+            presenter.Initialize();
+            try
             {
-                (new DishCompleted(1, hamburg, Point), GameSlotIds.DishDone(hamburg)),
-                (new DishFailed(2, hamburg, Point, DishFailureReason.Burn), GameSlotIds.DishBurnt(hamburg))
-            })
-            {
-                view.Clear();
-                Publish(gameEvent);
+                var pot = sprites.GetSprite(GameSlotIds.Pot);
+                foreach (var (gameEvent, slotId, other) in new (GameEvent, string, string)[]
+                {
+                    (new DishCompleted(1, hamburg, Point), GameSlotIds.DishDone(hamburg), GameSlotIds.DishBurnt(hamburg)),
+                    (new DishFailed(2, hamburg, Point, DishFailureReason.Burn), GameSlotIds.DishBurnt(hamburg), GameSlotIds.DishDone(hamburg))
+                })
+                {
+                    view.Clear();
+                    Publish(gameEvent);
 
-                var entity = Active.Single();
-                var renderers = entity.GetComponentsInChildren<SpriteRenderer>();
-                Assert.That(entity.SlotId, Is.EqualTo(slotId));
-                Assert.That(renderers.Single(r => r.name == EntityView.ArtName).color.a, Is.EqualTo(0f), slotId + " の鍋の絵");
-                var food = renderers.Single(r => r.name == EntityView.ContentName);
-                Assert.That(food.enabled && food.color.a > 0f, Is.True, slotId + " の料理の絵");
+                    var entity = Active.Single();
+                    var renderers = entity.GetComponentsInChildren<SpriteRenderer>();
+                    Assert.That(entity.SlotId, Is.EqualTo(slotId));
+                    var art = renderers.Single(r => r.name == EntityView.ArtName);
+                    Assert.That(art.color.a, Is.EqualTo(0f), slotId + " の鍋の絵は透明");
+                    var food = renderers.Single(r => r.name == EntityView.ContentName);
+                    Assert.That(food.enabled && food.color.a > 0f, Is.True, slotId + " の料理の絵");
+                    Assert.That(food.sprite, Is.SameAs(sprites.GetSprite(slotId)), slotId + " の料理の絵");
+                    Assert.That(food.sprite, Is.Not.SameAs(pot), slotId + " に鍋の絵を描かない");
+                    Assert.That(food.sprite, Is.Not.SameAs(sprites.GetSprite(other)), slotId + " と " + other + " を取り違えない");
+                }
             }
+            finally
+            {
+                presenter.Dispose();
+                presenter = null;
+                view.Clear();
+                sprites.Dispose();
+            }
+        }
+
+        [Test]
+        public void 到着と受取が同じTickでも発光を重ねず両方の音を鳴らす()
+        {
+            Publish(new OrderArrived(1, dish, 0));
+            Publish(new DishPickedUp(1, dish, 0));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OrderArrived, AudioIds.DishPickedUp }));
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.PortHighlight), Is.False);
         }
 
         [Test]

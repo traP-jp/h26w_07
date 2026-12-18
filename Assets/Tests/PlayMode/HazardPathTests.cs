@@ -152,6 +152,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var hit = _iceHits.Single();
             Assert.That(hit.HitFire, Is.True);
             Assert.That(hit.HitPot, Is.False);
+            AssertIceImpact(1);
             Assert.That(_player.World.Pot.Temperature, Is.EqualTo(potTemperature).Within(0.01f), "火だけに当たったときの鍋の温度");
             Assert.That(hit.Tick, Is.EqualTo(PlayedTicks));
             Assert.That(_player.World.Fire.Power, Is.EqualTo(1f));
@@ -215,6 +216,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var hit = _iceHits.Single();
             Assert.That(hit.HitPot, Is.True);
             Assert.That(hit.HitFire, Is.False);
+            AssertIceImpact(0);
             Assert.That(after.Pot.Position, Is.EqualTo(before.Pot.Position));
             Assert.That(after.Fire.Position, Is.EqualTo(before.Fire.Position));
             Assert.That(after.Pot.Temperature, Is.EqualTo(before.Pot.Temperature - ice.Cooling).Within(0.01f));
@@ -377,6 +379,14 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(requests[0].Tick, Is.EqualTo(burn.Tick));
             Assert.That(requests[0].Position, Is.EqualTo(burn.LogicalPosition));
             Assert.That(requests[0].SeId, Is.EqualTo(EffectSeIds.BugBurned));
+        }
+
+        void AssertIceImpact(int expectedOverlays)
+        {
+            Assert.That(_sound.Played.Count(id => id == AudioIds.IceHit), Is.EqualTo(1));
+            Assert.That(_game.Resolve<BoardView>().GetComponentsInChildren<EntityView>()
+                .Count(view => view.SlotId == GameSlotIds.Chill), Is.EqualTo(expectedOverlays),
+                "氷の命中地点に炎の弱体画像を別に出さない");
         }
 
         // 炎・HUD・公開状態が同じ段階と弱体を示していること。色と縮小率は BoardPresenterTests が確かめている
