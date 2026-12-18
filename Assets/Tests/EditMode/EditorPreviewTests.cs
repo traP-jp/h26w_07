@@ -1567,5 +1567,109 @@ namespace Hackathon26Win07.Tests.EditMode
                 Application.logMessageReceived -= Count;
             }
         }
+
+        // W38 の見本の奥右を (14, 3.2) に動かした投影
+        static readonly StageProjection MovedBackRight = new StageProjection(new Vector2(12f, 6f),
+            new Vector2(0f, 0f), new Vector2(16f, 0f), new Vector2(14f, 3.2f), new Vector2(2.4f, 3.6f), new Vector2(6f, 3f));
+
+        static void MoveBackRight() =>
+            Assert.That(FieldAuthoringEditor.TryMove(FieldAuthoringEditor.Point.BackRight, new Vector2(14f, 3.2f), out _),
+                Is.True);
+
+        // 絵・口・判定輪郭・ハンドルが、W38 の見本の投影に戻っている
+        static void AssertBackToSample(EntityView pot, StageLayout layout)
+        {
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(13.6f, 3.6f)));
+            Assert.That(HitShapeStage.Current, Is.SameAs(EditorContent.Projection));
+            AssertDistortion(pot, Sample.Distortion(new Vector2(3f, 2f)));
+            var ports = EditorPreview.PortsOf(layout);
+            Assert.That(ports, Is.Not.Empty);
+            for (int i = 0; i < ports.Count; i++) AssertAt(ports[i], Sample.ToWorld(layout.Ports[i]));
+            Assert.That(ContentStore.AnyDirty, Is.False);
+        }
+
+        [Test, Description("B14-48")]
+        public void 未保存の四隅の変更で絵と口と判定輪郭とハンドルが同じ投影を使う()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+
+            MoveBackRight();
+            EditorPreview.Refresh();
+
+            var moved = MovedBackRight;
+            Assert.That(HitShapeStage.Current, Is.SameAs(EditorContent.Projection));
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(14f, 3.2f)));
+            AssertDistortion(pot, moved.Distortion(moved.FromWorld(pot.transform.position)));
+            var ports = EditorPreview.PortsOf(layout);
+            Assert.That(ports, Is.Not.Empty);
+            for (int i = 0; i < ports.Count; i++) AssertAt(ports[i], moved.ToWorld(layout.Ports[i]));
+            // ハンドルと輪郭の足元の逆投影
+            Assert.That((HitShapeStage.Current.FromWorld(pot.transform.position) - moved.FromWorld(pot.transform.position)).magnitude,
+                Is.LessThan(Tolerance));
+            Assert.That(ContentStore.AnyDirty, Is.True, "保存はしない");
+        }
+
+        [Test, Description("B14-49")]
+        public void 四隅の変更をUndoすると絵と口と判定輪郭とハンドルが元の投影に戻る()
+        {
+            using var history = ContentStore.UseDirectoryForTests(contentDirectory, recordUndo: true);
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+
+            Undo.IncrementCurrentGroup();
+            MoveBackRight();
+            Undo.FlushUndoRecordObjects();
+            EditorPreview.Refresh();
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(14f, 3.2f)));
+
+            Undo.PerformUndo();
+            EditorPreview.Refresh();
+            AssertBackToSample(pot, layout);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        [Description("B14-50")]
+        public void 四隅の変更を破棄すると絵と口と判定輪郭とハンドルが元の投影に戻る(bool all)
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+
+            MoveBackRight();
+            EditorPreview.Refresh();
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(14f, 3.2f)));
+
+            if (all) ContentStore.Reload();
+            else ContentStore.RevertChange(ContentStore.PendingChanges.Single());
+            EditorPreview.Refresh();
+            AssertBackToSample(pot, layout);
+        }
+
+        [TestCase("text")]
+        [TestCase("board")]
+        [Description("B14-51")]
+        public void 検証に通らない編集中は判定輪郭も絵と同じ直前の投影を使う(string problem)
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+            var previous = HitShapeStage.Current;
+
+            LogAssert.Expect(LogType.Warning, new Regex(@"^\[Preview\] 制作データを読めないので、最後に読めた内容で表示しています"));
+            ContentStore.Edit(data =>
+            {
+                data.Visuals.Stage.Corners.BackRight = new[] { 14f, 3.2f };
+                if (problem == "text") data.Text.Names.Remove("fried_rice");
+                else data.Balance.Core.Board.Width = 200f;
+            });
+            EditorPreview.Refresh();
+
+            Assert.That(HitShapeStage.Current, Is.SameAs(previous));
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(13.6f, 3.6f)));
+            AssertDistortion(pot, Sample.Distortion(new Vector2(3f, 2f)));
+        }
     }
 }
