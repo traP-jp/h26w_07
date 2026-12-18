@@ -96,7 +96,7 @@ namespace Hackathon26Win07.Game.Core.Order
         }
 
         public static OrderResult Step(OrderInput input, long timeLimit, long requiredTicks, int baseScore,
-            decimal bugPenalty, long reactionTicks)
+            decimal bugPenalty, long reactionTicks, float overcookGrace = 1f)
         {
             var order = input.Order;
             if (order.Result is DishResult previous)
@@ -119,7 +119,7 @@ namespace Hackathon26Win07.Game.Core.Order
             }
 
             var result = decision.Value == DishFailure.None
-                ? Scoring.Deliver(baseScore, update.HeatedTicks, requiredTicks, update.Bugs, bugPenalty)
+                ? Scoring.Deliver(baseScore, update.HeatedTicks, requiredTicks, update.Bugs, bugPenalty, overcookGrace)
                 : new DishResult(decision.Value, update.Bugs);
             return OrderManagement.React(result, reactionTicks, Scoring.Add(input.Totals, result), true);
         }

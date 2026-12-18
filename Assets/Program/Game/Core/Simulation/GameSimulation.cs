@@ -108,7 +108,7 @@ namespace Hackathon26Win07.Game.Core
 
             var inputOrder = new OrderInput(order, totals, board.TouchesSpecifiedPort, input.Pot.Interact, update);
             var result = OrderDispatcher.Step(inputOrder, recipe.TimeLimitTicks, requiredTicks,
-                recipe.BaseScore, rules.BugPenalty, rules.CustomerReactionTicks);
+                recipe.BaseScore, rules.BugPenalty, rules.CustomerReactionTicks, rules.OvercookGrace);
             // 同じTickで受け取っても、到着を先に一度だけ記録する。
             if (order.UntilArrival > 0 && result.Order.UntilArrival == 0)
                 events.Add(new OrderArrived(tick, recipe.Id, pickup));

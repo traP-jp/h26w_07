@@ -19,7 +19,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             TextCatalog.Validate(data.Balance.Core.Dishes, text);
             Catalog = new PresentationCatalog(
                 BuildStage(rules, data.Visuals.Stage),
-                BuildPresentation(data.Balance.Presentation),
+                BuildPresentation(data.Balance.Presentation, rules.OvercookGrace),
                 BuildSlots(rules, data.Visuals),
                 text.Names, text.Ui, text.Lines.ToDictionary(pair => pair.Key,
                     pair => (IReadOnlyList<string>)pair.Value, StringComparer.Ordinal),
@@ -28,7 +28,7 @@ namespace Hackathon26Win07.Infrastructure.Content
 
         public GameRules GetRules() => rules;
 
-        static PresentationRules BuildPresentation(PresentationData data)
+        static PresentationRules BuildPresentation(PresentationData data, float overheatDisplayThreshold)
         {
             var tiers = data.ReactionTiers;
             var chill = data.Chill;
@@ -38,7 +38,9 @@ namespace Hackathon26Win07.Infrastructure.Content
             // 演出時間は秒のまま。Core の Tick に換算しない。
             return new PresentationRules(tiers.GreatPct / 100f, tiers.GoodPct / 100f, data.NearBurnSmokePct / 100f,
                 chill.FlameScalePct / 100f, chill.FlameTint, falling.WarningOpacityPct / 100f,
-                falling.DropSec, falling.DropElevation, data.Thermometer.MinTemp, data.Thermometer.MaxTemp);
+                falling.DropSec, falling.DropElevation, data.Thermometer.MinTemp, data.Thermometer.MaxTemp,
+                // 加熱しすぎの演出の境目は、Core の品質の境目（core.overcook.gracePct）と同じ値にする。
+                overheatDisplayThreshold);
         }
 
         static StageVisualRule BuildStage(GameRules rules, StageData stage)

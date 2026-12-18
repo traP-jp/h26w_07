@@ -192,6 +192,12 @@ namespace Hackathon26Win07.Infrastructure.Content
     {
         [Description("加熱しすぎになる進捗率（%）")]
         public decimal LimitPct { get; set; }
+        // 書かなければ、読み込みで 100（完成の 100% を超えた分から下げる。仕様書どおり）として扱う。
+        // 製品データは ContentTool の format で 100 が書き出されるので、書かないままだと validate の整形の検査に合わない。
+        // 100 以上、limitPct より小さくする。さらに全料理で、境目を超える最初の Tick が、limitPct に達する Tick より前にあること（RulesBuilder の検証）。
+        [Description("品質を下げない進捗率の上限（%）。猶予の境目で、加熱しすぎの演出もこの値を超えてから出す。完成が100")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public decimal GracePct { get; set; } = 100;
     }
 
     [JsonObject(ItemRequired = Required.Always)]

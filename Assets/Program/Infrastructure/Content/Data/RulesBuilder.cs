@@ -80,6 +80,24 @@ namespace Hackathon26Win07.Infrastructure.Content
 
             Require(core.Session.DurationSec >= 1, "session.durationSec");
             Require(core.Overcook.LimitPct > 100 && core.Overcook.LimitPct <= 1000, "overcook.limitPct");
+            // 猶予の境目は完成（100%）以上で、焦げの限界より前。限界以下にすると猶予の途中で失敗する。
+            // 実行時は float の倍率で比べるので、decimal で差があっても float で同じ値になる組み合わせも弾く。
+            float limit = (float)(core.Overcook.LimitPct / 100m);
+            float grace = (float)(core.Overcook.GracePct / 100m);
+            Require(core.Overcook.GracePct >= 100 && core.Overcook.GracePct < core.Overcook.LimitPct && grace < limit,
+                "overcook.gracePct");
+            // 全料理で、焦げる前に加熱しすぎの演出を少なくとも1 Tick は見せられる値に限る。
+            // Core と同じ Tick 単位の進み方（適温の Tick ごとに加熱量が1増える）で、進捗が境目を超える最初の Tick と、
+            // 上限に達する Tick を求める。前者が後者より前にないと、演出が0 Tick のまま失敗する。
+            foreach (var dish in dishes.Values)
+            {
+                long total = dish.Steps.Sum(step => step.RequiredTicks);
+                long display = FirstTick(total, t => (float)t / total > grace);
+                long failure = FirstTick(total, t => (float)t / total >= limit);
+                if (display >= failure)
+                    throw ContentIssue.Invalid("core.overcook.gracePct",
+                        $"balance.json: core.overcook.gracePct では {dish.Id} の加熱しすぎの演出が、焦げる前に1 Tick も出ません");
+            }
             Require(core.Quality.BugPenaltyPct >= 0 && core.Quality.BugPenaltyPct <= 100, "quality.bugPenaltyPct");
             float ambientTemp = InRange(core.Heat.AmbientTemp, -50, 1000, "heat.ambientTemp");
             float maxTemp = InRange(core.Heat.MaxTemp, 0, 1000, "heat.maxTemp");
@@ -96,13 +114,14 @@ namespace Hackathon26Win07.Infrastructure.Content
                 Ticks(core.Burn.LimitSec, 600, "burn.limitSec"),
                 InRange(core.Burn.RecoveryRate, 0, 10, "burn.recoveryRate"),
                 // Tick 比と同じ丸めになるよう、百分率の変換後に一度だけ float にする。
-                (float)(core.Overcook.LimitPct / 100m),
+                limit,
                 core.Quality.BugPenaltyPct / 100m,
                 Ticks(core.Customer.ReactionSec, 60, "customer.reactionSec", allowZero: true),
                 new BugRule(Ticks(core.Bug.SpawnIntervalSec, 600, "bug.spawnIntervalSec"),
                     Ticks(core.Bug.LifetimeSec, 600, "bug.lifetimeSec"),
                     InRange(core.Bug.Speed, 0, 100, "bug.speed") / GameRules.TicksPerSecond),
-                core.Difficulty == null ? null : BuildDifficulty(core.Difficulty));
+                core.Difficulty == null ? null : BuildDifficulty(core.Difficulty),
+                grace);
 
             DifficultyRule BuildDifficulty(DifficultyData data)
             {
@@ -160,6 +179,19 @@ namespace Hackathon26Win07.Infrastructure.Content
                     throw ContentIssue.Invalid("presentation.thermometer",
                         $"balance.json: presentation.thermometer に {dish.Id}.{step.Id} の適温帯が収まりません");
             }
+        }
+
+        // 加熱量（Tick）が増えるほど成り立つ条件が、最初に成り立つ加熱量。
+        static long FirstTick(long total, Func<long, bool> reached)
+        {
+            long low = 0, high = total * 1000; // 焦げの限界は 1000% 以下
+            while (low < high)
+            {
+                long middle = low + (high - low) / 2;
+                if (reached(middle)) high = middle;
+                else low = middle + 1;
+            }
+            return low;
         }
 
         static void CheckRange(HeatRangeData range, string level)

@@ -19,13 +19,17 @@ namespace Hackathon26Win07.Tests.EditMode
         const float ThermoMin = 20f;
         const float ThermoMax = 260f;
 
-        static PresentationCatalog Catalog()
+        static PresentationCatalog Catalog() => Catalog(
+            new PresentationRules(0.9f, 0.7f, NearBurn, 0.5f, "#AADDFF", 0.5f, 1, 2, ThermoMin, ThermoMax,
+                OvercookGraceFixture.GraceThreshold));
+
+        static PresentationCatalog Catalog(PresentationRules presentation)
         {
             var rules = new GameRules(180 * GameRules.TicksPerSecond, "none", 16, 6);
             return new PresentationCatalog(
                 new StageVisualRule(rules, new Vector2F(0, 0), new Vector2F(16, 0), new Vector2F(13.6f, 3.6f),
                     new Vector2F(2.4f, 3.6f), new Vec2(8, 3), 0.35f, 3),
-                new PresentationRules(0.9f, 0.7f, NearBurn, 0.5f, "#AADDFF", 0.5f, 1, 2, ThermoMin, ThermoMax),
+                presentation,
                 new Dictionary<string, SlotVisual>(),
                 new Dictionary<string, string>
                 {
@@ -443,7 +447,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var secondRunning = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 0.5f }, 0.65f)));
             var completed = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f)));
             var overheated = useCase.Build(World(pot: Pot(true),
-                order: Order("fried_rice", 1, new[] { 1f, 1.2f }, 1.14f, burnRatio: 0.5f)));
+                order: Order("fried_rice", 1, new[] { 1f, 1.2f }, 1.2f, burnRatio: 0.5f)));
 
             Assert.That(firstDone.Card.CurrentRow, Is.EqualTo(1));
             Assert.That(firstDone.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 0f }));
@@ -458,6 +462,34 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Assert.That(overheated.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 1f }));
             Assert.That(overheated.Card.CookState, Is.EqualTo(DishCookState.Overheated));
+        }
+
+        // 加熱しすぎの境目は balance.json の core.overcook.gracePct。ちょうどの進捗はまだ完成のまま、次の Tick で加熱しすぎ。
+        [TestCase(0.999f, DishCookState.Cooking, TestName = "W15_04_完成の直前は調理中")]
+        [TestCase(1f, DishCookState.Completed, TestName = "W15_04_ちょうど100パーセントは完成")]
+        [TestCase(OvercookGraceFixture.OneTickBeforeGrace, DishCookState.Completed, TestName = "W15_04_加熱しすぎの境目の1Tick前は完成のまま")]
+        [TestCase(OvercookGraceFixture.AtGrace, DishCookState.Completed, TestName = "W15_04_加熱しすぎの境目ちょうどは完成のまま")]
+        [TestCase(OvercookGraceFixture.OneTickAfterGrace, DishCookState.Overheated, TestName = "W15_04_加熱しすぎの境目の次のTickは加熱しすぎ")]
+        public void W15_04_加熱しすぎの境目はgracePctで決まる(float progress, DishCookState expected)
+        {
+            var hud = UseCase().Build(World(pot: Pot(true),
+                order: Order("fried_rice", 1, new[] { 1f, 1f }, progress)));
+
+            Assert.That(hud.Card.CookState, Is.EqualTo(expected));
+        }
+
+        // gracePct を書かない読み込み（既定の 100）では、100% を超えたら加熱しすぎ
+        [TestCase(1f, DishCookState.Completed, TestName = "W15_04_既定ではちょうど100パーセントは完成")]
+        [TestCase(1.001f, DishCookState.Overheated, TestName = "W15_04_既定では100パーセントを超えたら加熱しすぎ")]
+        public void W15_04_gracePctを書かない読み込みでは100パーセントを超えたら加熱しすぎ(float progress, DishCookState expected)
+        {
+            var useCase = new HudUseCase(Catalog(
+                new PresentationRules(0.9f, 0.7f, NearBurn, 0.5f, "#AADDFF", 0.5f, 1, 2, ThermoMin, ThermoMax,
+                    OvercookGraceFixture.ThresholdFromGracePct(null))));
+
+            var hud = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 1f }, progress)));
+
+            Assert.That(hud.Card.CookState, Is.EqualTo(expected));
         }
 
         [Test]

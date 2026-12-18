@@ -52,10 +52,10 @@ namespace Hackathon26Win07.Game.TypeIII
             return new BoardItem(pot.Position, slotId, IsSmoking(order) ? GameSlotIds.Smoke : null);
         }
 
-        // 加熱しすぎ（最終工程の 100% 超）か、焦げ間近（焦げの割合がしきい値を超えた）なら煙を出す（W13-05、#123）
+        // 加熱しすぎ（全体の進捗が境目を超えた。HUD と同じ値）か、焦げ間近（焦げの割合がしきい値を超えた）なら煙を出す（W13-05、#123）
         bool IsSmoking(OrderState order)
         {
-            return order.Progress > 1f || order.BurnRatio > _rules.NearBurnSmokeThreshold;
+            return order.Progress > _rules.OverheatDisplayThreshold || order.BurnRatio > _rules.NearBurnSmokeThreshold;
         }
 
         // 食材は、届いていて鍋が空の間だけ、受け取り口に鍋とは別の絵で置く（D03、D07）

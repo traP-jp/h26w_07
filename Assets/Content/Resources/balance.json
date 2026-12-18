@@ -132,11 +132,12 @@
       }
     ],
     "burn": {
-      "limitSec": 1.5,
+      "limitSec": 2.5,
       "recoveryRate": 0.5
     },
     "overcook": {
-      "limitPct": 125
+      "limitPct": 150,
+      "gracePct": 115
     },
     "quality": {
       "bugPenaltyPct": 30
@@ -202,7 +203,7 @@
       "greatPct": 90,
       "goodPct": 70
     },
-    "nearBurnSmokePct": 80,
+    "nearBurnSmokePct": 44,
     "chill": {
       "flameScalePct": 50,
       "flameTint": "#AADDFF"

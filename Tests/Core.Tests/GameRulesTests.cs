@@ -36,5 +36,35 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(dish.Steps, Is.Not.InstanceOf<IList<StepRule>>());
             Assert.That(rules.FlameStages, Is.Not.InstanceOf<IList<FlameStageRule>>());
         }
+
+        [Test, Category("C03-08")]
+        public void OvercookGraceDefaultsToCompletion()
+        {
+            var steps = new[] { new StepRule("fry", 120, 120f, 145f) };
+            var dishes = new List<DishRule> { new DishRule("fried_rice", 100, 480, steps) };
+            var flames = new[] { new FlameStageRule(0f, false), new FlameStageRule(0.75f, true) };
+            var withDefault = new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f));
+            Assert.That(withDefault.OvercookGrace, Is.EqualTo(1f));
+            Assert.That(new GameRules(120, "normal", 12, 6).OvercookGrace, Is.EqualTo(1f));
+            var graced = new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.5f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15f);
+            Assert.That(graced.OvercookGrace, Is.EqualTo(1.15f));
+        }
+
+        [TestCase(0.99f)]
+        [TestCase(0f)]
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [Category("C03-08")]
+        public void OvercookGraceMustBeFiniteAndAtLeastCompletion(float grace)
+        {
+            var steps = new[] { new StepRule("fry", 120, 120f, 145f) };
+            var dishes = new List<DishRule> { new DishRule("fried_rice", 100, 480, steps) };
+            var flames = new[] { new FlameStageRule(0f, false), new FlameStageRule(0.75f, true) };
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new GameRules(120, "normal", 12, 6,
+                0.1f, 0.05f, 20, 250, 4, dishes, flames, 90, 0.5f, 1.5f, 0.75m, 2,
+                new BugRule(120, 90, 0.05f), null, grace));
+        }
     }
 }
