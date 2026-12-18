@@ -443,6 +443,141 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(3));
         }
 
+        [TestCase("fix")]
+        [TestCase("prune")]
+        [TestCase("fix-and-prune")]
+        public void NoChangeStillRequiresExclusiveAccess(string command)
+        {
+            var target = Directory.CreateDirectory(PathOf(ContentFiles.ResourcesDirectory)).FullName;
+            foreach (var file in ContentFiles.All)
+                File.Copy(PathOf(file), Path.Combine(target, file));
+            using (ContentFileUpdate.AcquireWriter(target))
+                Assert.That(Cli.Main(new[] { command, directory }), Is.EqualTo(1));
+            Assert.That(Cli.Main(new[] { command, directory }), Is.Zero);
+            Assert.That(ContentFiles.All.Select(ContentFiles.ReadFrom(target)).ToArray(), Is.EqualTo(Snapshot()));
+        }
+
+        [Test]
+        public void RepairDuringLastReplacementCannotReportSuccessBeforeRollback()
+        {
+            var data = Read();
+            var candidate = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            data.Text.Names.Remove("fried_rice");
+            WriteFixture(data);
+            var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            bool refused = false;
+            void Replace(string source, string path, string backup)
+            {
+                File.Replace(source, path, backup);
+                if (source.EndsWith(".bak", StringComparison.Ordinal)) return;
+                var second = new ContentEditing(directory);
+                second.Fix();
+                try { second.Save(); }
+                catch (IOException) { refused = true; }
+                throw new IOException("最後の置換直後に失敗");
+            }
+            Assert.Throws<IOException>(() => ContentFileUpdate.Write(directory, original, candidate,
+                new[] { ContentFiles.Text }, Replace));
+            Assert.That(refused, Is.True);
+            Assert.That(File.ReadAllBytes(PathOf(ContentFiles.Text)), Is.EqualTo(original[ContentFiles.Text]));
+        }
+
+        [Test]
+        public void NoChangeRechecksAllFilesAfterReading()
+        {
+            var edit = new ContentEditing(directory);
+            File.AppendAllText(PathOf(ContentFiles.Text), " ");
+            var before = Snapshot();
+            Assert.Throws<IOException>(() => edit.Save());
+            Assert.That(Snapshot(), Is.EqualTo(before));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RestoreFailureReportsOnlySurvivingBackups(bool installed)
+        {
+            var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            var candidate = ContentFiles.All.ToDictionary(file => file, _ => new byte[] { 50 });
+            string saved = null;
+            void Replace(string source, string path, string backup)
+            {
+                if (path == PathOf(ContentFiles.Text)) throw new IOException("最後の置換失敗");
+                if (path == PathOf(ContentFiles.Visuals) && source.EndsWith(".bak", StringComparison.Ordinal))
+                {
+                    saved = source;
+                    File.WriteAllText(path, "late edit");
+                    if (installed) File.Replace(source, path, backup);
+                    else File.Move(path, backup);
+                    throw new IOException("復元の退避後に失敗");
+                }
+                File.Replace(source, path, backup);
+            }
+            var error = Assert.Throws<IOException>(() =>
+                ContentFileUpdate.Write(directory, original, candidate, ContentFiles.All, Replace));
+            var displaced = saved + ".during-restore";
+            Assert.That(File.ReadAllText(displaced), Is.EqualTo("late edit"));
+            Assert.That(error.Message, Does.Contain(displaced));
+            var detail = error.Message.Replace(displaced, "");
+            if (installed) Assert.That(detail, Does.Not.Contain(saved));
+            else Assert.That(detail, Does.Contain(saved));
+            Assert.That(File.ReadAllBytes(installed ? PathOf(ContentFiles.Visuals) : saved),
+                Is.EqualTo(original[ContentFiles.Visuals]));
+            Assert.That(File.ReadAllBytes(PathOf(ContentFiles.Balance)), Is.EqualTo(original[ContentFiles.Balance]));
+        }
+
+        [TestCase("1e-29")]
+        [TestCase("0.35000000000000000000000000001")]
+        [TestCase("0.350000001")]
+        public void FixRejectsLossOfExistingNumberInSameFile(string literal)
+        {
+            var data = Read();
+            data.Visuals.Field.Remove("backdrop");
+            data.Text.Names.Remove("fried_rice");
+            WriteFixture(data);
+            var path = PathOf(ContentFiles.Visuals);
+            File.WriteAllText(path, File.ReadAllText(path).Replace("\"shadowOpacity\": 0.35", "\"shadowOpacity\": " + literal));
+            var before = Snapshot();
+            var edit = new ContentEditing(directory);
+            edit.Fix();
+            var error = Assert.Throws<InvalidDataException>(() => edit.Save());
+            Assert.That(error.Data["Key"], Is.EqualTo("stage.shadowOpacity"));
+            Assert.That(error.Message, Does.Contain("stage.shadowOpacity"));
+            Assert.That(Snapshot(), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void FixAcceptsEquivalentExponentAndTrailingZeros()
+        {
+            var data = Read();
+            data.Visuals.Field.Remove("backdrop");
+            WriteFixture(data);
+            var path = PathOf(ContentFiles.Visuals);
+            File.WriteAllText(path, File.ReadAllText(path).Replace("\"shadowOpacity\": 0.35", "\"shadowOpacity\": 3500.0E-4")
+                .Replace("\n", "\r\n"));
+            var edit = new ContentEditing(directory);
+            edit.Fix();
+            Assert.That(edit.Save(), Is.EqualTo(new[] { ContentFiles.Visuals }));
+            Assert.That(ReadValid().Visuals.Stage.ShadowOpacity, Is.EqualTo(0.35f));
+        }
+
+        [Test]
+        public void AddDishLeavesUnrelatedSlotGroupsAlone()
+        {
+            var data = Read();
+            var ui = data.Visuals.Ui.Keys.ToArray();
+            var title = data.Visuals.Title.Keys.ToArray();
+            var edit = new ContentEditing(directory);
+            edit.AddDish(new DishData
+            {
+                Id = "soup", BaseScore = 120, TimeLimitSec = 12, Steps = new[] { NewStep("boil") }
+            }, new DishWeightData { Early = 7, Late = 9 });
+            edit.Save();
+            var result = ReadValid();
+            Assert.That(result.Visuals.Ui.Keys, Is.EqualTo(ui));
+            Assert.That(result.Visuals.Title.Keys, Is.EqualTo(title));
+            Assert.That(result.Visuals.Dish["soup"].Keys, Is.EquivalentTo(data.Visuals.Dish["fried_rice"].Keys));
+        }
+
         [Test]
         public void CliFormatRejectsConcurrentWriterAndReleasesAfterwards()
         {

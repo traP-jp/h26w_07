@@ -80,22 +80,22 @@ namespace Hackathon26Win07.Infrastructure.Content
                 {
                     string file = changed[i];
                     var displaced = Backup(file) + ".during-restore";
-                    var recovery = Backup(file);
                     try
                     {
                         if (!candidate[file].SequenceEqual(File.ReadAllBytes(PathOf(file))))
                             throw new IOException("差し替え後の外部変更は上書きしません");
                         // 復元前の検査と置換の間にも外部変更が入り得る。自分の候補と確認できた分だけ消す。
                         replace(Backup(file), PathOf(file), displaced);
-                        recovery = displaced;
                         if (!candidate[file].SequenceEqual(File.ReadAllBytes(displaced)))
                             throw new IOException("復元中に外部変更がありました");
                         DeleteTemporary(displaced);
                     }
                     catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
                     {
-                        // 他のファイルの復旧を続け、人が戻せるよう元のバイト列は残す。
-                        errors.Add(new IOException($"{file} の復元時に問題がありました。{error.Message}。退避先: {recovery}", error));
+                        // 復元中にも退避直後・設置直後の失敗がある。外部変更を含み得る両方を保全する。
+                        var remaining = new[] { Backup(file), displaced }.Where(File.Exists).ToArray();
+                        var detail = remaining.Length == 0 ? "退避先を確認できません" : "退避先: " + string.Join("、", remaining);
+                        errors.Add(new IOException($"{file} の復元時に問題がありました。{error.Message}。{detail}", error));
                     }
                 }
                 if (errors.Count > 1)

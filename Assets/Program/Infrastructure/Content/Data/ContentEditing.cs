@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Hackathon26Win07.Contracts.Game;
+using Newtonsoft.Json;
 
 namespace Hackathon26Win07.Infrastructure.Content
 {
@@ -118,7 +121,15 @@ namespace Hackathon26Win07.Infrastructure.Content
             CheckId(dish.Id, core.Dishes.Select(d => d.Id));
             core.Dishes = core.Dishes.Append(dish).ToArray();
             core.Difficulty.Dishes.Add(dish.Id, weight);
-            Sync(data, false);
+            // 全体補完は明示的な Fix だけで行い、未指定の装飾スロットには触れない。
+            var slots = new OrdinalMap<SlotData>();
+            var prefix = "dish." + dish.Id + ".";
+            foreach (var id in SlotCatalog.GetDummySizes(new[] { dish.Id }).Keys)
+                if (id.StartsWith(prefix, StringComparison.Ordinal))
+                    slots.Add(id.Substring(prefix.Length), NewSlot(id));
+            data.Visuals.Dish.Add(dish.Id, slots);
+            foreach (var name in TextCatalog.Names(new[] { dish }))
+                data.Text.Names.Add(name.Key, name.Id);
         });
 
         public void RemoveDish(string id) => Edit(data =>
@@ -193,12 +204,61 @@ namespace Hackathon26Win07.Infrastructure.Content
                     candidate[file] = original[file];
             Check(ContentValidator.ValidateDirectory(directory, candidate));
             var changed = ContentFiles.All.Where(file => !original[file].SequenceEqual(candidate[file])).ToArray();
-            if (changed.Length == 0) return changed;
+            foreach (var file in changed)
+                CheckNumbers(file, original[file], baseline[file]);
 
+            // 変更なしでも、他の保存の途中経過を成功としないよう排他下で全件を再照合する。
             ContentFileUpdate.Write(directory, original, candidate, changed, File.Replace);
             foreach (var file in changed)
                 original[file] = baseline[file] = candidate[file];
             return changed;
+        }
+
+        // DTO を通した時点で丸められた既存値を、別の項目の補完と一緒に書き出さない。
+        // 編集前の同じ内容どうしで比較し、改名や配列要素の削除で移動するキーも検査する。
+        static void CheckNumbers(string file, byte[] input, byte[] formatted)
+        {
+            if (input.SequenceEqual(formatted)) return;
+            var expected = Numbers(formatted).ToDictionary(n => n.Key, n => n.Value, StringComparer.Ordinal);
+            foreach (var number in Numbers(input))
+                if (!expected.TryGetValue(number.Key, out var value) || number.Value != value)
+                    throw ContentIssue.Invalid(number.Key, $"{file}: {number.Key} の数値を正確に保存できません");
+        }
+
+        // 構文検証済みの JSON から、decimal や float への変換前の数値表記を取り出す。
+        static IEnumerable<(string Key, (string Digits, long Power) Value)> Numbers(byte[] bytes)
+        {
+            using var input = new StreamReader(new MemoryStream(bytes), Encoding.UTF8);
+            var text = input.ReadToEnd().Replace("\r\n", "\n").Replace('\r', '\n');
+            var lines = text.Split('\n');
+            using var source = new StringReader(text);
+            using var reader = new JsonTextReader(source) { FloatParseHandling = FloatParseHandling.Decimal };
+            while (reader.Read())
+            {
+                if (reader.TokenType != JsonToken.Integer && reader.TokenType != JsonToken.Float) continue;
+                var line = lines[reader.LineNumber - 1];
+                int end = reader.LinePosition;
+                int start = end;
+                while (start > 0 && "0123456789.eE+-".Contains(line[start - 1])) start--;
+                yield return (reader.Path, Normalize(line.Substring(start, end - start), reader.Path));
+            }
+
+            // 0.35、0.350、35e-2 はすべて 35 × 10^-2。浮動小数点には変換しない。
+            static (string, long) Normalize(string literal, string key)
+            {
+                var parts = literal.Split('e', 'E');
+                var mantissa = parts[0];
+                int point = mantissa.IndexOf('.');
+                var digits = mantissa.TrimStart('-').Replace(".", "").TrimStart('0');
+                if (digits.Length == 0) return ("0", 0);
+                var significant = digits.TrimEnd('0');
+                int exponent = 0;
+                if (parts.Length == 2 && !int.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent))
+                    throw ContentIssue.Invalid(key, $"{key} の指数が大きすぎます");
+                long power = exponent;
+                if (point >= 0) power -= mantissa.Length - point - 1;
+                return (mantissa[0] == '-' ? "-" + significant : significant, power + digits.Length - significant.Length);
+            }
         }
     }
 }
