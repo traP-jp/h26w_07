@@ -336,6 +336,33 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Vector3.Distance(background.transform.position, fixedPoint), Is.LessThan(0.0001f));
         }
 
+        [Test]
+        public void 焦げで揺れている途中に盤面が描き直した絵も揺れについてきて_止まると元の位置に戻る()
+        {
+            var shape = HitShape.Circle(0.3f);
+            presenter.Dispose();
+            using var scope = BuildScope(new HitShapeSet(shape, shape, shape, shape, shape));
+            var projection = new StageProjection(content.Catalog.Stage);
+            var potFoot = projection.ToWorld(new Vector2(5, 3));
+            var warningFoot = projection.ToWorld(new Vector2(Point.X, Point.Z));
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            view.Advance(0.28f);
+            var moved = (Vector2)board.transform.position;
+            Assert.That(moved.x, Is.LessThan(-0.2f), "揺れている途中");
+
+            // 公開状態の更新で、鍋と予告を揺れの途中に描き直す
+            source.SetHazards(new HazardDisplay(7, HazardKinds.Oil, new BoardItem(Point, GameSlotIds.Warning)));
+            var pot = Active.Single(entity => entity.SlotId == GameSlotIds.Pot);
+            var warning = Active.Single(entity => entity.SlotId == GameSlotIds.Warning);
+            Assert.That(Vector2.Distance(pot.transform.position, potFoot + moved), Is.LessThan(0.0001f), "描き直した鍋も揺れについてくる");
+            Assert.That(Vector2.Distance(warning.transform.position, warningFoot + moved), Is.LessThan(0.0001f), "新しい予告も揺れについてくる");
+
+            view.Advance(0.72f); // 1秒
+            Assert.That(board.transform.position, Is.EqualTo(Vector3.zero));
+            Assert.That(Vector2.Distance(pot.transform.position, potFoot), Is.LessThan(0.0001f), "揺れが止まれば元の位置");
+            Assert.That(Vector2.Distance(warning.transform.position, warningFoot), Is.LessThan(0.0001f), "予告も元の位置");
+        }
+
         [TestCase(0.1f)]
         [TestCase(0.9f)]
         public void 手前と奥で煙の接地点と幅に投影を適用する(float depth)

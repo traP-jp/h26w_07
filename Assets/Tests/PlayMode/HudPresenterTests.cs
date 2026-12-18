@@ -59,6 +59,36 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator 納品の得点欄の拡大は停止中は縮まず_時間で元に戻り_続けて納品しても元の大きさに戻る()
+        {
+            var score = _hud.ScoreText.transform;
+            var original = score.localScale;
+
+            // 拡大の直後にメニューを開く。止まっている間は何フレーム待っても縮まない
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            var enlarged = score.localScale;
+            Assert.That(enlarged.x, Is.GreaterThan(original.x));
+            _handler.MenuOpenValue.Value = true;
+            for (var i = 0; i < 5; i++) yield return null;
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(score.localScale, Is.EqualTo(enlarged), "停止中は進まない");
+
+            // 閉じると進み、0.35 秒を十分に超えれば元の大きさに戻る
+            _handler.MenuOpenValue.Value = false;
+            yield return new WaitForSeconds(0.6f);
+            Assert.That(score.localScale, Is.EqualTo(original), "時間で元に戻る");
+
+            // 拡大の途中で次の納品が来ても、途中の大きさを元の大きさとして覚えない
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(score.localScale.x, Is.GreaterThan(original.x), "拡大の途中");
+            _handler.Events.OnNext(new DeliverySucceeded(9, 100, 1f));
+            Assert.That(score.localScale.x, Is.GreaterThan(original.x));
+            yield return new WaitForSeconds(0.6f);
+            Assert.That(score.localScale, Is.EqualTo(original), "続けて納品しても元に戻る");
+        }
+
+        [UnityTest]
         public IEnumerator W16_04_完成と納品が同じTickでも台詞が見え_再購読では繰り返さない()
         {
             _handler.HudValue.Value = Display(reactionId: ReactionIds.Success);
