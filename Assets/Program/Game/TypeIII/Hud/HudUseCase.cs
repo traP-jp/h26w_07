@@ -72,7 +72,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // 料理全体の進捗で決める。盤面の完成の絵（W13）と同じ基準
         static DishCookState CookState(OrderState order)
         {
-            if (order.Progress > 1f)
+            if (order.Progress >= DishProgressDisplay.SmokeStart)
             {
                 return DishCookState.Overheated;
             }

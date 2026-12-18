@@ -428,8 +428,11 @@ namespace Hackathon26Win07.Tests.EditMode
             var firstDone = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 0f }, 0.3f)));
             var secondRunning = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 0.5f }, 0.65f)));
             var completed = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f)));
+            var beforeSmoke = useCase.Build(World(pot: Pot(true),
+                order: Order("fried_rice", 1, new[] { 1f, 1.2f }, 1.149f, burnRatio: 0.5f)));
+            Assert.That(beforeSmoke.Card.CookState, Is.EqualTo(DishCookState.Completed));
             var overheated = useCase.Build(World(pot: Pot(true),
-                order: Order("fried_rice", 1, new[] { 1f, 1.2f }, 1.14f, burnRatio: 0.5f)));
+                order: Order("fried_rice", 1, new[] { 1f, 1.2f }, 1.15f, burnRatio: 0.5f)));
 
             Assert.That(firstDone.Card.CurrentRow, Is.EqualTo(1));
             Assert.That(firstDone.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 0f }));

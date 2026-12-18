@@ -161,6 +161,9 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [TestCase(0.5f, 0.2f, false, TestName = "W13_05_通常では煙を出さない")]
+        [TestCase(1.149f, 0.2f, false)]
+        [TestCase(1.15f, 0.2f, true)]
+        [TestCase(1.05f, 0.85f, true)]
         [TestCase(1.2f, 0.2f, true, TestName = "W13_05_加熱しすぎでは料理に煙を出す")]
         [TestCase(0.5f, 0.85f, true, TestName = "W13_05_焦げ間近では料理に煙を出す")]
         [TestCase(0.5f, NearBurnSmokeThreshold, false, TestName = "W13_05_焦げの割合がしきい値ちょうどでは煙を出さない")]
