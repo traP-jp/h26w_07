@@ -28,7 +28,6 @@ namespace Hackathon26Win07.Infrastructure.Content
                 var balance = ContentData.Parse<BalanceData>(file, bytes[file]);
                 var rules = RulesBuilder.Build(balance.Core, "normal");
                 RulesBuilder.ValidateThermometer(balance.Presentation.Thermometer, rules);
-                RulesBuilder.ValidateOverheatDisplay(balance.Presentation, balance.Core);
                 CheckPresentation(balance.Presentation);
                 if (issues.Count != 0) return issues;
 

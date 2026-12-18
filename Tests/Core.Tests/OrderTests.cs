@@ -102,6 +102,60 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(result.Completed.Value.Quality, Is.EqualTo(1m));
         }
 
+        // 猶予の境目 1.15（115%）。基礎点100・必要100Tick なので、品質1%が1点。
+        [TestCase(100, 100)]
+        [TestCase(115, 100)]
+        [TestCase(116, 99)]
+        [TestCase(124, 91)]
+        [Category("C03-08")]
+        public void QualityDoesNotDropUntilTheGraceBoundaryThenDropsByTheExcess(long ticks, int score)
+        {
+            var dish = Scoring.Deliver(100, ticks, 100, 0, 0, 1.15f);
+            Assert.That(dish.Score, Is.EqualTo(score));
+            Assert.That(dish.Quality, Is.EqualTo(score / 100m));
+        }
+
+        // 既定（1.0）では、100% を超えた分だけ下がる。省略した呼び出しとも同じ。
+        [TestCase(100, 100)]
+        [TestCase(101, 99)]
+        [TestCase(115, 85)]
+        [TestCase(116, 84)]
+        [Category("C03-08")]
+        public void DefaultGraceKeepsTheDropFromTheCompletion(long ticks, int score)
+        {
+            Assert.That(Scoring.Deliver(100, ticks, 100, 0, 0, 1f).Score, Is.EqualTo(score));
+            Assert.That(Scoring.Deliver(100, ticks, 100, 0, 0).Score, Is.EqualTo(score));
+        }
+
+        [TestCase(99, 99)]
+        [TestCase(50, 50)]
+        [Category("C03-08")]
+        public void GraceDoesNotChangeTheEarlyDeliveryDrop(long ticks, int score)
+        {
+            Assert.That(Scoring.Deliver(100, ticks, 100, 0, 0, 1.15f).Score, Is.EqualTo(score));
+        }
+
+        [Test, Category("C03-08")]
+        public void GraceDoesNotChangeTheBugPenaltyAndOnlyTheExcessIsAdded()
+        {
+            // 虫1匹で25%減、境目の外で5Tick分（5%）減。
+            Assert.That(Scoring.Deliver(100, 115, 100, 1, 0.25m, 1.15f).Score, Is.EqualTo(75));
+            Assert.That(Scoring.Deliver(100, 120, 100, 1, 0.25m, 1.15f).Score, Is.EqualTo(70));
+        }
+
+        [Test, Category("C03-08")]
+        public void DispatcherPassesTheGraceToTheDeliveryScore()
+        {
+            var update = new DishUpdate(115, 0, 0, DishFailure.None);
+            var within = OrderDispatcher.Step(new OrderInput(Received, default, true, true, update),
+                2, 100, 100, 0.25m, 2, 1.15f);
+            Assert.That(within.Completed.Value.Quality, Is.EqualTo(1m));
+            update = new DishUpdate(116, 0, 0, DishFailure.None);
+            var over = OrderDispatcher.Step(new OrderInput(Received, default, true, true, update),
+                2, 100, 100, 0.25m, 2, 1.15f);
+            Assert.That(over.Completed.Value.Quality, Is.EqualTo(0.99m));
+        }
+
         [TestCase(824, 82)]
         [TestCase(825, 83)]
         [TestCase(826, 83)]

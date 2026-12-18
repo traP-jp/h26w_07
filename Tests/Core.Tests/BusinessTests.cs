@@ -13,7 +13,8 @@ namespace Hackathon26Win07.Game.Core.Tests
             int bugInterval = 200, int fallInterval = 200, int reaction = 2, int arrival = 1,
             float potRadius = 0.25f, float fireRadius = 0.25f, float bugRadius = 0.25f,
             float fireX = 5, int seed = 0, bool twoSteps = false, int baseScore = 100,
-            bool separatePorts = false, bool twoDishes = false, StepRule[] recipe = null)
+            bool separatePorts = false, bool twoDishes = false, StepRule[] recipe = null,
+            float overcookGrace = 1f)
         {
             var weights = new List<DishWeight> { new DishWeight("rice", 1, 1) };
             if (twoDishes) weights.Add(new DishWeight("curry", 1, 1));
@@ -27,7 +28,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var stages = new[] { new FlameStageRule(0, false), new FlameStageRule(0.25f, false),
                 new FlameStageRule(0.5f, false), new FlameStageRule(0.75f, true) };
             var rules = new GameRules(duration, "normal", 10, 10, 1, 1, 20, 220, 5, dishes,
-                stages, burnLimit, 1, overcook, 0.25m, reaction, new BugRule(bugInterval, 25, 1), difficulty);
+                stages, burnLimit, 1, overcook, 0.25m, reaction, new BugRule(bugInterval, 25, 1), difficulty, overcookGrace);
             var shapes = new HitShapeSet(HitShape.Circle(potRadius), HitShape.Circle(fireRadius),
                 HitShape.Circle(bugRadius), HitShape.Circle(0.1f), HitShape.Circle(separatePorts ? 0.25f : 6));
             var layout = new LayoutRule(
@@ -410,6 +411,22 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(end.Result.Statistics.FailureCount, Is.EqualTo(1));
             Assert.That(end.Result.Statistics.SuccessCount, Is.Zero);
             Assert.That(end.Result.Statistics.Score, Is.Zero);
+        }
+
+        // 必要80Tick・猶予1.1（88Tick）。納品Tickの加熱量が88なら満点、89なら1Tick分だけ下がる。
+        [TestCase(1.1f, 87, 100, 1f)]
+        [TestCase(1.1f, 88, 99, 0.9875f)]
+        [TestCase(1f, 87, 90, 0.9f)]
+        [Category("C03-08")]
+        public void DeliveryQualityUsesTheRulesGrace(float grace, int waitTicks, int score, float quality)
+        {
+            var game = Create(101, 100, 80, overcook: 2f, overcookGrace: grace);
+            Tick(game, true, 0.5f);
+            for (int i = 0; i < waitTicks; i++) Tick(game);
+            var end = Tick(game, true, 0.5f);
+            var delivery = end.Events.OfType<DeliverySucceeded>().Single();
+            Assert.That(delivery.Score, Is.EqualTo(score));
+            Assert.That(delivery.Quality, Is.EqualTo(quality));
         }
 
         [Test, Category("END-05")]

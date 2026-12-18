@@ -76,7 +76,8 @@ namespace Hackathon26Win07.Contracts.Game
         public float DropElevation { get; }
         public float ThermometerMinTemp { get; }
         public float ThermometerMaxTemp { get; }
-        // 料理全体の進捗（1 = 完成）がこの値を超えたら「加熱しすぎ」の表示（煙・振動）を出す。盤面と HUD で共有する。
+        // 料理全体の進捗（1 = 完成）がこの値を超えたら「加熱しすぎ」の表示（煙・振動）を出す。ちょうどの値は完成のまま。
+        // 盤面と HUD で共有する。読み込みは、Core の品質の猶予（GameRules.OvercookGrace、core.overcook.gracePct）と同じ値を入れる。
         // 指定しない契約では 1（完成の 100% を超えたら表示。仕様書 12.2）。
         public float OverheatDisplayThreshold { get; }
 

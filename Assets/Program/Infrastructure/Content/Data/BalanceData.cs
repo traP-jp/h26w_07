@@ -192,6 +192,12 @@ namespace Hackathon26Win07.Infrastructure.Content
     {
         [Description("加熱しすぎになる進捗率（%）")]
         public decimal LimitPct { get; set; }
+        // 書かなければ、読み込みで 100（完成の 100% を超えた分から下げる。仕様書どおり）として扱う。
+        // 製品データは ContentTool の format で 100 が書き出されるので、書かないままだと validate の整形の検査に合わない。
+        // 100 以上、limitPct より小さくする。
+        [Description("品質を下げない進捗率の上限（%）。猶予の境目で、加熱しすぎの演出もこの値を超えてから出す。完成が100")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public decimal GracePct { get; set; } = 100;
     }
 
     [JsonObject(ItemRequired = Required.Always)]
@@ -227,12 +233,6 @@ namespace Hackathon26Win07.Infrastructure.Content
         public ReactionTiersData ReactionTiers { get; set; }
         [Description("煙を出す焦げの割合（%）")]
         public float NearBurnSmokePct { get; set; }
-        // 書かなければ、読み込みで 100（仕様書どおり、完成の 100% を超えたら表示）として扱う。
-        // 製品データは ContentTool の format で 100 が書き出されるので、書かないままだと validate の整形の検査に合わない。
-        // 焦げの限界（overcook.limitPct）より小さくする。
-        [Description("加熱しすぎの表示（煙・振動）を始める料理全体の進捗（%）。完成が100")]
-        [JsonProperty(Required = Required.DisallowNull)]
-        public float OverheatDisplayPct { get; set; } = 100;
         public ChillData Chill { get; set; }
         public FallingData Falling { get; set; }
     }

@@ -4,8 +4,8 @@ using Hackathon26Win07.Game.Core;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
-    // メニューカードの料理の状態。最終工程の 100% 到達で完成、加熱しすぎの境目（balance.json の
-    // presentation.overheatDisplayPct、既定は 100%）を超えたら加熱しすぎ（仕様書 12.2）。
+    // メニューカードの料理の状態。最終工程の 100% 到達で完成、猶予の境目（balance.json の
+    // core.overcook.gracePct、既定は 100%）を超えたら加熱しすぎ（仕様書 6.4・12.2）。境目ちょうどは完成のまま。
     public enum DishCookState { Cooking, Completed, Overheated }
 
     // 鍋側キャラの表情の状態。焦げ警告（慌てる）→完成（喜ぶ）→通常 の優先順で1つに決める（#123）。

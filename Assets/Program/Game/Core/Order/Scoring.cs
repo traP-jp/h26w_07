@@ -48,14 +48,25 @@ namespace Hackathon26Win07.Game.Core.Order
 
     internal static class Scoring
     {
+        // overcookGrace は猶予の境目（進捗の比。1 = 完成）。100% を超えても境目までは品質を下げず、
+        // 境目を超えたら境目からの差だけ下げる。1 なら完成からの差で下げる（仕様書 6.4・6.5）。
         public static DishResult Deliver(int baseScore, long heatedTicks, long requiredTicks,
-            int bugs, decimal bugPenalty)
+            int bugs, decimal bugPenalty, float overcookGrace = 1f)
         {
-            // 完成からの距離と混入分だけ品質を下げる。皿ごとの四捨五入まで分子を保つ。
-            decimal loss = Math.Abs(heatedTicks - requiredTicks) + requiredTicks * bugPenalty * bugs;
+            // 100% より前は完成までの差、境目を超えたら境目からの差、その間は0。混入分を加える。
+            // 皿ごとの四捨五入まで分子を保つ。
+            decimal loss = Distance(heatedTicks, requiredTicks, overcookGrace) + requiredTicks * bugPenalty * bugs;
             decimal earned = Math.Max(0m, requiredTicks - loss);
             int score = (int)Math.Round(baseScore * earned / requiredTicks, MidpointRounding.AwayFromZero);
             return new DishResult(score, earned / requiredTicks, bugs);
+        }
+
+        static decimal Distance(long heatedTicks, long requiredTicks, float overcookGrace)
+        {
+            if (heatedTicks < requiredTicks) return requiredTicks - heatedTicks;
+            // 100% から境目までは0。境目ちょうども0で、超えた分だけ増える。
+            // decimal への変換は有効桁7桁（1.15f は 1.15）で、表示側の float の比較と同じ境目になる。
+            return Math.Max(0m, heatedTicks - requiredTicks * (decimal)overcookGrace);
         }
 
         public static ScoreTotals Add(ScoreTotals totals, DishResult result) =>

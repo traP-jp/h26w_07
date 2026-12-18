@@ -23,6 +23,9 @@ namespace Hackathon26Win07.Game.Core
         public long BurnLimitTicks { get; }
         public float BurnRecoveryRate { get; }
         public float OvercookLimit { get; }
+        // 品質を下げない進捗の上限（猶予の境目。進捗の比で、1 = 完成）。1 以上。
+        // 100% を超えてもここまでは完成と同じ品質で、超えた分だけ下がる。加熱しすぎの演出もここを超えてから出す。
+        public float OvercookGrace { get; }
         public decimal BugPenalty { get; }
         public long CustomerReactionTicks { get; }
         public BugRule Bug { get; }
@@ -38,11 +41,12 @@ namespace Hackathon26Win07.Game.Core
             float potSpeedPerTick, float fireSpeedPerTick, float ambientTemperature, float maximumTemperature,
             float heatingRange, IEnumerable<DishRule> dishes, IEnumerable<FlameStageRule> flameStages,
             long burnLimitTicks, float burnRecoveryRate, float overcookLimit, decimal bugPenalty,
-            long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null)
+            long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null, float overcookGrace = 1f)
         {
             DurationTicks = durationTicks > 0 ? durationTicks : throw new ArgumentOutOfRangeException(nameof(durationTicks));
             if (!(boardWidth > 0f) || float.IsInfinity(boardWidth)) throw new ArgumentOutOfRangeException(nameof(boardWidth));
             if (!(boardDepth > 0f) || float.IsInfinity(boardDepth)) throw new ArgumentOutOfRangeException(nameof(boardDepth));
+            if (!(overcookGrace >= 1f) || float.IsInfinity(overcookGrace)) throw new ArgumentOutOfRangeException(nameof(overcookGrace));
             RandomEventPolicyId = randomEventPolicyId ?? throw new ArgumentNullException(nameof(randomEventPolicyId));
             BoardWidth = boardWidth;
             BoardDepth = boardDepth;
@@ -56,6 +60,7 @@ namespace Hackathon26Win07.Game.Core
             BurnLimitTicks = burnLimitTicks;
             BurnRecoveryRate = burnRecoveryRate;
             OvercookLimit = overcookLimit;
+            OvercookGrace = overcookGrace;
             BugPenalty = bugPenalty;
             CustomerReactionTicks = customerReactionTicks;
             Bug = bug;

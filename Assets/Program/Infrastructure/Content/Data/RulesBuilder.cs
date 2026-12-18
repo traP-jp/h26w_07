@@ -80,6 +80,12 @@ namespace Hackathon26Win07.Infrastructure.Content
 
             Require(core.Session.DurationSec >= 1, "session.durationSec");
             Require(core.Overcook.LimitPct > 100 && core.Overcook.LimitPct <= 1000, "overcook.limitPct");
+            // 猶予の境目は完成（100%）以上で、焦げの限界より前。限界以下にすると猶予の途中で失敗する。
+            // 実行時は float の倍率で比べるので、decimal で差があっても float で同じ値になる組み合わせも弾く。
+            float limit = (float)(core.Overcook.LimitPct / 100m);
+            float grace = (float)(core.Overcook.GracePct / 100m);
+            Require(core.Overcook.GracePct >= 100 && core.Overcook.GracePct < core.Overcook.LimitPct && grace < limit,
+                "overcook.gracePct");
             Require(core.Quality.BugPenaltyPct >= 0 && core.Quality.BugPenaltyPct <= 100, "quality.bugPenaltyPct");
             float ambientTemp = InRange(core.Heat.AmbientTemp, -50, 1000, "heat.ambientTemp");
             float maxTemp = InRange(core.Heat.MaxTemp, 0, 1000, "heat.maxTemp");
@@ -96,13 +102,14 @@ namespace Hackathon26Win07.Infrastructure.Content
                 Ticks(core.Burn.LimitSec, 600, "burn.limitSec"),
                 InRange(core.Burn.RecoveryRate, 0, 10, "burn.recoveryRate"),
                 // Tick 比と同じ丸めになるよう、百分率の変換後に一度だけ float にする。
-                (float)(core.Overcook.LimitPct / 100m),
+                limit,
                 core.Quality.BugPenaltyPct / 100m,
                 Ticks(core.Customer.ReactionSec, 60, "customer.reactionSec", allowZero: true),
                 new BugRule(Ticks(core.Bug.SpawnIntervalSec, 600, "bug.spawnIntervalSec"),
                     Ticks(core.Bug.LifetimeSec, 600, "bug.lifetimeSec"),
                     InRange(core.Bug.Speed, 0, 100, "bug.speed") / GameRules.TicksPerSecond),
-                core.Difficulty == null ? null : BuildDifficulty(core.Difficulty));
+                core.Difficulty == null ? null : BuildDifficulty(core.Difficulty),
+                grace);
 
             DifficultyRule BuildDifficulty(DifficultyData data)
             {
@@ -160,21 +167,6 @@ namespace Hackathon26Win07.Infrastructure.Content
                     throw ContentIssue.Invalid("presentation.thermometer",
                         $"balance.json: presentation.thermometer に {dish.Id}.{step.Id} の適温帯が収まりません");
             }
-        }
-
-        // 加熱しすぎの表示は完成（100%）より後で、焦げの限界より前に始める。
-        // 限界以上にすると、煙も振動も出ないまま失敗する。
-        internal static void ValidateOverheatDisplay(PresentationData presentation, CoreData core)
-        {
-            float pct = presentation.OverheatDisplayPct;
-            // 範囲の外（NaN・無限大・1000超）は、decimal に直す前に弾く。直すと例外になる値がある。
-            // 百分率どうしを decimal で比べ、さらに実行時と同じ float の倍率（表示は pct/100f、焦げは限界/100m）でも比べる。
-            // どちらかで境目が限界以上になれば、表示が出る前に失敗する。
-            if (!(pct >= 100 && pct <= 1000) ||
-                (decimal)pct >= core.Overcook.LimitPct ||
-                pct / 100f >= (float)(core.Overcook.LimitPct / 100m))
-                throw ContentIssue.Invalid("presentation.overheatDisplayPct",
-                    "balance.json: presentation.overheatDisplayPct は 100 以上、core.overcook.limitPct より小さくしてください");
         }
 
         static void CheckRange(HeatRangeData range, string level)
