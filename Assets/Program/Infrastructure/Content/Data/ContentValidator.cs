@@ -53,6 +53,12 @@ namespace Hackathon26Win07.Infrastructure.Content
         public static IReadOnlyList<ContentIssue> ValidateDirectory(string directory)
         {
             var bytes = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            return ValidateDirectory(directory, bytes);
+        }
+
+        // 保存前も実ファイルを検査するときと同じ整形・Schema・素材の規則を適用する。
+        internal static IReadOnlyList<ContentIssue> ValidateDirectory(string directory, IReadOnlyDictionary<string, byte[]> bytes)
+        {
             var issues = ValidateCatalog(file => bytes[file]).ToList();
             for (int i = 0; i < issues.Count; i++)
             {

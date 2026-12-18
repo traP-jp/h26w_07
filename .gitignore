@@ -67,6 +67,11 @@ Thumbs.db
 [Bb]in/
 [Oo]bj/
 
+# 制作データの書き込みロックと復元用の退避ファイル
+/Assets/Content/Resources/.content-write.lock
+/Assets/Content/Resources/.*.bak
+/Assets/Content/Resources/.*.during-restore
+
 # 各自の試し置き場（.meta だけがコミットされると他の環境で削除の差分が出る）
 /[Aa]ssets/_Sandbox/
 /[Aa]ssets/_Sandbox.meta
