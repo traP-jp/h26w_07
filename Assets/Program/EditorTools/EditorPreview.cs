@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
-using Hackathon26Win07.Infrastructure.Content;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -35,12 +33,10 @@ namespace Hackathon26Win07.EditorTools
         static readonly Dictionary<EntityView, Shown> ShownViews = new Dictionary<EntityView, Shown>();
         static readonly Dictionary<StageLayout, EntityView[]> Ports = new Dictionary<StageLayout, EntityView[]>();
         static readonly HashSet<string> Warned = new HashSet<string>(StringComparer.Ordinal);
-        // 読めないことの警告。読めたら忘れ、次に読めなくなったときにまた知らせる
-        static readonly HashSet<string> WarnedUnreadable = new HashSet<string>(StringComparer.Ordinal);
 
-        // 最後にエラーなく読めた内容。読めないあいだも、これで描き続ける
-        static PresentationCatalog catalog;
-        static StageProjection projection;
+        // 最後にエラーなく読めた内容。読めないあいだも、これで描き続ける。判定輪郭・ハンドルと同じ値を EditorContent から読む
+        static PresentationCatalog catalog => EditorContent.Catalog;
+        static StageProjection projection => EditorContent.Projection;
 
         // 次の Refresh で内容を読み直し、表示済みの View にも Show を呼び直す
         static bool showAll = true;
@@ -151,10 +147,8 @@ namespace Hackathon26Win07.EditorTools
         internal static void ResetForTests()
         {
             Clear();
-            catalog = null;
-            projection = null;
+            EditorContent.ResetForTests();
             Warned.Clear();
-            WarnedUnreadable.Clear();
         }
 
         internal static IReadOnlyList<EntityView> PortsOf(StageLayout layout) =>
@@ -170,7 +164,9 @@ namespace Hackathon26Win07.EditorTools
         {
             if (Event.current.type != EventType.Repaint || Suspended) return;
             // Inspector でスロット ID や口の数を変えても、階層の変更は通知されないことがある。
-            // 一度も読めていないあいだは、Refresh しても表示できず予約を繰り返すので、調べない
+            // 一度も読めていないあいだは、Refresh しても表示できず予約を繰り返すので、調べない。
+            // catalog を読むと EditorContent が編集中の内容を読むので、読める制作データがあれば、
+            // View も StageLayout も無いシーンでも最初の Repaint から調べる（判定輪郭と同じ値を使うため）
             if (catalog != null && IsStale()) Schedule();
             if (UpdatePlacements()) sceneView.Repaint();
         }
@@ -269,33 +265,13 @@ namespace Hackathon26Win07.EditorTools
             return generated == expected;
         }
 
-        // 編集中の内容を、実行時と同じ検証と変換に通す。読めなければ、最後に読めた内容を使い続ける
+        // 編集中の内容を、実行時と同じ検証と変換に通したもの（EditorContent）を使う。読めなければ、最後に読めた内容を使い続ける
         static void ReadCatalog()
         {
             showAll = false;
-            var data = ContentStore.Current;
-            if (data == null)
-            {
-                WarnUnreadable(ContentStore.LoadError);
-                return;
-            }
-            try
-            {
-                var next = new GameContent(data, "normal").Catalog;
-                projection = new StageProjection(next.Stage);
-                catalog = next;
-                Sprites.Catalog = next;
-                WarnedUnreadable.Clear();
-            }
-            catch (Exception e) when (e is InvalidDataException || e is ArgumentException)
-            {
-                WarnUnreadable(e.Message);
-            }
+            var next = EditorContent.Catalog;
+            if (next != null) Sprites.Catalog = next;
         }
-
-        static void WarnUnreadable(string reason) => Warn(WarnedUnreadable, catalog == null
-            ? $"制作データを読めないので、画像を表示できません: {reason}"
-            : $"制作データを読めないので、最後に読めた内容で表示しています: {reason}");
 
         // 同じ文は1回だけ出す
         static void Warn(HashSet<string> warned, string message)
