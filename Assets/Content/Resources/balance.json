@@ -148,7 +148,7 @@
     "bug": {
       "spawnIntervalSec": 2,
       "lifetimeSec": 6,
-      "speed": 1.5
+      "speed": 2.25
     },
     "difficulty": {
       "dishes": {

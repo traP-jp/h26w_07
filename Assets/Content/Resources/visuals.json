@@ -441,7 +441,7 @@
     },
     "warning": {
       "image": "hazard/hazard_warning.png",
-      "scale": 0.61,
+      "scale": 1.22,
       "pivot": [
         0.5,
         0.5
