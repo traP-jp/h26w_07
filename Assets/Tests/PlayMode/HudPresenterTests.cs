@@ -553,7 +553,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             foreach (var point in corners)
                 Assert.That(panel.rect.Contains(panel.InverseTransformPoint(point)), Is.True);
             Assert.That(balloon.anchoredPosition.x, Is.EqualTo(previous.x));
-            Assert.That(balloon.Find("Balloon").localScale.x, Is.Negative);
+            var background = (RectTransform)balloon.Find("Balloon");
+            Assert.That(background.localScale.x, Is.Positive, "原画のしっぽは右下");
+            Assert.That(background.anchoredPosition.x, Is.Zero);
+            Assert.That(_hud.ReactionImage.rectTransform.localScale.x, Is.Positive);
+            Assert.That(_hud.ReactionQualityText.rectTransform.anchoredPosition.x,
+                Is.GreaterThan(background.rect.width));
             Assert.That(_hud.ReactionQualityText.transform.localScale.x, Is.Positive);
             _hud.Advance(0.2f); // 開始から0.30秒。新旧の枠が両方動いている。
             var frame = _hud.transform.Find("OutgoingFrame").GetComponent<Image>();
