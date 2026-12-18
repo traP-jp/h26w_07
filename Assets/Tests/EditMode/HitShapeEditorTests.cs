@@ -204,6 +204,49 @@ namespace Hackathon26Win07.Tests.EditMode
 
     public sealed class HitShapeProjectionTests
     {
+        [TestCase(0.5f, 6f)]
+        [TestCase(200f, 6f)]
+        [TestCase(12f, 0.5f)]
+        [TestCase(12f, 200f)]
+        [Description("W40-01")]
+        public void OutOfRangeSavedBoardKeepsTheLastValidStage(float width, float depth)
+        {
+            var good = HitShapeStage.ReadStage(SavedBoard(12, 6), SmallAnchorVisuals, null);
+            Assert.That(good, Is.Not.Null);
+            LogAssert.Expect(LogType.Warning, new Regex("^判定形状の投影に前回の設定を使います。"));
+            Assert.That(HitShapeStage.ReadStage(SavedBoard(width, depth), SmallAnchorVisuals, good),
+                Is.SameAs(good));
+        }
+
+        [TestCase(1, 100)]
+        [TestCase(100, 1)]
+        [Description("W40-01")]
+        public void SavedBoardAcceptsBothLimits(int width, int depth)
+        {
+            var stage = HitShapeStage.ReadStage(SavedBoard(width, depth), SmallAnchorVisuals, null);
+            Assert.That(stage.Board, Is.EqualTo(new Vector2(width, depth)));
+        }
+
+        // 0.5 の寸法でも基準点が内側に入り、基準点の検査とは独立して寸法だけを検査できる。
+        const string SmallAnchorVisuals = @"{""stage"":{""artAnchor"":[0.25,0.25],""corners"":{
+            ""frontLeft"":[-6,-3],""frontRight"":[6,-3],""backRight"":[4,4],""backLeft"":[-5,2]}}}";
+
+        static string SavedBoard(float width, float depth) =>
+            FormattableString.Invariant($@"{{""core"":{{""board"":{{""width"":{width},""depth"":{depth}}}}}}}");
+
+        [Test, Description("W40-01")]
+        public void ValidSavedCornerReplacesThePreviousProjection()
+        {
+            var balance = SavedBoard(12, 6);
+            var previous = HitShapeStage.ReadStage(balance, SmallAnchorVisuals, null);
+            Assert.That(previous.BackRight, Is.EqualTo(new Vector2(4, 4)));
+
+            var updated = HitShapeStage.ReadStage(balance, SmallAnchorVisuals.Replace("[4,4]", "[5,4]"), previous);
+            var corner = new Vector2(5, 4);
+            Assert.That(updated.BackRight, Is.EqualTo(corner));
+            Assert.That((updated.FromWorld(corner) - new Vector2(12, 6)).magnitude, Is.LessThan(1e-5f));
+        }
+
         [TestCase("[4,4]", "[6,-3]")]
         [TestCase("[6,3]", "[7,3,99]")]
         [TestCase("[-6,-3]", "[-7,-3,99]")]
@@ -220,6 +263,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 ""frontLeft"":[-6,-3],""frontRight"":[6,-3],""backRight"":[4,4],""backLeft"":[-5,2]}}}";
             var good = HitShapeStage.ReadStage(balance, visuals, null);
             Assert.That(good.BackRight, Is.EqualTo(new Vector2(4, 4)));
+            Assert.That(good.ArtAnchor, Is.EqualTo(new Vector2(6, 3)));
 
             LogAssert.Expect(LogType.Warning, new Regex("^判定形状の投影に前回の設定を使います。"));
             var retained = HitShapeStage.ReadStage(balance, visuals.Replace(original, invalid), good);

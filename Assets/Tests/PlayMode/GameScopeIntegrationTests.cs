@@ -804,6 +804,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W33_開始前の途中退出後に入力を再開しない() =>
             CheckExitInput(SceneTransitionResult.Canceled, beforeStart: true);
 
+        // IGameControl.Exit を直接呼び、入力停止と API からの再試行を検査する。
+        // 停止メニューの表示と退出ボタンでの再試行は、下の実ボタンを使う試験で確認する。
         IEnumerator CheckExitInput(SceneTransitionResult result, bool beforeStart)
         {
             var fixture = new InputTestFixture();
