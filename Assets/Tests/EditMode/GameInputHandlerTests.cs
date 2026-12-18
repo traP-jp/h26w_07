@@ -116,7 +116,21 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(game.WriteCount, Is.Zero);
         }
 
-        internal sealed class RecordingGame : IInputSessionWriter, ISettingsReader, IGameStatusReader, IGameControl, IDisposable
+        [Test]
+        public void FinishedIgnoresMovementInteractKnobAndWheel()
+        {
+            using var game = new RecordingGame();
+            game.State.Value = GameStatus.Finished;
+            game.Handler.OnPotMove(new Vector2F(1, 0));
+            game.Handler.OnFireMove(new Vector2F(0, -1));
+            game.Handler.OnInteract();
+            game.Handler.OnWheel(0.25f);
+            game.Handler.OnKnobPosition(0.8f);
+            game.Handler.OnKnobPosition(null);
+            Assert.That(game.WriteCount, Is.Zero);
+        }
+
+        internal sealed class RecordingGame : IInputSessionWriter, ISettingsReader, IGameStatusReader, IGameControl, ISettingsScreen, IDisposable
         {
             public readonly ReactiveProperty<float> Sensitivity = new(1f);
             public readonly ReactiveProperty<GameStatus> State = new(GameStatus.Running);
@@ -134,9 +148,13 @@ namespace Hackathon26Win07.Tests.EditMode
             public ReadOnlyReactiveProperty<float> SeVolume => throw new NotSupportedException();
             public ReadOnlyReactiveProperty<GameStatus> Status => State;
 
+            readonly ReactiveProperty<bool> open = new ReactiveProperty<bool>(false);
+            public ReadOnlyReactiveProperty<bool> IsOpen => open;
+            public void Open() => open.Value = true;
+
             public RecordingGame()
             {
-                Handler = new GameInputHandler(new GameInputUseCase(this, this), this, this);
+                Handler = new GameInputHandler(new GameInputUseCase(this, this), this, this, this);
             }
 
             public void SetPotMove(Vector2F move) => PotMoves.Add(move);
@@ -150,6 +168,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
             public void Dispose()
             {
+                open.Dispose();
                 Sensitivity.Dispose();
                 State.Dispose();
             }

@@ -11,6 +11,14 @@ namespace Hackathon26Win07.Game.TypeII
         // 営業IDの発行とRootへの登録は Game Scope が行う。
         public static void RegisterTypeII(this IContainerBuilder builder, Guid sessionId, int seed)
         {
+            // シーンの営業では配置を必須とする。シーンを持たない単体試験では配置と形状を直接登録する。
+            if (builder.ApplicationOrigin is LifetimeScope)
+            {
+                builder.RegisterComponentInHierarchy<StageLayout>();
+                builder.Register(resolver => resolver.Resolve<StageLayout>().ToRule(), Lifetime.Scoped);
+                builder.Register(resolver => resolver.Resolve<StageLayout>().ToShapeSet(), Lifetime.Scoped);
+            }
+
             builder.Register(resolver => new GameSimulation(
                 resolver.Resolve<IGameRulesProvider>().GetRules(),
                 resolver.Resolve<HitShapeSet>(), resolver.Resolve<LayoutRule>(), seed), Lifetime.Scoped);

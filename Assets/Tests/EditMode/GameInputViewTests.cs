@@ -269,9 +269,11 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(handler.KnobPositions[2], Is.Zero);
         }
 
-        [TestCase(0, 0)]
-        [TestCase(3276, -1)]
-        public void H01_初報と切断が同じ更新でもSessionには切断後の差分だけ残る(int x, int after)
+        [TestCase(0, 0, 0)]
+        [TestCase(3276, 0, -1)]
+        [TestCase(0, 2, 0)]
+        [TestCase(3276, 2, -1)]
+        public void H01_初報と切断が同じ更新でもSessionには切断後の差分だけ残る(int x, int before, int after)
         {
             var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
             var builder = new ContainerBuilder();
@@ -282,13 +284,14 @@ namespace Hackathon26Win07.Tests.EditMode
             var input = new GameInputUseCase(scope.Resolve<IInputSessionWriter>(), game);
             using var view = new GameInputView(Object.Instantiate(source), null);
             using var positions = view.KnobChanged.Subscribe(handler.OnKnobPosition);
-            using var presenter = new GameInputPresenter(view, new GameInputHandler(input, game, game));
+            using var presenter = new GameInputPresenter(view, new GameInputHandler(input, game, game, game));
             var mouse = InputSystem.AddDevice<Mouse>();
             var pico = AddPico();
             presenter.Start();
             QueueScroll(mouse, 2);
             InputSystem.Update();
-            // 前の差分を消費する前に、つまみが有効になってすぐ切断される。
+            // 前の更新で未消費の差分と、この更新の初報前に保留した差分はどちらも捨てる。
+            if (before != 0) QueueScroll(mouse, before);
             InputSystem.QueueStateEvent(pico, new PicoReport { id = 4, x = (ushort)x, y = 2048 });
             QueueRemoval(pico);
             if (after != 0) QueueScroll(mouse, after);

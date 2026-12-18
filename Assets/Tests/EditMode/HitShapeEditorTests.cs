@@ -2,6 +2,7 @@ using System;
 using Hackathon26Win07.EditorTools;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeII;
+using Hackathon26Win07.Game.TypeIII;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -111,7 +112,7 @@ namespace Hackathon26Win07.Tests.EditMode
         public void ProjectedGripEditsMatchTheOutlineAndUndo(string name, HitShapeType type, bool prefab)
         {
             var item = Place(name, type);
-            var projection = new HitShapeProjection(new Vector2(12, 6), new Vector2(-6, -3),
+            var projection = new StageProjection(new Vector2(12, 6), new Vector2(-6, -3),
                 new Vector2(6, -3), new Vector2(4, 4), new Vector2(-5, 2), new Vector2(6, 3));
             // Scene は配置した足元、Prefab は作画基準を原点にハンドルの移動先を求める。
             var origin = prefab ? new Vector2(6, 3) : new Vector2(3, 2);
@@ -210,7 +211,7 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var board = new Vector2(12, 6);
             var anchor = new Vector2(6, 3);
-            var stage = new HitShapeProjection(board, new Vector2(-6, -3), new Vector2(6, -3),
+            var stage = new StageProjection(board, new Vector2(-6, -3), new Vector2(6, -3),
                 new Vector2(4, 2), new Vector2(-4, 2), anchor);
             var backRight = new Vector2(4, 2);
             switch (problem)
@@ -221,7 +222,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 case "flat": backRight.y = -3; break;
                 case "overflow": backRight.y = float.MaxValue; break;
             }
-            Assert.Throws<ArgumentException>(() => stage = new HitShapeProjection(board, new Vector2(-6, -3),
+            Assert.Throws<ArgumentException>(() => stage = new StageProjection(board, new Vector2(-6, -3),
                 new Vector2(6, -3), backRight, new Vector2(-4, 2), anchor));
             Assert.That((stage.FromWorld(Vector2.zero) - new Vector2(6, 3)).magnitude, Is.LessThan(0.00001f));
         }
@@ -229,7 +230,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test, Description("W40-01")]
         public void MapsAllFourCornersOnAnAsymmetricBoard()
         {
-            var projection = new HitShapeProjection(new Vector2(12, 6), new Vector2(-6, -3),
+            var projection = new StageProjection(new Vector2(12, 6), new Vector2(-6, -3),
                 new Vector2(6, -3), new Vector2(4, 4), new Vector2(-5, 2), new Vector2(6, 3));
             const float epsilon = 0.00001f;
             void Check(Vector2 logical, Vector2 world)
@@ -248,7 +249,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [Description("W40-01")]
         public void ProjectedOutlineAndHandlesRoundTripAtTheSceneFootOrPrefabAnchor(bool prefab)
         {
-            var projection = new HitShapeProjection(new Vector2(12, 6), new Vector2(-6, -3),
+            var projection = new StageProjection(new Vector2(12, 6), new Vector2(-6, -3),
                 new Vector2(6, -3), new Vector2(4, 2), new Vector2(-4, 2), new Vector2(6, 3));
             const float epsilon = 0.00001f;
             Assert.That(projection.ToWorld(new Vector2(6, 3)).magnitude, Is.LessThan(epsilon));

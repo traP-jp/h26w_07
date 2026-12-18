@@ -56,6 +56,16 @@ namespace Hackathon26Win07.Game.TypeIII
             exitButton.interactable = interactable;
         }
 
+        // 退出が確定した後は「タイトルへ戻る」だけを残し、再試行できるときに選択する。
+        public void ShowExitOnly(bool canRetry)
+        {
+            resumeButton.interactable = settingsButton.interactable = false;
+            resumeButton.gameObject.SetActive(false);
+            settingsButton.gameObject.SetActive(false);
+            exitButton.interactable = canRetry;
+            if (canRetry) exitButton.Select();
+        }
+
         // 押下を受け取る。戻り値を Dispose すると受け取りをやめる
         public IDisposable BindResume(Action onClick) => Bind(resumeButton, onClick);
 
