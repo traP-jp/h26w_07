@@ -89,6 +89,9 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(label.font.name, Is.EqualTo(fontName), labelPath + " の書体");
             Assert.That(label.fontSize, Is.EqualTo(size), labelPath + " の大きさ");
             Assert.That(label.fontSizeMax, Is.EqualTo(size), labelPath + " の最大の大きさ");
+            // 自動の大きさは、この値から探し始める。TMP の既定の 36 のままだと、表示のたびに 36 から探し直す
+            Assert.That(new SerializedObject(label).FindProperty("m_fontSizeBase").floatValue, Is.EqualTo(size),
+                labelPath + " の基準の大きさ");
         }
 
         [TestCase(SettingsPrefab)]
