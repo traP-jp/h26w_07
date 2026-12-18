@@ -305,7 +305,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var label = $"{dish.Id}.{step.Id}";
                 AssertBandEdges((step.MinTemperature - min) / (max - min), (step.MaxTemperature - min) / (max - min), label);
                 Assert.That(image.enabled, Is.True, label + " は線のある絵で出す");
-                Assert.That(Part(Band).rect.height, Is.GreaterThanOrEqualTo(MarkLines * scale), label + " の線がつぶれない高さ");
+                Assert.That(LocalRect(Part(Band), (RectTransform)_hud.transform).height, Is.GreaterThanOrEqualTo(MarkLines * scale), label + " の線がつぶれない高さ");
                 measured++;
             }
             Assert.That(measured, Is.Positive);
@@ -371,7 +371,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var border = image.sprite.border;
             var unitsPerPixel = 1f / (image.pixelsPerUnit * image.pixelsPerUnitMultiplier);
             Assert.That(mark.rect.height, Is.GreaterThanOrEqualTo((border.y + border.w) * unitsPerPixel - 0.01f), label + " の9スライスの端が収まる");
-            var scale = mark.rect.width / CanvasWidth;
+            var scale = LocalRect(mark, hud).width / CanvasWidth;
             var markRect = LocalRect(mark, hud);
             Assert.That(markRect.yMax - MarkTop * scale, Is.EqualTo(bandRect.yMax).Within(0.5f), label + " の上の線");
             Assert.That(markRect.yMin + MarkBottomMargin * scale, Is.EqualTo(bandRect.yMin).Within(0.5f), label + " の下の線");
