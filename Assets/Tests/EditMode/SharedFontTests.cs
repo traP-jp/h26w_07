@@ -390,6 +390,12 @@ namespace Hackathon26Win07.Tests.EditMode
             foreach (Material preset in Presets(definition, _temporary))
                 Assert.That(preset.GetTexture("_MainTex"), Is.EqualTo(rebuilt.atlasTextures[0]));
             Assert.That(rebuilt.material.GetTexture("_MainTex"), Is.EqualTo(rebuilt.atlasTextures[0]));
+
+            // 既にあるアセットの中身を置き換える経路（BuildAll が通る経路）でも、ファイルに保存する
+            AssertSaved(rebuilt);
+            AssertSaved(rebuilt.atlasTextures[0]);
+            AssertSaved(rebuilt.material);
+            foreach (Material preset in Presets(definition, _temporary)) AssertSaved(preset);
         }
 
         // 作り直しは、作ったアセットだけを保存する。編集中のほかのアセットを勝手に保存しない
@@ -428,6 +434,53 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertSaved(built);
             Assert.That(File.ReadAllText(AssetDatabase.GetAssetPath(built)),
                 Does.Contain(AssetDatabase.AssetPathToGUID($"Assets/Fonts/{Heading}.asset")), "補う先がファイルに書かれていない");
+        }
+
+        // 補う先の名前を引けないときは、どの Font Asset の補う先も変えずに止める（メモリ上でも空にしない）
+        [Test]
+        public void SetFallbacksChangesNothingWhenNameIsMissing()
+        {
+            CreateTemporaryFolder();
+            SharedFontDefinition source = TemporaryDefinition(HudNumber, "1");
+            TMP_FontAsset first = SharedFontBuilder.Build(source, _temporary);
+            const string otherName = "W47 Other SDF";
+            TMP_FontAsset second = SharedFontBuilder.Build(new SharedFontDefinition(otherName, source.SourcePath,
+                source.CharacterListPath, source.SamplingPointSize, source.AtlasPadding, source.AtlasWidth,
+                source.AtlasHeight, "", source.FamilyNameOverride, null, source.Outlines), _temporary);
+            second.fallbackFontAssetTable = new List<TMP_FontAsset> { LoadFont(Heading) };
+            EditorUtility.SetDirty(second);
+            AssetDatabase.SaveAssetIfDirty(second);
+
+            var definitions = new[]
+            {
+                new SharedFontDefinition(HudNumber, source.SourcePath, source.CharacterListPath,
+                    source.SamplingPointSize, source.AtlasPadding, source.AtlasWidth, source.AtlasHeight, "",
+                    source.FamilyNameOverride, Heading, source.Outlines),
+                new SharedFontDefinition(otherName, source.SourcePath, source.CharacterListPath,
+                    source.SamplingPointSize, source.AtlasPadding, source.AtlasWidth, source.AtlasHeight, "",
+                    source.FamilyNameOverride, "Missing SDF", source.Outlines),
+            };
+            var built = new Dictionary<string, TMP_FontAsset>
+                { { HudNumber, first }, { otherName, second }, { Heading, LoadFont(Heading) } };
+
+            var exception = Assert.Throws<KeyNotFoundException>(() => SharedFontBuilder.SetFallbacks(definitions, built));
+            Assert.That(exception.Message, Does.Contain("Missing SDF"));
+            Assert.That(Fallbacks(first), Is.Empty, "先に処理した書体の補う先を変えた");
+            AssertSaved(first);
+            Assert.That(Fallbacks(second), Is.EqualTo(new[] { LoadFont(Heading) }), "補う先をメモリ上で空にした");
+            AssertSaved(second);
+        }
+
+        // BuildAll はテストから呼べない（本物の Assets/Fonts を書き換える）ので、編集中のほかのアセットまで
+        // 保存する SaveAssets() が共通フォントの道具に入っていないことを、ソースで確かめる
+        [Test]
+        public void SharedFontToolsDoNotSaveAllAssets()
+        {
+            string[] files = Directory.GetFiles("Assets/Program/EditorTools", "SharedFont*.cs");
+            Assert.That(files, Is.Not.Empty, "共通フォントの道具のソースが見つからない");
+            foreach (string file in files)
+                Assert.That(Regex.IsMatch(File.ReadAllText(file), @"\bSaveAssets\s*\("), Is.False,
+                    "SaveAssets() は編集中のほかのアセットまで保存する。SaveAssetIfDirty で作ったものだけを保存する: " + file);
         }
 
         // ---- 共通 ----

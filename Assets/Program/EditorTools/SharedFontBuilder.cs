@@ -30,6 +30,8 @@ namespace Hackathon26Win07.EditorTools
                 built.Add(definition.AssetName, Build(definition, SharedFontDefinition.Directory));
 
             SetFallbacks(SharedFontDefinition.All, built);
+            // ここで AssetDatabase.SaveAssets を呼ばない。編集中のほかのアセットまで保存してしまう。
+            // Build と SetFallbacks が、作ったものだけを SaveAssetIfDirty で保存する
             Debug.Log("共通フォントを作り直した: " +
                 string.Join("、", built.Select(x => $"{x.Key} {x.Value.characterTable.Count}字")));
         }
@@ -38,12 +40,19 @@ namespace Hackathon26Win07.EditorTools
         internal static void SetFallbacks(IEnumerable<SharedFontDefinition> definitions,
             IReadOnlyDictionary<string, TMP_FontAsset> built)
         {
-            foreach (SharedFontDefinition definition in definitions)
+            SharedFontDefinition[] list = definitions.ToArray();
+            // 名前を引けないときは、どの Font Asset も変える前に止める。途中で止めると、メモリ上でだけ補う先が変わる
+            string[] unknown = list.SelectMany(x => new[] { x.AssetName, x.FallbackAssetName })
+                .Where(x => x != null && !built.ContainsKey(x)).Distinct().ToArray();
+            if (unknown.Length > 0)
+                throw new KeyNotFoundException("補う先の設定で、Font Asset を名前から引けない: " + string.Join("、", unknown));
+
+            foreach (SharedFontDefinition definition in list)
             {
                 TMP_FontAsset fontAsset = built[definition.AssetName];
-                fontAsset.fallbackFontAssetTable = new List<TMP_FontAsset>();
-                if (definition.FallbackAssetName != null)
-                    fontAsset.fallbackFontAssetTable.Add(built[definition.FallbackAssetName]);
+                var table = new List<TMP_FontAsset>();
+                if (definition.FallbackAssetName != null) table.Add(built[definition.FallbackAssetName]);
+                fontAsset.fallbackFontAssetTable = table;
                 EditorUtility.SetDirty(fontAsset);
                 AssetDatabase.SaveAssetIfDirty(fontAsset);
             }
@@ -85,10 +94,12 @@ namespace Hackathon26Win07.EditorTools
                 ShaderUtilities.UpdateShaderRatios(temporaryMaterial);
 
                 TMP_FontAsset fontAsset = Save(definition, temporary, outputDirectory);
+                // プリセットを全部作り終えてから保存する。途中で例外が出たとき、Font Asset だけが先に保存されないようにする
+                List<Material> presets = definition.Outlines
+                    .Select(outline => SavePreset(definition, outline, fontAsset, outputDirectory)).ToList();
                 // 編集中のほかのアセットまで保存しないよう、SaveAssets を使わず、作ったものだけを保存する
                 AssetDatabase.SaveAssetIfDirty(fontAsset);
-                foreach (SharedFontOutline outline in definition.Outlines)
-                    AssetDatabase.SaveAssetIfDirty(SavePreset(definition, outline, fontAsset, outputDirectory));
+                foreach (Material preset in presets) AssetDatabase.SaveAssetIfDirty(preset);
                 return fontAsset;
             }
             finally
