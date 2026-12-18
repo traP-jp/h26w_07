@@ -85,7 +85,7 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             foreach (var play in _markers.Values)
             {
-                play.Elapsed = Mathf.Repeat(play.Elapsed + seconds, PortMarkerMotion.Period);
+                play.Advance(seconds);
             }
             foreach (var pair in _markers)
             {
@@ -156,11 +156,7 @@ namespace Hackathon26Win07.Game.TypeIII
                         play = new MarkerPlay();
                         _markers[entry.Key] = play;
                     }
-                    // 完成した瞬間、静止中の納品先だけ次の跳ねを前倒しする。
-                    // すでに跳ねている場合は動きをつなぎ、同じ完成状態の再通知では戻さない。
-                    if (entry.CompletedDish && !play.Entry.CompletedDish && play.Elapsed >= PortMarkerMotion.SettleSeconds)
-                        play.Elapsed = 0f;
-                    play.Entry = entry;
+                    play.Show(entry);
                 }
                 Render(view, entry);
             }
@@ -343,10 +339,48 @@ namespace Hackathon26Win07.Game.TypeIII
             public bool CompletedDish { get; }
         }
 
+        // 指定口の▼の動き。完成する前は周期でくり返し、完成したら一度だけ跳ねて止まる（仕様書9章）
         sealed class MarkerPlay
         {
-            public Entry Entry;
-            public float Elapsed;
+            // 完成したときに沈み終えていて、今の動きが元に戻ってから跳ねる1回が残っているか
+            bool _pending;
+
+            public Entry Entry { get; private set; }
+            public float Elapsed { get; private set; }
+
+            // 完成した瞬間に、静止中ならすぐ跳ねる。動いている途中なら姿勢を飛ばさずにつなぐ。
+            // これから沈むならその1回を完成の跳ねとし、もう沈んでいれば元に戻ってから1回跳ねる。
+            // 同じ完成状態の再通知では何もしない
+            public void Show(Entry entry)
+            {
+                if (entry.CompletedDish && !Entry.CompletedDish)
+                {
+                    if (Elapsed >= PortMarkerMotion.SettleSeconds) Elapsed = 0f;
+                    else _pending = Elapsed >= PortMarkerMotion.PunchSeconds;
+                }
+                else if (!entry.CompletedDish)
+                {
+                    _pending = false;
+                }
+                Entry = entry;
+            }
+
+            public void Advance(float seconds)
+            {
+                Elapsed += seconds;
+                if (!Entry.CompletedDish)
+                {
+                    Elapsed = Mathf.Repeat(Elapsed, PortMarkerMotion.Period);
+                    return;
+                }
+                if (_pending && Elapsed >= PortMarkerMotion.SettleSeconds)
+                {
+                    _pending = false;
+                    Elapsed -= PortMarkerMotion.SettleSeconds;
+                }
+                // 跳ね終えた姿勢で止める
+                Elapsed = Mathf.Min(Elapsed, PortMarkerMotion.SettleSeconds);
+            }
         }
     }
 }

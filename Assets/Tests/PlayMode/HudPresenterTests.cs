@@ -314,6 +314,30 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
         }
 
+        // 反応が 0 Tick だと、公開状態はすぐ次の注文になり、失敗の反応（ReactionId）は一度も届かない
+        [TestCase(DishFailureReason.Oil)]
+        [TestCase(DishFailureReason.TimeUp)]
+        public void W16_04_反応が0Tickで完成と失敗が同じTickに重なると完成台詞を残さない(DishFailureReason reason)
+        {
+            var next = Card(0, null, new[] { Row("fry", HeatLevel.Mid, 0f, true) });
+            _handler.HudValue.Value = Display(card: next);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True, "失敗が届くまでは出ている");
+            _handler.Events.OnNext(new DishFailed(8, "rice", default, reason));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            _handler.HudValue.Value = Display(remainingTicks: 11, card: next);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "同じフレームの再通知でも戻らない");
+        }
+
+        [Test]
+        public void W16_04_失敗の事象では焦げ警告の台詞を消さない()
+        {
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            _handler.Events.OnNext(new DishFailed(8, "rice", default, DishFailureReason.Oil));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("焦げそう！"));
+        }
+
         [Test]
         public void W16_04_同じフレームでも次の皿の受取と警告を優先する()
         {
