@@ -629,13 +629,14 @@ namespace Hackathon26Win07.Game.TypeIII
             reactionQualityText.gameObject.SetActive(qualityText != null);
             reactionQualityText.text = qualityText ?? string.Empty;
 
+            // 虫の Image が外れていても反応は出す（虫だけ出ない）。虫が描けないときは評価記号を通常の配置のままにする
+            var bug = showBug && mixedBugImage != null;
             var symbol = reactionImage.rectTransform;
-            symbol.anchoredPosition = showBug ? reactionWithBugPosition : _symbolPosition;
-            symbol.sizeDelta = showBug ? Vector2.one * reactionWithBugSize : _symbolSize;
-            // 虫の Image が外れていても反応は出す（虫だけ出ない）
+            symbol.anchoredPosition = bug ? reactionWithBugPosition : _symbolPosition;
+            symbol.sizeDelta = bug ? Vector2.one * reactionWithBugSize : _symbolSize;
             if (mixedBugImage == null) return;
             mixedBugImage.sprite = bugSprite;
-            mixedBugImage.enabled = showBug && bugSprite != null;
+            mixedBugImage.enabled = bug && bugSprite != null;
         }
 
         public void HideReaction()

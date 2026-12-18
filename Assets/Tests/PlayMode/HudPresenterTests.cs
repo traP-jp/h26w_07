@@ -843,8 +843,13 @@ namespace Hackathon26Win07.Tests.PlayMode
                 }
                 host.SetActive(true);
 
+                var symbol = hud.ReactionImage.rectTransform;
+                var position = symbol.anchoredPosition;
+                var size = symbol.sizeDelta;
                 Assert.DoesNotThrow(() => hud.ShowReaction(null, null, true, _images.GetSprite(GameSlotIds.Bug)));
                 Assert.That(hud.Reaction.activeSelf, Is.True);
+                Assert.That(symbol.anchoredPosition, Is.EqualTo(position), "虫が出ないときは評価記号を虫ありの位置へ動かさない");
+                Assert.That(symbol.sizeDelta, Is.EqualTo(size));
             }
             finally
             {
