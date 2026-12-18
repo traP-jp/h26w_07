@@ -402,6 +402,39 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ああ〜っ！"));
         }
 
+        [Test]
+        public void W16_04_失敗の反応が終わると台詞を消し_同じPresenterで次の皿の失敗にもまた出す()
+        {
+            _handler.HudValue.Value = Display();
+            _handler.HudValue.Value = Display(face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ああ〜っ！"));
+
+            // 反応が終わると消え、顔は通常に戻る
+            _handler.HudValue.Value = Display(remainingTicks: 9);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "反応が終わった後も失敗の台詞が残っている");
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+
+            // 作り直さずに次の皿でも失敗すると、また出す
+            _handler.HudValue.Value = Display(remainingTicks: 8, face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True, "同じ Presenter で2回目の失敗に台詞が出ない");
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ああ〜っ！"));
+
+            _handler.HudValue.Value = Display(remainingTicks: 7);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "2回目の反応が終わった後も失敗の台詞が残っている");
+        }
+
+        [Test]
+        public void W16_04_失敗の反応が終わって完成の表情に変わると失敗の台詞を消す()
+        {
+            _handler.HudValue.Value = Display();
+            _handler.HudValue.Value = Display(face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ああ〜っ！"));
+
+            // 反応の後、次の皿がすでに完成していても、失敗の台詞は残さない（完成の台詞は事象で出す）
+            _handler.HudValue.Value = Display(remainingTicks: 9, face: PotFace.Completed);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "完成の表情に変わった後も失敗の台詞が残っている");
+        }
+
         [SetUp]
         public void SetUp()
         {
