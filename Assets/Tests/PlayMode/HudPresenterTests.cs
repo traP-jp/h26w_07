@@ -487,6 +487,31 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(clock.localScale, Is.EqualTo(Vector3.one), "通り過ぎた節目は繰り返さない");
         }
 
+        [TestCase(120, 119, false)]
+        [TestCase(61, 59, true)]
+        [TestCase(125, 55, true)]
+        [TestCase(130, 50, true)]
+        [TestCase(40, 5, true)]
+        [TestCase(10, 0, false)]
+        [TestCase(50, 130, false)]
+        [TestCase(0, 180, false)]
+        public void 時計の節目は進む向きに通ったときだけ一度強調する(int from, int to, bool pulses)
+        {
+            var clock = _hud.RemainingTimeText.rectTransform;
+            _handler.HudValue.Value = Display(remainingTicks: from * GameRules.TicksPerSecond);
+            // 初期表示（60 秒）から from へ動いたときの強調が収まるまで待つ
+            _hud.Advance(1.5f);
+            Assert.That(clock.localScale, Is.EqualTo(Vector3.one));
+
+            _handler.HudValue.Value = Display(remainingTicks: to * GameRules.TicksPerSecond);
+            _hud.Advance(0.1f);
+            if (pulses) Assert.That(clock.localScale.y, Is.GreaterThan(1.36f), "節目を通ったので強調する");
+            else Assert.That(clock.localScale, Is.EqualTo(Vector3.one), "節目を通っていない（または戻した）ので強調しない");
+
+            _hud.Advance(1.5f);
+            Assert.That(clock.localScale, Is.EqualTo(Vector3.one), "強調は 1 回で収まる");
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void 停止中の再購読と再有効化で空枠と評価を即時復元する(bool resubscribe)
