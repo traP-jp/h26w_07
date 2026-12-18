@@ -29,17 +29,24 @@ namespace Hackathon26Win07.EditorTools
             foreach (SharedFontDefinition definition in SharedFontDefinition.All)
                 built.Add(definition.AssetName, Build(definition, SharedFontDefinition.Directory));
 
-            foreach (SharedFontDefinition definition in SharedFontDefinition.All)
+            SetFallbacks(SharedFontDefinition.All, built);
+            Debug.Log("共通フォントを作り直した: " +
+                string.Join("、", built.Select(x => $"{x.Key} {x.Value.characterTable.Count}字")));
+        }
+
+        // definitions の Font Asset に補う先（Fallback）を設定して保存する。built は名前から Font Asset を引く
+        internal static void SetFallbacks(IEnumerable<SharedFontDefinition> definitions,
+            IReadOnlyDictionary<string, TMP_FontAsset> built)
+        {
+            foreach (SharedFontDefinition definition in definitions)
             {
                 TMP_FontAsset fontAsset = built[definition.AssetName];
                 fontAsset.fallbackFontAssetTable = new List<TMP_FontAsset>();
                 if (definition.FallbackAssetName != null)
                     fontAsset.fallbackFontAssetTable.Add(built[definition.FallbackAssetName]);
                 EditorUtility.SetDirty(fontAsset);
+                AssetDatabase.SaveAssetIfDirty(fontAsset);
             }
-            AssetDatabase.SaveAssets();
-            Debug.Log("共通フォントを作り直した: " +
-                string.Join("、", built.Select(x => $"{x.Key} {x.Value.characterTable.Count}字")));
         }
 
         // 1書体の Font Asset とプリセットを作る。補う先（Fallback）は変えない
@@ -78,9 +85,10 @@ namespace Hackathon26Win07.EditorTools
                 ShaderUtilities.UpdateShaderRatios(temporaryMaterial);
 
                 TMP_FontAsset fontAsset = Save(definition, temporary, outputDirectory);
+                // 編集中のほかのアセットまで保存しないよう、SaveAssets を使わず、作ったものだけを保存する
+                AssetDatabase.SaveAssetIfDirty(fontAsset);
                 foreach (SharedFontOutline outline in definition.Outlines)
-                    SavePreset(definition, outline, fontAsset, outputDirectory);
-                AssetDatabase.SaveAssets();
+                    AssetDatabase.SaveAssetIfDirty(SavePreset(definition, outline, fontAsset, outputDirectory));
                 return fontAsset;
             }
             finally
@@ -158,7 +166,7 @@ namespace Hackathon26Win07.EditorTools
             return fontAsset;
         }
 
-        static void SavePreset(SharedFontDefinition definition, SharedFontOutline outline, TMP_FontAsset fontAsset,
+        static Material SavePreset(SharedFontDefinition definition, SharedFontOutline outline, TMP_FontAsset fontAsset,
             string outputDirectory)
         {
             string path = definition.PresetPath(outputDirectory, outline);
@@ -197,6 +205,7 @@ namespace Hackathon26Win07.EditorTools
             if (!Mathf.Approximately(ratio, preset.GetFloat(ShaderUtilities.ID_ScaleRatio_C)))
                 throw new InvalidOperationException($"{preset.name}: 影の値が TMP の上限に当たった");
             EditorUtility.SetDirty(preset);
+            return preset;
         }
 
         static float OutlineWidth(SharedFontDefinition definition, SharedFontOutline outline) =>

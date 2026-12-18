@@ -378,7 +378,7 @@ namespace Hackathon26Win07.Tests.EditMode
             string[] first = Identities(definition, built);
             built.fallbackFontAssetTable = new List<TMP_FontAsset> { LoadFont(Heading) };
             EditorUtility.SetDirty(built);
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(built);
 
             definition = TemporaryDefinition(HudNumber, "123", "", outlines);
             TMP_FontAsset rebuilt = SharedFontBuilder.Build(definition, _temporary);
@@ -390,6 +390,44 @@ namespace Hackathon26Win07.Tests.EditMode
             foreach (Material preset in Presets(definition, _temporary))
                 Assert.That(preset.GetTexture("_MainTex"), Is.EqualTo(rebuilt.atlasTextures[0]));
             Assert.That(rebuilt.material.GetTexture("_MainTex"), Is.EqualTo(rebuilt.atlasTextures[0]));
+        }
+
+        // 作り直しは、作ったアセットだけを保存する。編集中のほかのアセットを勝手に保存しない
+        [Test]
+        public void BuildSavesOnlyItsOwnAssets()
+        {
+            CreateTemporaryFolder();
+            Material unrelated = CreateUnsavedMaterial(out string unrelatedPath, out string savedText);
+            SharedFontDefinition definition = TemporaryDefinition(HudNumber, "12", "", Definition(HudNumber).Outlines.ToArray());
+
+            TMP_FontAsset built = SharedFontBuilder.Build(definition, _temporary);
+
+            AssertStillUnsaved(unrelated, unrelatedPath, savedText);
+            AssertSaved(built);
+            AssertSaved(built.atlasTextures[0]);
+            AssertSaved(built.material);
+            foreach (Material preset in Presets(definition, _temporary)) AssertSaved(preset);
+        }
+
+        // 補う先の設定も、設定した Font Asset だけを保存する
+        [Test]
+        public void SetFallbacksSavesOnlyItsOwnAssets()
+        {
+            CreateTemporaryFolder();
+            SharedFontDefinition source = TemporaryDefinition(HudNumber, "1");
+            TMP_FontAsset built = SharedFontBuilder.Build(source, _temporary);
+            var definition = new SharedFontDefinition(source.AssetName, source.SourcePath, source.CharacterListPath,
+                source.SamplingPointSize, source.AtlasPadding, source.AtlasWidth, source.AtlasHeight, "",
+                source.FamilyNameOverride, Heading, source.Outlines);
+            Material unrelated = CreateUnsavedMaterial(out string unrelatedPath, out string savedText);
+
+            SharedFontBuilder.SetFallbacks(new[] { definition },
+                new Dictionary<string, TMP_FontAsset> { { HudNumber, built }, { Heading, LoadFont(Heading) } });
+
+            AssertStillUnsaved(unrelated, unrelatedPath, savedText);
+            AssertSaved(built);
+            Assert.That(File.ReadAllText(AssetDatabase.GetAssetPath(built)),
+                Does.Contain(AssetDatabase.AssetPathToGUID($"Assets/Fonts/{Heading}.asset")), "補う先がファイルに書かれていない");
         }
 
         // ---- 共通 ----
@@ -408,6 +446,29 @@ namespace Hackathon26Win07.Tests.EditMode
             return new SharedFontDefinition(source.AssetName, source.SourcePath, list, source.SamplingPointSize,
                 source.AtlasPadding, 512, 512, knownMissing, source.FamilyNameOverride, null, outlines);
         }
+
+        // 一時フォルダに保存済みのマテリアルを作り、値を変えて未保存（dirty）にする。保存済みのファイルの中身を返す
+        Material CreateUnsavedMaterial(out string path, out string savedText)
+        {
+            path = _temporary + "/Unrelated.mat";
+            var material = new Material(Shader.Find("TextMeshPro/Distance Field"));
+            AssetDatabase.CreateAsset(material, path);
+            AssetDatabase.SaveAssetIfDirty(material);
+            savedText = File.ReadAllText(path);
+            material.SetFloat(ShaderUtilities.ID_FaceDilate, 0.375f);
+            EditorUtility.SetDirty(material);
+            Assert.That(EditorUtility.IsDirty(material), Is.True, "テストの前提: 未保存にできていない");
+            return material;
+        }
+
+        static void AssertStillUnsaved(Material material, string path, string savedText)
+        {
+            Assert.That(File.ReadAllText(path), Is.EqualTo(savedText), "関係の無いアセットまで保存した: " + path);
+            Assert.That(EditorUtility.IsDirty(material), Is.True, "関係の無いアセットまで保存した: " + path);
+        }
+
+        static void AssertSaved(UnityEngine.Object asset) =>
+            Assert.That(EditorUtility.IsDirty(asset), Is.False, "保存されていない: " + asset.name);
 
         static IEnumerable<string> FontNames() => SharedFontDefinition.All.Select(x => x.AssetName);
 
