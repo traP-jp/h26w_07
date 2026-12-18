@@ -30,6 +30,8 @@ namespace Hackathon26Win07.Game.Core
         public long CustomerReactionTicks { get; }
         public BugRule Bug { get; }
         public DifficultyRule Difficulty { get; }
+        // 落ちる地点の奥行きを調理台の中央（BoardDepth / 2）にそろえ、左右だけを抽選する（仕様書 10.2）。既定は false。
+        public bool FallingFullDepth { get; }
 
         public GameRules(long durationTicks, string randomEventPolicyId, float boardWidth, float boardDepth)
             : this(durationTicks, randomEventPolicyId, boardWidth, boardDepth, 0, 0, 0, 0, 0,
@@ -41,7 +43,8 @@ namespace Hackathon26Win07.Game.Core
             float potSpeedPerTick, float fireSpeedPerTick, float ambientTemperature, float maximumTemperature,
             float heatingRange, IEnumerable<DishRule> dishes, IEnumerable<FlameStageRule> flameStages,
             long burnLimitTicks, float burnRecoveryRate, float overcookLimit, decimal bugPenalty,
-            long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null, float overcookGrace = 1f)
+            long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null, float overcookGrace = 1f,
+            bool fallingFullDepth = false)
         {
             DurationTicks = durationTicks > 0 ? durationTicks : throw new ArgumentOutOfRangeException(nameof(durationTicks));
             if (!(boardWidth > 0f) || float.IsInfinity(boardWidth)) throw new ArgumentOutOfRangeException(nameof(boardWidth));
@@ -73,6 +76,7 @@ namespace Hackathon26Win07.Game.Core
                 }
             }
             Difficulty = difficulty;
+            FallingFullDepth = fallingFullDepth;
         }
     }
 

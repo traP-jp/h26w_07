@@ -44,6 +44,14 @@ namespace Hackathon26Win07.Game.Core.Board
             return (new Vec2((float)(x * rules.BoardWidth), (float)(z * rules.BoardDepth)), next);
         }
 
+        // 落下物の地点。奥行きいっぱいの帯でも左右・奥行きの2回を引き（乱数の消費を変えない）、奥行きの値だけを中央に替える。
+        public static (Vec2 Position, RandomState Next) ChooseFallPosition(GameRules rules, RandomState random)
+        {
+            var point = ChoosePosition(rules, random);
+            if (!rules.FallingFullDepth) return point;
+            return (new Vec2(point.Position.X, rules.BoardDepth / 2f), point.Next);
+        }
+
         public static FallingWarning Warn(int id, FallingKind kind, Vec2 position, long tick, long delay)
             => HazardMotion.Schedule(id, kind, position, tick, delay);
 
