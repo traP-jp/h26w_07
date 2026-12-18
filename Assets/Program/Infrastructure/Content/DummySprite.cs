@@ -29,6 +29,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             texture.Apply(false);
             var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f),
                 100, 0, SpriteMeshType.FullRect);
+            // 名前はスロット ID にし、画像のファイル名にはしない。HUD の温度計の中身と帯（HudView.IsImageOf）は、
+            // 名前がファイル名と同じかどうかで本物の画像かを見分け、ダミーなら単色に戻す
             sprite.name = id;
             return sprite;
         }
