@@ -87,17 +87,24 @@ namespace Hackathon26Win07.EditorTools
                 {
                     style = { flexGrow = 1, flexShrink = 1, whiteSpace = WhiteSpace.Normal }
                 });
-                row.Add(new Button(() => ContentStore.SaveChange(change)) { text = "保存", name = "save" });
+                row.Add(new Button(() => ContentStore.SaveChange(change, ShowSaveError)) { text = "保存", name = "save" });
                 row.Add(new Button(() => ContentStore.RevertChange(change)) { text = "戻す", name = "revert" });
                 rows.Add(row);
             }
             var actions = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            actions.Add(new Button(() => ContentStore.SaveAll()) { text = "すべて保存", name = "save-all" });
+            actions.Add(new Button(() => ContentStore.SaveAll(ShowSaveError)) { text = "すべて保存", name = "save-all" });
             actions.Add(new Button(() =>
             {
                 if (ConfirmDiscard()) ContentStore.Reload();
             }) { text = "すべて取り消し" });
             header.Add(actions);
+        }
+
+        void ShowSaveError(string message)
+        {
+            header.Q<HelpBox>("save-error")?.RemoveFromHierarchy();
+            header.Insert(0, new HelpBox("保存できませんでした。" + message, HelpBoxMessageType.Error)
+                { name = "save-error" });
         }
 
         void RenderTab()

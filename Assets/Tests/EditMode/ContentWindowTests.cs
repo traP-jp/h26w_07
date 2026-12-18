@@ -76,6 +76,60 @@ namespace Hackathon26Win07.Tests.EditMode
             return row;
         }
 
+        [Test, Description("W39-01 保存する組み合わせだけを検証する")]
+        public void RejectPartialRangeButAllowBothBoundsTogether()
+        {
+            const string min = "core.heatLevels.mid.minTemp";
+            const string max = "core.heatLevels.mid.maxTemp";
+            var original = File.ReadAllBytes(PathOf(ContentFiles.Balance));
+            root.Q<FloatField>(min).value = 150;
+            root.Q<FloatField>(max).value = 155;
+            Click("save", Row(ContentFiles.Balance, min));
+            Assert.That(File.ReadAllBytes(PathOf(ContentFiles.Balance)), Is.EqualTo(original));
+            Assert.That(ContentStore.PendingChanges, Has.Count.EqualTo(2));
+            Assert.That(root.Q<HelpBox>("save-error").text, Does.Contain("core.heatLevels.mid"));
+            Click("save-all");
+            Assert.That(root.Q<HelpBox>("save-error"), Is.Null);
+            Assert.That(ContentStore.AnyDirty, Is.False);
+            var range = ContentData.Read(ContentFiles.ReadFrom(directory)).Balance.Core.HeatLevels.Mid;
+            Assert.That(range.MinTemp, Is.EqualTo(150));
+            Assert.That(range.MaxTemp, Is.EqualTo(155));
+        }
+
+        [Test, Description("W39-02 不正な編集を含む一括保存と、無関係の個別保存")]
+        public void ZeroSecondsStopsAllWritesButNotAnIndependentEdit()
+        {
+            const string seconds = "core.dishes[0].steps[0].requiredSec";
+            var original = ContentFiles.All.Select(f => File.ReadAllText(PathOf(f))).ToArray();
+            root.Q<TextField>(seconds).value = "0";
+            Click("文言");
+            root.Q<TextField>(NameKey).value = "五目炒飯";
+            Click("save-all");
+            Assert.That(ContentFiles.All.Select(f => File.ReadAllText(PathOf(f))), Is.EqualTo(original));
+            Assert.That(ContentStore.PendingChanges, Has.Count.EqualTo(2));
+            Assert.That(root.Q<HelpBox>("save-error").text, Does.Contain("requiredSec"));
+            Click("save", Row(ContentFiles.Text, NameKey));
+            Assert.That(ContentStore.PendingChanges.Single().TokenPath, Is.EqualTo(seconds));
+            Assert.That(ContentStore.ReadSaved().Text.Names["fried_rice"], Is.EqualTo("五目炒飯"));
+        }
+
+        [Test, Description("W39-02 一時ストアの終了後も元のウィンドウで編集できる")]
+        public void ExistingWindowReturnsToItsOwnEditsAfterTestScope()
+        {
+            Click("文言");
+            root.Q<TextField>(NameKey).value = "元の未保存値";
+            var outer = ContentStore.Current;
+            using (ContentStore.UseDirectoryForTests(directory))
+            {
+                ContentStore.Edit(data => data.Text.Names["fried_rice"] = "一時データ");
+            }
+            Assert.That(ContentStore.Current, Is.SameAs(outer));
+            Assert.That(root.Q<TextField>(NameKey).value, Is.EqualTo("元の未保存値"));
+            Assert.That(Row(ContentFiles.Text, NameKey).Q<Label>().text, Does.Contain("元の未保存値"));
+            root.Q<TextField>(NameKey).value = "復帰後の変更";
+            Assert.That(outer.Text.Names["fried_rice"], Is.EqualTo("復帰後の変更"));
+        }
+
         [Test, Description("W39-01 秒数を丸めずに Undo・Redo・保存する")]
         public void SecondsKeepDecimalPrecisionThroughWindowUndoAndSave()
         {
@@ -95,6 +149,23 @@ namespace Hackathon26Win07.Tests.EditMode
             var core = ContentData.Read(ContentFiles.ReadFrom(directory)).Balance.Core;
             Assert.That(core.Dishes[0].TimeLimitSec, Is.EqualTo(value));
             Assert.That(RulesBuilder.Build(core, "normal").Dishes["fried_rice"].TimeLimitTicks, Is.EqualTo(481));
+        }
+
+        [Test, Description("W39-01 書き込めなかった変更を残して再試行できる")]
+        public void LockedFileLeavesAnEditableChange()
+        {
+            Click("文言");
+            root.Q<TextField>(NameKey).value = "変更";
+            using (File.Open(PathOf(ContentFiles.Text), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Click("save", Row(ContentFiles.Text, NameKey));
+                Assert.That(ContentStore.AnyDirty, Is.True);
+                Assert.That(root.Q<HelpBox>("save-error"), Is.Not.Null);
+            }
+            Assert.That(ContentData.Read(ContentFiles.ReadFrom(directory)).Text.Names["fried_rice"], Is.EqualTo("チャーハン"));
+            Click("save-all");
+            Assert.That(ContentStore.AnyDirty, Is.False);
+            Assert.That(ContentStore.ReadSaved().Text.Names["fried_rice"], Is.EqualTo("変更"));
         }
 
         [TestCase(ContentFiles.Balance, "core.heatLevels.mid.minTemp")]

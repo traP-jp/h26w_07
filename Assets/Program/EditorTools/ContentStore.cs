@@ -142,9 +142,15 @@ namespace Hackathon26Win07.EditorTools
             Changed?.Invoke();
         }
 
-        public static bool SaveAll() => Write(() => Document.SaveAll(), Document.PendingChanges.Select(c => c.File));
+        public static bool SaveAll() => SaveAll(null);
 
-        public static bool SaveChange(PendingChange change) => Write(() => Document.SaveChange(change), new[] { change.File });
+        internal static bool SaveAll(Action<string> onError) =>
+            Write(() => Document.SaveAll(), Document.PendingChanges.Select(c => c.File), onError);
+
+        public static bool SaveChange(PendingChange change) => SaveChange(change, null);
+
+        internal static bool SaveChange(PendingChange change, Action<string> onError) =>
+            Write(() => Document.SaveChange(change), new[] { change.File }, onError);
 
         public static void RevertChange(PendingChange change)
         {
@@ -186,16 +192,23 @@ namespace Hackathon26Win07.EditorTools
         internal static string ConflictMessage(ContentConflictException error) =>
             $"{error.Message}ため、保存しませんでした。\n\n{ReloadWarning}";
 
-        static bool Write(Action save, IEnumerable<string> files)
+        static bool Write(Action save, IEnumerable<string> files, Action<string> onError)
         {
             var targets = files.Distinct().ToList();
             try
             {
                 save();
             }
-            catch (InvalidDataException e)
+            catch (Exception e) when (e is InvalidDataException || e is IOException || e is UnauthorizedAccessException)
             {
+                // 一括保存の途中で書き込みに失敗した場合、保存済みの項目は一覧から除く。
+                if (e is IOException || e is UnauthorizedAccessException)
+                {
+                    Document.MarkEdited();
+                    Changed?.Invoke();
+                }
                 Debug.LogWarning("[Content] 保存できませんでした。" + e.Message);
+                onError?.Invoke(e.Message);
                 return false;
             }
             catch (ContentConflictException e)
@@ -320,6 +333,8 @@ namespace Hackathon26Win07.EditorTools
                     Undo.IncrementCurrentGroup();
                 }
                 UnityEngine.Object.DestroyImmediate(temporary);
+                // テスト中の変更通知を受け取ったウィンドウも元の編集対象に戻す。
+                Changed?.Invoke();
             }
         }
     }
