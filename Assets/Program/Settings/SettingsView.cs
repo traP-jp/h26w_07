@@ -1,23 +1,25 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Hackathon26Win07.Settings
 {
+    // 文字の書体・大きさ・色は Prefab の TMP の文字が持ち、ここでは文字だけを書く（W47）
     [RequireComponent(typeof(Canvas))]
     public sealed class SettingsView : MonoBehaviour
     {
         [SerializeField] GameObject overlay;
         [SerializeField] GameObject controls;
         [SerializeField] GameObject confirmation;
-        [SerializeField] Text heading;
-        [SerializeField] Text bgmLabel;
-        [SerializeField] Text seLabel;
-        [SerializeField] Text wheelLabel;
-        [SerializeField] Text bgmValue;
-        [SerializeField] Text seValue;
-        [SerializeField] Text wheelValue;
-        [SerializeField] Text question;
-        [SerializeField] Text error;
+        [SerializeField] TMP_Text heading;
+        [SerializeField] TMP_Text bgmLabel;
+        [SerializeField] TMP_Text seLabel;
+        [SerializeField] TMP_Text wheelLabel;
+        [SerializeField] TMP_Text bgmValue;
+        [SerializeField] TMP_Text seValue;
+        [SerializeField] TMP_Text wheelValue;
+        [SerializeField] TMP_Text question;
+        [SerializeField] TMP_Text error;
         [SerializeField] Slider bgm;
         [SerializeField] Slider se;
         [SerializeField] Slider wheel;
@@ -25,8 +27,6 @@ namespace Hackathon26Win07.Settings
         [SerializeField] Button confirm;
         [SerializeField] Button cancel;
         [SerializeField] Button close;
-
-        Font font;
 
         internal Slider Bgm => bgm;
         internal Slider Se => se;
@@ -39,12 +39,6 @@ namespace Hackathon26Win07.Settings
         void Awake()
         {
             GetComponent<Canvas>().worldCamera = Camera.main;
-            font = Font.CreateDynamicFontFromOSFont(new[]
-            {
-                "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP"
-            }, 96);
-            foreach (var label in GetComponentsInChildren<Text>(true))
-                label.font = font;
         }
 
         internal void ShowLabels(string title, string bgmText, string seText, string wheelText,
@@ -55,10 +49,10 @@ namespace Hackathon26Win07.Settings
             seLabel.text = seText;
             wheelLabel.text = wheelText;
             question.text = questionText;
-            reset.GetComponentInChildren<Text>(true).text = resetText;
-            close.GetComponentInChildren<Text>(true).text = closeText;
-            confirm.GetComponentInChildren<Text>(true).text = confirmText;
-            cancel.GetComponentInChildren<Text>(true).text = cancelText;
+            reset.GetComponentInChildren<TMP_Text>(true).text = resetText;
+            close.GetComponentInChildren<TMP_Text>(true).text = closeText;
+            confirm.GetComponentInChildren<TMP_Text>(true).text = confirmText;
+            cancel.GetComponentInChildren<TMP_Text>(true).text = cancelText;
         }
 
         internal void Show(bool visible) => overlay.SetActive(visible);
@@ -67,7 +61,7 @@ namespace Hackathon26Win07.Settings
         internal void ShowSe(float value) => SetLevel(se, seValue, value);
         internal void ShowWheel(float value) => SetLevel(wheel, wheelValue, value);
 
-        static void SetLevel(Slider slider, Text label, float value)
+        static void SetLevel(Slider slider, TMP_Text label, float value)
         {
             // 初期値や外部からの変更をユーザー操作として送り返さない。
             slider.SetValueWithoutNotify(value);
@@ -80,11 +74,6 @@ namespace Hackathon26Win07.Settings
             confirmation.SetActive(confirming);
             error.text = message;
             error.gameObject.SetActive(!string.IsNullOrEmpty(message));
-        }
-
-        void OnDestroy()
-        {
-            if (font != null) Destroy(font);
         }
     }
 }

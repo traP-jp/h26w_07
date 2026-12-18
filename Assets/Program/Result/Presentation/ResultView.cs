@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -5,23 +6,23 @@ using UnityEngine.UI;
 
 namespace Hackathon26Win07.Result
 {
+    // 文字の書体・大きさ・色は Prefab の TMP の文字が持ち、ここでは文字だけを書く（W47）
     public sealed class ResultView : MonoBehaviour
     {
-        [SerializeField] Text titleLabel;
-        [SerializeField] Text successLabel;
-        [SerializeField] Text failureLabel;
-        [SerializeField] Text averageQualityLabel;
-        [SerializeField] Text scoreLabel;
-        [SerializeField] Text highScoreLabel;
-        [SerializeField] Text score;
-        [SerializeField] Text highScore;
-        [SerializeField] Text success;
-        [SerializeField] Text failure;
-        [SerializeField] Text averageQuality;
-        [SerializeField] Text saveWarning;
+        [SerializeField] TMP_Text titleLabel;
+        [SerializeField] TMP_Text successLabel;
+        [SerializeField] TMP_Text failureLabel;
+        [SerializeField] TMP_Text averageQualityLabel;
+        [SerializeField] TMP_Text scoreLabel;
+        [SerializeField] TMP_Text highScoreLabel;
+        [SerializeField] TMP_Text score;
+        [SerializeField] TMP_Text highScore;
+        [SerializeField] TMP_Text success;
+        [SerializeField] TMP_Text failure;
+        [SerializeField] TMP_Text averageQuality;
+        [SerializeField] TMP_Text saveWarning;
         [SerializeField] Button back;
-        [SerializeField] Text backLabel;
-        Font font;
+        [SerializeField] TMP_Text backLabel;
 
         internal Button Back => back;
 
@@ -33,13 +34,6 @@ namespace Hackathon26Win07.Result
                 var events = new GameObject("Result Events", typeof(EventSystem), typeof(InputSystemUIInputModule));
                 events.transform.SetParent(transform, false);
             }
-
-            font = Font.CreateDynamicFontFromOSFont(new[]
-            {
-                "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP"
-            }, 96);
-            foreach (var label in GetComponentsInChildren<Text>(true))
-                label.font = font;
         }
 
         internal void ShowLabels(string title, string current, string best, string successes, string failures,
@@ -64,11 +58,6 @@ namespace Hackathon26Win07.Result
             failure.text = stats?.FailureCount.ToString() ?? "--";
             averageQuality.text = display?.AverageQualityText ?? "--%";
             saveWarning.gameObject.SetActive(display?.HighScore.SaveFailed == true);
-        }
-
-        void OnDestroy()
-        {
-            if (font != null) Destroy(font);
         }
     }
 }
