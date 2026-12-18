@@ -187,7 +187,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(issues.Where(issue => issue.Severity == ContentSeverity.Error), Is.Empty);
                 // 書式を固定する3件。
                 var paths = new List<string> { "ui['panel.window']", "ui.tape", "title['button.selected']" };
-                // 17個すべて。
+                // 任意スロットすべて（19個）。
                 paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
                 foreach (var key in paths.Distinct())
                 {
