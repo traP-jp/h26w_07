@@ -412,6 +412,31 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
+        [Test]
+        public void 完成時に静止中の納品先だけ次の跳ねを前倒しして再通知で繰り返さない()
+        {
+            var at = new Vec2(12, 3);
+            var ready = new[] { new PortDisplay(at, true, completedDish: true) };
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            _presenter.Advance(0.5f);
+            AssertMarker(at, false, 0f, 1f, 1f, "調理中");
+            _board.Value = Display(ports: ready);
+            AssertMarker(at, false, 28.8f, 1.28f, 1.28f, "完成");
+            _presenter.Advance(0.5f);
+            _board.Value = Display(ports: ready);
+            AssertMarker(at, false, 0f, 1f, 1f, "完成後");
+        }
+
+        [Test]
+        public void 納品先が跳ねている途中で完成しても姿勢が飛ばない()
+        {
+            var at = new Vec2(12, 3);
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            _presenter.Advance(0.126f);
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true, completedDish: true) });
+            AssertMarker(at, false, -9.6f, 0.92f, 1.04f, "途中で完成");
+        }
+
         // 製品の一時停止は Core の状態（Paused）で表され、timeScale は 1 のまま
         [UnityTest, Description("W48")]
         public IEnumerator 矢印の動きは一時停止中は進まず_再開すると続きから進む()

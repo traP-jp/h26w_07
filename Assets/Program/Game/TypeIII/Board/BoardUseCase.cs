@@ -76,8 +76,10 @@ namespace Hackathon26Win07.Game.TypeIII
             var result = new PortDisplay[ports.Count];
             for (var i = 0; i < ports.Count; i++)
             {
-                result[i] = new PortDisplay(ports[i],
-                    highlight && (i == order.DeliveryPortIndex || (!hasOrder && i == order.PickupPortIndex)));
+                bool delivery = highlight && i == order.DeliveryPortIndex;
+                bool pickup = highlight && !hasOrder && i == order.PickupPortIndex;
+                result[i] = new PortDisplay(ports[i], pickup || delivery,
+                    completedDish: delivery && hasOrder && order.Progress >= 1f);
             }
             return result;
         }

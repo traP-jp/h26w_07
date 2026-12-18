@@ -43,6 +43,12 @@ namespace Hackathon26Win07.Game.TypeIII
             transform.position = restPosition + (Vector3)offset;
             // 背景はカメラ幅ぴったりなので、揺れの開始時の位置に固定する。
             if (backdrop != null) backdrop.position = backdropPosition;
+            foreach (var view in fixedViews)
+            {
+                if (view == null) continue;
+                if (view.SlotId == GameSlotIds.LeftBelt) view.ExtendBelt(Mathf.Max(0f, offset.x));
+                if (view.SlotId == GameSlotIds.RightBelt) view.ExtendBelt(Mathf.Min(0f, offset.x));
+            }
         }
 
         // 揺れの途中に再描画した絵も、親と同じ変位を保つ。

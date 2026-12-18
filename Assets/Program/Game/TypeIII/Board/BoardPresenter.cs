@@ -156,6 +156,10 @@ namespace Hackathon26Win07.Game.TypeIII
                         play = new MarkerPlay();
                         _markers[entry.Key] = play;
                     }
+                    // 完成した瞬間、静止中の納品先だけ次の跳ねを前倒しする。
+                    // すでに跳ねている場合は動きをつなぎ、同じ完成状態の再通知では戻さない。
+                    if (entry.CompletedDish && !play.Entry.CompletedDish && play.Elapsed >= PortMarkerMotion.SettleSeconds)
+                        play.Elapsed = 0f;
                     play.Entry = entry;
                 }
                 Render(view, entry);
@@ -197,7 +201,8 @@ namespace Hackathon26Win07.Game.TypeIII
                     // 箱には光を重ねず、左右の口に対応する▼だけを出す。
                     var left = _projection.IsLeftHalf(new Vector2(port.Position.X, port.Position.Z));
                     _entries.Add(new Entry("port." + i + ".marker",
-                        new BoardItem(port.Position, left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker), marker: true));
+                        new BoardItem(port.Position, left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker),
+                        marker: true, completedDish: port.CompletedDish));
                 }
             }
 
@@ -311,9 +316,11 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly struct Entry
         {
             public Entry(string key, BoardItem item, HitShape shadow = null, string contentSlotId = null,
-                float extraElevation = 0f, float scale = 1f, Color? color = null, bool marker = false)
+                float extraElevation = 0f, float scale = 1f, Color? color = null, bool marker = false,
+                bool completedDish = false)
             {
                 Marker = marker;
+                CompletedDish = completedDish;
                 Key = key;
                 Item = item;
                 Shadow = shadow;
@@ -333,6 +340,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
             // 指定口の▼。動きの時間を持つ
             public bool Marker { get; }
+            public bool CompletedDish { get; }
         }
 
         sealed class MarkerPlay

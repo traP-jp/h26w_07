@@ -366,6 +366,33 @@ namespace Hackathon26Win07.Tests.PlayMode
         SpriteRenderer[] Smoke() => board.GetComponentsInChildren<SpriteRenderer>()
             .Where(r => r.name == "BurnSmoke" && r.enabled).ToArray();
 
+        [TestCase(GameSlotIds.LeftBelt, 0.25f)]
+        [TestCase(GameSlotIds.RightBelt, 0.75f)]
+        public void 焦げの揺れでベルトの外端が画面内へ入り込まず内端は盤面に追従する(string slot, float pivot)
+        {
+            var belt = board.CreateEntity(slot);
+            belt.SlotId = slot;
+            ((List<EntityView>)board.FixedViews).Add(belt);
+            belt.Show(new EntityVisual(services.Sprite, 200f, new Vector2(pivot, 0f), 0f, SortingLayers.Field));
+            var art = belt.GetComponentsInChildren<SpriteRenderer>().Single(r => r.sprite != null);
+            var initial = art.bounds;
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            CheckEdges();
+            view.Advance(0.28f);
+            CheckEdges();
+            view.Clear();
+            Assert.That(art.bounds, Is.EqualTo(initial));
+
+            void CheckEdges()
+            {
+                var x = board.transform.position.x;
+                Assert.That(art.bounds.min.x, Is.EqualTo(initial.min.x +
+                    (slot == GameSlotIds.LeftBelt ? Mathf.Min(0f, x) : x)).Within(0.0001f));
+                Assert.That(art.bounds.max.x, Is.EqualTo(initial.max.x +
+                    (slot == GameSlotIds.RightBelt ? Mathf.Max(0f, x) : x)).Within(0.0001f));
+            }
+        }
+
         [UnityTest]
         public IEnumerator 焦げで盤面が揺れ煙が広がり一時停止を挟んでも元の位置に戻る()
         {
@@ -466,8 +493,32 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active.Any(e => e.SlotId == GameSlotIds.DishBurnt(dish)), Is.False);
         }
 
-        // 料理の絵は鍋と同じ範囲で書き出してある。演出の間に常設の鍋が動いても、もう1つの鍋が見えてはいけない。
-        // スロットごとに別の絵を返す代役で、鍋・完成・焦げのどの絵がどこに入ったかを見分ける
+        [Test]
+        public void 完成直後に鍋を動かしても元の位置にもう一皿残らない()
+        {
+            const string id = "hamburg_steak";
+            var shape = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            BoardDisplay DoneAt(Vec2 position) => new BoardDisplay(new BoardItem(position, GameSlotIds.Pot),
+                new BoardItem(position, GameSlotIds.DishDone(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
+                false, null, Array.Empty<PortDisplay>(), Array.Empty<HazardDisplay>());
+            source.SetBoard(DoneAt(Point));
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(scene.TryGetView("pot", out var pot), Is.True);
+            var origin = pot.transform.position;
+            Publish(new DishCompleted(4, id, Point));
+            source.SetBoard(DoneAt(new Vec2(7, 3)));
+            view.Advance(0.2f);
+            Assert.That(pot.transform.position, Is.Not.EqualTo(origin));
+            var dishes = board.GetComponentsInChildren<SpriteRenderer>()
+                .Where(r => r.name == EntityView.ContentName && r.enabled && r.color.a > 0f).ToArray();
+            Assert.That(dishes, Has.Length.EqualTo(1));
+            Assert.That(dishes[0].transform.IsChildOf(pot.transform), Is.True);
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted }));
+        }
+
+        // 料理の絵は鍋と同じ範囲で書き出してある。演出の間に常設の鍋が動いても、もう1つの鍋が見えてはいけない
         [Test]
         public void W48_ハンバーグの完成と焦げの演出は鍋を見せず料理だけを残す()
         {
