@@ -151,6 +151,35 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             if (!valid) Assert.That(issues.Single().Key, Is.EqualTo(Key));
         }
 
+        // 境目がちょうど Tick の比になる値。表示は「超えたら」（>）なので、ちょうどの Tick はまだ完成のまま見える。
+        // 限界125.5% は 151 Tick 目に失敗する（150/120 = 125% は届かない）。境目125% なら150 Tick は境目ちょうどで、
+        // 演出が出るのも151 Tick 目になり、失敗と同じなので弾く。「以上」で比べると150 Tick 目に出ると誤って通してしまう。
+        [Test]
+        public void AGraceExactlyOnATickRatioShowsNothingUntilTheNextTick()
+        {
+            var balance = ReadBalance(W38Directory);
+            balance.SelectToken("core.overcook.limitPct").Replace(new JValue(125.5));
+            balance.SelectToken(Key).Replace(new JValue(125));
+
+            var issue = Validate(balance).Single();
+
+            Assert.That(issue.Key, Is.EqualTo(Key));
+        }
+
+        // 失敗の Tick も Core と同じ float の比で求める。限界125.0000001% は float では125% と同じ値になり、
+        // Core は150 Tick 目に失敗する（decimal の比では151 Tick 目）。境目124.17% の演出も150 Tick 目なので弾く。
+        [Test]
+        public void TheFailureTickUsesTheSameFloatRatioAsCore()
+        {
+            var balance = ReadBalance(W38Directory);
+            balance.SelectToken("core.overcook.limitPct").Replace(new JValue(125.0000001m));
+            balance.SelectToken(Key).Replace(new JValue(124.17));
+
+            var issue = Validate(balance).Single();
+
+            Assert.That(issue.Key, Is.EqualTo(Key));
+        }
+
         [Test]
         public void GameContentRejectsAValueThatNeverShowsTheOverheatBeforeItFails()
         {
