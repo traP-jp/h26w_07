@@ -80,5 +80,5 @@ TMP のふちは字の大きさに比例して太る。決まった見た目で�
    - `Unity -batchmode -nographics -quit -projectPath . -executeMethod Hackathon26Win07.EditorTools.SharedFontBuilder.BuildAll`
 3. 正しく出ない字（書体に無い、中身が空、仮の箱、アトラスに入り切らない）があると、その書体のファイルを書き換える前に失敗し、どの字かを表示する。書体のせいなら `KnownMissing` に足し、入り切らないなら Sampling を下げる。`国` のようにもともと四角い字が箱と判定されたら、形を見てから `SharedFontGlyphCheck` の `SquareCharacters` に足す。
 4. EditMode テストの `SharedFontTests` を通す。
-5. 既にあるアセットは消さない。中身だけを置き換えるので、GUID と fileID は変わらず、Prefab の参照も切れない。
+5. 既にあるアセットは消さない。中身だけを置き換えるので、GUID と fileID は変わらず、Prefab の参照も切れない。保存するのは作り直した Font Asset とプリセットだけで、編集中のほかのアセットは保存しない（道具は `AssetDatabase.SaveAssets()` を使わず `SaveAssetIfDirty` で保存する。`SharedFontToolsDoNotSaveAllAssets` が確かめる）。
 6. 見出しと本文は1つ約35MBあり、作り直すたびに履歴が増える。値が決まってから1回だけコミットする。
