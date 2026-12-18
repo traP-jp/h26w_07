@@ -274,7 +274,8 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(next.BurnPoints, Is.EqualTo(0m));
         }
 
-        // 既定（許容幅なし）の9引数版は、元の7引数版と同じ結果になる。
+        // 既定（許容幅なし）の9引数版は、許容幅を入れる前の計算と同じ結果になる。
+        // 7引数版は9引数版を呼ぶだけなので、比べる相手は下の Original（変更前の本体の写し）にする。
         [Test, Category("C02-05"), Category("C02-06")]
         public void DefaultToleranceMatchesTheOriginalAdvance()
         {
@@ -286,7 +287,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             foreach (long ticks in heated)
             foreach (decimal burn in burns)
             {
-                var original = CookingProgress.Advance(steps, ticks, burn, temperature, 6, 0.5f, 1.5f);
+                var original = Original(steps, ticks, burn, temperature, 6, 0.5f, 1.5f);
                 var tolerant = CookingProgress.Advance(steps, ticks, 0m, burn, temperature, 6, 0.5f, 1.5f, default);
                 string label = $"{steps.Length}工程 {temperature}℃ {ticks}Tick 焦げ{burn}";
                 Assert.That(tolerant.HeatedTicks, Is.EqualTo(original.HeatedTicks), label);
@@ -297,6 +298,34 @@ namespace Hackathon26Win07.Game.Core.Tests
                 Assert.That(tolerant.HeatCredit, Is.EqualTo(0m), label);
                 Assert.That(tolerant.Heated, Is.EqualTo(tolerant.HeatedTicks > ticks), label);
             }
+        }
+
+        // 許容幅を入れる前（5966588）の CookingProgress.Advance の本体の写し。実装を変えても、これは変えない。
+        private static (int StepIndex, long HeatedTicks, decimal BurnPoints, float Progress, CookingFailure Failure)
+            Original(StepRule[] steps, long heatedTicks, decimal burnPoints, float temperature, long burnLimitTicks,
+                float recoveryRate, float overcookLimit)
+        {
+            long first = steps[0].RequiredTicks;
+            long total = steps.Length == 1 ? first : first + steps[1].RequiredTicks;
+            int index = steps.Length == 2 && heatedTicks >= first ? 1 : 0;
+            var current = steps[index];
+            if (temperature > current.MaxTemperature)
+            {
+                burnPoints += 1m;
+            }
+            else
+            {
+                burnPoints = System.Math.Max(0m, burnPoints - (decimal)recoveryRate);
+                if (temperature >= current.MinTemperature)
+                    heatedTicks++;
+            }
+
+            if (steps.Length == 2 && heatedTicks >= first)
+                index = 1;
+            float progress = (float)heatedTicks / total;
+            var failure = burnPoints >= burnLimitTicks ? CookingFailure.Burn :
+                progress >= overcookLimit ? CookingFailure.Overcook : CookingFailure.None;
+            return (index, heatedTicks, burnPoints, progress, failure);
         }
     }
 }
