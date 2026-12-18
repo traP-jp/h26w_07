@@ -246,13 +246,14 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 客の反応の境目は 0.9 と 0.7
         internal static PresentationRules Rules() => new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 200);
 
-        // 画像の有無で見え方が変わる4つのスロットだけを持つ。withoutImage に渡した ID は image: null にする
+        // 画像の有無で見え方が変わる4つのスロットだけを持つ。withoutImage に渡した ID は image: null にする。
+        // 中身と帯は、返ってきた絵がこのファイルの絵のときだけ出す（HudArtTests は本番の絵を StubSprites.Use で渡す）
         internal static PresentationCatalog Catalog(params string[] withoutImage)
         {
             var slots = new[]
             {
                 GameSlotIds.KnobGripSide, GameSlotIds.ThermometerBracket, GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark
-            }.ToDictionary(id => id, id => new SlotVisual(withoutImage.Contains(id) ? null : "stub.png", 1f,
+            }.ToDictionary(id => id, id => new SlotVisual(withoutImage.Contains(id) ? null : StubImage(id), 1f,
                 new Vector2F(0.5f, 0.5f), 0, 0f, false, 100, 100));
             var rules = new GameRules(180 * GameRules.TicksPerSecond, "none", 16, 6);
             return new PresentationCatalog(
@@ -261,6 +262,16 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Rules(), slots, new Dictionary<string, string>(), new Dictionary<string, string>(),
                 new Dictionary<string, IReadOnlyList<string>>());
         }
+
+        internal const string LiquidImage = "ui/ui_thermometer_liquid.png";
+        internal const string MarkImage = "ui/ui_thermometer_mark.png";
+
+        static string StubImage(string slotId) => slotId switch
+        {
+            GameSlotIds.ThermometerLiquid => LiquidImage,
+            GameSlotIds.ThermometerMark => MarkImage,
+            _ => "stub.png"
+        };
 
         void AssertArt(Image image, string slotId)
         {
@@ -633,6 +644,30 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.Events.OnNext(advance);
             Assert.That(next.transform.localScale, Is.EqualTo(Vector3.one));
             Assert.That(_hud.ActiveRows()[0].Glow.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator 営業停止中は設定を開閉しても工程バーが止まり_再開後に動く()
+        {
+            Time.timeScale = 1f;
+            var steps = new[] { Row("stir", HeatLevel.High, 1f, true) };
+            _handler.HudValue.Value = Display(card: Card(0, 60, steps, DishCookState.Overheated));
+            yield return null;
+            var row = _hud.ActiveRows()[0];
+            Assert.That(row.IsShaking, Is.True);
+            _handler.MenuOpenValue.Value = true;
+            var stopped = row.Bar.anchoredPosition;
+            foreach (var settings in new[] { false, true, false })
+            {
+                _handler.SettingsOpenValue.Value = settings;
+                yield return null;
+                yield return null;
+                Assert.That(row.Bar.anchoredPosition, Is.EqualTo(stopped));
+                Assert.That(Time.timeScale, Is.EqualTo(1f));
+            }
+            _handler.MenuOpenValue.Value = false;
+            for (var i = 0; i < 10 && row.Bar.anchoredPosition == stopped; i++) yield return null;
+            Assert.That(row.Bar.anchoredPosition, Is.Not.EqualTo(stopped));
         }
 
         [UnityTest]
