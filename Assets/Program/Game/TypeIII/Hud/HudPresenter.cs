@@ -70,6 +70,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
         void OnEvent(GameEvent gameEvent)
         {
+            if (!_view.isActiveAndEnabled) return;
             // 同じ Tick に納品・失敗してカードが消えていたら再生しない。
             if (gameEvent is StepAdvanced step && _handler.Hud.CurrentValue?.Card is MenuCardDisplay card &&
                 card.DishId == step.DishId && card.CurrentRow == step.StepIndex)
@@ -78,7 +79,8 @@ namespace Hackathon26Win07.Game.TypeIII
             }
 
             // 反応が 0 Tick でも、完成とは独立して得点欄で納品を示す。
-            if (gameEvent is DeliverySucceeded) _view.PulseScore();
+            if (gameEvent is DeliverySucceeded delivery && delivery.Score > 0)
+                _view.PulseScore(delivery.Score);
 
             // 同じ Tick に納品してカードが消えた後も、完成の台詞は残す。警告中は上書きしない。
             // 失敗の反応が出ている間は出さない（公開状態の配信の後に完成の事象が届く順でも同じ）
@@ -111,11 +113,11 @@ namespace Hackathon26Win07.Game.TypeIII
             if (_lastSeconds != seconds)
             {
                 _view.ShowRemainingTime(Clock(seconds));
-                if (_lastSeconds > seconds && seconds is 120 or 60 or 30 or 10)
-                    _view.PulseClock();
+                // 1 秒以上飛んで節目を通り過ぎた場合も、1 回だけ強調する
+                if (CrossedClockMark(_lastSeconds, seconds)) _view.PulseClock();
                 _lastSeconds = seconds;
             }
-            _view.ShowScore(hud.Score.ToString(CultureInfo.InvariantCulture));
+            _view.ShowScore(hud.Score);
 
             ApplyThermometer(hud);
             ApplyPower(hud);
@@ -150,7 +152,10 @@ namespace Hackathon26Win07.Game.TypeIII
             else
             {
                 _view.ShowReaction(_images.GetSprite(_reactions.SlotFor(hud.ReactionId, hud.ReactionQuality)),
-                    hud.ReactionQuality.HasValue ? Percent(hud.ReactionQuality.Value) : null);
+                    hud.ReactionQuality.HasValue ? Percent(hud.ReactionQuality.Value) : null,
+                    hud.ShowMixedBug,
+                    hud.ShowMixedBug ? _images.GetSprite(GameSlotIds.Bug) : null,
+                    hud.ReactionRemainingTicks);
             }
             if (restoring) _view.SettleMotion();
         }
@@ -261,6 +266,18 @@ namespace Hackathon26Win07.Game.TypeIII
                 return 0;
             }
             return (ticks + GameRules.TicksPerSecond - 1) / GameRules.TicksPerSecond;
+        }
+
+        static readonly long[] ClockMarks = { 120, 60, 30, 10 };
+
+        static bool CrossedClockMark(long? previous, long seconds)
+        {
+            if (!previous.HasValue) return false;
+            foreach (var mark in ClockMarks)
+            {
+                if (previous.Value > mark && seconds <= mark) return true;
+            }
+            return false;
         }
 
         static string Clock(long seconds)

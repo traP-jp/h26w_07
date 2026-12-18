@@ -78,10 +78,11 @@ namespace Hackathon26Win07.Game.TypeIII
 
     public readonly struct PortDisplay
     {
-        public PortDisplay(Vec2 position, bool isHighlighted)
+        public PortDisplay(Vec2 position, bool isHighlighted, bool completedDish = false)
         {
             Position = position;
             IsHighlighted = isHighlighted;
+            CompletedDish = completedDish;
         }
 
         public Vec2 Position { get; }
@@ -89,11 +90,11 @@ namespace Hackathon26Win07.Game.TypeIII
         // 受け渡し口の絵。どの口も同じ絵（D07 5章）
         public string SlotId => GameSlotIds.Port;
 
-        // 今の注文の指定口なら true。強調の絵を重ねる
+        // この口に案内の▼を表示するか。
         public bool IsHighlighted { get; }
 
-        // 指定口のときに重ねる強調の絵。指定口でなければ null
-        public string HighlightSlotId => IsHighlighted ? GameSlotIds.PortHighlight : null;
+        // この口が完成した料理の納品先か。完成前でも納品は可能。
+        public bool CompletedDish { get; }
     }
 
     public readonly struct HazardDisplay

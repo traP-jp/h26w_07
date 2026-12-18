@@ -70,6 +70,13 @@ namespace Hackathon26Win07.Game.TypeIII
         [SerializeField] GameObject reaction;
         [SerializeField] Image reactionImage;
         [SerializeField] TMP_Text reactionQualityText;
+        // 虫（混入で怒られたときだけ出す）。Prefab で非表示（Image を無効）にしておき、ここでは出し入れだけをする
+        [SerializeField] Image mixedBugImage;
+        // 虫を出すときの怒り記号の位置と大きさ。出さないときは Prefab の reactionImage の値に戻す（どちらも Prefab で調整する）
+        [Tooltip("虫を出すときの怒り記号の位置。虫を出さないときの位置は ReactionImage の RectTransform で調整する")]
+        [SerializeField] Vector2 reactionWithBugPosition = new Vector2(55f, -7f);
+        [Tooltip("虫を出すときの怒り記号の大きさ。虫を出さないときの大きさは ReactionImage の RectTransform で調整する")]
+        [SerializeField] float reactionWithBugSize = 333f;
 
         // 帯の絵（9スライス）が使えるか。ShowArtwork で決まり、帯の高さが端より低い間は単色の帯で出す
         bool _hasMark;
@@ -115,6 +122,9 @@ namespace Hackathon26Win07.Game.TypeIII
             ConfigureClock();
             _clockOrigin = remainingTimeText.rectTransform.anchoredPosition;
             _reactionOrigin = ((RectTransform)reaction.transform).anchoredPosition;
+            // 虫が出ないときの評価記号は、Prefab に置いた位置と大きさで出す
+            _symbolPosition = reactionImage.rectTransform.anchoredPosition;
+            _symbolSize = reactionImage.rectTransform.sizeDelta;
             _faceMotion = new HudFaceMotion(faceImage);
         }
 
@@ -248,15 +258,25 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void ShowRemainingTime(string text) => remainingTimeText.text = text;
 
-        public void ShowScore(string text) => scoreText.text = text;
-
+        int _scoreTarget;
+        int _scoreStart;
         float _scoreTime;
         Vector3 _scoreScale;
 
-        internal void PulseScore()
+        // World の合計が先に届き、同じ Tick の納品通知で今回の加点分だけを数え上げる。
+        public void ShowScore(int value)
+        {
+            if (_scoreTime > 0f && value == _scoreTarget) return;
+            StopScorePulse();
+            _scoreTarget = value;
+            scoreText.text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        internal void PulseScore(int added)
         {
             if (_scoreTime <= 0f) _scoreScale = scoreText.transform.localScale;
-            _scoreTime = 0.35f;
+            _scoreStart = Mathf.Max(0, _scoreTarget - added);
+            _scoreTime = 0.26f;
             AdvanceScore(0f);
         }
 
@@ -264,8 +284,13 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             if (_scoreTime <= 0f) return;
             _scoreTime = Mathf.Max(0f, _scoreTime - delta);
-            float t = _scoreTime / 0.35f;
-            scoreText.transform.localScale = _scoreScale * (1f + 0.22f * t * t);
+            float elapsed = 0.26f - _scoreTime;
+            float u = Mathf.Clamp01(1f - elapsed / 0.156f);
+            int value = _scoreTarget - Mathf.RoundToInt((_scoreTarget - _scoreStart) * u * u);
+            scoreText.text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            float t = elapsed / 0.26f;
+            float punch = 0.2f * (1f - t) * (1f - t) * Mathf.Cos(4f * Mathf.PI * t);
+            scoreText.transform.localScale = _scoreScale * (1f + punch);
         }
 
         internal void StopScorePulse() => AdvanceScore(_scoreTime);
@@ -368,7 +393,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _faceMotion.Advance(delta);
             knob.AdvanceFlame(delta);
             if (_clockTime < 0.5f) AdvanceClock(delta);
-            if (reaction.activeSelf && _reactionTime < 0.3f)
+            if (reaction.activeSelf && _reactionTime < ReactionEnter)
             {
                 _reactionTime += delta;
                 PositionReaction();
@@ -495,15 +520,28 @@ namespace Hackathon26Win07.Game.TypeIII
             if (_incoming != null) _incoming.gameObject.SetActive(false);
         }
 
-        // 右上の客欄の左端から広げる。左右反転は吹き出しの背景だけに適用する。
+        // 右上の客欄の左端を起点に右へ広げる。吹き出しの背景は原画のまま反転しない（しっぽは右下）。
+        const float ReactionEnter = 0.42f;
+        float _reactionExit;
+
         void PositionReaction()
         {
             var rect = (RectTransform)reaction.transform;
-            float t = Mathf.Clamp01(_reactionTime / 0.3f);
-            float u = t - 1f;
-            float scale = 1.28f + 1.20f * u * u * (2.1f * u + 1.1f);
+            float t = Mathf.Clamp01(_reactionTime / ReactionEnter);
+            // 左端を起点に右へ伸ばす。OutBack の山に小さな跳ね返りをもう一つつなぐ。
+            float u = Mathf.Clamp01(t / 0.56f) - 1f;
+            float scale = 1f + u * u * (3.1f * u + 2.1f);
+            if (t > 0.56f)
+            {
+                float bounce = (t - 0.56f) / 0.44f;
+                scale = 1f - 0.09f * Mathf.Sin(2f * Mathf.PI * bounce) * (1f - bounce * bounce);
+            }
+            float shake = 11f * Mathf.Sin(10f * Mathf.PI * t) * (1f - t);
+            // 残り8 Tick で左の起点へ加速して引き込む。次の注文を待たせない。
+            scale *= 1f - _reactionExit * _reactionExit * _reactionExit;
             rect.localScale = Vector3.one * scale;
-            rect.anchoredPosition = _reactionOrigin + Vector2.up * (rect.rect.center.y * (1f - scale));
+            rect.anchoredPosition = _reactionOrigin + new Vector2(shake - 64f * (1f - scale),
+                rect.rect.center.y * (1f - scale));
         }
 
         void StopTransientMotion()
@@ -527,9 +565,9 @@ namespace Hackathon26Win07.Game.TypeIII
         internal void SettleMotion()
         {
             if (_faceMotion == null) return;
-            _faceMotion.Reset();
+            StopTransientMotion();
             if (!reaction.activeSelf) return;
-            _reactionTime = 0.3f;
+            _reactionTime = ReactionEnter;
             PositionReaction();
             if (card.activeSelf) return;
             StartCardChange(EnterDuration);
@@ -574,17 +612,31 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public IReadOnlyList<StepRowView> ActiveRows() => _active;
 
-        public void ShowReaction(Sprite reactionSprite, string qualityText)
+        Vector2 _symbolPosition;
+        Vector2 _symbolSize;
+
+        // 品質の文字は #218 で表示しない（enabled=false）。部品と文字は残し、qualityText が無いときだけ部品ごと隠す。
+        // 虫は showBug が真のときだけ出す。bugSprite が null のとき（View を直接呼ぶ場合）は何も描かない。
+        // Presenter 経由では、画像が無くても GetSprite がダミーを返すので、虫の位置にダミーが出る（制作データ管理設計書 9章）。
+        public void ShowReaction(Sprite reactionSprite, string qualityText, bool showBug = false, Sprite bugSprite = null, long ticksLeft = 0)
         {
-            if (!reaction.activeSelf)
-            {
-                _reactionTime = 0f;
-                PositionReaction();
-            }
+            if (!reaction.activeSelf) _reactionTime = 0f;
+            _reactionExit = ticksLeft > 0 ? Mathf.Clamp01(1f - ticksLeft / 8f) : 0f;
+            PositionReaction();
             reaction.SetActive(true);
             reactionImage.sprite = reactionSprite;
+            reactionQualityText.enabled = false;
             reactionQualityText.gameObject.SetActive(qualityText != null);
             reactionQualityText.text = qualityText ?? string.Empty;
+
+            // 虫の Image が外れていても反応は出す（虫だけ出ない）。虫が描けないときは評価記号を通常の配置のままにする
+            var bug = showBug && mixedBugImage != null;
+            var symbol = reactionImage.rectTransform;
+            symbol.anchoredPosition = bug ? reactionWithBugPosition : _symbolPosition;
+            symbol.sizeDelta = bug ? Vector2.one * reactionWithBugSize : _symbolSize;
+            if (mixedBugImage == null) return;
+            mixedBugImage.sprite = bugSprite;
+            mixedBugImage.enabled = bug && bugSprite != null;
         }
 
         public void HideReaction()

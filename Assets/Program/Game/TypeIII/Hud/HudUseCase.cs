@@ -45,12 +45,17 @@ namespace Hackathon26Win07.Game.TypeIII
                 fire.FlameStage,
                 _catalog.BugBurnThreshold,
                 activeOrder ? Card(pot, order) : null,
-                // 食材が届いてから客の反応が始まるまで、受け取り口と納品口の両方を強調する
+                // 指定口の案内期間（食材到着から客の反応まで）。盤面側の矢印の出し分けは BoardUseCase が決める
                 activeOrder && order.Arrived,
                 order.PickupPortIndex,
                 order.DeliveryPortIndex,
                 world.Customer.ReactionId,
-                world.Customer.ReactionId != null ? world.Customer.Quality : null);
+                world.Customer.ReactionId != null ? world.Customer.Quality : null,
+                // 品質が残っているのに怒られたときだけ、混入した虫を評価に添える。
+                // 失敗時は焦げや時間切れと混入を取り違えないようにする。
+                showMixedBug: world.Customer.ReactionId == ReactionIds.Angry &&
+                    world.Customer.Quality > 0f && order.Bugs > 0,
+                reactionRemainingTicks: world.Customer.ReactionRemainingTicks);
         }
 
         MenuCardDisplay Card(PotState pot, OrderState order)
