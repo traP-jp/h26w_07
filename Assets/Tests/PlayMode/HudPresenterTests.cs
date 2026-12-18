@@ -223,13 +223,14 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 客の反応の境目は 0.9 と 0.7
         internal static PresentationRules Rules() => new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 200);
 
-        // 画像の有無で見え方が変わる4つのスロットだけを持つ。withoutImage に渡した ID は image: null にする
+        // 画像の有無で見え方が変わる4つのスロットだけを持つ。withoutImage に渡した ID は image: null にする。
+        // 中身と帯は、返ってきた絵がこのファイルの絵のときだけ出す（HudArtTests は本番の絵を StubSprites.Use で渡す）
         internal static PresentationCatalog Catalog(params string[] withoutImage)
         {
             var slots = new[]
             {
                 GameSlotIds.KnobGripSide, GameSlotIds.ThermometerBracket, GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark
-            }.ToDictionary(id => id, id => new SlotVisual(withoutImage.Contains(id) ? null : "stub.png", 1f,
+            }.ToDictionary(id => id, id => new SlotVisual(withoutImage.Contains(id) ? null : StubImage(id), 1f,
                 new Vector2F(0.5f, 0.5f), 0, 0f, false, 100, 100));
             var rules = new GameRules(180 * GameRules.TicksPerSecond, "none", 16, 6);
             return new PresentationCatalog(
@@ -238,6 +239,16 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Rules(), slots, new Dictionary<string, string>(), new Dictionary<string, string>(),
                 new Dictionary<string, IReadOnlyList<string>>());
         }
+
+        internal const string LiquidImage = "ui/ui_thermometer_liquid.png";
+        internal const string MarkImage = "ui/ui_thermometer_mark.png";
+
+        static string StubImage(string slotId) => slotId switch
+        {
+            GameSlotIds.ThermometerLiquid => LiquidImage,
+            GameSlotIds.ThermometerMark => MarkImage,
+            _ => "stub.png"
+        };
 
         void AssertArt(Image image, string slotId)
         {

@@ -13,6 +13,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using VContainer;
 using HeatLevel = Hackathon26Win07.Game.Core.HeatLevel;
 
 namespace Hackathon26Win07.Tests.PlayMode
@@ -34,6 +35,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             _handler = new HudPresenterTests.StubHudHandler(HudPresenterTests.Display());
             _images = new StubSprites();
+            // 中身と帯は、スロットの画像そのもの（帯は9スライスの上下の端も）が読めたときだけ出るので、本番の絵を渡す
+            _images.Use(GameSlotIds.ThermometerLiquid, LoadArt(HudPresenterTests.LiquidImage));
+            _images.Use(GameSlotIds.ThermometerMark, LoadArt(HudPresenterTests.MarkImage));
             _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
             _hudPresenter = CreateHudPresenter(HudPresenterTests.Catalog());
@@ -42,17 +46,24 @@ namespace Hackathon26Win07.Tests.PlayMode
             _menuPresenter.Initialize();
         }
 
-        HudPresenter CreateHudPresenter(PresentationCatalog catalog) => new HudPresenter(_handler, _hud,
-            HudViewCheckScope.Speech(_handler.Events), _images, new PauseMenuTexts(),
+        HudPresenter CreateHudPresenter(PresentationCatalog catalog, ISpriteResolver images = null) => new HudPresenter(
+            _handler, _hud, HudViewCheckScope.Speech(_handler.Events), images ?? _images, new PauseMenuTexts(),
             new ReactionSlots(HudPresenterTests.Rules()), catalog);
 
         // 画像の有無は起動時に決まるので、Presenter を作り直して見る
-        void Restart(PresentationCatalog catalog)
+        void Restart(PresentationCatalog catalog, ISpriteResolver images = null)
         {
             _hudPresenter.Dispose();
-            _hudPresenter = CreateHudPresenter(catalog);
+            _hudPresenter = CreateHudPresenter(catalog, images);
             _hudPresenter.Initialize();
             Canvas.ForceUpdateCanvases();
+        }
+
+        static Sprite LoadArt(string image)
+        {
+            var sprite = Resources.Load<Sprite>("art/" + System.IO.Path.ChangeExtension(image, null));
+            Assert.That(sprite != null, Is.True, image);
+            return sprite;
         }
 
         [TearDown]
@@ -193,6 +204,48 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(plain.Where(image => image.enabled).Select(image => image.name), Is.Empty, "絵と単色を重ねない");
         }
 
+        // パスは書いてあるのにファイルが無いと、本番の GetSprite は不透明なダミーの四角を返す。
+        // 中身と帯の絵は透明な余白を含む大きな枠に置くので、ダミーを出すと管や適温の範囲を覆う。単色の表示に戻す
+        [TestCase(HudPresenterTests.LiquidImage, HudPresenterTests.MarkImage, true, true, TestName = "W48_中身と帯の画像が読めれば絵を出す")]
+        [TestCase("ui/missing_liquid.png", "ui/missing_mark.png", false, false, TestName = "W48_中身と帯の画像のファイルが無いときはダミーで覆わず単色に戻す")]
+        [TestCase(HudPresenterTests.LiquidImage, HudPresenterTests.LiquidImage, true, false, TestName = "W48_帯の画像に9スライスの上下の端が無いときは単色に戻す")]
+        public void W48_中身と帯は画像そのものが読めたときだけ出す(string liquidImage, string markImage, bool liquidShown, bool markShown)
+        {
+            // 本番の制作データと本番の ISpriteResolver（ファイルが無ければダミーを作る）で確かめる
+            var production = new GameContent(ReadContent(), "normal").Catalog;
+            var slots = production.Slots.ToDictionary(pair => pair.Key, pair => pair.Value);
+            slots[GameSlotIds.ThermometerLiquid] = WithImage(slots[GameSlotIds.ThermometerLiquid], liquidImage);
+            slots[GameSlotIds.ThermometerMark] = WithImage(slots[GameSlotIds.ThermometerMark], markImage);
+            var catalog = new PresentationCatalog(production.Stage, production.Rules, slots, production.Names,
+                production.UiTexts, production.Lines, production.BugBurnThreshold);
+            using var scope = VContainer.Unity.LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance(catalog);
+                builder.RegisterPresentationServices();
+            });
+            var images = scope.Container.Resolve<ISpriteResolver>();
+            _handler.HudValue.Value = HudPresenterTests.Display(temperature: 50f, band: true, bandMin: 60f, bandMax: 120f);
+            Restart(catalog, images);
+
+            var liquid = Part(Fill + "/Liquid").GetComponent<Image>();
+            var mark = Part(Band + "/Mark").GetComponent<Image>();
+            Assert.That(liquid.enabled, Is.EqualTo(liquidShown), "中身の絵");
+            Assert.That(mark.enabled, Is.EqualTo(markShown), "帯の絵");
+            if (liquidShown) Assert.That(liquid.sprite, Is.SameAs(images.GetSprite(GameSlotIds.ThermometerLiquid)));
+            else Assert.That(liquid.sprite == null, Is.True, "ダミーを入れたままにしない");
+            if (markShown) Assert.That(mark.sprite, Is.SameAs(images.GetSprite(GameSlotIds.ThermometerMark)));
+            else Assert.That(mark.sprite == null, Is.True, "ダミーを入れたままにしない");
+            foreach (var path in new[] { Fill + "/Left", Fill + "/Right" })
+                Assert.That(Part(path).GetComponent<Image>().enabled, Is.EqualTo(!liquidShown), path);
+            Assert.That(Part(Band).GetComponent<Image>().enabled, Is.EqualTo(!markShown), "単色の帯");
+            // どちらで出しても、温度と適温の範囲は読める
+            Assert.That(Corners(Part(Fill))[1].y, Is.EqualTo(_hud.TemperatureMarker.position.y).Within(0.01f));
+            Assert.That(Part(Band).rect.height, Is.Positive);
+        }
+
+        static SlotVisual WithImage(SlotVisual slot, string image) => new SlotVisual(image, slot.Scale, slot.Pivot,
+            slot.Order, slot.Elevation, slot.Shadow, slot.DummyWidthPx, slot.DummyHeightPx);
+
         // ---- 温度計と顔 ----
 
         // 原画の px（左上が原点）。縮尺 s は部品の幅から求める
@@ -227,28 +280,66 @@ namespace Hackathon26Win07.Tests.PlayMode
             var content = new GameContent(ReadContent(), "normal");
             var min = content.Catalog.Rules.ThermometerMinTemp;
             var max = content.Catalog.Rules.ThermometerMaxTemp;
-            var band = Part(Band);
-            var mark = Part(Band + "/Mark");
-            var image = mark.GetComponent<Image>();
+            var image = Part(Band + "/Mark").GetComponent<Image>();
             Assert.That(image.type, Is.EqualTo(Image.Type.Sliced));
-            var scale = mark.rect.width / CanvasWidth;
+            var scale = image.rectTransform.rect.width / CanvasWidth;
             Assert.That(image.pixelsPerUnitMultiplier * scale, Is.EqualTo(1f).Within(0.01f), "上下の線を幅と同じ縮尺で描く");
 
             var measured = 0;
             foreach (var dish in content.GetRules().Dishes.Values)
             foreach (var step in dish.Steps)
             {
-                _hud.ShowTargetBand((step.MinTemperature - min) / (max - min), (step.MaxTemperature - min) / (max - min));
-                Canvas.ForceUpdateCanvases();
                 var label = $"{dish.Id}.{step.Id}";
-                var bandRect = LocalRect(band, (RectTransform)_hud.transform);
-                var markRect = LocalRect(mark, (RectTransform)_hud.transform);
-                Assert.That(markRect.yMax - MarkTop * scale, Is.EqualTo(bandRect.yMax).Within(0.5f), label + " の上の線");
-                Assert.That(markRect.yMin + MarkBottomMargin * scale, Is.EqualTo(bandRect.yMin).Within(0.5f), label + " の下の線");
-                Assert.That(bandRect.height, Is.GreaterThanOrEqualTo(MarkLines * scale), label + " の線がつぶれない高さ");
+                AssertBandEdges((step.MinTemperature - min) / (max - min), (step.MaxTemperature - min) / (max - min), label);
+                Assert.That(image.enabled, Is.True, label + " は線のある絵で出す");
+                Assert.That(Part(Band).rect.height, Is.GreaterThanOrEqualTo(MarkLines * scale), label + " の線がつぶれない高さ");
                 measured++;
             }
             Assert.That(measured, Is.Positive);
+        }
+
+        // 9スライスの上下の端（透明な余白と線）より帯が低いと、Unity は端を縮めて描き、線が範囲からずれる。
+        // そのときは単色の帯（範囲そのものの大きさ）に切り替え、広がれば絵に戻す
+        [TestCase(70f / 250f, 75f / 250f, false, TestName = "W48_狭い適温の帯_0から250の目盛りで70から75は単色で上下端を保つ")]
+        [TestCase(0.3f, 0.3f, false, TestName = "W48_狭い適温の帯_幅0は単色で上下端を保つ")]
+        [TestCase(0.3f, 0.35f, true, TestName = "W48_狭い適温の帯_端が収まる高さなら線のある絵で出す")]
+        public void W48_狭い適温の帯も上下端が範囲に合う(float low, float high, bool markShown)
+        {
+            var mark = Part(Band + "/Mark").GetComponent<Image>();
+            var plain = Part(Band).GetComponent<Image>();
+            AssertBandEdges(low, high, "狭い帯");
+            Assert.That(mark.enabled, Is.EqualTo(markShown), "線のある絵");
+            Assert.That(plain.enabled, Is.EqualTo(!markShown), "単色の帯");
+
+            AssertBandEdges(0.3f, 0.6f, "広げた帯");
+            Assert.That(mark.enabled && !plain.enabled, Is.True, "広がれば絵に戻す");
+        }
+
+        // 見えている帯（絵か単色）の上下端が、0〜1 の範囲を管の目盛りに置いた位置に合うこと
+        void AssertBandEdges(float low, float high, string label)
+        {
+            _hud.ShowTargetBand(low, high);
+            Canvas.ForceUpdateCanvases();
+            var hud = (RectTransform)_hud.transform;
+            var scaleRect = LocalRect(Part("Thermometer/Scale"), hud);
+            var bandRect = LocalRect(Part(Band), hud);
+            Assert.That(bandRect.yMin, Is.EqualTo(scaleRect.yMin + low * scaleRect.height).Within(0.5f), label + " の範囲の下端");
+            Assert.That(bandRect.yMax, Is.EqualTo(scaleRect.yMin + high * scaleRect.height).Within(0.5f), label + " の範囲の上端");
+
+            var mark = Part(Band + "/Mark");
+            var image = mark.GetComponent<Image>();
+            var plain = Part(Band).GetComponent<Image>();
+            Assert.That(image.enabled ^ plain.enabled, Is.True, label + " は絵か単色のどちらか一方で出す");
+            if (!image.enabled) return; // 単色の帯は範囲そのものの大きさ
+
+            // 端を縮めずに描ける高さで、線が範囲の上下端にある
+            var border = image.sprite.border;
+            var unitsPerPixel = 1f / (image.pixelsPerUnit * image.pixelsPerUnitMultiplier);
+            Assert.That(mark.rect.height, Is.GreaterThanOrEqualTo((border.y + border.w) * unitsPerPixel - 0.01f), label + " の9スライスの端が収まる");
+            var scale = mark.rect.width / CanvasWidth;
+            var markRect = LocalRect(mark, hud);
+            Assert.That(markRect.yMax - MarkTop * scale, Is.EqualTo(bandRect.yMax).Within(0.5f), label + " の上の線");
+            Assert.That(markRect.yMin + MarkBottomMargin * scale, Is.EqualTo(bandRect.yMin).Within(0.5f), label + " の下の線");
         }
 
         [Test]

@@ -284,26 +284,47 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active.Any(e => e.SlotId == GameSlotIds.DishBurnt(dish)), Is.False);
         }
 
-        // 料理の絵は鍋と同じ範囲で書き出してある。演出の間に常設の鍋が動いても、もう1つの鍋が見えてはいけない
+        // 料理の絵は鍋と同じ範囲で書き出してある。演出の間に常設の鍋が動いても、もう1つの鍋が見えてはいけない。
+        // スロットごとに別の絵を返す代役で、鍋・完成・焦げのどの絵がどこに入ったかを見分ける
         [Test]
         public void W48_ハンバーグの完成と焦げの演出は鍋を見せず料理だけを残す()
         {
             const string hamburg = "hamburg_steak";
-            foreach (var (gameEvent, slotId) in new (GameEvent, string)[]
+            var sprites = new StubSprites();
+            presenter.Dispose();
+            view = new EffectView(board, content.Catalog, sprites);
+            presenter = new EffectPresenter(source, source, source, view, services);
+            presenter.Initialize();
+            try
             {
-                (new DishCompleted(1, hamburg, Point), GameSlotIds.DishDone(hamburg)),
-                (new DishFailed(2, hamburg, Point, DishFailureReason.Burn), GameSlotIds.DishBurnt(hamburg))
-            })
-            {
-                view.Clear();
-                Publish(gameEvent);
+                var pot = sprites.GetSprite(GameSlotIds.Pot);
+                foreach (var (gameEvent, slotId, other) in new (GameEvent, string, string)[]
+                {
+                    (new DishCompleted(1, hamburg, Point), GameSlotIds.DishDone(hamburg), GameSlotIds.DishBurnt(hamburg)),
+                    (new DishFailed(2, hamburg, Point, DishFailureReason.Burn), GameSlotIds.DishBurnt(hamburg), GameSlotIds.DishDone(hamburg))
+                })
+                {
+                    view.Clear();
+                    Publish(gameEvent);
 
-                var entity = Active.Single();
-                var renderers = entity.GetComponentsInChildren<SpriteRenderer>();
-                Assert.That(entity.SlotId, Is.EqualTo(slotId));
-                Assert.That(renderers.Single(r => r.name == EntityView.ArtName).color.a, Is.EqualTo(0f), slotId + " の鍋の絵");
-                var food = renderers.Single(r => r.name == EntityView.ContentName);
-                Assert.That(food.enabled && food.color.a > 0f, Is.True, slotId + " の料理の絵");
+                    var entity = Active.Single();
+                    var renderers = entity.GetComponentsInChildren<SpriteRenderer>();
+                    Assert.That(entity.SlotId, Is.EqualTo(slotId));
+                    var art = renderers.Single(r => r.name == EntityView.ArtName);
+                    Assert.That(art.color.a, Is.EqualTo(0f), slotId + " の鍋の絵は透明");
+                    var food = renderers.Single(r => r.name == EntityView.ContentName);
+                    Assert.That(food.enabled && food.color.a > 0f, Is.True, slotId + " の料理の絵");
+                    Assert.That(food.sprite, Is.SameAs(sprites.GetSprite(slotId)), slotId + " の料理の絵");
+                    Assert.That(food.sprite, Is.Not.SameAs(pot), slotId + " に鍋の絵を描かない");
+                    Assert.That(food.sprite, Is.Not.SameAs(sprites.GetSprite(other)), slotId + " と " + other + " を取り違えない");
+                }
+            }
+            finally
+            {
+                presenter.Dispose();
+                presenter = null;
+                view.Clear();
+                sprites.Dispose();
             }
         }
 

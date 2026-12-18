@@ -71,6 +71,9 @@ namespace Hackathon26Win07.Game.TypeIII
         [SerializeField] Image reactionImage;
         [SerializeField] TMP_Text reactionQualityText;
 
+        // 帯の絵（9スライス）が使えるか。ShowArtwork で決まり、帯の高さが端より低い間は単色の帯で出す
+        bool _hasMark;
+
         readonly List<StepRowView> _rows = new List<StepRowView>();
         readonly List<StepRowView> _active = new List<StepRowView>();
 
@@ -124,9 +127,10 @@ namespace Hackathon26Win07.Game.TypeIII
             scoreLabelImage.sprite = images.GetSprite(GameSlotIds.LabelScore);
             thermometerImage.sprite = images.GetSprite(GameSlotIds.Thermometer);
             ShowOptional(bracketImage, GameSlotIds.ThermometerBracket, images, slots);
-            var hasLiquid = ShowOptional(liquidImage, GameSlotIds.ThermometerLiquid, images, slots);
+            var hasLiquid = ShowPlacedArt(liquidImage, GameSlotIds.ThermometerLiquid, images, slots, false);
             foreach (var plain in plainFillImages) plain.enabled = !hasLiquid;
-            plainBandImage.enabled = !ShowOptional(targetMarkImage, GameSlotIds.ThermometerMark, images, slots);
+            _hasMark = ShowPlacedArt(targetMarkImage, GameSlotIds.ThermometerMark, images, slots, true);
+            ShowBandArt();
             knob.ShowArtwork(images, slots);
             weakenedIcon.sprite = images.GetSprite(GameSlotIds.Chill);
             speechBubbleImage.sprite = images.GetSprite(GameSlotIds.BalloonWide);
@@ -148,6 +152,58 @@ namespace Hackathon26Win07.Game.TypeIII
             target.enabled = hasImage;
             return hasImage;
         }
+
+        // 中身と帯の絵は、管の中の決まった位置に置く前提で、透明な余白を含めて描いてある。
+        // パスが書いてあってもファイルが無い・読めないと、GetSprite は不透明なダミーの四角を返し、管や適温の範囲を覆う。
+        // そこで、スロットの画像そのもの（帯は9スライスの上下の端も）が取れたときだけ出し、そうでなければ何も出さない。
+        // 呼ぶ側は、出さないときに単色の表示へ戻す（W48）
+        internal static bool ShowPlacedArt(Image target, string slotId, ISpriteResolver images,
+            IReadOnlyDictionary<string, SlotVisual> slots, bool needsVerticalBorder)
+        {
+            if (!ShowOptional(target, slotId, images, slots)) return false;
+            var sprite = target.sprite;
+            var usable = IsImageOf(sprite, slotId, slots[slotId].Image) &&
+                (!needsVerticalBorder || (sprite.border.y > 0f && sprite.border.w > 0f));
+            if (usable) return true;
+            target.sprite = null;
+            target.enabled = false;
+            return false;
+        }
+
+        // Resources から読んだ画像は、ファイル名（拡張子なし）を名前に持つ。
+        // 実行時のダミー（Infrastructure.Content の DummySprite）はスロット ID を名前に持つので、スロット ID と同じ名前は画像と見なさない
+        internal static bool IsImageOf(Sprite sprite, string slotId, string image)
+        {
+            if (sprite == null || string.IsNullOrEmpty(image)) return false;
+            var file = image.Substring(image.LastIndexOf('/') + 1);
+            var dot = file.LastIndexOf('.');
+            var name = (dot > 0 ? file.Substring(0, dot) : file).Normalize();
+            var actual = sprite.name.Normalize();
+            return string.Equals(actual, name, System.StringComparison.Ordinal) &&
+                !string.Equals(actual, slotId, System.StringComparison.Ordinal);
+        }
+
+        // 帯の高さが9スライスの上下の端（透明な余白と線）より低いと、Unity は端を縮めて描き、線が範囲の上下端からずれる。
+        // その間は単色の帯（TargetBand 自身。大きさは範囲そのもの）で出す
+        void ShowBandArt()
+        {
+            var showMark = _hasMark && SlicesFit(targetMarkImage);
+            targetMarkImage.enabled = showMark;
+            plainBandImage.enabled = !showMark;
+        }
+
+        // Image の Sliced と同じ換算（端の px ÷ (pixelsPerUnit × pixelsPerUnitMultiplier)）で、端が縦に収まるかを見る
+        internal static bool SlicesFit(Image image)
+        {
+            var sprite = image.sprite;
+            if (sprite == null) return false;
+            var border = sprite.border;
+            var unitsPerPixel = 1f / (image.pixelsPerUnit * image.pixelsPerUnitMultiplier);
+            return image.rectTransform.rect.height >= (border.y + border.w) * unitsPerPixel - SliceTolerance;
+        }
+
+        // 小数の誤差で、ちょうど収まる高さを「収まらない」としないための幅（UI の単位）
+        const float SliceTolerance = 0.001f;
 
         public void ShowLabels(string timeLeft, string score)
         {
@@ -177,6 +233,7 @@ namespace Hackathon26Win07.Game.TypeIII
             var low = Mathf.Clamp01(Mathf.Min(min01, max01));
             var high = Mathf.Clamp01(Mathf.Max(min01, max01));
             SetVertical(targetBand, low, high);
+            ShowBandArt();
         }
 
         public void HideTargetBand() => targetBand.gameObject.SetActive(false);

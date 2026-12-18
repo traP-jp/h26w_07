@@ -10,6 +10,8 @@ namespace Hackathon26Win07.Tests.PlayMode
     internal sealed class StubSprites : ISpriteResolver, IDisposable
     {
         readonly Dictionary<string, Sprite> _sprites = new Dictionary<string, Sprite>();
+        // Use で借りた絵（Resources のアセットなど）。破棄しない
+        readonly HashSet<string> _borrowed = new HashSet<string>();
 
         public Sprite GetSprite(string slotId)
         {
@@ -20,14 +22,29 @@ namespace Hackathon26Win07.Tests.PlayMode
             return sprite;
         }
 
+        // スロットの画像として、ほかで用意した絵を返す（W48: 中身と帯は、スロットの画像そのものが読めたときだけ出す）
+        public void Use(string slotId, Sprite sprite)
+        {
+            if (sprite == null) throw new ArgumentNullException(nameof(sprite), slotId);
+            if (_sprites.TryGetValue(slotId, out var made) && !_borrowed.Contains(slotId))
+            {
+                Object.Destroy(made.texture);
+                Object.Destroy(made);
+            }
+            _sprites[slotId] = sprite;
+            _borrowed.Add(slotId);
+        }
+
         public void Dispose()
         {
-            foreach (var sprite in _sprites.Values)
+            foreach (var pair in _sprites)
             {
-                Object.Destroy(sprite.texture);
-                Object.Destroy(sprite);
+                if (_borrowed.Contains(pair.Key)) continue;
+                Object.Destroy(pair.Value.texture);
+                Object.Destroy(pair.Value);
             }
             _sprites.Clear();
+            _borrowed.Clear();
         }
     }
 }
