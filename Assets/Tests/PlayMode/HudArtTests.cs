@@ -125,6 +125,17 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
+        public void 高温でも液面の手前に適温帯と現在温度の線が残る()
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(temperature: 180f, band: true, bandMin: 70f, bandMax: 90f);
+            var band = _hud.TargetBand;
+            var marker = _hud.TemperatureMarker;
+            Assert.That(band.GetSiblingIndex(), Is.GreaterThan(Part(Fill).GetSiblingIndex()));
+            Assert.That(marker.GetSiblingIndex(), Is.GreaterThan(band.GetSiblingIndex()));
+            Assert.That(marker.rect.width, Is.GreaterThan(band.rect.width));
+        }
+
+        [Test]
         public void W48_完成の光はバーの枠と同じ絵を使う()
         {
             // 光は色を付けて使うので、色が白の条件とは分けて絵だけを見る
@@ -607,7 +618,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 実行時に出る長めの値。1行なので幅だけを見る
             _hud.ShowLabels(text.Ui[GameUiTextKeys.TimeLeft], text.Ui[GameUiTextKeys.Score]);
             _hud.ShowRemainingTime("10:00");
-            _hud.ShowScore("99999");
+            _hud.ShowScore(99999);
             _hud.ShowTemperature(0f, "-100");
             _hud.ShowSetPower(1f, "100%");
             _hud.ShowFireWeakened(true);
@@ -625,6 +636,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Check(_hud.SetPowerText, "100%", false);
             Check(_hud.EffectivePowerText, "100%", false);
             Check(_hud.DishRemainingText, "999", false);
+            Assert.That(_hud.ReactionQualityText.enabled, Is.False);
             Check(_hud.ReactionQualityText, "100%", false);
 
             Assert.That(problems, Is.Empty);

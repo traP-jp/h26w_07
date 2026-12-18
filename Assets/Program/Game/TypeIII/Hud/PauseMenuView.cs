@@ -64,16 +64,67 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void SetLabels(string resume, string settings, string exit)
         {
-            resumeButton.GetComponentInChildren<TMP_Text>(true).text = resume;
-            settingsButton.GetComponentInChildren<TMP_Text>(true).text = settings;
-            exitButton.GetComponentInChildren<TMP_Text>(true).text = exit;
+            _resumeLabel = resumeButton.GetComponentInChildren<TMP_Text>(true);
+            _settingsLabel = settingsButton.GetComponentInChildren<TMP_Text>(true);
+            _exitLabel = exitButton.GetComponentInChildren<TMP_Text>(true);
+            _resumeLabel.text = resume;
+            _settingsLabel.text = settings;
+            _exitLabel.text = exit;
         }
 
-        public void SetVisible(bool visible) => panel.SetActive(visible);
+        public void SetVisible(bool visible)
+        {
+            if (!visible) ResetLabels();
+            panel.SetActive(visible);
+        }
+
+        // Button 本体と当たり判定は固定する。ホバー・選択・押下は uGUI の SpriteSwap と同じ状態で描く。
+        // 営業の停止中も UI は反応させる。入力や画面遷移をアニメーションの終了で待たせない。
+        TMP_Text _resumeLabel;
+        TMP_Text _settingsLabel;
+        TMP_Text _exitLabel;
+
+        void Update()
+        {
+            if (!panel.activeInHierarchy || _resumeLabel == null) return;
+            float delta = Time.unscaledDeltaTime;
+            AnimateLabel(resumeButton, _resumeLabel, delta);
+            AnimateLabel(settingsButton, _settingsLabel, delta);
+            AnimateLabel(exitButton, _exitLabel, delta);
+        }
+
+        static void AnimateLabel(Button button, TMP_Text label, float delta)
+        {
+            if (!button.IsInteractable()) return;
+            var image = button.image;
+            var shown = image.overrideSprite;
+            var states = button.spriteState;
+            bool changed = shown != null && shown != image.sprite;
+            bool pressed = changed && shown == states.pressedSprite;
+            bool selected = changed && (shown == states.selectedSprite || shown == states.highlightedSprite);
+            float target = pressed ? 0.94f : selected ? 1.08f : 1f;
+            var rect = label.rectTransform;
+            float current = rect.localScale.x;
+            if (current == target) return;
+            float rate = pressed ? 48f : 28f;
+            float next = Mathf.Lerp(current, target, 1f - Mathf.Exp(-rate * delta));
+            rect.localScale = Vector3.one * (Mathf.Abs(next - target) < 0.001f ? target : next);
+        }
+
+        void OnDisable() => ResetLabels();
+
+        void ResetLabels()
+        {
+            if (_resumeLabel == null) return;
+            _resumeLabel.rectTransform.localScale = Vector3.one;
+            _settingsLabel.rectTransform.localScale = Vector3.one;
+            _exitLabel.rectTransform.localScale = Vector3.one;
+        }
 
         // 設定画面を開いている間は、メニューのボタンを押せなくする
         public void SetInteractable(bool interactable)
         {
+            if (!interactable) ResetLabels();
             resumeButton.interactable = interactable;
             settingsButton.interactable = interactable;
             exitButton.interactable = interactable;

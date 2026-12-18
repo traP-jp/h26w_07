@@ -11,6 +11,7 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly Image[] _stars = new Image[2];
         PotFace _expression;
         bool _delivered;
+        bool _completionPlayed;
         float _elapsed;
 
         internal HudFaceMotion(Image frame)
@@ -48,7 +49,10 @@ namespace Hackathon26Win07.Game.TypeIII
             Reset();
             _expression = expression;
             _delivered = delivered;
-            _elapsed = 0f;
+            // 完成後に焦げ警告が割り込んでも、同じ皿の完成ジャンプを繰り返さない。
+            if (expression is PotFace.Normal or PotFace.Burnt) _completionPlayed = false;
+            _elapsed = !delivered && expression == PotFace.Completed && _completionPlayed ? 0.35f : 0f;
+            if (expression == PotFace.Completed) _completionPlayed = true;
         }
 
         internal void Reset()
