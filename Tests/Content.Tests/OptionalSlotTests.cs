@@ -125,24 +125,77 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             }
         }
 
-        [Test]
-        [Category("W37-01")]
-        public void DirectoryReportsMissingSlotsOnlyAsDummies()
+        static void WriteWithoutOptionalSlots(string source, string directory)
         {
-            var read = ContentFiles.ReadFrom(W38Directory);
-            var data = ContentData.Read(read);
+            var data = ContentData.Read(ContentFiles.ReadFrom(source));
             foreach (var id in OptionalIds)
             {
                 var group = GroupOf(data.Visuals, id);
                 Assert.That(group.Remove(id.Substring(id.IndexOf('.') + 1)), Is.True, id);
             }
+            File.WriteAllBytes(Path.Combine(directory, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
+            File.WriteAllBytes(Path.Combine(directory, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
+            File.WriteAllBytes(Path.Combine(directory, ContentFiles.Text), ContentJson.ToBytes(data.Text));
+        }
 
+        // 読み込み時の既定値で保存漏れを隠さないよう、保存後の JSON を直接検査する。
+        static JObject SaveWithoutOptionalSlots(Action<ContentEditing> change)
+        {
+            var directory = Directory.CreateTempSubdirectory("optional-slots-");
+            try
+            {
+                WriteWithoutOptionalSlots(Path.Combine(TestContext.CurrentContext.TestDirectory, "Production"),
+                    directory.FullName);
+
+                var edit = new ContentEditing(directory.FullName);
+                change(edit);
+                edit.Save();
+                return JObject.Parse(File.ReadAllText(Path.Combine(directory.FullName, ContentFiles.Visuals)));
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
+        [Test]
+        public void FixWritesMissingOptionalSlotsWithDefaults()
+        {
+            var saved = SaveWithoutOptionalSlots(edit => edit.Fix());
+            var expected = new JObject
+            {
+                ["image"] = null, ["scale"] = 1, ["pivot"] = new JArray(0.5, 0.5),
+                ["order"] = 0, ["elevation"] = 0, ["shadow"] = false
+            };
+            foreach (var id in OptionalIds)
+            {
+                var slot = saved.SelectToken(SlotCatalog.SlotPath(id));
+                Assert.That(JToken.DeepEquals(slot, expected), Is.True, id + ": " + slot);
+            }
+        }
+
+        [Test]
+        public void AddDishKeepsMissingOptionalSlotsAbsent()
+        {
+            var saved = SaveWithoutOptionalSlots(edit => edit.AddDish(new DishData
+            {
+                Id = "soup", BaseScore = 120, TimeLimitSec = 12,
+                Steps = new[] { new StepData { Id = "boil", Heat = HeatLevel.Mid, RequiredSec = 1.5m } }
+            }, new DishWeightData { Early = 7, Late = 9 }));
+
+            Assert.That(saved["dish"]["soup"], Is.TypeOf<JObject>());
+            foreach (var id in OptionalIds)
+                Assert.That(saved.SelectToken(SlotCatalog.SlotPath(id)), Is.Null, id);
+        }
+
+        [Test]
+        [Category("W37-01")]
+        public void DirectoryReportsMissingSlotsOnlyAsDummies()
+        {
             var directory = Directory.CreateTempSubdirectory("w48-slots-");
             try
             {
-                File.WriteAllBytes(Path.Combine(directory.FullName, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
-                File.WriteAllBytes(Path.Combine(directory.FullName, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
-                File.WriteAllBytes(Path.Combine(directory.FullName, ContentFiles.Text), ContentJson.ToBytes(data.Text));
+                WriteWithoutOptionalSlots(W38Directory, directory.FullName);
 
                 var issues = ContentValidator.ValidateDirectory(directory.FullName);
                 Assert.That(issues.Where(issue => issue.Severity == ContentSeverity.Error), Is.Empty);

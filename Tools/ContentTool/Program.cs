@@ -4,33 +4,74 @@ using System.Linq;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tool
 {
-    // 使い方: dotnet run --project Tools/ContentTool -- validate|format|schema [リポジトリのルート]
+    // 使い方: dotnet run --project Tools/ContentTool -- validate|format|schema|fix|prune|fix-and-prune [リポジトリのルート]
     // validate: エラーがあれば終了コード 1。GitHub Actions の中では、結果を PR の注釈の形で出す。
     // format: 3ファイルを決まった整形（制作データ管理設計書 8.3）で書き直す。読めなければ終了コード 1。
     public static class Program
     {
         public static int Main(string[] args)
         {
-            if (args.Length == 0)
+            if (args.Length == 0 || args.Length > 2)
             {
-                Console.Error.WriteLine("使い方: validate|format|schema [リポジトリのルート]");
+                Console.Error.WriteLine("使い方: validate|format|schema|fix|prune|fix-and-prune [リポジトリのルート]");
                 return 2;
             }
-            switch (args[0])
+            try
+            {
+                return Run(args[0], args.Length > 1 ? args[1] : ".");
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"{args[0]}: {e.Message}");
+                return 1;
+            }
+        }
+
+        static int Run(string command, string root)
+        {
+            switch (command)
             {
                 case "validate":
-                    return Validate(args.Length > 1 ? args[1] : ".");
+                    return Validate(root);
                 case "format":
-                    return Format(args.Length > 1 ? args[1] : ".");
+                    return Format(root);
                 case "schema":
-                    return GenerateSchemas(args.Length > 1 ? args[1] : ".");
+                    return GenerateSchemas(root);
                 case "fix":
                 case "prune":
-                    Console.Error.WriteLine($"{args[0]} は未実装です");
-                    return 2;
+                case "fix-and-prune":
+                    return Edit(command, root);
                 default:
-                    Console.Error.WriteLine($"知らないコマンド: {args[0]}");
+                    Console.Error.WriteLine($"知らないコマンド: {command}");
                     return 2;
+            }
+        }
+
+        static int Edit(string command, string root)
+        {
+            ContentEditing edit = null;
+            try
+            {
+                edit = new ContentEditing(Path.Combine(root, ContentFiles.ResourcesDirectory));
+                if (command == "fix" || command == "fix-and-prune") edit.Fix();
+                if (command == "prune" || command == "fix-and-prune") edit.Prune();
+                var changed = edit.Save();
+                Console.WriteLine($"{command}: " + (changed.Count == 0 ? "変更なし" : string.Join("、", changed)));
+                return 0;
+            }
+            // 案内のための検証に失敗しても、元のエラーをそのまま返す。
+            catch (InvalidDataException e) when (edit != null && command != "fix-and-prune"
+                && edit.CanCompleteRepair(prune: command == "fix"))
+            {
+                Console.Error.WriteLine($"{command}: {e.Message}");
+                Console.Error.WriteLine("不足と余剰が混在しています。ID の変更には使わないでください。" +
+                    "fix-and-prune は余剰を削除し、画像や文言を引き継ぎません。");
+                return 1;
+            }
+            catch (Exception e) when (e is InvalidDataException || e is ArgumentException)
+            {
+                Console.Error.WriteLine($"{command}: {e.Message}");
+                return 1;
             }
         }
 
@@ -68,6 +109,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
             var directory = Path.Combine(root, ContentFiles.ResourcesDirectory);
             try
             {
+                using var writer = ContentFileUpdate.AcquireWriter(directory);
                 var changed = ContentJson.FormatDirectory(directory);
                 foreach (var file in changed)
                     Console.WriteLine($"整形した: {ContentFiles.ResourcesDirectory}/{file}");
