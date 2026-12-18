@@ -93,7 +93,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         public void 感想は右へ広がって二度弾み最後の八Tickで引き込む()
         {
             _hud.HideReaction();
-            _hud.ShowReaction(null, null, null, 60);
+            _hud.ShowReaction(null, null, false, null, 60);
             var rect = (RectTransform)_hud.Reaction.transform;
             float start = rect.anchoredPosition.x;
             _hud.Advance(0.15f);
@@ -104,9 +104,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             _hud.Advance(0.08f);
             Assert.That(rect.localScale.x, Is.GreaterThan(1f));
             _hud.Advance(0.1f);
-            _hud.ShowReaction(null, null, null, 4);
+            _hud.ShowReaction(null, null, false, null, 4);
             Assert.That(rect.localScale.x, Is.EqualTo(0.875f).Within(0.001f));
-            _hud.ShowReaction(null, null, null, 1);
+            _hud.ShowReaction(null, null, false, null, 1);
             Assert.That(rect.localScale.x, Is.LessThan(0.34f));
         }
 
@@ -632,8 +632,10 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
-        public void 非表示中に届いた納品と工程切替は再表示時に再生しない()
+        public void 非表示中に届いた納品と工程切替は再表示時に確定し完成の台詞は出さない()
         {
+            // OnEvent 先頭の isActiveAndEnabled のガードを外すと落ちるのは、完成の台詞（SpeechBubble）の検査だけ。
+            // 得点と行の拡大は、ガードがなくても再表示の OnEnable → SettleMotion が確定させるので、その結果を見ている。
             var score = _hud.ScoreText.transform;
             var clock = _hud.RemainingTimeText.transform;
             var size = score.localScale;
@@ -683,6 +685,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(text.text, Is.EqualTo("100%"));
         }
 
+        [Test]
+        public void 虫の有無は絵の有無ではなく指定で決まり絵が無くても怒り記号の配置を保つ()
+        {
+            _hud.ShowReaction(null, "70%", true, null);
+            var anger = _hud.ReactionImage.rectTransform;
+            Assert.That(anger.rect.width, Is.EqualTo(333f));
+            var bug = _hud.Reaction.GetComponentsInChildren<Image>(true).Single(img => img.name == "MixedBug");
+            Assert.That(bug.enabled, Is.False);
+            _hud.ShowReaction(null, "70%", false, null);
+            Assert.That(anger.rect.width, Is.EqualTo(242f));
+        }
+
         bool StarsVisible() => _hud.GetComponentsInChildren<Image>(true)
             .Any(image => image.name == "Sparkle" && image.isActiveAndEnabled);
 
@@ -718,7 +732,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             balloon.GetWorldCorners(corners);
             foreach (var point in corners)
                 Assert.That(panel.rect.Contains(panel.InverseTransformPoint(point)), Is.True);
-            Assert.That(balloon.anchoredPosition.x, Is.LessThan(previous.x + 24f));
+            // 0.1 秒の時点の想定は起点から約 +14.5（拡大 1.1 倍の戻り分と横揺れ）。起点の取り違えや符号の逆転を両側で押さえる。
+            Assert.That(balloon.anchoredPosition.x, Is.InRange(previous.x + 6f, previous.x + 24f));
             Assert.That(balloon.Find("Balloon").localScale.x, Is.Positive);
             Assert.That(_hud.ReactionQualityText.transform.localScale.x, Is.Positive);
             _hud.Advance(0.2f); // 開始から0.30秒。新旧の枠が両方動いている。

@@ -45,7 +45,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 fire.FlameStage,
                 _catalog.BugBurnThreshold,
                 activeOrder ? Card(pot, order) : null,
-                // 指定口の案内期間。受け取り後に左の矢印を消す処理は BoardUseCase が担う
+                // 指定口の案内期間（食材到着から客の反応まで）。盤面側の矢印の出し分けは BoardUseCase が決める
                 activeOrder && order.Arrived,
                 order.PickupPortIndex,
                 order.DeliveryPortIndex,

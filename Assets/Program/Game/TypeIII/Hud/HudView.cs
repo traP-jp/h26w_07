@@ -604,7 +604,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
         Image _mixedBug;
 
-        public void ShowReaction(Sprite reactionSprite, string qualityText, Sprite mixedBug = null, long ticksLeft = 0)
+        public void ShowReaction(Sprite reactionSprite, string qualityText, bool showBug = false, Sprite bugSprite = null, long ticksLeft = 0)
         {
             if (!reaction.activeSelf) _reactionTime = 0f;
             _reactionExit = ticksLeft > 0 ? Mathf.Clamp01(1f - ticksLeft / 8f) : 0f;
@@ -616,9 +616,9 @@ namespace Hackathon26Win07.Game.TypeIII
             reactionQualityText.text = qualityText ?? string.Empty;
 
             var symbol = reactionImage.rectTransform;
-            symbol.anchoredPosition = mixedBug == null ? new Vector2(155f, -54f) : new Vector2(55f, -7f);
-            symbol.sizeDelta = Vector2.one * (mixedBug == null ? 242f : 333f);
-            if (mixedBug != null && _mixedBug == null)
+            symbol.anchoredPosition = !showBug ? new Vector2(155f, -54f) : new Vector2(55f, -7f);
+            symbol.sizeDelta = Vector2.one * (!showBug ? 242f : 333f);
+            if (showBug && _mixedBug == null)
             {
                 _mixedBug = new GameObject("MixedBug", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
                 _mixedBug.gameObject.layer = reactionQualityText.gameObject.layer;
@@ -633,8 +633,8 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             if (_mixedBug != null)
             {
-                _mixedBug.sprite = mixedBug;
-                _mixedBug.enabled = mixedBug != null;
+                _mixedBug.sprite = bugSprite;
+                _mixedBug.enabled = showBug && bugSprite != null;
             }
         }
 

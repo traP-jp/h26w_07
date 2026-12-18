@@ -153,6 +153,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _view.ShowReaction(_images.GetSprite(_reactions.SlotFor(hud.ReactionId, hud.ReactionQuality)),
                     hud.ReactionQuality.HasValue ? Percent(hud.ReactionQuality.Value) : null,
+                    hud.ShowMixedBug,
                     hud.ShowMixedBug ? _images.GetSprite(GameSlotIds.Bug) : null,
                     hud.ReactionRemainingTicks);
             }
