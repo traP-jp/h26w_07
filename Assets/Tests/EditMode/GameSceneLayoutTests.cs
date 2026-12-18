@@ -364,8 +364,28 @@ namespace Hackathon26Win07.Tests.EditMode
             float width = art.Width * warning.Scale / 100f, height = art.Height * warning.Scale / 100f;
             Assert.That(outline.Max(point => point.x) - outline.Min(point => point.x), Is.EqualTo(width).Within(5).Percent, "幅");
             Assert.That(outline.Max(point => point.y) - outline.Min(point => point.y), Is.EqualTo(height).Within(5).Percent, "高さ");
-            // 同じ寸法の四角でも幅と高さは合うが、予告の楕円の外の四隅で当たってしまう
-            Assert.That(shape.Type, Is.EqualTo(HitShapeType.Ellipse), "形の種類");
+            // 奥行きいっぱいの帯（core.falling.fullDepth）は四角。予告の絵は帯を作画の基準位置で投影した台形で、接地点が足元に来る
+            Assert.That(shape.Type, Is.EqualTo(HitShapeType.Box), "形の種類");
+            float minX = outline.Min(point => point.x), minY = outline.Min(point => point.y);
+            float outlineWidth = outline.Max(point => point.x) - minX, outlineHeight = outline.Max(point => point.y) - minY;
+            Assert.That((foot.x - minX) / outlineWidth, Is.EqualTo(warning.Pivot.X).Within(0.01f), "接地点の左右");
+            Assert.That((foot.y - minY) / outlineHeight, Is.EqualTo(warning.Pivot.Y).Within(0.01f), "接地点の上下");
+        }
+
+        // 落ちる地点の奥行きは調理台の中央にそろうので、帯の奥行きが調理台と同じなら、奥にいても手前にいても当たる（仕様書 10.2）
+        [Test]
+        public void W35_奥行きいっぱいの帯は判定が調理台の奥行きを覆う()
+        {
+            var data = ContentData.Read(file =>
+                Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes);
+            var rules = new GameContent(data, "normal").GetRules();
+            var shape = Only<StageLayout>().ToShapeSet().Falling;
+
+            Assert.That(rules.FallingFullDepth, Is.True, "試遊の値");
+            Assert.That(shape.Type, Is.EqualTo(HitShapeType.Box), "形の種類");
+            Assert.That(shape.Offset, Is.EqualTo(new Vec2(0, 0)), "ずれ");
+            Assert.That(shape.Size.Z, Is.EqualTo(rules.BoardDepth), "奥行き");
+            Assert.That(shape.Size.X, Is.EqualTo(2f).Within(0.001f), "幅");
         }
 
         // この位置は Core に渡らないが、Edit モードで判定の輪郭を見る場所になる（content-editor.md 11.4）
