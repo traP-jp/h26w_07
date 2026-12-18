@@ -312,8 +312,14 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             Publish(new DishCompleted(4, dish, Point));
             Publish(new DeliverySucceeded(4, 200, 1f));
-            Assert.That(Active.Length, Is.EqualTo(2));
-            Assert.That(Active.Count(e => e.SlotId == GameSlotIds.DishDone(dish)), Is.EqualTo(1));
+
+            var effects = Active;
+            var done = GameSlotIds.DishDone(dish);
+            Assert.That(effects.Select(e => e.SlotId), Is.EquivalentTo(new[] { done, GameSlotIds.PotHappy }));
+            // 納品後の盤面の鍋 (5, 3) ではなく、完成事象の地点 (3, 2) に料理が残る。
+            var completed = effects.Single(e => e.SlotId == done);
+            var expected = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(Point.X, Point.Z));
+            Assert.That((Vector2)completed.transform.position, Is.EqualTo(expected));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
         }
     }
