@@ -248,15 +248,25 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void ShowRemainingTime(string text) => remainingTimeText.text = text;
 
-        public void ShowScore(string text) => scoreText.text = text;
-
+        int _scoreTarget;
+        int _scoreStart;
         float _scoreTime;
         Vector3 _scoreScale;
 
-        internal void PulseScore()
+        // World の合計が先に届き、同じ Tick の納品通知で今回の加点分だけを数え上げる。
+        public void ShowScore(int value)
+        {
+            if (_scoreTime > 0f && value == _scoreTarget) return;
+            StopScorePulse();
+            _scoreTarget = value;
+            scoreText.text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        internal void PulseScore(int added)
         {
             if (_scoreTime <= 0f) _scoreScale = scoreText.transform.localScale;
-            _scoreTime = 0.35f;
+            _scoreStart = Mathf.Max(0, _scoreTarget - added);
+            _scoreTime = 0.26f;
             AdvanceScore(0f);
         }
 
@@ -264,8 +274,13 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             if (_scoreTime <= 0f) return;
             _scoreTime = Mathf.Max(0f, _scoreTime - delta);
-            float t = _scoreTime / 0.35f;
-            scoreText.transform.localScale = _scoreScale * (1f + 0.22f * t * t);
+            float elapsed = 0.26f - _scoreTime;
+            float u = Mathf.Clamp01(1f - elapsed / 0.156f);
+            int value = _scoreTarget - Mathf.RoundToInt((_scoreTarget - _scoreStart) * u * u);
+            scoreText.text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            float t = elapsed / 0.26f;
+            float punch = 0.2f * (1f - t) * (1f - t) * Mathf.Cos(4f * Mathf.PI * t);
+            scoreText.transform.localScale = _scoreScale * (1f + punch);
         }
 
         internal void StopScorePulse() => AdvanceScore(_scoreTime);
@@ -368,7 +383,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _faceMotion.Advance(delta);
             knob.AdvanceFlame(delta);
             if (_clockTime < 0.5f) AdvanceClock(delta);
-            if (reaction.activeSelf && _reactionTime < 0.3f)
+            if (reaction.activeSelf && _reactionTime < ReactionEnter)
             {
                 _reactionTime += delta;
                 PositionReaction();
@@ -496,14 +511,27 @@ namespace Hackathon26Win07.Game.TypeIII
         }
 
         // 右上の客欄の左端から広げる。左右反転は吹き出しの背景だけに適用する。
+        const float ReactionEnter = 0.42f;
+        float _reactionExit;
+
         void PositionReaction()
         {
             var rect = (RectTransform)reaction.transform;
-            float t = Mathf.Clamp01(_reactionTime / 0.3f);
-            float u = t - 1f;
-            float scale = 1.28f + 1.20f * u * u * (2.1f * u + 1.1f);
+            float t = Mathf.Clamp01(_reactionTime / ReactionEnter);
+            // 左端を起点に右へ伸ばす。OutBack の山に小さな跳ね返りをもう一つつなぐ。
+            float u = Mathf.Clamp01(t / 0.56f) - 1f;
+            float scale = 1f + u * u * (3.1f * u + 2.1f);
+            if (t > 0.56f)
+            {
+                float bounce = (t - 0.56f) / 0.44f;
+                scale = 1f - 0.09f * Mathf.Sin(2f * Mathf.PI * bounce) * (1f - bounce * bounce);
+            }
+            float shake = 11f * Mathf.Sin(10f * Mathf.PI * t) * (1f - t);
+            // 残り8 Tick で左の起点へ加速して引き込む。次の注文を待たせない。
+            scale *= 1f - _reactionExit * _reactionExit * _reactionExit;
             rect.localScale = Vector3.one * scale;
-            rect.anchoredPosition = _reactionOrigin + Vector2.up * (rect.rect.center.y * (1f - scale));
+            rect.anchoredPosition = _reactionOrigin + new Vector2(shake - 64f * (1f - scale),
+                rect.rect.center.y * (1f - scale));
         }
 
         void StopTransientMotion()
@@ -527,9 +555,9 @@ namespace Hackathon26Win07.Game.TypeIII
         internal void SettleMotion()
         {
             if (_faceMotion == null) return;
-            _faceMotion.Reset();
+            StopTransientMotion();
             if (!reaction.activeSelf) return;
-            _reactionTime = 0.3f;
+            _reactionTime = ReactionEnter;
             PositionReaction();
             if (card.activeSelf) return;
             StartCardChange(EnterDuration);
@@ -574,17 +602,40 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public IReadOnlyList<StepRowView> ActiveRows() => _active;
 
-        public void ShowReaction(Sprite reactionSprite, string qualityText)
+        Image _mixedBug;
+
+        public void ShowReaction(Sprite reactionSprite, string qualityText, Sprite mixedBug = null, long ticksLeft = 0)
         {
-            if (!reaction.activeSelf)
-            {
-                _reactionTime = 0f;
-                PositionReaction();
-            }
+            if (!reaction.activeSelf) _reactionTime = 0f;
+            _reactionExit = ticksLeft > 0 ? Mathf.Clamp01(1f - ticksLeft / 8f) : 0f;
+            PositionReaction();
             reaction.SetActive(true);
             reactionImage.sprite = reactionSprite;
+            reactionQualityText.enabled = false;
             reactionQualityText.gameObject.SetActive(qualityText != null);
             reactionQualityText.text = qualityText ?? string.Empty;
+
+            var symbol = reactionImage.rectTransform;
+            symbol.anchoredPosition = mixedBug == null ? new Vector2(155f, -54f) : new Vector2(55f, -7f);
+            symbol.sizeDelta = Vector2.one * (mixedBug == null ? 242f : 333f);
+            if (mixedBug != null && _mixedBug == null)
+            {
+                _mixedBug = new GameObject("MixedBug", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                _mixedBug.gameObject.layer = reactionQualityText.gameObject.layer;
+                _mixedBug.preserveAspect = true;
+                _mixedBug.raycastTarget = false;
+                var icon = _mixedBug.rectTransform;
+                icon.SetParent(reaction.transform, false);
+                icon.anchorMin = icon.anchorMax = new Vector2(0f, 1f);
+                icon.pivot = new Vector2(0.5f, 0.5f);
+                icon.anchoredPosition = new Vector2(384f, -228f);
+                icon.sizeDelta = Vector2.one * 146f;
+            }
+            if (_mixedBug != null)
+            {
+                _mixedBug.sprite = mixedBug;
+                _mixedBug.enabled = mixedBug != null;
+            }
         }
 
         public void HideReaction()
