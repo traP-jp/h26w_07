@@ -164,7 +164,9 @@ namespace Hackathon26Win07.EditorTools
         {
             if (Event.current.type != EventType.Repaint || Suspended) return;
             // Inspector でスロット ID や口の数を変えても、階層の変更は通知されないことがある。
-            // 一度も読めていないあいだは、Refresh しても表示できず予約を繰り返すので、調べない
+            // 一度も読めていないあいだは、Refresh しても表示できず予約を繰り返すので、調べない。
+            // catalog を読むと EditorContent が編集中の内容を読むので、読める制作データがあれば、
+            // View も StageLayout も無いシーンでも最初の Repaint から調べる（判定輪郭と同じ値を使うため）
             if (catalog != null && IsStale()) Schedule();
             if (UpdatePlacements()) sceneView.Repaint();
         }

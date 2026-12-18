@@ -157,6 +157,35 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(current, Is.SameAs(good));
         }
 
+        // テスト用フォルダの切り替えと戻しでは Changed が来ない。ContentStore.Current の参照が変わったことで読み直す
+        [Test, Description("W40-01")]
+        public void SwitchingTheContentFolderReadsTheNewProjectionWithoutChanged()
+        {
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(13.6f, 3.6f)));
+
+            var other = Path.Combine(Path.GetTempPath(), "W40_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(other);
+            try
+            {
+                foreach (var file in ContentFiles.All)
+                    File.Copy(Path.Combine(Fixture, file), Path.Combine(other, file));
+                var otherVisuals = Path.Combine(other, ContentFiles.Visuals);
+                var moved = Regex.Replace(File.ReadAllText(otherVisuals),
+                    "\"backRight\": \\[[^\\]]*\\]", "\"backRight\": [14, 3.2]");
+                Assert.That(moved, Does.Contain("\"backRight\": [14, 3.2]"));
+                File.WriteAllText(otherVisuals, moved);
+
+                using (ContentStore.UseDirectoryForTests(other))
+                    Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(14f, 3.2f)));
+
+                Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(13.6f, 3.6f)));
+            }
+            finally
+            {
+                Directory.Delete(other, true);
+            }
+        }
+
         [Test, Description("W40-01")]
         public void UnreadableBeforeAnyValidReadUsesTheD09Fallback()
         {
