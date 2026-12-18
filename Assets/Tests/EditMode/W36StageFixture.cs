@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
-    // W36 の検証例だけを生成する。#196 統合後は、開いた本番 Scene をそのまま Inspect に渡せる。
+    // Scene を閉じた後も、読み取った Core の値だけを各試行で共有する。
     internal sealed class W36StageFixture
     {
         public GameRules Rules { get; }
@@ -28,7 +28,13 @@ namespace Hackathon26Win07.Tests.EditMode
             Shapes = shapes;
         }
 
-        static GameRules ReadRules()
+        public static GameRules ReadRules()
+        {
+            var data = ContentData.Read(ContentFiles.ReadFrom(ContentFiles.ResourcesDirectory));
+            return new GameContent(data, "normal").GetRules();
+        }
+
+        static GameRules ReadSampleRules()
         {
             var production = ContentFiles.ReadFrom(ContentFiles.ResourcesDirectory);
             var sample = ContentFiles.ReadFrom("Assets/Tests/Editor/Resources/W38");
@@ -41,23 +47,22 @@ namespace Hackathon26Win07.Tests.EditMode
             return rules;
         }
 
-        static StageLayout FindLayout(Scene scene)
+        internal static StageLayout FindLayout(Scene scene)
         {
             var layouts = scene.GetRootGameObjects().SelectMany(o => o.GetComponentsInChildren<StageLayout>(true)).ToArray();
             Assert.That(layouts.Length, Is.EqualTo(1), scene.path);
             return layouts[0];
         }
 
-        static HitShapeAuthoring Reference(SerializedObject layout, string field)
+        internal static HitShapeAuthoring Reference(SerializedObject layout, string field)
         {
             var item = layout.FindProperty(field).objectReferenceValue as HitShapeAuthoring;
             if (item == null) throw new InvalidOperationException($"{field} の参照が未設定");
             return item;
         }
 
-        public static W36StageFixture Inspect(Scene scene)
+        public static W36StageFixture Inspect(Scene scene, GameRules rules)
         {
-            var rules = ReadRules();
             var layout = FindLayout(scene);
             var rule = layout.ToRule();
             var board = new Vector2(rules.BoardWidth, rules.BoardDepth);
@@ -174,7 +179,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
                 if (!single) Assert.That(EditorSceneManager.CloseScene(scene, true), Is.True);
                 scene = EditorSceneManager.OpenScene(path, single ? OpenSceneMode.Single : OpenSceneMode.Additive);
-                var reloaded = Inspect(scene);
+                var reloaded = Inspect(scene, ReadSampleRules());
                 Assert.That(reloaded.Layout.MovableArea, Is.EqualTo(before.MovableArea));
                 Assert.That(reloaded.Layout.Ports, Is.EqualTo(before.Ports));
                 foreach (var pair in before.Spawns)
@@ -232,16 +237,23 @@ namespace Hackathon26Win07.Tests.EditMode
             return LoadPrefab(path);
         }
 
-        static HitShapeAuthoring LoadPrefab(string path) =>
+        internal static HitShapeAuthoring LoadPrefab(string path) =>
             AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponent<HitShapeAuthoring>();
 
-        static float HalfWidth(HitShape shape) =>
-            shape.Type == HitShapeType.Circle ? shape.Radius : shape.Size.X / 2;
+        public static double HalfExtent(HitShape shape, bool alongZ) =>
+            shape.Type == HitShapeType.Circle ? shape.Radius : (alongZ ? shape.Size.Z : shape.Size.X) / 2d;
 
         // 2つの中心の Z をそろえ、相手の左右どちらかに接する足元を求める。
         public static Vec2 Beside(Vec2 position, HitShape other, HitShape moving, int side, float gap = 0) =>
-            new Vec2(position.X + (other.Offset.X - moving.Offset.X) + side * (HalfWidth(other) + HalfWidth(moving) + gap),
-                position.Z + (other.Offset.Z - moving.Offset.Z));
+            AtContact(position, other, moving, side, gap, alongZ: false);
+
+        public static Vec2 AtContact(Vec2 position, HitShape other, HitShape moving, int side, float gap, bool alongZ)
+        {
+            double x = (double)position.X + other.Offset.X - moving.Offset.X;
+            double z = (double)position.Z + other.Offset.Z - moving.Offset.Z;
+            double distance = side * (HalfExtent(other, alongZ) + HalfExtent(moving, alongZ) + gap);
+            return alongZ ? new Vec2((float)x, (float)(z + distance)) : new Vec2((float)(x + distance), (float)z);
+        }
 
         public Vec2 AtPort(int index, float gap = 0) =>
             Beside(Layout.Ports[index], Shapes.Port, Shapes.Pot, index < 3 ? 1 : -1, gap);
@@ -254,10 +266,14 @@ namespace Hackathon26Win07.Tests.EditMode
         readonly int seed;
         readonly GameSimulation game;
         readonly Action<InputFrame, TransitionResult> recordStep;
+        TransitionResult lastStep;
+        public string Contact { get; set; }
         public WorldState State => game.Current;
         public long Tick => State.Statistics.PlayedTicks;
         public string Context => $"Seed={seed}, Tick={Tick}, 口={State.Order.PickupPortIndex}→{State.Order.DeliveryPortIndex}, " +
-            $"鍋={Point(State.Pot.Position)}, 火={Point(State.Fire.Position)}";
+            $"鍋={Point(State.Pot.Position)}, 火={Point(State.Fire.Position)}" +
+            (Contact == null ? "" : $", {Contact}") +
+            (lastStep == null ? "" : $", 事象={string.Join(", ", lastStep.Events.Select(e => e.GetType().Name))}");
 
         public W36Trial(W36StageFixture stage, int seed, Action<InputFrame, TransitionResult> recordStep = null)
         {
@@ -275,6 +291,7 @@ namespace Hackathon26Win07.Tests.EditMode
             long next = Tick + 1;
             var frame = new InputFrame(new PotInput(pot, interact), new FireInput(fire, power, 0));
             var result = game.Step(frame);
+            lastStep = result;
             recordStep?.Invoke(frame, result);
             if (Tick != next) Assert.Fail($"営業が進まない。{Context}");
             CheckPosition(State.Pot.Position);
