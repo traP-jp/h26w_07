@@ -4,12 +4,8 @@ using Hackathon26Win07.Game.Core;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
-    // 試遊用。完成直後の見せ場を残し、料理と工程バーの煙を同じ進捗で出す。
-    internal static class DishProgressDisplay
-    {
-        internal const float SmokeStart = 1.15f;
-    }
-
+    // メニューカードの料理の状態。最終工程の 100% 到達で完成、加熱しすぎの境目（balance.json の
+    // presentation.overheatDisplayPct、既定は 100%）を超えたら加熱しすぎ（仕様書 12.2）。
     public enum DishCookState { Cooking, Completed, Overheated }
 
     // 鍋側キャラの表情の状態。焦げ警告（慌てる）→完成（喜ぶ）→通常 の優先順で1つに決める（#123）。

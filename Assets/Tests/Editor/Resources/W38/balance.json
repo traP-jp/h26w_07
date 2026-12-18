@@ -92,6 +92,7 @@
       "goodPct": 70
     },
     "nearBurnSmokePct": 80,
+    "overheatDisplayPct": 100,
     "chill": {
       "flameScalePct": 50,
       "flameTint": "#AADDFF"

@@ -162,6 +162,17 @@ namespace Hackathon26Win07.Infrastructure.Content
             }
         }
 
+        // 加熱しすぎの表示は完成（100%）より後で、焦げの限界より前に始める。
+        // 限界以上にすると、煙も振動も出ないまま失敗する。
+        internal static void ValidateOverheatDisplay(PresentationData presentation, CoreData core)
+        {
+            float pct = presentation.OverheatDisplayPct;
+            // 百分率どうしを decimal で比べる。float のままだと、限界のすぐ下の値が丸めで同じになる。
+            if (!(pct >= 100 && pct <= 1000) || (decimal)pct >= core.Overcook.LimitPct)
+                throw ContentIssue.Invalid("presentation.overheatDisplayPct",
+                    "balance.json: presentation.overheatDisplayPct は 100 以上、core.overcook.limitPct より小さくしてください");
+        }
+
         static void CheckRange(HeatRangeData range, string level)
         {
             Require(range.MinTemp >= -50 && range.MaxTemp <= 1000 && range.MinTemp < range.MaxTemp,

@@ -227,6 +227,10 @@ namespace Hackathon26Win07.Infrastructure.Content
         public ReactionTiersData ReactionTiers { get; set; }
         [Description("煙を出す焦げの割合（%）")]
         public float NearBurnSmokePct { get; set; }
+        // 省略できる。省略時は 100（仕様書どおり、完成の 100% を超えたら表示）。焦げの限界（overcook.limitPct）より小さくする。
+        [Description("加熱しすぎの表示（煙・振動）を始める料理全体の進捗（%）。完成が100")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public float OverheatDisplayPct { get; set; } = 100;
         public ChillData Chill { get; set; }
         public FallingData Falling { get; set; }
     }

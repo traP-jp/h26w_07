@@ -586,6 +586,12 @@
           "maximum": 3.4028234663852886E+38,
           "description": "煙を出す焦げの割合（%）"
         },
+        "overheatDisplayPct": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "加熱しすぎの表示（煙・振動）を始める料理全体の進捗（%）。完成が100"
+        },
         "chill": {
           "$ref": "#/definitions/ChillData"
         },

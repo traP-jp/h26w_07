@@ -23,6 +23,7 @@ namespace Hackathon26Win07.Tests.EditMode
         static readonly Vec2 FireAt = new Vec2(7, 3);
 
         const float NearBurnSmokeThreshold = 0.8f;
+        const float OverheatDisplayThreshold = 1.15f;
         const float WarningOpacity = 0.5f;
         const float DropSeconds = 0.5f;
         const float DropElevation = 3f;
@@ -161,9 +162,10 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [TestCase(0.5f, 0.2f, false, TestName = "W13_05_通常では煙を出さない")]
-        [TestCase(1.149f, 0.2f, false)]
-        [TestCase(1.15f, 0.2f, true)]
-        [TestCase(1.05f, 0.85f, true)]
+        [TestCase(1.149f, 0.2f, false, TestName = "W13_05_加熱しすぎの境目の直前では煙を出さない")]
+        [TestCase(OverheatDisplayThreshold, 0.2f, false, TestName = "W13_05_加熱しすぎの境目ちょうどでは煙を出さない")]
+        [TestCase(1.151f, 0.2f, true, TestName = "W13_05_加熱しすぎの境目を超えたら煙を出す")]
+        [TestCase(1.05f, 0.85f, true, TestName = "W13_05_焦げ間近なら加熱しすぎの境目の手前でも煙を出す")]
         [TestCase(1.2f, 0.2f, true, TestName = "W13_05_加熱しすぎでは料理に煙を出す")]
         [TestCase(0.5f, 0.85f, true, TestName = "W13_05_焦げ間近では料理に煙を出す")]
         [TestCase(0.5f, NearBurnSmokeThreshold, false, TestName = "W13_05_焦げの割合がしきい値ちょうどでは煙を出さない")]
@@ -173,6 +175,20 @@ namespace Hackathon26Win07.Tests.EditMode
             using var handler = CreateHandler();
 
             _output.Publish(World(order: Order("fried_rice", progress, 1, 3, burnRatio: burnRatio), potHasOrder: true));
+
+            Assert.That(Board(handler).Dish?.OverlaySlotId, Is.EqualTo(smoking ? "effect.smoke" : null));
+        }
+
+        // 境目を指定しない契約（既定の 100%）では、仕様書どおり 100% を超えたら煙を出す
+        [TestCase(1f, false, TestName = "W13_05_既定ではちょうど100パーセントで煙を出さない")]
+        [TestCase(1.001f, true, TestName = "W13_05_既定では100パーセントを超えたら煙を出す")]
+        public void W13_05_境目を指定しない契約では100パーセントを超えたら煙を出す(float progress, bool smoking)
+        {
+            var catalog = Catalog(new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF",
+                WarningOpacity, DropSeconds, DropElevation));
+            using var handler = new BoardHandler(_output, new BoardUseCase(Layout(), catalog));
+
+            _output.Publish(World(order: Order("fried_rice", progress, 1, 3, burnRatio: 0.2f), potHasOrder: true));
 
             Assert.That(Board(handler).Dish?.OverlaySlotId, Is.EqualTo(smoking ? "effect.smoke" : null));
         }
@@ -278,13 +294,16 @@ namespace Hackathon26Win07.Tests.EditMode
                 Ports);
         }
 
-        static PresentationCatalog Catalog()
+        static PresentationCatalog Catalog() => Catalog(
+            new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF", WarningOpacity,
+                DropSeconds, DropElevation, 0, 0, OverheatDisplayThreshold));
+
+        static PresentationCatalog Catalog(PresentationRules presentation)
         {
             return new PresentationCatalog(
                 new StageVisualRule(new GameRules(1, "none", 12, 6), new Vector2F(-6, -3), new Vector2F(6, -3),
                     new Vector2F(4, 2), new Vector2F(-4, 2), new Vec2(6, 3), 0.35f, 3),
-                new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF", WarningOpacity,
-                    DropSeconds, DropElevation),
+                presentation,
                 new Dictionary<string, SlotVisual>(),
                 new Dictionary<string, string>(),
                 new Dictionary<string, string>(),
