@@ -215,6 +215,20 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(potShadow.bounds.size.x, Is.EqualTo(expectedWidth).Within(0.02f));
         }
 
+        [Test]
+        public void 判定の輪郭を持つスロットでも_影を落とさないスロットには影を描かない()
+        {
+            // 落下する氷は shadow=false だが、判定の輪郭（_shapes.Falling）は null ではない。
+            // 影を落とすかはスロットの shadow で決まり、輪郭の有無だけでは決まらない
+            var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.Warning);
+            var falling = new BoardItem(new Vec2(3, 3), GameSlotIds.Ice, elevation: 1.5f);
+
+            _board.Value = Display(hazards: new[] { new HazardDisplay(9, HazardKinds.Ice, warning, falling) });
+
+            Assert.That(Shadow(View("pot")).enabled, Is.True, "影を落とすスロット（鍋）には影を描く");
+            Assert.That(Shadow(View("hazard.9.falling")).enabled, Is.False, "影を落とさないスロット（氷）には、判定の輪郭があっても影を描かない");
+        }
+
         [UnityTest]
         public IEnumerator 判定の輪郭が地平線を越えるか地平線の近くまではみ出す位置では影を消し_戻ると再び描く()
         {
