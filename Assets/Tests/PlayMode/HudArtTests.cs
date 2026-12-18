@@ -206,11 +206,17 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         // パスは書いてあるのにファイルが無いと、本番の GetSprite は不透明なダミーの四角を返す。
         // 中身と帯の絵は透明な余白を含む大きな枠に置くので、ダミーを出すと管や適温の範囲を覆う。単色の表示に戻す
+        // 単色に戻すときは、スロット ID とパスを警告に出し、画像が足りないことに気付けるようにする
         [TestCase(HudPresenterTests.LiquidImage, HudPresenterTests.MarkImage, true, true, TestName = "W48_中身と帯の画像が読めれば絵を出す")]
+        [TestCase("ui/UI_Thermometer_Liquid.png", "ui/UI_Thermometer_Mark.png", true, true, TestName = "W48_中身と帯の画像は大文字小文字が違っても読めれば絵を出す")]
         [TestCase("ui/missing_liquid.png", "ui/missing_mark.png", false, false, TestName = "W48_中身と帯の画像のファイルが無いときはダミーで覆わず単色に戻す")]
         [TestCase(HudPresenterTests.LiquidImage, HudPresenterTests.LiquidImage, true, false, TestName = "W48_帯の画像に9スライスの上下の端が無いときは単色に戻す")]
         public void W48_中身と帯は画像そのものが読めたときだけ出す(string liquidImage, string markImage, bool liquidShown, bool markShown)
         {
+            if (!liquidShown) ExpectFallbackWarning(GameSlotIds.ThermometerLiquid, liquidImage, "ファイル名と合いません");
+            if (!markShown)
+                ExpectFallbackWarning(GameSlotIds.ThermometerMark, markImage, liquidShown ? "9スライス" : "ファイル名と合いません");
+
             // 本番の制作データと本番の ISpriteResolver（ファイルが無ければダミーを作る）で確かめる
             var production = new GameContent(ReadContent(), "normal").Catalog;
             var slots = production.Slots.ToDictionary(pair => pair.Key, pair => pair.Value);
@@ -241,7 +247,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             // どちらで出しても、温度と適温の範囲は読める
             Assert.That(Corners(Part(Fill))[1].y, Is.EqualTo(_hud.TemperatureMarker.position.y).Within(0.01f));
             Assert.That(Part(Band).rect.height, Is.Positive);
+            LogAssert.NoUnexpectedReceived();
         }
+
+        static void ExpectFallbackWarning(string slotId, string image, string reason) => LogAssert.Expect(LogType.Warning,
+            new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(slotId) + ".*" +
+                System.Text.RegularExpressions.Regex.Escape(image) + ".*単色.*" + reason));
 
         static SlotVisual WithImage(SlotVisual slot, string image) => new SlotVisual(image, slot.Scale, slot.Pivot,
             slot.Order, slot.Elevation, slot.Shadow, slot.DummyWidthPx, slot.DummyHeightPx);
@@ -313,6 +324,28 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             AssertBandEdges(0.3f, 0.6f, "広げた帯");
             Assert.That(mark.enabled && !plain.enabled, Is.True, "広がれば絵に戻す");
+        }
+
+        // 境目は、9スライスの上下の端（端の px ÷ (pixelsPerUnit × pixelsPerUnitMultiplier)）が Mark に収まる帯の高さ。
+        // Mark は帯より、上下の透明な余白の分（sizeDelta.y）だけ高い。境目のすぐ下は単色、すぐ上は線のある絵で出す
+        [TestCase(-0.5f, false, TestName = "W48_狭い適温の帯_端が収まる境目のすぐ下は単色で出す")]
+        [TestCase(0.5f, true, TestName = "W48_狭い適温の帯_端が収まる境目のすぐ上は線のある絵で出す")]
+        public void W48_狭い適温の帯は端が収まる境目で絵に切り替わる(float offset, bool markShown)
+        {
+            var mark = Part(Band + "/Mark");
+            var image = mark.GetComponent<Image>();
+            var plain = Part(Band).GetComponent<Image>();
+            var border = image.sprite.border;
+            var threshold = (border.y + border.w) / (image.pixelsPerUnit * image.pixelsPerUnitMultiplier) - mark.sizeDelta.y;
+            // (820 + 213) ÷ 1.3812 − 727.6
+            Assert.That(threshold, Is.EqualTo(20.3f).Within(0.1f), "境目の帯の高さ");
+
+            const float low = 0.3f;
+            var high = low + (threshold + offset) / Part("Thermometer/Scale").rect.height;
+            AssertBandEdges(low, high, "境目の近くの帯");
+            Assert.That(Part(Band).rect.height, Is.EqualTo(threshold + offset).Within(0.01f), "帯の高さ");
+            Assert.That(image.enabled, Is.EqualTo(markShown), "線のある絵");
+            Assert.That(plain.enabled, Is.EqualTo(!markShown), "単色の帯");
         }
 
         // 見えている帯（絵か単色）の上下端が、0〜1 の範囲を管の目盛りに置いた位置に合うこと

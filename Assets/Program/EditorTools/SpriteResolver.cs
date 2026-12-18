@@ -12,6 +12,7 @@ namespace Hackathon26Win07.EditorTools
     // Edit モードのプレビュー用の ISpriteResolver（制作データ管理設計書 9章・16章）。実行時は Infrastructure.Content の PresentationService が担う。
     // スロットの画像を art/ から引き、未割り当てかファイルが無ければ、実行時と同じダミー（DummySprite）を作る。
     // 実行時と違い、編集のたびに Catalog が差し替わる。画像は毎回引き直し、作ったダミーだけを Dispose まで使い回す
+    // ダミーの名前はスロット ID のままにし、画像のファイル名にしない（HUD の温度計の中身と帯は、名前がファイル名と同じかで本物の画像かを見分ける。HudView.IsImageOf）
     sealed class SpriteResolver : ISpriteResolver, IDisposable
     {
         readonly Dictionary<string, Sprite> dummies = new Dictionary<string, Sprite>(StringComparer.Ordinal);

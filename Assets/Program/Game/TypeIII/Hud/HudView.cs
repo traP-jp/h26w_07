@@ -156,22 +156,31 @@ namespace Hackathon26Win07.Game.TypeIII
         // 中身と帯の絵は、管の中の決まった位置に置く前提で、透明な余白を含めて描いてある。
         // パスが書いてあってもファイルが無い・読めないと、GetSprite は不透明なダミーの四角を返し、管や適温の範囲を覆う。
         // そこで、スロットの画像そのもの（帯は9スライスの上下の端も）が取れたときだけ出し、そうでなければ何も出さない。
-        // 呼ぶ側は、出さないときに単色の表示へ戻す（W48）
+        // 呼ぶ側は、出さないときに単色の表示へ戻す（W48）。ダミーと違って画面では欠けが分からないので、警告に出す
         internal static bool ShowPlacedArt(Image target, string slotId, ISpriteResolver images,
             IReadOnlyDictionary<string, SlotVisual> slots, bool needsVerticalBorder)
         {
             if (!ShowOptional(target, slotId, images, slots)) return false;
             var sprite = target.sprite;
-            var usable = IsImageOf(sprite, slotId, slots[slotId].Image) &&
-                (!needsVerticalBorder || (sprite.border.y > 0f && sprite.border.w > 0f));
-            if (usable) return true;
+            var image = slots[slotId].Image;
+            string reason = null;
+            if (!IsImageOf(sprite, slotId, image))
+                reason = $"読めた絵の名前（{(sprite == null ? "なし" : sprite.name)}）がファイル名と合いません。" +
+                    "ファイルが無い、ファイル名がスロット ID と同じ、取り込みが Single でない、のどれかです";
+            else if (needsVerticalBorder && !(sprite.border.y > 0f && sprite.border.w > 0f))
+                reason = "画像に9スライスの上下の端（Border）がありません";
+            if (reason == null) return true;
+            Debug.LogWarning($"[HUD] {slotId} の画像 {image} を使えないので、単色で出します。{reason}");
             target.sprite = null;
             target.enabled = false;
             return false;
         }
 
-        // Resources から読んだ画像は、ファイル名（拡張子なし）を名前に持つ。
-        // 実行時のダミー（Infrastructure.Content の DummySprite）はスロット ID を名前に持つので、スロット ID と同じ名前は画像と見なさない
+        // Resources から読んだ画像（取り込みは Single）は、ファイル名（拡張子なし）を名前に持つ。
+        // 実行時のダミー（Infrastructure.Content の DummySprite）はスロット ID を名前に持つので、ファイル名と比べればダミーは除ける。
+        // それでもスロット ID と同じ名前を除くのは、ファイル名がスロット ID と同じ（例: ui/ui.thermometer.mark.png）でファイルが無いと、
+        // ダミーの名前がファイル名と一致してしまうため。その名前の本物の画像も単色になるが、ShowPlacedArt の警告で分かる。
+        // Resources のキーは大文字と小文字を区別しない（SlotCatalog.GetSlots）ので、比べ方もそろえる
         internal static bool IsImageOf(Sprite sprite, string slotId, string image)
         {
             if (sprite == null || string.IsNullOrEmpty(image)) return false;
@@ -179,8 +188,8 @@ namespace Hackathon26Win07.Game.TypeIII
             var dot = file.LastIndexOf('.');
             var name = (dot > 0 ? file.Substring(0, dot) : file).Normalize();
             var actual = sprite.name.Normalize();
-            return string.Equals(actual, name, System.StringComparison.Ordinal) &&
-                !string.Equals(actual, slotId, System.StringComparison.Ordinal);
+            return string.Equals(actual, name, System.StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(actual, slotId, System.StringComparison.OrdinalIgnoreCase);
         }
 
         // 帯の高さが9スライスの上下の端（透明な余白と線）より低いと、Unity は端を縮めて描き、線が範囲の上下端からずれる。
