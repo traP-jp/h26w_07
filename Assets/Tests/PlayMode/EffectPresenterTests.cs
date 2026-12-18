@@ -340,8 +340,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         public void 焦げで揺れている途中に盤面が描き直した絵も揺れについてきて_止まると元の位置に戻る()
         {
             var shape = HitShape.Circle(0.3f);
-            presenter.Dispose();
-            using var scope = BuildScope(new HitShapeSet(shape, shape, shape, shape, shape));
+            using var boardPresenter = new BoardPresenter(source, source, board, content.Catalog, services,
+                new HitShapeSet(shape, shape, shape, shape, shape));
+            boardPresenter.Initialize();
             var projection = new StageProjection(content.Catalog.Stage);
             var potFoot = projection.ToWorld(new Vector2(5, 3));
             var warningFoot = projection.ToWorld(new Vector2(Point.X, Point.Z));
