@@ -8,9 +8,20 @@ namespace Hackathon26Win07.Infrastructure.Content
     internal static class ContentFileUpdate
     {
         // 同じディレクトリを更新する処理だけを排他する。別プロセスからの実行も待たずに失敗させる。
-        internal static FileStream AcquireWriter(string directory) =>
-            new FileStream(Path.Combine(directory, ".content-write.lock"), FileMode.CreateNew,
-                FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        internal static FileStream AcquireWriter(string directory)
+        {
+            var path = Path.Combine(directory, ".content-write.lock");
+            try
+            {
+                return new FileStream(path, FileMode.CreateNew, FileAccess.Write,
+                    FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (IOException error) when (File.Exists(path))
+            {
+                throw new IOException("制作データの書き込みロックがあります。保存・整形が実行中なら終了を待ってください。" +
+                    $"強制終了後に残った場合は、書き込み中の処理がないことを確認してから次のファイルだけを削除してください。{path}", error);
+            }
+        }
 
         // 変更分を同じディレクトリに書き出してから1件ずつ差し替える。
         // Unity の取り込み対象にならないよう、一時ファイルと退避先は . で始める。

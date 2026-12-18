@@ -195,9 +195,21 @@ namespace Hackathon26Win07.Infrastructure.Content
             [ContentFiles.Text] = ContentJson.ToBytes(data.Text)
         };
 
-        public IReadOnlyList<string> Save()
+        // CLI の案内用。両方の操作に差分があり、合わせて検証に通る場合に限る。
+        internal bool CanCompleteRepair(bool prune)
         {
-            var candidate = new Dictionary<string, byte[]>(current, StringComparer.Ordinal);
+            if (ContentFiles.All.All(file => baseline[file].SequenceEqual(current[file]))) return false;
+            var copy = ContentData.Read(file => current[file]);
+            Sync(copy, prune);
+            var combined = Serialize(copy);
+            if (ContentFiles.All.All(file => current[file].SequenceEqual(combined[file]))) return false;
+            Prepare(combined);
+            return true;
+        }
+
+        (Dictionary<string, byte[]> Candidate, string[] Changed) Prepare(Dictionary<string, byte[]> input)
+        {
+            var candidate = new Dictionary<string, byte[]>(input, StringComparer.Ordinal);
             // 操作に関係のないファイルを暗黙に整形しない。整形が必要なら format を明示する。
             foreach (var file in ContentFiles.All)
                 if (candidate[file].SequenceEqual(baseline[file]))
@@ -206,7 +218,12 @@ namespace Hackathon26Win07.Infrastructure.Content
             var changed = ContentFiles.All.Where(file => !original[file].SequenceEqual(candidate[file])).ToArray();
             foreach (var file in changed)
                 CheckNumbers(file, original[file], baseline[file]);
+            return (candidate, changed);
+        }
 
+        public IReadOnlyList<string> Save()
+        {
+            var (candidate, changed) = Prepare(current);
             // 変更なしでも、他の保存の途中経過を成功としないよう排他下で全件を再照合する。
             ContentFileUpdate.Write(directory, original, candidate, changed, File.Replace);
             foreach (var file in changed)

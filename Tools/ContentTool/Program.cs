@@ -49,20 +49,28 @@ namespace Hackathon26Win07.Infrastructure.Content.Tool
 
         static int Edit(string command, string root)
         {
+            ContentEditing edit = null;
             try
             {
-                var edit = new ContentEditing(Path.Combine(root, ContentFiles.ResourcesDirectory));
+                edit = new ContentEditing(Path.Combine(root, ContentFiles.ResourcesDirectory));
                 if (command == "fix" || command == "fix-and-prune") edit.Fix();
                 if (command == "prune" || command == "fix-and-prune") edit.Prune();
                 var changed = edit.Save();
                 Console.WriteLine($"{command}: " + (changed.Count == 0 ? "変更なし" : string.Join("、", changed)));
                 return 0;
             }
+            // 案内のための検証に失敗しても、元のエラーをそのまま返す。
+            catch (InvalidDataException e) when (edit != null && command != "fix-and-prune"
+                && edit.CanCompleteRepair(prune: command == "fix"))
+            {
+                Console.Error.WriteLine($"{command}: {e.Message}");
+                Console.Error.WriteLine("不足と余剰が混在しています。ID の変更には使わないでください。" +
+                    "fix-and-prune は余剰を削除し、画像や文言を引き継ぎません。");
+                return 1;
+            }
             catch (Exception e) when (e is InvalidDataException || e is ArgumentException)
             {
                 Console.Error.WriteLine($"{command}: {e.Message}");
-                if (e is InvalidDataException && command != "fix-and-prune")
-                    Console.Error.WriteLine("不足と余剰を同時に直す場合は fix-and-prune を指定してください。余剰の項目を削除します。");
                 return 1;
             }
         }

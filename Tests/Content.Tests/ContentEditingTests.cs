@@ -81,6 +81,33 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         }
 
         [Test]
+        public void FixRestoresDefaultsForEverySlot()
+        {
+            var data = Read();
+            foreach (var group in SlotCatalog.Groups(data.Visuals))
+                group.Slots.Clear();
+            data.Visuals.Dish.Clear();
+            WriteFixture(data);
+
+            var edit = new ContentEditing(directory);
+            edit.Fix();
+            edit.Save();
+            var ids = data.Balance.Core.Dishes.Select(d => d.Id).ToArray();
+            var slots = SlotCatalog.GetSlots(ids, ReadValid().Visuals);
+            Assert.That(slots.Keys, Is.EquivalentTo(SlotCatalog.GetDummySizes(ids).Keys));
+            foreach (var (id, entry) in slots)
+            {
+                var slot = entry.Data;
+                Assert.That(slot.Shadow, Is.EqualTo(id == "kitchen.pot" || id == "hazard.bug"), id);
+                Assert.That(slot.Scale, Is.EqualTo(1), id);
+                Assert.That(slot.Pivot, Has.Length.EqualTo(2).And.All.EqualTo(0.5f), id);
+                Assert.That(slot.Image, Is.Null, id);
+                Assert.That(slot.Elevation, Is.Zero, id);
+                Assert.That(slot.Order, Is.Zero, id);
+            }
+        }
+
+        [Test]
         public void PruneDropsOnlyUnusedEntriesAndKeepsArtwork()
         {
             var data = Read();
@@ -426,21 +453,81 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(3));
         }
 
-        [Test]
-        public void FailureAfterInstallChecksAndRestoresInstalledCandidate()
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void FailureAfterInstallChecksAndRestoresInstalledCandidate(int failAt)
         {
             var before = Snapshot();
             var original = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
             var candidate = ContentFiles.All.ToDictionary(file => file, file => new byte[] { 1, 2, 3 });
+            int calls = 0;
             void Replace(string source, string path, string backup)
             {
                 File.Replace(source, path, backup);
-                if (source.EndsWith(".tmp", StringComparison.Ordinal)) throw new IOException("置換後に失敗");
+                if (source.EndsWith(".tmp", StringComparison.Ordinal) && ++calls == failAt)
+                    throw new IOException("置換後に失敗");
             }
             Assert.Throws<IOException>(() =>
                 ContentFileUpdate.Write(directory, original, candidate, ContentFiles.All, Replace));
+            Assert.That(calls, Is.EqualTo(failAt));
             Assert.That(Snapshot(), Is.EqualTo(before));
             Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(3));
+        }
+
+        string RunCli(string command, int exitCode)
+        {
+            var previous = Console.Error;
+            using var error = new StringWriter();
+            try
+            {
+                Console.SetError(error);
+                Assert.That(Cli.Main(new[] { command, directory }), Is.EqualTo(exitCode));
+                return error.ToString();
+            }
+            finally
+            {
+                Console.SetError(previous);
+            }
+        }
+
+        [TestCase("fix")]
+        [TestCase("prune")]
+        [TestCase("fix-and-prune")]
+        [TestCase("format")]
+        [NonParallelizable]
+        public void ExistingLockReportsRecoveryWithoutRemovingIt(string command)
+        {
+            var target = Directory.CreateDirectory(PathOf(ContentFiles.ResourcesDirectory)).FullName;
+            foreach (var file in ContentFiles.All)
+                File.Copy(PathOf(file), Path.Combine(target, file));
+            var path = Path.Combine(target, ".content-write.lock");
+            File.WriteAllText(path, "owner");
+            var message = RunCli(command, 1);
+            Assert.That(message, Does.Contain(".content-write.lock").And.Contain("実行中").And.Contain("削除"));
+            Assert.That(File.ReadAllText(path), Is.EqualTo("owner"));
+            Assert.That(ContentFiles.All.Select(ContentFiles.ReadFrom(target)).ToArray(), Is.EqualTo(Snapshot()));
+            File.Delete(path);
+            RunCli(command, 0);
+        }
+
+        [TestCase("fix", false, true, false)]
+        [TestCase("prune", true, false, false)]
+        [TestCase("fix", true, true, true)]
+        [TestCase("prune", true, true, true)]
+        [NonParallelizable]
+        public void MixedRepairHintRequiresBothChanges(string command, bool missing, bool extra, bool malformed)
+        {
+            var data = Read();
+            if (missing) data.Text.Names.Remove("fried_rice");
+            if (extra) data.Text.Ui["ui.old"] = "旧UI";
+            WriteFixture(data);
+            if (malformed) File.WriteAllText(PathOf(ContentFiles.Visuals), "[]");
+            var target = Directory.CreateDirectory(PathOf(ContentFiles.ResourcesDirectory)).FullName;
+            foreach (var file in ContentFiles.All)
+                File.Copy(PathOf(file), Path.Combine(target, file));
+            Assert.That(RunCli(command, 1), Does.Not.Contain("fix-and-prune"));
+            Assert.That(ContentFiles.All.Select(ContentFiles.ReadFrom(target)).ToArray(), Is.EqualTo(Snapshot()));
         }
 
         [TestCase("fix")]
@@ -633,6 +720,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase("prune", true, true, 1)]
         [TestCase("fix-and-prune", true, true, 0)]
         [TestCase("unknown", true, true, 2)]
+        [NonParallelizable]
         public void CliEditsOnlyWhenRequested(string command, bool missing, bool extra, int exitCode)
         {
             var data = Read();
@@ -642,7 +730,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var target = Directory.CreateDirectory(PathOf(ContentFiles.ResourcesDirectory)).FullName;
             foreach (var file in ContentFiles.All)
                 File.Copy(PathOf(file), Path.Combine(target, file));
-            Assert.That(Cli.Main(new[] { command, directory }), Is.EqualTo(exitCode));
+            var message = RunCli(command, exitCode);
+            if (exitCode == 1)
+                Assert.That(message, Does.Contain("fix-and-prune").And.Contain("ID").And.Contain("削除"));
             var bytes = ContentFiles.ReadFrom(target);
             if (exitCode != 0)
             {
