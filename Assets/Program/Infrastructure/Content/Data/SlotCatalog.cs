@@ -8,6 +8,29 @@ namespace Hackathon26Win07.Infrastructure.Content
 {
     public static class SlotCatalog
     {
+        // UI の飾り用（W48）。visuals.json に無くても既定値で補う。寸法は採用したモックの画像の大きさ。
+        static readonly Dictionary<string, (int Width, int Height)> OptionalSizes =
+            new Dictionary<string, (int Width, int Height)>(StringComparer.Ordinal)
+            {
+                [CommonSlotIds.PanelWindow] = (1236, 1053),
+                [CommonSlotIds.Tape] = (242, 105),
+                [CommonSlotIds.SelectMarker] = (59, 72),
+                [CommonSlotIds.TitleButtonSelected] = (823, 211),
+                [CommonSlotIds.TitleButtonPressed] = (823, 211),
+                [CommonSlotIds.TitleButtonDisabled] = (823, 211),
+                [GameSlotIds.PanelScore] = (899, 539),
+                [GameSlotIds.PanelCustomer] = (899, 541),
+                [GameSlotIds.BalloonWide] = (1094, 325),
+                [GameSlotIds.StepRow] = (952, 309),
+                [GameSlotIds.GaugeFrame] = (679, 117),
+                [GameSlotIds.GaugeFill] = (650, 89),
+                [GameSlotIds.GaugeFillDone] = (650, 89),
+                [GameSlotIds.KnobGripSide] = (600, 600),
+                [GameSlotIds.KnobGrip] = (600, 600),
+                [GameSlotIds.Check] = (92, 86),
+                [GameSlotIds.Star] = (132, 132),
+            };
+
         // グラフィック発注書 4・5章「サイズの目安」。単位は原画のピクセル。
         public static IReadOnlyDictionary<string, (int Width, int Height)> GetDummySizes(IEnumerable<string> dishIds)
         {
@@ -59,8 +82,21 @@ namespace Hackathon26Win07.Infrastructure.Content
                 sizes.Add(GameSlotIds.DishDone(id), pot);
                 sizes.Add(GameSlotIds.DishBurnt(id), pot);
             }
+            foreach (var optional in OptionalSizes)
+                sizes.Add(optional.Key, optional.Value);
             return sizes;
         }
+
+        // 呼ぶたびに新しく作る。SlotData は書き換えられる型なので共有しない。
+        static SlotData CreateDefaultSlot() => new SlotData
+        {
+            Image = null,
+            Scale = 1,
+            Pivot = new[] { 0.5f, 0.5f },
+            Order = 0,
+            Elevation = 0,
+            Shadow = false
+        };
 
         // 公開スロット ID は変えず、検証結果だけを visuals.json 内のパスにする。
         // dish.<料理ID>.<状態> は実際に3階層。それ以外は最初のドット以降が辞書の1キー。
@@ -136,8 +172,12 @@ namespace Hackathon26Win07.Infrastructure.Content
                 Add($"dish.{dish.Key}", dish.Value);
             }
             foreach (var id in sizes.Keys)
-                if (!slots.ContainsKey(id))
+            {
+                if (slots.ContainsKey(id)) continue;
+                if (!OptionalSizes.TryGetValue(id, out var optional))
                     throw ContentIssue.Invalid(SlotPath(id), $"visuals.json: スロット {id} がありません");
+                slots.Add(id, (CreateDefaultSlot(), optional.Width, optional.Height));
+            }
             return slots;
         }
     }

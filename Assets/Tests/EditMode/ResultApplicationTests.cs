@@ -80,6 +80,7 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 var registry = game.Resolve<IGameSessionRegistry>();
                 var sink = game.Resolve<IGameResultSink>();
+                Assert.That(game.Resolve<IResultTransitionRetry>(), Is.SameAs(sink));
                 registry.Begin(outcome.SessionId);
                 scores.OnFirstSubmit = () => sink.Submit(outcome);
                 sink.Submit(outcome);
