@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
@@ -24,12 +23,6 @@ namespace Hackathon26Win07.Tests.EditMode
         static readonly Vec2 FireAt = new Vec2(7, 3);
 
         const float NearBurnSmokeThreshold = 0.8f;
-        // core.overcook.gracePct = 115（猶予の境目）。必要100Tick の料理で、115 Tick 目が境目ちょうど、次の Tick が超えた状態。
-        const decimal GracePct = 115m;
-        const float AtGrace = 115f / 100;
-        const float OneTickBeforeGrace = 114f / 100;
-        const float OneTickAfterGrace = 116f / 100;
-        static readonly float GraceThreshold = OverheatThresholdFromGracePct(GracePct);
         const float WarningOpacity = 0.5f;
         const float DropSeconds = 0.5f;
         const float DropElevation = 3f;
@@ -168,9 +161,9 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [TestCase(0.5f, 0.2f, false, TestName = "W13_05_通常では煙を出さない")]
-        [TestCase(OneTickBeforeGrace, 0.2f, false, TestName = "W13_05_加熱しすぎの境目の1Tick前では煙を出さない")]
-        [TestCase(AtGrace, 0.2f, false, TestName = "W13_05_加熱しすぎの境目ちょうどでは煙を出さない")]
-        [TestCase(OneTickAfterGrace, 0.2f, true, TestName = "W13_05_加熱しすぎの境目の次のTickでは煙を出す")]
+        [TestCase(OvercookGraceFixture.OneTickBeforeGrace, 0.2f, false, TestName = "W13_05_加熱しすぎの境目の1Tick前では煙を出さない")]
+        [TestCase(OvercookGraceFixture.AtGrace, 0.2f, false, TestName = "W13_05_加熱しすぎの境目ちょうどでは煙を出さない")]
+        [TestCase(OvercookGraceFixture.OneTickAfterGrace, 0.2f, true, TestName = "W13_05_加熱しすぎの境目の次のTickでは煙を出す")]
         [TestCase(1.05f, 0.85f, true, TestName = "W13_05_焦げ間近なら加熱しすぎの境目の手前でも煙を出す")]
         [TestCase(1.2f, 0.2f, true, TestName = "W13_05_加熱しすぎでは料理に煙を出す")]
         [TestCase(0.5f, 0.85f, true, TestName = "W13_05_焦げ間近では料理に煙を出す")]
@@ -191,7 +184,7 @@ namespace Hackathon26Win07.Tests.EditMode
         public void W13_05_gracePctを書かない読み込みでは100パーセントを超えたら煙を出す(float progress, bool smoking)
         {
             var catalog = Catalog(new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF",
-                WarningOpacity, DropSeconds, DropElevation, 0, 0, OverheatThresholdFromGracePct(null)));
+                WarningOpacity, DropSeconds, DropElevation, 0, 0, OvercookGraceFixture.ThresholdFromGracePct(null)));
             using var handler = new BoardHandler(_output, new BoardUseCase(Layout(), catalog));
 
             _output.Publish(World(order: Order("fried_rice", progress, 1, 3, burnRatio: 0.2f), potHasOrder: true));
@@ -300,21 +293,9 @@ namespace Hackathon26Win07.Tests.EditMode
                 Ports);
         }
 
-        // 加熱しすぎの境目は、読み込み（GameContent）が core.overcook.gracePct（%）から作る値をそのまま使う。
-        // null は gracePct を書かない場合（既定の 100）。
-        static float OverheatThresholdFromGracePct(decimal? gracePct)
-        {
-            string path = Path.Combine(UnityEngine.Application.dataPath, "Tests", "Editor", "Resources", "W38");
-            var data = Hackathon26Win07.Infrastructure.Content.ContentData.Read(
-                Hackathon26Win07.Infrastructure.Content.ContentFiles.ReadFrom(path));
-            if (gracePct.HasValue) data.Balance.Core.Overcook.GracePct = gracePct.Value;
-            return new Hackathon26Win07.Infrastructure.Content.GameContent(data, "normal").Catalog.Rules
-                .OverheatDisplayThreshold;
-        }
-
         static PresentationCatalog Catalog() => Catalog(
             new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF", WarningOpacity,
-                DropSeconds, DropElevation, 0, 0, GraceThreshold));
+                DropSeconds, DropElevation, 0, 0, OvercookGraceFixture.GraceThreshold));
 
         static PresentationCatalog Catalog(PresentationRules presentation)
         {

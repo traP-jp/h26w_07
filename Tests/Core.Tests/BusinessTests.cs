@@ -429,6 +429,40 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(delivery.Quality, Is.EqualTo(quality));
         }
 
+        // 品質が下がり始める Tick と、公開する進捗（OrderState.Progress）が猶予の境目を超える Tick は同じ。
+        // 同じ操作で、納品する版と納品しない版（そのTickの公開状態を見る版）を進めて、そろっていることを確かめる。
+        // 180Tick は炒飯（×1.15 = 207）、90Tick は ×1.15 が整数にならない（103.5）場合。
+        [TestCase(180)]
+        [TestCase(90)]
+        [Category("C03-08")]
+        public void QualityDropsOnTheSameTickWhereTheDisplayedProgressExceedsTheGrace(int required)
+        {
+            const float grace = 1.15f;
+            int boundary = (int)(required * grace);
+            bool sawWithin = false, sawOver = false;
+            for (int wait = boundary - 3; wait <= boundary + 3; wait++)
+            {
+                var delivering = Create(2000, 2000, required, overcook: 2f, overcookGrace: grace);
+                var watching = Create(2000, 2000, required, overcook: 2f, overcookGrace: grace);
+                Tick(delivering, true, 0.5f);
+                Tick(watching, true, 0.5f);
+                for (int i = 0; i < wait; i++)
+                {
+                    Tick(delivering);
+                    Tick(watching);
+                }
+                var end = Tick(delivering, true, 0.5f);
+                var progress = Tick(watching).State.Order.Progress;
+                var delivery = end.Events.OfType<DeliverySucceeded>().Single();
+
+                bool displayedAsOverheated = progress > grace;
+                Assert.That(delivery.Quality < 1f, Is.EqualTo(displayedAsOverheated), $"{wait} Tick 待った納品");
+                sawWithin |= !displayedAsOverheated;
+                sawOver |= displayedAsOverheated;
+            }
+            Assert.That((sawWithin, sawOver), Is.EqualTo((true, true)));
+        }
+
         [Test, Category("END-05")]
         public void FinalTickMixingReducesOnlyThisDelivery()
         {

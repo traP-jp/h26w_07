@@ -127,6 +127,23 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(Scoring.Deliver(100, ticks, 100, 0, 0).Score, Is.EqualTo(score));
         }
 
+        // 猶予が小数の %（137.17%）でも、品質が下がり始める Tick は、表示（進捗 > 境目）が始まる Tick と同じ。
+        // 必要947Tick の 1299 Tick 目は 947 × 1.3717 = 1298.9999 だが、float の比は境目を超えない。
+        [TestCase(947, 1298)]
+        [TestCase(947, 1299)]
+        [TestCase(947, 1300)]
+        [Category("C03-08")]
+        public void QualityStartsDroppingOnTheTickWhereTheDisplayedProgressExceedsAFractionalGrace(
+            long required, long ticks)
+        {
+            const float grace = 1.3717f;
+            bool displayed = (float)ticks / required > grace;
+
+            var dish = Scoring.Deliver(100000, ticks, required, 0, 0, grace);
+
+            Assert.That(dish.Quality < 1m, Is.EqualTo(displayed));
+        }
+
         [TestCase(99, 99)]
         [TestCase(50, 50)]
         [Category("C03-08")]

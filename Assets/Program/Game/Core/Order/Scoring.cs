@@ -65,7 +65,9 @@ namespace Hackathon26Win07.Game.Core.Order
         {
             if (heatedTicks < requiredTicks) return requiredTicks - heatedTicks;
             // 100% から境目までは0。境目ちょうども0で、超えた分だけ増える。
-            // decimal への変換は有効桁7桁（1.15f は 1.15）で、表示側の float の比較と同じ境目になる。
+            // 超えたかどうかは、表示（進捗 > 境目）と同じ float の比で決める。猶予が小数の % でも
+            // 品質が下がり始める Tick と演出が始まる Tick は同じになる。差の大きさだけ decimal で出す。
+            if (!((float)heatedTicks / requiredTicks > overcookGrace)) return 0m;
             return Math.Max(0m, heatedTicks - requiredTicks * (decimal)overcookGrace);
         }
 

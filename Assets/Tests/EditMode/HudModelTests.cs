@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
@@ -16,31 +15,13 @@ namespace Hackathon26Win07.Tests.EditMode
     public sealed class HudModelTests
     {
         const float NearBurn = 0.8f;
-        // core.overcook.gracePct = 115（猶予の境目）。必要100Tick の料理で、115 Tick 目が境目ちょうど、次の Tick が超えた状態。
-        const decimal GracePct = 115m;
-        const float AtGrace = 115f / 100;
-        const float OneTickBeforeGrace = 114f / 100;
-        const float OneTickAfterGrace = 116f / 100;
-        static readonly float GraceThreshold = OverheatThresholdFromGracePct(GracePct);
         const float BurnMark = 0.75f;
         const float ThermoMin = 20f;
         const float ThermoMax = 260f;
 
-        // 加熱しすぎの境目は、読み込み（GameContent）が core.overcook.gracePct（%）から作る値をそのまま使う。
-        // null は gracePct を書かない場合（既定の 100）。
-        static float OverheatThresholdFromGracePct(decimal? gracePct)
-        {
-            string path = Path.Combine(UnityEngine.Application.dataPath, "Tests", "Editor", "Resources", "W38");
-            var data = Hackathon26Win07.Infrastructure.Content.ContentData.Read(
-                Hackathon26Win07.Infrastructure.Content.ContentFiles.ReadFrom(path));
-            if (gracePct.HasValue) data.Balance.Core.Overcook.GracePct = gracePct.Value;
-            return new Hackathon26Win07.Infrastructure.Content.GameContent(data, "normal").Catalog.Rules
-                .OverheatDisplayThreshold;
-        }
-
         static PresentationCatalog Catalog() => Catalog(
             new PresentationRules(0.9f, 0.7f, NearBurn, 0.5f, "#AADDFF", 0.5f, 1, 2, ThermoMin, ThermoMax,
-                GraceThreshold));
+                OvercookGraceFixture.GraceThreshold));
 
         static PresentationCatalog Catalog(PresentationRules presentation)
         {
@@ -472,9 +453,9 @@ namespace Hackathon26Win07.Tests.EditMode
         // 加熱しすぎの境目は balance.json の core.overcook.gracePct。ちょうどの進捗はまだ完成のまま、次の Tick で加熱しすぎ。
         [TestCase(0.999f, DishCookState.Cooking, TestName = "W15_04_完成の直前は調理中")]
         [TestCase(1f, DishCookState.Completed, TestName = "W15_04_ちょうど100パーセントは完成")]
-        [TestCase(OneTickBeforeGrace, DishCookState.Completed, TestName = "W15_04_加熱しすぎの境目の1Tick前は完成のまま")]
-        [TestCase(AtGrace, DishCookState.Completed, TestName = "W15_04_加熱しすぎの境目ちょうどは完成のまま")]
-        [TestCase(OneTickAfterGrace, DishCookState.Overheated, TestName = "W15_04_加熱しすぎの境目の次のTickは加熱しすぎ")]
+        [TestCase(OvercookGraceFixture.OneTickBeforeGrace, DishCookState.Completed, TestName = "W15_04_加熱しすぎの境目の1Tick前は完成のまま")]
+        [TestCase(OvercookGraceFixture.AtGrace, DishCookState.Completed, TestName = "W15_04_加熱しすぎの境目ちょうどは完成のまま")]
+        [TestCase(OvercookGraceFixture.OneTickAfterGrace, DishCookState.Overheated, TestName = "W15_04_加熱しすぎの境目の次のTickは加熱しすぎ")]
         public void W15_04_加熱しすぎの境目はgracePctで決まる(float progress, DishCookState expected)
         {
             var hud = UseCase().Build(World(pot: Pot(true),
@@ -490,7 +471,7 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var useCase = new HudUseCase(Catalog(
                 new PresentationRules(0.9f, 0.7f, NearBurn, 0.5f, "#AADDFF", 0.5f, 1, 2, ThermoMin, ThermoMax,
-                    OverheatThresholdFromGracePct(null))));
+                    OvercookGraceFixture.ThresholdFromGracePct(null))));
 
             var hud = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 1f }, progress)));
 

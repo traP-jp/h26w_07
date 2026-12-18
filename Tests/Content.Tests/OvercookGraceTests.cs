@@ -18,6 +18,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 
         static string W38Directory => Path.Combine(TestContext.CurrentContext.TestDirectory, "W38");
 
+        static string ProductionDirectory => Path.Combine(TestContext.CurrentContext.TestDirectory, "Production");
+
         static JObject ReadBalance(string directory) =>
             JObject.Parse(Encoding.UTF8.GetString(ContentFiles.ReadFrom(directory)(ContentFiles.Balance)));
 
@@ -27,10 +29,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             return file => file == ContentFiles.Balance ? Encoding.UTF8.GetBytes(balance.ToString()) : read(file);
         }
 
-        static ContentIssue[] Validate(JObject balance) =>
-            ContentValidator.ValidateCatalog(With(balance, W38Directory)).ToArray();
+        static ContentIssue[] Validate(JObject balance, string directory = null) =>
+            ContentValidator.ValidateCatalog(With(balance, directory ?? W38Directory)).ToArray();
 
-        // 0〜1 の倍率に直すのは読み込みの1か所だけ。Core の品質と、表示の境目に同じ値が入る。製品の値は 115%。
+        // 1 以上の倍率（100% = 1）に直すのは読み込みの1か所だけ。Core の品質と、表示の境目に同じ値が入る。製品の値は 115%。
         [Test]
         public void ProductionValueBecomesTheSameFractionForScoringAndDisplay()
         {
@@ -59,9 +61,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         }
 
         // 下限は 100 以上、上限は焦げの限界（overcook.limitPct）より小さい。
+        // W38 の料理は必要120Tick、限界125% は 150 Tick で失敗する。上限の細かい境目は下の Tick の検証で確かめる。
         [TestCase(99.9999, false, TestName = "100の直前は弾く")]
         [TestCase(100, true, TestName = "ちょうど100は通す")]
-        [TestCase(124.9999, true, TestName = "焦げの限界の直前は通す")]
+        [TestCase(110, true, TestName = "100と焦げの限界の間は通す")]
         [TestCase(SampleOvercookLimitPct, false, TestName = "焦げの限界ちょうどは弾く")]
         [TestCase(125.0001, false, TestName = "焦げの限界を超えたら弾く")]
         [TestCase(0, false, TestName = "0は弾く")]
@@ -104,10 +107,74 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         public void LoweringTheOvercookLimitIsAcceptedWhileItStaysAboveTheGrace()
         {
             var balance = ReadBalance(W38Directory);
-            balance.SelectToken("core.overcook.limitPct").Replace(new JValue(115.5));
+            balance.SelectToken("core.overcook.limitPct").Replace(new JValue(116));
             balance.SelectToken(Key).Replace(new JValue(115));
 
             Assert.That(Validate(balance).Select(i => i.Message), Is.Empty);
+        }
+
+        // 全料理で、焦げる（失敗する）前に加熱しすぎを少なくとも1 Tick は見せられる値に限る。
+        // 進捗が境目を超える最初の Tick が、上限に達する Tick より前になければ、演出が0 Tick のまま失敗する。
+        // 製品は上限150%。必要180・240・300 Tick の料理があり、180 Tick の料理がいちばん狭い（270 Tick で失敗）。
+        [TestCase(115, true, TestName = "製品の値の115%は通す")]
+        [TestCase(149.9, false, TestName = "境目149.9%と上限150%は演出が0 Tickなので弾く")]
+        [TestCase(149.44, true, TestName = "境目と上限が1 Tickぶん離れた境界の値は通す")]
+        [TestCase(149.45, false, TestName = "境目と上限が同じTickになる値は弾く")]
+        public void EveryDishMustShowTheOverheatAtLeastOneTickBeforeItFails(double value, bool valid)
+        {
+            var balance = ReadBalance(ProductionDirectory);
+            balance.SelectToken(Key).Replace(new JValue(value));
+
+            var issues = Validate(balance, ProductionDirectory);
+
+            if (valid)
+            {
+                Assert.That(issues.Select(i => i.Message), Is.Empty);
+                return;
+            }
+            var issue = issues.Single();
+            Assert.That(issue.Key, Is.EqualTo(Key));
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+        }
+
+        // W38 の料理は必要120Tick、限界125%（150 Tick で失敗）。149 Tick 目に演出が出れば通る。
+        [TestCase(124.16, true, TestName = "W38は124.16%なら149 Tick目に演出が出るので通す")]
+        [TestCase(124.17, false, TestName = "W38は124.17%だと150 Tick目になり失敗と同じなので弾く")]
+        public void TheTickBoundaryIsExactForASingleDish(double value, bool valid)
+        {
+            var balance = ReadBalance(W38Directory);
+            balance.SelectToken(Key).Replace(new JValue(value));
+
+            var issues = Validate(balance);
+
+            Assert.That(issues.Length, Is.EqualTo(valid ? 0 : 1));
+            if (!valid) Assert.That(issues.Single().Key, Is.EqualTo(Key));
+        }
+
+        [Test]
+        public void GameContentRejectsAValueThatNeverShowsTheOverheatBeforeItFails()
+        {
+            var data = ContentData.Read(ContentFiles.ReadFrom(ProductionDirectory));
+            data.Balance.Core.Overcook.GracePct = 149.9m;
+
+            var error = Assert.Throws<InvalidDataException>(() => new GameContent(data, "normal"));
+
+            Assert.That(error.Message, Does.Contain(Key));
+        }
+
+        // null は「書かない（既定100）」とは別で、エラーにする。
+        [Test]
+        public void NullIsRejectedUnlikeAMissingValue()
+        {
+            var balance = ReadBalance(W38Directory);
+            balance.SelectToken(Key).Replace(JValue.CreateNull());
+
+            var issues = Validate(balance);
+
+            Assert.That(issues, Has.Length.EqualTo(1));
+            Assert.That(issues[0].File, Is.EqualTo(ContentFiles.Balance));
+            Assert.That(issues[0].Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issues[0].Key, Does.Contain("gracePct"));
         }
 
         // ゲームの読み込み（GameContent）でも、Editor の検証を通さずに同じ検証が働く。
