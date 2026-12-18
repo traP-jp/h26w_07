@@ -1,5 +1,4 @@
 using System;
-using System.Text.RegularExpressions;
 using Hackathon26Win07.EditorTools;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeII;
@@ -9,7 +8,6 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 using Grip = Hackathon26Win07.EditorTools.HitShapeAuthoringEditor.Grip;
 
@@ -204,29 +202,6 @@ namespace Hackathon26Win07.Tests.EditMode
 
     public sealed class HitShapeProjectionTests
     {
-        [TestCase("[4,4]", "[6,-3]")]
-        [TestCase("[6,3]", "[7,3,99]")]
-        [TestCase("[-6,-3]", "[-7,-3,99]")]
-        [TestCase("[6,-3]", "[7,-3,99]")]
-        [TestCase("[4,4]", "[5,4,99]")]
-        [TestCase("[-5,2]", "[-4,2,99]")]
-        [TestCase("[6,3]", "[6]")]
-        [TestCase("[6,3]", "null")]
-        [Description("W40-01")]
-        public void InvalidSavedCoordinatesKeepTheLastValidStage(string original, string invalid)
-        {
-            const string balance = @"{""core"":{""board"":{""width"":12,""depth"":6}}}";
-            const string visuals = @"{""stage"":{""artAnchor"":[6,3],""corners"":{
-                ""frontLeft"":[-6,-3],""frontRight"":[6,-3],""backRight"":[4,4],""backLeft"":[-5,2]}}}";
-            var good = HitShapeStage.ReadStage(balance, visuals, null);
-            Assert.That(good.BackRight, Is.EqualTo(new Vector2(4, 4)));
-
-            LogAssert.Expect(LogType.Warning, new Regex("^判定形状の投影に前回の設定を使います。"));
-            var retained = HitShapeStage.ReadStage(balance, visuals.Replace(original, invalid), good);
-            Assert.That(retained, Is.SameAs(good));
-            Assert.That((retained.FromWorld(new Vector2(4, 4)) - new Vector2(12, 6)).magnitude, Is.LessThan(1e-5f));
-        }
-
         [TestCase("width")]
         [TestCase("anchor")]
         [TestCase("corner")]

@@ -802,8 +802,9 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(EntityView.VisualName, false, false)]
         [TestCase(EntityView.ShadowName, false, false)]
         [TestCase(EntityView.ShadowName, true, true)]
+        [TestCase(null, true, true)]
         [Description("B14-45")]
-        public void 複製直後のPrefabStage保存でも生成物だけを除く(string name, bool keepFlags, bool nested)
+        public void PrefabStageの即時保存でも生成物だけを除く(string name, bool keepFlags, bool nested)
         {
             var view = Place(GameSlotIds.Pot, Vector2.zero);
             var path = $"{folder}/immediate.prefab";
@@ -820,12 +821,16 @@ namespace Hackathon26Win07.Tests.EditMode
                 var keep = new GameObject("KeepDecoration").transform;
                 keep.SetParent(group, false);
                 keep.position = position;
-                var copy = GameObjectUtility.DuplicateGameObject(root.Find(name).gameObject);
-                Assert.That(copy.hideFlags & HideFlags.DontSaveInEditor, Is.EqualTo(HideFlags.DontSaveInEditor));
-                if (!keepFlags) copy.hideFlags = HideFlags.None;
                 if (nested) group.SetParent(root.Find(EntityView.VisualName), true);
-                copy.transform.SetParent(group, true);
-                keep.SetParent(copy.transform, true);
+                GameObject copy = null;
+                if (name != null)
+                {
+                    copy = GameObjectUtility.DuplicateGameObject(root.Find(name).gameObject);
+                    Assert.That(copy.hideFlags & HideFlags.DontSaveInEditor, Is.EqualTo(HideFlags.DontSaveInEditor));
+                    if (!keepFlags) copy.hideFlags = HideFlags.None;
+                    copy.transform.SetParent(group, true);
+                    keep.SetParent(copy.transform, true);
+                }
 
                 // Unity 6000.3 では Prefab Stage の保存操作は非公開。テストだけで通常の保存経路を呼ぶ。
                 var save = typeof(PrefabStage).GetMethod("SavePrefab",
@@ -867,17 +872,23 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Vector3.Distance(saved.position, position), Is.LessThan(Tolerance));
         }
 
-        [Test, Description("B14-46")]
-        public void 正規の絵の下の手配置グループを複製の子と一緒に即時保存する()
+        [TestCase(false)]
+        [TestCase(true)]
+        [Description("B14-46")]
+        public void 正規の絵の下の手配置グループを即時保存する(bool duplicate)
         {
             var view = Place(GameSlotIds.Pot, Vector2.zero);
             EditorPreview.Refresh();
             var group = Create("ManualGroup").transform;
             group.SetParent(view.transform.Find(EntityView.VisualName), true);
-            var copy = GameObjectUtility.DuplicateGameObject(view.transform.Find(EntityView.ShadowName).gameObject);
-            copy.transform.SetParent(group, true);
+            var parent = group;
+            if (duplicate)
+            {
+                parent = GameObjectUtility.DuplicateGameObject(view.transform.Find(EntityView.ShadowName).gameObject).transform;
+                parent.SetParent(group, true);
+            }
             var keep = Create("KeepDecoration").transform;
-            keep.SetParent(copy.transform, true);
+            keep.SetParent(parent, true);
             var position = new Vector3(1f, 2f, 0f);
             keep.position = position;
             Assert.That(Vector3.Distance(keep.position, position), Is.LessThan(Tolerance), "保存直前");
@@ -885,6 +896,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var path = $"{folder}/nested.unity";
             Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
             AssertNotSaved(path);
+            Assert.That(File.ReadAllText(path), Does.Contain("m_Name: KeepDecoration"));
             Assert.That(group.parent, Is.EqualTo(view.transform));
             Assert.That(keep.parent, Is.EqualTo(group));
             Assert.That(Vector3.Distance(keep.position, position), Is.LessThan(Tolerance), "保存直後");
@@ -892,6 +904,48 @@ namespace Hackathon26Win07.Tests.EditMode
             if (!onlyScene) CloseScene();
             scene = EditorSceneManager.OpenScene(path, onlyScene ? OpenSceneMode.Single : OpenSceneMode.Additive);
             AssertSingleDecoration(scene.GetRootGameObjects().Single(), position);
+        }
+
+        [Test, Description("B14-47")]
+        public void 保存したシーンだけ手配置を戻し正規の絵と影は作り直さない()
+        {
+            var path = $"{folder}/target.unity";
+            var target = Place(GameSlotIds.Pot, Vector2.zero);
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            var other = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            try
+            {
+                var untouched = Place(GameSlotIds.Pot, Vector2.zero);
+                SceneManager.MoveGameObjectToScene(untouched.gameObject, other);
+                EditorPreview.Refresh();
+                var visual = Visual(target);
+                var shadow = Shadow(target);
+                var otherVisual = Visual(untouched);
+                Assert.That(visual != null && shadow != null && otherVisual != null, Is.True);
+                var saved = Create("KeepDecoration").transform;
+                saved.SetParent(visual, false);
+                var manual = Create("KeepDecoration").transform;
+                SceneManager.MoveGameObjectToScene(manual.gameObject, other);
+                manual.SetParent(otherVisual, false);
+                manual.position = new Vector3(1f, 2f, 0f);
+                var position = manual.position;
+                bool dirty = other.isDirty;
+
+                Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+
+                AssertNotSaved(path);
+                Assert.That(File.ReadAllText(path), Does.Contain("m_Name: KeepDecoration"));
+                Assert.That(saved.parent, Is.SameAs(target.transform));
+                Assert.That(Visual(target), Is.SameAs(visual));
+                Assert.That(Shadow(target), Is.SameAs(shadow));
+                Assert.That(manual.parent, Is.SameAs(otherVisual));
+                Assert.That(Vector3.Distance(manual.position, position), Is.LessThan(Tolerance));
+                Assert.That(other.isDirty, Is.EqualTo(dirty));
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(other, true);
+            }
         }
 
         [TestCase(EntityView.VisualName, HideFlags.None, "ManualGroup")]
@@ -1541,6 +1595,110 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 Application.logMessageReceived -= Count;
             }
+        }
+
+        // W38 の見本の奥右を (14, 3.2) に動かした投影
+        static readonly StageProjection MovedBackRight = new StageProjection(new Vector2(12f, 6f),
+            new Vector2(0f, 0f), new Vector2(16f, 0f), new Vector2(14f, 3.2f), new Vector2(2.4f, 3.6f), new Vector2(6f, 3f));
+
+        static void MoveBackRight() =>
+            Assert.That(FieldAuthoringEditor.TryMove(FieldAuthoringEditor.Point.BackRight, new Vector2(14f, 3.2f), out _),
+                Is.True);
+
+        // 絵・口・判定輪郭・ハンドルが、W38 の見本の投影に戻っている
+        static void AssertBackToSample(EntityView pot, StageLayout layout)
+        {
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(13.6f, 3.6f)));
+            Assert.That(HitShapeStage.Current, Is.SameAs(EditorContent.Projection));
+            AssertDistortion(pot, Sample.Distortion(new Vector2(3f, 2f)));
+            var ports = EditorPreview.PortsOf(layout);
+            Assert.That(ports, Is.Not.Empty);
+            for (int i = 0; i < ports.Count; i++) AssertAt(ports[i], Sample.ToWorld(layout.Ports[i]));
+            Assert.That(ContentStore.AnyDirty, Is.False);
+        }
+
+        [Test, Description("B14-48")]
+        public void 未保存の四隅の変更で絵と口と判定輪郭とハンドルが同じ投影を使う()
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+
+            MoveBackRight();
+            EditorPreview.Refresh();
+
+            var moved = MovedBackRight;
+            Assert.That(HitShapeStage.Current, Is.SameAs(EditorContent.Projection));
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(14f, 3.2f)));
+            AssertDistortion(pot, moved.Distortion(moved.FromWorld(pot.transform.position)));
+            var ports = EditorPreview.PortsOf(layout);
+            Assert.That(ports, Is.Not.Empty);
+            for (int i = 0; i < ports.Count; i++) AssertAt(ports[i], moved.ToWorld(layout.Ports[i]));
+            // ハンドルと輪郭の足元の逆投影
+            Assert.That((HitShapeStage.Current.FromWorld(pot.transform.position) - moved.FromWorld(pot.transform.position)).magnitude,
+                Is.LessThan(Tolerance));
+            Assert.That(ContentStore.AnyDirty, Is.True, "保存はしない");
+        }
+
+        [Test, Description("B14-49")]
+        public void 四隅の変更をUndoすると絵と口と判定輪郭とハンドルが元の投影に戻る()
+        {
+            using var history = ContentStore.UseDirectoryForTests(contentDirectory, recordUndo: true);
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+
+            Undo.IncrementCurrentGroup();
+            MoveBackRight();
+            Undo.FlushUndoRecordObjects();
+            EditorPreview.Refresh();
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(14f, 3.2f)));
+
+            Undo.PerformUndo();
+            EditorPreview.Refresh();
+            AssertBackToSample(pot, layout);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        [Description("B14-50")]
+        public void 四隅の変更を破棄すると絵と口と判定輪郭とハンドルが元の投影に戻る(bool all)
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+
+            MoveBackRight();
+            EditorPreview.Refresh();
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(14f, 3.2f)));
+
+            if (all) ContentStore.Reload();
+            else ContentStore.RevertChange(ContentStore.PendingChanges.Single());
+            EditorPreview.Refresh();
+            AssertBackToSample(pot, layout);
+        }
+
+        [TestCase("text")]
+        [TestCase("board")]
+        [Description("B14-51")]
+        public void 検証に通らない編集中は判定輪郭も絵と同じ直前の投影を使う(string problem)
+        {
+            var pot = Place(GameSlotIds.Pot, new Vector2(3f, 2f));
+            EditorPreview.Refresh();
+            var previous = HitShapeStage.Current;
+
+            LogAssert.Expect(LogType.Warning, new Regex(@"^\[Preview\] 制作データを読めないので、最後に読めた内容で表示しています"));
+            ContentStore.Edit(data =>
+            {
+                data.Visuals.Stage.Corners.BackRight = new[] { 14f, 3.2f };
+                if (problem == "text") data.Text.Names.Remove("fried_rice");
+                else data.Balance.Core.Board.Width = 200f;
+            });
+            EditorPreview.Refresh();
+
+            Assert.That(HitShapeStage.Current, Is.SameAs(previous));
+            Assert.That(HitShapeStage.Current.BackRight, Is.EqualTo(new Vector2(13.6f, 3.6f)));
+            AssertDistortion(pot, Sample.Distortion(new Vector2(3f, 2f)));
         }
     }
 }
