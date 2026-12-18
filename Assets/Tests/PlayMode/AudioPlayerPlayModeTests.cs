@@ -12,6 +12,10 @@ namespace Hackathon26Win07.Tests.PlayMode
 {
     public sealed class AudioPlayerPlayModeTests
     {
+        // 次の試験が Game を追加読み込みしても、Start の照明と入力系が残らないようにする。
+        [UnityTearDown]
+        public IEnumerator CloseScenes() => GameSceneSteps.CloseScenes();
+
         [UnityTest]
         public IEnumerator W29_02_RootKeepsPlaybackAcrossScenesAndAppliesBothVolumesIndependently()
         {
