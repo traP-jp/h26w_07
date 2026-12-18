@@ -90,13 +90,15 @@ namespace Hackathon26Win07.Game.TypeIII
         // 客の反応。反応なしは null（ReactionIds）
         public string ReactionId { get; }
         public float? ReactionQuality { get; }
+        public bool ShowMixedBug { get; }
+        public long ReactionRemainingTicks { get; }
 
         public HudDisplay(long remainingTicks, int score,
             float temperature, float thermometerMinTemperature, float thermometerMaxTemperature,
             bool hasTargetBand, float targetMinTemperature, float targetMaxTemperature, PotFace face,
             float setPower, float effectivePower, bool fireWeakened, int flameStage, float burnMark,
             MenuCardDisplay card, bool portsHighlighted, int pickupPortIndex, int deliveryPortIndex,
-            string reactionId, float? reactionQuality)
+            string reactionId, float? reactionQuality, bool showMixedBug = false, long reactionRemainingTicks = 0)
         {
             RemainingTicks = remainingTicks;
             Score = score;
@@ -118,6 +120,8 @@ namespace Hackathon26Win07.Game.TypeIII
             DeliveryPortIndex = deliveryPortIndex;
             ReactionId = reactionId;
             ReactionQuality = reactionQuality;
+            ShowMixedBug = showMixedBug;
+            ReactionRemainingTicks = reactionRemainingTicks;
         }
     }
 }

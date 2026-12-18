@@ -291,6 +291,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(World().Statistics.SuccessCount, Is.EqualTo(1));
                 Assert.That(delivered, Is.EqualTo(1));
                 Assert.That(scores, Is.EqualTo(new[] { 0, score }));
+                Assert.That(hud.ScoreText.text, Is.EqualTo("0"), "納品イベント直後は加点前の値で始める");
+                hud.Advance(0.156f);
                 Assert.That(hud.ScoreText.text, Is.EqualTo(score.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                 Assert.That(DeliverySoundCount(), Is.EqualTo(1));
                 Assert.That(Get<IHudHandler>().Hud.CurrentValue.Score, Is.EqualTo(score));

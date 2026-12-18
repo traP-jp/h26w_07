@@ -70,6 +70,13 @@ namespace Hackathon26Win07.Game.TypeIII
         [SerializeField] GameObject reaction;
         [SerializeField] Image reactionImage;
         [SerializeField] TMP_Text reactionQualityText;
+        // 虫（混入で怒られたときだけ出す）。Prefab で非表示（Image を無効）にしておき、ここでは出し入れだけをする
+        [SerializeField] Image mixedBugImage;
+        // 虫を出すときの怒り記号の位置と大きさ。出さないときは Prefab の reactionImage の値に戻す（どちらも Prefab で調整する）
+        [Tooltip("虫を出すときの怒り記号の位置。虫を出さないときの位置は ReactionImage の RectTransform で調整する")]
+        [SerializeField] Vector2 reactionWithBugPosition = new Vector2(55f, -7f);
+        [Tooltip("虫を出すときの怒り記号の大きさ。虫を出さないときの大きさは ReactionImage の RectTransform で調整する")]
+        [SerializeField] float reactionWithBugSize = 333f;
 
         // 帯の絵（9スライス）が使えるか。ShowArtwork で決まり、帯の高さが端より低い間は単色の帯で出す
         bool _hasMark;
@@ -90,7 +97,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public TMP_Text EffectivePowerText => effectivePowerText;
         public GameObject WeakenedMark => weakenedMark;
         public TMP_Text FlameStageText => flameStageText;
-        public Image FaceImage => faceImage;
+        public Image FaceImage => _faceMotion?.Portrait ?? faceImage;
         public GameObject SpeechBubble => speechBubble;
         public GameObject WarningMark => warningMark;
         public GameObject Card => card;
@@ -105,6 +112,20 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             UseMainCamera();
             rowTemplate.gameObject.SetActive(false);
+            PrepareMotion();
+        }
+
+        // Game の Scope から ShowArtwork が Awake より前に呼ばれる場合もある。
+        void PrepareMotion()
+        {
+            if (_faceMotion != null) return;
+            ConfigureClock();
+            _clockOrigin = remainingTimeText.rectTransform.anchoredPosition;
+            _reactionOrigin = ((RectTransform)reaction.transform).anchoredPosition;
+            // 虫が出ないときの評価記号は、Prefab に置いた位置と大きさで出す
+            _symbolPosition = reactionImage.rectTransform.anchoredPosition;
+            _symbolSize = reactionImage.rectTransform.sizeDelta;
+            _faceMotion = new HudFaceMotion(faceImage);
         }
 
         // シーンの Main Camera が Awake の後に有効になる場合に備えて、Start でもう一度確かめる
@@ -122,6 +143,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // 画像は Root が共有しているので、ここでは破棄しない。slots は、任意のスロットに画像があるかを見るためだけに使う
         public void ShowArtwork(ISpriteResolver images, IReadOnlyDictionary<string, SlotVisual> slots)
         {
+            PrepareMotion();
             scorePanelImage.sprite = images.GetSprite(GameSlotIds.PanelScore);
             timeLabelImage.sprite = images.GetSprite(GameSlotIds.LabelTime);
             scoreLabelImage.sprite = images.GetSprite(GameSlotIds.LabelScore);
@@ -138,6 +160,7 @@ namespace Hackathon26Win07.Game.TypeIII
             customerPanelImage.sprite = images.GetSprite(GameSlotIds.PanelCustomer);
             customerBodyImage.sprite = images.GetSprite(GameSlotIds.CustomerBody);
             balloonImage.sprite = images.GetSprite(GameSlotIds.Balloon);
+            _faceMotion.SetStar(images.GetSprite(GameSlotIds.Star));
             // 後で複製する行は型の絵を引き継ぐ
             rowTemplate.ShowArtwork(images);
             foreach (var row in _rows) row.ShowArtwork(images);
@@ -220,19 +243,40 @@ namespace Hackathon26Win07.Game.TypeIII
             scoreLabelText.text = score;
         }
 
+        // 時計だけ桁幅を固定する。TMP の元の文字列は時刻のままにする。
+        sealed class ClockSpacing : ITextPreprocessor
+        {
+            public string PreprocessText(string text) => "<mspace=0.53em>" + text + "</mspace>";
+        }
+
+        void ConfigureClock()
+        {
+            remainingTimeText.richText = true;
+            remainingTimeText.characterSpacing = 0f;
+            remainingTimeText.textPreprocessor = new ClockSpacing();
+        }
+
         public void ShowRemainingTime(string text) => remainingTimeText.text = text;
 
-        public void ShowScore(string text) => scoreText.text = text;
-
-        bool _paused;
+        int _scoreTarget;
+        int _scoreStart;
         float _scoreTime;
         Vector3 _scoreScale;
-        internal void SetPaused(bool paused) => _paused = paused;
 
-        internal void PulseScore()
+        // World の合計が先に届き、同じ Tick の納品通知で今回の加点分だけを数え上げる。
+        public void ShowScore(int value)
+        {
+            if (_scoreTime > 0f && value == _scoreTarget) return;
+            StopScorePulse();
+            _scoreTarget = value;
+            scoreText.text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        internal void PulseScore(int added)
         {
             if (_scoreTime <= 0f) _scoreScale = scoreText.transform.localScale;
-            _scoreTime = 0.35f;
+            _scoreStart = Mathf.Max(0, _scoreTarget - added);
+            _scoreTime = 0.26f;
             AdvanceScore(0f);
         }
 
@@ -240,18 +284,17 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             if (_scoreTime <= 0f) return;
             _scoreTime = Mathf.Max(0f, _scoreTime - delta);
-            float t = _scoreTime / 0.35f;
-            scoreText.transform.localScale = _scoreScale * (1f + 0.22f * t * t);
+            float elapsed = 0.26f - _scoreTime;
+            float u = Mathf.Clamp01(1f - elapsed / 0.156f);
+            int value = _scoreTarget - Mathf.RoundToInt((_scoreTarget - _scoreStart) * u * u);
+            scoreText.text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            float t = elapsed / 0.26f;
+            float punch = 0.2f * (1f - t) * (1f - t) * Mathf.Cos(4f * Mathf.PI * t);
+            scoreText.transform.localScale = _scoreScale * (1f + punch);
         }
 
         internal void StopScorePulse() => AdvanceScore(_scoreTime);
 
-        void Update()
-        {
-            if (!_paused) AdvanceScore(Time.deltaTime);
-        }
-
-        void OnDisable() => StopScorePulse();
 
         // 位置は Presenter が 0〜1 にそろえて渡す（D05-4 の端で止めるのも Presenter）。
         // View の Clamp01 は範囲外の念のための守りで、NaN は通すので、NaN を落とすのは Presenter の Position01 だけ
@@ -282,9 +325,9 @@ namespace Hackathon26Win07.Game.TypeIII
             setPowerText.text = text;
         }
 
-        public void ShowEffectivePower(float power01, string text)
+        public void ShowEffectivePower(float power01, string text, int stage)
         {
-            knob.ShowEffectivePower(power01);
+            knob.ShowEffectivePower(power01, stage);
             effectivePowerText.text = text;
         }
 
@@ -301,19 +344,241 @@ namespace Hackathon26Win07.Game.TypeIII
             speechBubble.SetActive(visible);
         }
 
-        public void ShowFace(Sprite face, bool warning)
+        internal void ShowFace(Sprite face, bool warning, PotFace expression, bool delivered)
         {
-            faceImage.sprite = face;
+            _faceMotion.Show(face, expression, delivered);
             warningMark.SetActive(warning);
         }
 
         public void ShowCard(string dishName)
         {
+            if (!card.activeSelf) StopCardChange();
             card.SetActive(true);
             dishNameText.text = dishName;
         }
 
-        public void HideCard() => card.SetActive(false);
+        public void HideCard(bool reacting = false)
+        {
+            if (reacting && card.activeSelf) StartCardChange();
+            else if (!reacting) StopCardChange();
+            StopStepChange();
+            card.SetActive(false);
+        }
+
+        HudFaceMotion _faceMotion;
+        bool _paused;
+        StepRowView _finishedRow;
+        StepRowView _currentRow;
+        float _stepElapsed;
+        const float StepDuration = 0.36f;
+
+        internal void SetPaused(bool paused) => _paused = paused;
+
+        internal void PlayStepChange(int index)
+        {
+            if (index <= 0 || index >= _active.Count || !card.activeSelf) return;
+            StopStepChange();
+            _finishedRow = _active[index - 1];
+            _currentRow = _active[index];
+            _stepElapsed = 0f;
+            ShowStepChange();
+        }
+
+        void Update() => Advance(Time.deltaTime);
+
+        public void Advance(float delta)
+        {
+            if (_paused || !isActiveAndEnabled) return;
+            AdvanceScore(delta);
+            _faceMotion.Advance(delta);
+            knob.AdvanceFlame(delta);
+            if (_clockTime < 0.5f) AdvanceClock(delta);
+            if (reaction.activeSelf && _reactionTime < ReactionEnter)
+            {
+                _reactionTime += delta;
+                PositionReaction();
+            }
+            if (_cardTime < EnterDuration) AdvanceCardChange(delta);
+            if (!card.activeInHierarchy) return;
+            foreach (var row in _active) row.AdvanceShake(delta);
+            if (_currentRow == null) return;
+            _stepElapsed += delta;
+            if (_stepElapsed >= StepDuration) StopStepChange();
+            else ShowStepChange();
+        }
+
+        // 行の内容と適温の上下端は即時更新し、視線だけを次の火加減へ誘導する。
+        void ShowStepChange()
+        {
+            _finishedRow.ShowStepSweep(_stepElapsed / 0.12f);
+            float check = Mathf.Sin(Mathf.PI * Mathf.Clamp01((_stepElapsed - 0.06f) / 0.16f));
+            float swap = Mathf.SmoothStep(0f, 1f, (_stepElapsed - 0.08f) / 0.18f);
+            float heat = Mathf.Sin(Mathf.PI * Mathf.Clamp01((_stepElapsed - 0.14f) / 0.22f));
+            _finishedRow.Check.transform.localScale = Vector3.one * (1f + 0.24f * check);
+            _finishedRow.transform.localScale = new Vector3(1f, 1.12f - 0.12f * swap, 1f);
+            _currentRow.transform.localScale = Vector3.one * (0.92f + 0.08f * swap);
+            _currentRow.HeatImage.transform.localScale = Vector3.one * (1f + 0.16f * heat);
+            targetBand.localScale = new Vector3(1f + 0.22f * heat, 1f, 1f);
+        }
+
+        internal void StopStepChange()
+        {
+            if (_currentRow == null) return;
+            _finishedRow.ShowStepSweep(1f);
+            _finishedRow.Check.transform.localScale = Vector3.one;
+            _finishedRow.transform.localScale = Vector3.one;
+            _currentRow.transform.localScale = Vector3.one;
+            _currentRow.HeatImage.transform.localScale = Vector3.one;
+            targetBand.localScale = Vector3.one;
+            _finishedRow = _currentRow = null;
+        }
+
+        Vector2 _clockOrigin;
+        float _clockTime = 0.5f;
+        internal void PulseClock() => _clockTime = 0f;
+
+        void AdvanceClock(float delta)
+        {
+            _clockTime += delta;
+            float t = Mathf.Clamp01((_clockTime - 0.25f) / 0.25f);
+            float amount = _clockTime < 0.1f ? 1f - Mathf.Pow(1f - _clockTime / 0.1f, 4f)
+                : t < 0.5f ? 1f - 4f * t * t * t : 4f * Mathf.Pow(1f - t, 3f);
+            var rect = remainingTimeText.rectTransform;
+            // 下辺を固定して、横幅を変えずに上へ伸ばす。
+            float stretch = 0.48f * amount;
+            rect.localScale = new Vector3(1f, 1f + stretch, 1f);
+            rect.anchoredPosition = _clockOrigin - Vector2.up * (rect.rect.yMin * stretch);
+        }
+
+        Vector2 _reactionOrigin;
+        float _reactionTime;
+        Image _outgoing;
+        Image _incoming;
+        const float ExitDuration = 0.72f;
+        const float EnterDuration = 0.96f;
+        float _cardTime = EnterDuration;
+
+        // 両方とも装飾の枠だけ。注文の中身は次の公開状態が届くまで表示しない。
+        Image CreateFrame(string name)
+        {
+            var source = cardImage.rectTransform;
+            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.gameObject.layer = card.layer;
+            image.raycastTarget = false;
+            var rect = image.rectTransform;
+            rect.SetParent(source.parent, false);
+            rect.SetSiblingIndex(source.GetSiblingIndex());
+            rect.anchorMin = rect.anchorMax = source.anchorMin;
+            rect.sizeDelta = source.rect.size;
+            return image;
+        }
+
+        void StartCardChange(float elapsed = 0f)
+        {
+            if (_incoming == null) _incoming = CreateFrame("IncomingFrame");
+            if (_outgoing == null) _outgoing = CreateFrame("OutgoingFrame");
+            _incoming.sprite = _outgoing.sprite = cardImage.sprite;
+            _incoming.gameObject.SetActive(true);
+            _outgoing.gameObject.SetActive(true);
+            _cardTime = 0f;
+            AdvanceCardChange(elapsed);
+        }
+
+        void AdvanceCardChange(float delta)
+        {
+            _cardTime += delta;
+            var source = cardImage.rectTransform;
+            var center = source.anchoredPosition + source.rect.center;
+            float t = Mathf.Clamp01(_cardTime / ExitDuration);
+            float travel = t * t * t;
+            var old = _outgoing.rectTransform;
+            old.localRotation = Quaternion.Euler(0f, 0f, 24f * travel);
+            old.localScale = Vector3.one * (1f - 0.72f * travel);
+            old.anchoredPosition = center - new Vector2(540f * travel, 270f * travel * travel);
+            var tint = cardImage.color;
+            tint.a *= 1f - t * t;
+            _outgoing.color = tint;
+            if (t >= 1f) _outgoing.gameObject.SetActive(false);
+
+            // 退場と同じフレームで発進し、加速してから定位置を少し越えて戻る。
+            float progress = Mathf.Clamp01(_cardTime / EnterDuration);
+            float u = progress * progress - 1f;
+            float distance = u * u * (-2.35f * u - 1.35f);
+            var next = _incoming.rectTransform;
+            next.localRotation = Quaternion.Euler(0f, 0f, -19f * distance);
+            next.localScale = Vector3.one * (1f - 0.62f * distance);
+            next.anchoredPosition = center + new Vector2(480f * distance, -260f * distance * distance);
+            tint = cardImage.color;
+            tint.a *= Mathf.Clamp01(progress * 2.5f);
+            _incoming.color = tint;
+        }
+
+        void StopCardChange()
+        {
+            _cardTime = EnterDuration;
+            if (_outgoing != null) _outgoing.gameObject.SetActive(false);
+            if (_incoming != null) _incoming.gameObject.SetActive(false);
+        }
+
+        // 右上の客欄の左端を起点に右へ広げる。吹き出しの背景は原画のまま反転しない（しっぽは右下）。
+        const float ReactionEnter = 0.42f;
+        float _reactionExit;
+
+        void PositionReaction()
+        {
+            var rect = (RectTransform)reaction.transform;
+            float t = Mathf.Clamp01(_reactionTime / ReactionEnter);
+            // 左端を起点に右へ伸ばす。OutBack の山に小さな跳ね返りをもう一つつなぐ。
+            float u = Mathf.Clamp01(t / 0.56f) - 1f;
+            float scale = 1f + u * u * (3.1f * u + 2.1f);
+            if (t > 0.56f)
+            {
+                float bounce = (t - 0.56f) / 0.44f;
+                scale = 1f - 0.09f * Mathf.Sin(2f * Mathf.PI * bounce) * (1f - bounce * bounce);
+            }
+            float shake = 11f * Mathf.Sin(10f * Mathf.PI * t) * (1f - t);
+            // 残り8 Tick で左の起点へ加速して引き込む。次の注文を待たせない。
+            scale *= 1f - _reactionExit * _reactionExit * _reactionExit;
+            rect.localScale = Vector3.one * scale;
+            rect.anchoredPosition = _reactionOrigin + new Vector2(shake - 64f * (1f - scale),
+                rect.rect.center.y * (1f - scale));
+        }
+
+        void StopTransientMotion()
+        {
+            StopScorePulse();
+            StopStepChange();
+            if (_faceMotion == null) return;
+            _faceMotion.Reset();
+            knob.ResetMotion();
+            AdvanceClock(0.5f);
+        }
+
+        internal void ResetMotion()
+        {
+            StopTransientMotion();
+            StopCardChange();
+            HideReaction();
+        }
+
+        // 初回購読・再有効化では停止中でも表示を確定し、通知や次の Update を待たない。
+        internal void SettleMotion()
+        {
+            if (_faceMotion == null) return;
+            StopTransientMotion();
+            if (!reaction.activeSelf) return;
+            _reactionTime = ReactionEnter;
+            PositionReaction();
+            if (card.activeSelf) return;
+            StartCardChange(EnterDuration);
+        }
+
+        void OnEnable() => SettleMotion();
+
+        void OnDisable()
+        {
+            StopTransientMotion();
+        }
 
         public void ShowDishRemaining(string text)
         {
@@ -347,15 +612,41 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public IReadOnlyList<StepRowView> ActiveRows() => _active;
 
-        public void ShowReaction(Sprite reactionSprite, string qualityText)
+        Vector2 _symbolPosition;
+        Vector2 _symbolSize;
+
+        // 品質の文字は #218 で表示しない（enabled=false）。部品と文字は残し、qualityText が無いときだけ部品ごと隠す。
+        // 虫は showBug が真のときだけ出す。bugSprite が null のとき（View を直接呼ぶ場合）は何も描かない。
+        // Presenter 経由では、画像が無くても GetSprite がダミーを返すので、虫の位置にダミーが出る（制作データ管理設計書 9章）。
+        public void ShowReaction(Sprite reactionSprite, string qualityText, bool showBug = false, Sprite bugSprite = null, long ticksLeft = 0)
         {
+            if (!reaction.activeSelf) _reactionTime = 0f;
+            _reactionExit = ticksLeft > 0 ? Mathf.Clamp01(1f - ticksLeft / 8f) : 0f;
+            PositionReaction();
             reaction.SetActive(true);
             reactionImage.sprite = reactionSprite;
+            reactionQualityText.enabled = false;
             reactionQualityText.gameObject.SetActive(qualityText != null);
             reactionQualityText.text = qualityText ?? string.Empty;
+
+            // 虫の Image が外れていても反応は出す（虫だけ出ない）。虫が描けないときは評価記号を通常の配置のままにする
+            var bug = showBug && mixedBugImage != null;
+            var symbol = reactionImage.rectTransform;
+            symbol.anchoredPosition = bug ? reactionWithBugPosition : _symbolPosition;
+            symbol.sizeDelta = bug ? Vector2.one * reactionWithBugSize : _symbolSize;
+            if (mixedBugImage == null) return;
+            mixedBugImage.sprite = bugSprite;
+            mixedBugImage.enabled = bug && bugSprite != null;
         }
 
-        public void HideReaction() => reaction.SetActive(false);
+        public void HideReaction()
+        {
+            if (!reaction.activeSelf) return;
+            reaction.SetActive(false);
+            var rect = (RectTransform)reaction.transform;
+            rect.localScale = Vector3.one;
+            rect.anchoredPosition = _reactionOrigin;
+        }
 
         static void SetVertical(RectTransform rect, float min, float max)
         {

@@ -125,6 +125,17 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
+        public void 高温でも液面の手前に適温帯と現在温度の線が残る()
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(temperature: 180f, band: true, bandMin: 70f, bandMax: 90f);
+            var band = _hud.TargetBand;
+            var marker = _hud.TemperatureMarker;
+            Assert.That(band.GetSiblingIndex(), Is.GreaterThan(Part(Fill).GetSiblingIndex()));
+            Assert.That(marker.GetSiblingIndex(), Is.GreaterThan(band.GetSiblingIndex()));
+            Assert.That(marker.rect.width, Is.GreaterThan(band.rect.width));
+        }
+
+        [Test]
         public void W48_完成の光はバーの枠と同じ絵を使う()
         {
             // 光は色を付けて使うので、色が白の条件とは分けて絵だけを見る
@@ -293,8 +304,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             var max = content.Catalog.Rules.ThermometerMaxTemp;
             var image = Part(Band + "/Mark").GetComponent<Image>();
             Assert.That(image.type, Is.EqualTo(Image.Type.Sliced));
-            var scale = image.rectTransform.rect.width / CanvasWidth;
-            Assert.That(image.pixelsPerUnitMultiplier * scale, Is.EqualTo(1f).Within(0.01f), "上下の線を幅と同じ縮尺で描く");
+            var mark = image.rectTransform;
+            var localScale = mark.rect.width / CanvasWidth;
+            float scale = LocalRect(mark, (RectTransform)_hud.transform).width / CanvasWidth;
+            Assert.That(image.pixelsPerUnitMultiplier * localScale, Is.EqualTo(1f).Within(0.01f), "上下の線を幅と同じ縮尺で描く");
 
             var measured = 0;
             foreach (var dish in content.GetRules().Dishes.Values)
@@ -303,7 +316,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var label = $"{dish.Id}.{step.Id}";
                 AssertBandEdges((step.MinTemperature - min) / (max - min), (step.MaxTemperature - min) / (max - min), label);
                 Assert.That(image.enabled, Is.True, label + " は線のある絵で出す");
-                Assert.That(Part(Band).rect.height, Is.GreaterThanOrEqualTo(MarkLines * scale), label + " の線がつぶれない高さ");
+                Assert.That(LocalRect(Part(Band), (RectTransform)_hud.transform).height, Is.GreaterThanOrEqualTo(MarkLines * scale), label + " の線がつぶれない高さ");
                 measured++;
             }
             Assert.That(measured, Is.Positive);
@@ -369,7 +382,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var border = image.sprite.border;
             var unitsPerPixel = 1f / (image.pixelsPerUnit * image.pixelsPerUnitMultiplier);
             Assert.That(mark.rect.height, Is.GreaterThanOrEqualTo((border.y + border.w) * unitsPerPixel - 0.01f), label + " の9スライスの端が収まる");
-            var scale = mark.rect.width / CanvasWidth;
+            var scale = LocalRect(mark, hud).width / CanvasWidth;
             var markRect = LocalRect(mark, hud);
             Assert.That(markRect.yMax - MarkTop * scale, Is.EqualTo(bandRect.yMax).Within(0.5f), label + " の上の線");
             Assert.That(markRect.yMin + MarkBottomMargin * scale, Is.EqualTo(bandRect.yMin).Within(0.5f), label + " の下の線");
@@ -420,19 +433,19 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         static readonly System.Comparison<Vector2> Near = (a, b) => Vector2.Distance(a, b) < 0.01f ? 0 : 1;
 
-        // 絵の炎は -148.6°〜+150.3° まで描いてあり、握り（±135°）より広い。両端の1割だけで差を埋める
-        [TestCase(0f, 0f)]
-        [TestCase(0.05f, 0.141667f)]
-        [TestCase(0.1f, 0.2f)]
-        [TestCase(0.4f, 0.425f)]
-        [TestCase(0.5f, 0.5f)]
-        [TestCase(0.75f, 0.6875f)]
-        [TestCase(0.9f, 0.8f)]
-        [TestCase(0.95f, 0.858333f)]
-        [TestCase(1f, 1f)]
-        public void W48_炎は実効火力で握りと同じ向きまで見え_0で見えず1で全部見える(float power, float expected)
+        [TestCase(0f, 0, 0f)]
+        [TestCase(0.01f, 0, 0.29f)]
+        [TestCase(0.249f, 0, 0.29f)]
+        [TestCase(0.25f, 1, 0.47f)]
+        [TestCase(0.499f, 1, 0.47f)]
+        [TestCase(0.50f, 2, 0.68f)]
+        [TestCase(0.749f, 2, 0.68f)]
+        [TestCase(0.75f, 3, 1f)]
+        [TestCase(1f, 3, 1f)]
+        [TestCase(0.40f, 2, 0.68f)] // 制作データで境目を変えても公開段階に従う
+        public void W48_炎は消灯と実効火力の四段階を塊で示す(float power, int stage, float expected)
         {
-            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: power);
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: power, flameStage: stage);
 
             var flame = _hud.Knob.transform.Find("Lit").GetComponent<Image>();
             Assert.That(flame.type, Is.EqualTo(Image.Type.Filled));
@@ -441,17 +454,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(flame.fillClockwise, Is.True);
             Assert.That(flame.fillAmount, Is.EqualTo(expected).Within(Tolerance));
             Assert.That(_hud.Knob.FlameFill, Is.EqualTo(flame.fillAmount));
-            if (power >= 0.1f && power <= 0.9f)
-                Assert.That(flame.fillAmount * 360f - 180f, Is.EqualTo(KnobView.AngleOf(power)).Within(0.05f), "握りと同じ向き");
-        }
-
-        [Test]
-        public void W48_炎は小数の誤差で揺れず_火力が増えれば必ず増える()
-        {
-            Assert.That(KnobView.FlameFillOf(0.6999999f), Is.EqualTo(KnobView.FlameFillOf(0.7f)).Within(1e-5f));
-            Assert.That(KnobView.FlameFillOf(0.7f) - KnobView.FlameFillOf(0.6998f), Is.GreaterThan(1e-4f), "0.6998 は 0.7 に届かない");
-            for (var i = 1; i <= 100; i++)
-                Assert.That(KnobView.FlameFillOf(i / 100f), Is.GreaterThan(KnobView.FlameFillOf((i - 1) / 100f)), $"{i}%");
         }
 
         [TestCase(0f, 135f)]
@@ -476,6 +478,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: 0.75f, burnMark: 0.75f);
             Assert.That(_hud.Knob.BurnMarkLit, Is.True);
             Assert.That(mark.color, Is.Not.EqualTo(idle));
+            // 色に加えて太さでも示し、境目を下回ったら戻す
+            Assert.That(mark.rectTransform.localScale, Is.EqualTo(new Vector3(1.6f, 1f, 1f)));
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: 0.74f, burnMark: 0.75f);
+            Assert.That(mark.rectTransform.localScale, Is.EqualTo(Vector3.one));
         }
 
         [Test]
@@ -616,11 +622,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 実行時に出る長めの値。1行なので幅だけを見る
             _hud.ShowLabels(text.Ui[GameUiTextKeys.TimeLeft], text.Ui[GameUiTextKeys.Score]);
             _hud.ShowRemainingTime("10:00");
-            _hud.ShowScore("99999");
+            _hud.ShowScore(99999);
             _hud.ShowTemperature(0f, "-100");
             _hud.ShowSetPower(1f, "100%");
             _hud.ShowFireWeakened(true);
-            _hud.ShowEffectivePower(1f, "100%");
+            _hud.ShowEffectivePower(1f, "100%", 3);
             _hud.ShowCard("");
             _hud.ShowDishRemaining("999");
             _hud.ShowReaction(null, "100%");
@@ -629,10 +635,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             Check(_hud.ScoreLabelText, text.Ui[GameUiTextKeys.Score], false);
             Check(_hud.RemainingTimeText, "10:00", false);
             Check(_hud.ScoreText, "99999", false);
+            Assert.That(_hud.TemperatureText.enabled, Is.False, "現在温度は液面で示す");
             Check(_hud.TemperatureText, "-100", false);
             Check(_hud.SetPowerText, "100%", false);
             Check(_hud.EffectivePowerText, "100%", false);
             Check(_hud.DishRemainingText, "999", false);
+            Assert.That(_hud.ReactionQualityText.enabled, Is.False);
             Check(_hud.ReactionQualityText, "100%", false);
 
             Assert.That(problems, Is.Empty);
