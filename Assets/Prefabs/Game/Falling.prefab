@@ -45,7 +45,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Hackathon26Win07.Game.TypeII::Hackathon26Win07.Game.TypeII.HitShapeAuthoring
   shape:
-    type: 0
+    type: 2
     radius: 0.5
-    size: {x: 1, y: 1}
+    size: {x: 1.31, y: 0.77}
     offset: {x: 0, y: 0}

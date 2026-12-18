@@ -216,6 +216,192 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(yaml, Does.Not.Contain(generated), "実行時に作る子をシーンに保存しない");
         }
 
+        [Test]
+        public void W48_固定の絵は背景_ベルト_調理台の順に重なり_口と強調はその手前に出る()
+        {
+            Assert.That(Only<BoardView>().FixedViews.Select(view => view.SlotId), Is.EquivalentTo(new[]
+            {
+                GameSlotIds.Backdrop, GameSlotIds.LeftBelt, GameSlotIds.RightBelt, GameSlotIds.Board
+            }));
+
+            var slots = Catalog().Slots;
+            // どれも Field の Layer なので、前後は order だけで決まる
+            foreach (var belt in new[] { GameSlotIds.LeftBelt, GameSlotIds.RightBelt })
+                Assert.That(new[] { GameSlotIds.Backdrop, belt, GameSlotIds.Board, GameSlotIds.Port, GameSlotIds.PortHighlight, GameSlotIds.PortMarker }
+                    .Select(id => slots[id].Order), Is.Ordered.Ascending.And.Unique, belt);
+            // ▼は強調の手前。左右の口のどちらか一方だけが出るので、同じ重なり順でよい
+            Assert.That(slots[GameSlotIds.PortMarkerLeft].Order, Is.EqualTo(slots[GameSlotIds.PortMarker].Order));
+        }
+
+        // カメラの Size・背景とベルトの位置・四隅のどれかを片方だけ変えると、画面の端や調理台との間に隙間ができる。
+        // 画面は 16:9（3840×2160 で撮る基準）。固定の絵はスロットの接地点が置いた位置に来る
+        [Test]
+        public void W48_背景はカメラの範囲を覆い_ベルトの外側の端は画面の端に届く()
+        {
+            var camera = All<Camera>().Single(c => c.CompareTag("MainCamera"));
+            Assert.That(camera.orthographic, Is.True);
+            float halfHeight = camera.orthographicSize, halfWidth = halfHeight * 16f / 9f;
+            Vector2 center = camera.transform.position;
+
+            var slots = Catalog().Slots;
+            Rect Placed(string slotId)
+            {
+                var view = Only<BoardView>().FixedViews.Single(v => v.SlotId == slotId);
+                var slot = slots[slotId];
+                var art = ReadArt(slot.Image);
+                float width = art.Width * slot.Scale / 100f, height = art.Height * slot.Scale / 100f;
+                Vector2 position = view.transform.position;
+                return new Rect(position.x - slot.Pivot.X * width, position.y - slot.Pivot.Y * height, width, height);
+            }
+
+            const float tolerance = 0.05f; // 1ユニットは 100px。画面の端と数px の違いは許す
+            var backdrop = Placed(GameSlotIds.Backdrop);
+            Assert.That(backdrop.xMin, Is.LessThanOrEqualTo(center.x - halfWidth + tolerance), "背景の左端");
+            Assert.That(backdrop.xMax, Is.GreaterThanOrEqualTo(center.x + halfWidth - tolerance), "背景の右端");
+            Assert.That(backdrop.yMin, Is.LessThanOrEqualTo(center.y - halfHeight + tolerance), "背景の下端");
+            Assert.That(backdrop.yMax, Is.GreaterThanOrEqualTo(center.y + halfHeight - tolerance), "背景の上端");
+
+            Assert.That(Placed(GameSlotIds.LeftBelt).xMin, Is.LessThanOrEqualTo(center.x - halfWidth + tolerance),
+                "左のベルトの外側の端が画面の左端に届く");
+            Assert.That(Placed(GameSlotIds.RightBelt).xMax, Is.GreaterThanOrEqualTo(center.x + halfWidth - tolerance),
+                "右のベルトの外側の端が画面の右端に届く");
+        }
+
+        [Test]
+        public void W48_割り当てた画像は分割も縮小もされず元の大きさの1枚の絵で読める()
+        {
+            var images = Catalog().Slots.Values.Select(slot => slot.Image).Where(path => path != null).Distinct().ToArray();
+            Assert.That(images, Is.Not.Empty);
+            foreach (var image in images)
+            {
+                var path = $"{ContentFiles.ResourcesDirectory}/art/{image}";
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                Assert.That(importer != null, Is.True, path);
+                importer.GetSourceTextureWidthAndHeight(out int width, out int height);
+                // 分割していた頃の矩形が .meta に残っていると、Multiple に戻したときに古い矩形が出る
+                Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Single), path);
+                var meta = File.ReadAllText(path + ".meta");
+                Assert.That(meta, Does.Contain("internalIDToNameTable: []"), $"{path} に分割した絵の名前が残っている");
+                Assert.That(meta, Does.Contain("    sprites: []"), $"{path} に分割の矩形が残っている");
+
+                var sprites = Resources.LoadAll<Sprite>("art/" + Path.ChangeExtension(image, null));
+                Assert.That(sprites, Has.Length.EqualTo(1), $"{path} が分割されている");
+                Assert.That(sprites[0].rect, Is.EqualTo(new Rect(0, 0, width, height)), $"{path} が縮小されている");
+                Assert.That(sprites[0].pixelsPerUnit, Is.EqualTo(100f), path);
+            }
+        }
+
+        // 強調や▼が隣の箱の上に出ると、どの口が指定されたのか分からなくなる。絵の不透明な画素どうしで確かめる。
+        // ▼は動くので、パンチの動きの間の姿勢（上に跳ね上がる最初、沈む0.126秒、行き過ぎて戻る間）をすべて確かめる
+        [Test]
+        public void W48_口の強調と矢印は動いている間も隣の受け渡し口の箱に重ならない()
+        {
+            var catalog = Catalog();
+            var projection = new StageProjection(catalog.Stage);
+            var box = catalog.Slots[GameSlotIds.Port];
+            var boxArt = ReadArt(box.Image);
+            var ports = Only<StageLayout>().Ports;
+            var overlaps = new List<string>();
+            for (int i = 0; i < ports.Count; i++)
+            {
+                bool left = projection.IsLeftHalf(ports[i]);
+                var marker = left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker;
+                var drawings = new List<(string Name, string SlotId, float Seconds)> { ("強調", GameSlotIds.PortHighlight, -1f) };
+                for (float seconds = 0f; seconds < PortMarkerMotion.SettleSeconds + 0.001f; seconds += 0.018f)
+                    drawings.Add(($"▼({seconds:0.000}秒)", marker, seconds));
+
+                foreach (var (name, slotId, seconds) in drawings)
+                {
+                    var slot = catalog.Slots[slotId];
+                    var art = ReadArt(slot.Image);
+                    var draw = projection.Distortion(slotId, ports[i]);
+                    var shift = Vector2.zero;
+                    if (seconds >= 0f)
+                    {
+                        var axisOffset = Vector2.Scale(PortMarkerMotion.AxisUv(left) - new Vector2(slot.Pivot.X, slot.Pivot.Y),
+                            new Vector2(art.Width, art.Height)) * slot.Scale / 100f;
+                        var placement = PortMarkerMotion.Place(PortMarkerMotion.Evaluate(seconds), draw, axisOffset, slot.Scale / 100f);
+                        draw = placement.Distortion;
+                        shift = placement.FootShift;
+                    }
+                    for (int j = 0; j < ports.Count; j++)
+                    {
+                        if (i == j) continue;
+                        // 強調の画素 → ワールド座標 → 隣の箱の画素
+                        Vector2 from = projection.ToWorld(ports[i]) + shift, to = projection.ToWorld(ports[j]);
+                        var undraw = projection.Distortion(GameSlotIds.Port, ports[j]).Inverse();
+                        int count = 0;
+                        for (int y = 0; y < art.Height; y++)
+                        for (int x = 0; x < art.Width; x++)
+                        {
+                            if (!art.IsOpaque(x, y)) continue;
+                            var offset = new Vector2(x + 0.5f - slot.Pivot.X * art.Width,
+                                y + 0.5f - slot.Pivot.Y * art.Height) * slot.Scale / 100f;
+                            var pixel = undraw.Apply(from + draw.Apply(offset) - to) * 100f / box.Scale;
+                            if (boxArt.IsOpaque(Mathf.FloorToInt(pixel.x + box.Pivot.X * boxArt.Width),
+                                    Mathf.FloorToInt(pixel.y + box.Pivot.Y * boxArt.Height))) count++;
+                        }
+                        if (count > 0) overlaps.Add($"口{i} の{name}が口{j} の箱に {count} 画素重なる");
+                    }
+                }
+            }
+            Assert.That(overlaps, Is.Empty);
+        }
+
+        // 寸法は W36（#76）で調整するので固定せず、予告の絵と判定の輪郭の対応だけを確かめる（W36-03）
+        [Test]
+        public void W48_落下物の判定の輪郭は予告の絵の幅と高さに合う()
+        {
+            var catalog = Catalog();
+            var warning = catalog.Slots[GameSlotIds.Warning];
+            var art = ReadArt(warning.Image);
+            var projection = new StageProjection(catalog.Stage);
+            var foot = projection.ToWorld(projection.ArtAnchor); // 絵が歪まない位置
+            var shape = Only<StageLayout>().ToShapeSet().Falling;
+            var outline = shape.Outline()
+                .Select(point => projection.LocalToWorld(new Vector2(point.X, point.Z), foot, true)).ToArray();
+
+            float width = art.Width * warning.Scale / 100f, height = art.Height * warning.Scale / 100f;
+            Assert.That(outline.Max(point => point.x) - outline.Min(point => point.x), Is.EqualTo(width).Within(5).Percent, "幅");
+            Assert.That(outline.Max(point => point.y) - outline.Min(point => point.y), Is.EqualTo(height).Within(5).Percent, "高さ");
+            // 同じ寸法の四角でも幅と高さは合うが、予告の楕円の外の四隅で当たってしまう
+            Assert.That(shape.Type, Is.EqualTo(HitShapeType.Ellipse), "形の種類");
+        }
+
+        // この位置は Core に渡らないが、Edit モードで判定の輪郭を見る場所になる（content-editor.md 11.4）
+        [Test]
+        public void W48_シーンの鍋と火は初期位置を投影した場所にある()
+        {
+            var stage = Only<StageLayout>();
+            var projection = new StageProjection(Catalog().Stage);
+            foreach (var (name, spawn) in new[] { ("Pot", stage.PotSpawn), ("Fire", stage.FireSpawn) })
+            {
+                var authoring = All<HitShapeAuthoring>().Single(shape => shape.name == name);
+                Assert.That(Vector2.Distance(authoring.transform.position, projection.ToWorld(spawn)),
+                    Is.LessThan(0.01f), $"{name} の位置 {authoring.transform.position}");
+            }
+        }
+
+        // 取り込み後の画像は画素を読めないので、元のファイルを読む。原点は左下
+        static (int Width, int Height, System.Func<int, int, bool> IsOpaque) ReadArt(string image)
+        {
+            var texture = new Texture2D(2, 2);
+            try
+            {
+                Assert.That(texture.LoadImage(File.ReadAllBytes($"{ContentFiles.ResourcesDirectory}/art/{image}")), Is.True, image);
+                int width = texture.width, height = texture.height;
+                var pixels = texture.GetPixels32();
+                return (width, height, (x, y) => x >= 0 && x < width && y >= 0 && y < height && pixels[y * width + x].a >= 128);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+        }
+
+        static PresentationCatalog Catalog() => new GameContent(ContentData.Read(file =>
+            Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes), "normal").Catalog;
+
         // 子の位置や大きさの上書きは、プレハブの担当の変更が届かなくなるので許可しない
         static bool IsAllowed(PropertyModification modification, GameObject root)
         {

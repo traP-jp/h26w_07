@@ -29,6 +29,9 @@ namespace Hackathon26Win07.Infrastructure.Content
                 [GameSlotIds.KnobGrip] = (600, 600),
                 [GameSlotIds.Check] = (92, 86),
                 [GameSlotIds.Star] = (132, 132),
+                // 口の強調の▼だけの絵（右の納品口用と左の受け取り口用）。強調と同じ大きさで書き出す。
+                [GameSlotIds.PortMarker] = (350, 384),
+                [GameSlotIds.PortMarkerLeft] = (350, 384),
             };
 
         // グラフィック発注書 4・5章「サイズの目安」。単位は原画のピクセル。

@@ -251,6 +251,35 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active, Is.Empty);
         }
 
+        // 常設の口の強調（BoardPresenter）と同じ絵を重ねるので、左の口では同じように裏返っていないと二重に見える。
+        // 歪みの傾きは位置ごとに違うため、絵の横軸が画面の右を向くか左を向くかで確かめる
+        [TestCase(EffectKind.OrderArrived, 0f, true)]
+        [TestCase(EffectKind.DishPickedUp, 0f, true)]
+        [TestCase(EffectKind.OrderArrived, 12f, false)]
+        [TestCase(EffectKind.BugBurned, 0f, false)]
+        public void 一時的な口の強調だけが左の口で左右反転する(EffectKind kind, float x, bool mirrored)
+        {
+            foreach (var z in new[] { 5f, 3f, 1f })
+            {
+                view.Clear();
+                view.Play(new EffectRequest(kind, 1, null, null, null, dish), new Vec2(x, z));
+
+                var entity = Active.Single();
+                var art = entity.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
+                var foot = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(x, z));
+                Assert.That(art.TransformVector(Vector3.right).x, mirrored ? Is.Negative : Is.Positive, $"z={z}");
+                if (kind != EffectKind.BugBurned)
+                {
+                    // 口の強調は傾きもせん断もせず、縦横同じ倍率になる（左右は向きだけが違う）
+                    Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
+                    Assert.That(right.y, Is.EqualTo(0f).Within(1e-4f), $"z={z} 横軸は水平");
+                    Assert.That(up.x, Is.EqualTo(0f).Within(1e-4f), $"z={z} 縦軸は垂直");
+                    Assert.That(Mathf.Abs(right.x), Is.EqualTo(up.y).Within(1e-4f), $"z={z} 縦横の倍率");
+                }
+                Assert.That(Vector2.Distance(entity.transform.position, foot), Is.LessThan(1e-4f), $"z={z} の足元");
+            }
+        }
+
         [TestCase(DishFailureReason.Burn, true)]
         [TestCase(DishFailureReason.Overcook, true)]
         [TestCase(DishFailureReason.ZeroScore, false)]
