@@ -10,7 +10,7 @@ using VContainer.Unity;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
-    // 基本の表情は最新状態から、完成の台詞と納品の強調は事象から受け取る（#123）。
+    // 基本の表情は最新状態から、完成の台詞と納品の強調は事象から受け取る（#123）。失敗の台詞は表情が Burnt に変わったときに出す。
     public sealed class PotSpeechSource
     {
         readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _lines;
@@ -123,6 +123,8 @@ namespace Hackathon26Win07.Game.TypeIII
             ApplyPower(hud);
 
             var warning = hud.Face == PotFace.NearBurnWarning;
+            // 焦げ・加熱しすぎ・油の失敗の反応中だけ Burnt になる（振り分けは HudHandler が決める）
+            var failed = hud.Face == PotFace.Burnt;
             _failureReaction = hud.ReactionId != null && hud.ReactionId != ReactionIds.Success;
             _view.ShowFace(_images.GetSprite(FaceSlot(hud.Face)), warning, hud.Face,
                 hud.ReactionId == ReactionIds.Success);
@@ -134,9 +136,18 @@ namespace Hackathon26Win07.Game.TypeIII
                 _completionFrame = null;
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotBurnWarning));
             }
-            else if ((_previousFace == PotFace.NearBurnWarning && !warning) ||
-                     (_failureReaction && !warning) ||
-                     (hud.Face == PotFace.Normal && hud.ReactionId == null && !keepCompletion))
+            // 失敗の台詞は Burnt に変わったときに1回だけ出す。作り直した直後（前の表情がない）は出さない
+            else if (failed && _previousFace.HasValue && _previousFace != PotFace.Burnt)
+            {
+                _completionFrame = null;
+                _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotFailed));
+            }
+            // Burnt の間は失敗の台詞を保ち、Burnt でなくなったら消す
+            else if (!failed &&
+                     ((_previousFace == PotFace.NearBurnWarning && !warning) ||
+                      (_previousFace == PotFace.Burnt && !warning) ||
+                      (_failureReaction && !warning) ||
+                      (hud.Face == PotFace.Normal && hud.ReactionId == null && !keepCompletion)))
             {
                 _completionFrame = null;
                 _view.ShowSpeech(null);

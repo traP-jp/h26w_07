@@ -105,12 +105,18 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 "ui.high_score_save_failed"
             };
             foreach (var key in keys) CheckText(key, data.Text.Ui[key]);
-            foreach (var key in new[] { "line.pot.done", "line.pot.burn_warning" })
+            foreach (var key in new[] { "line.pot.done", "line.pot.burn_warning", "line.pot.failed" })
             {
                 var lines = data.Text.Lines[key];
                 Assert.That(lines, Is.Not.Empty, key);
                 foreach (var line in lines) CheckText(key, line);
             }
+        }
+
+        [Test]
+        public void PotFailedLinesAreTheTwoSpecifiedLines()
+        {
+            Assert.That(data.Text.Lines["line.pot.failed"], Is.EqualTo(new[] { "ああ〜っ！", "しまった…" }));
         }
 
         static void CheckText(string key, string value)

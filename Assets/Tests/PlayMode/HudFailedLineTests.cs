@@ -1,0 +1,188 @@
+#if UNITY_EDITOR
+using System;
+using System.Linq;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeIII;
+using NUnit.Framework;
+using R3;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace Hackathon26Win07.Tests.PlayMode
+{
+    // W16-04：失敗が確定したときの鍋の台詞（仕様書 11.1・12.2）。
+    // 本物の HudHandler・HudUseCase・HudPresenter と Hud.prefab を組み、Core と同じ順（World の後に DishFailed）で流す。
+    public sealed class HudFailedLineTests
+    {
+        const string FailedLine = "ああ〜っ！";
+        const string WarningLine = "焦げそう！";
+
+        FakeGameOutput _output;
+        HudHandler _handler;
+        StubSprites _images;
+        HudView _hud;
+        HudPresenter _presenter;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _output = new FakeGameOutput(World(Pot(true), Order(0f)));
+            _handler = new HudHandler(_output, new HudUseCase(HudPresenterTests.Catalog()),
+                new FakeGameControl(), new FakeSettingsScreen());
+            _images = new StubSprites();
+            _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
+            _presenter = CreatePresenter();
+            _presenter.Initialize();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _presenter.Dispose();
+            Object.Destroy(_hud.gameObject);
+            _handler.Dispose();
+            _output.Dispose();
+            _images.Dispose();
+        }
+
+        [TestCase(DishFailureReason.Burn)]
+        [TestCase(DishFailureReason.Overcook)]
+        [TestCase(DishFailureReason.Oil)]
+        public void 焦げ_加熱しすぎ_油で失敗が確定すると慌てた顔のまま失敗の台詞を1回出す(DishFailureReason reason)
+        {
+            // 失敗の Tick：鍋は空になり、客の反応は失敗になる。理由は World の後の事象で届く
+            _output.SetWorld(FailedWorld(60));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "事象の前の World では出さない");
+
+            _output.Publish(new DishFailed(8, "rice", default, reason));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(SpeechText(), Is.EqualTo(FailedLine));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotPanic);
+            Assert.That(_hud.WarningMark.activeSelf, Is.False);
+
+            _output.SetWorld(FailedWorld(59));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(SpeechText(), Is.EqualTo(FailedLine));
+        }
+
+        [TestCase(DishFailureReason.ZeroScore)]
+        [TestCase(DishFailureReason.TimeUp)]
+        public void W16_04_0点の納品と時間切れでは失敗の台詞を出さない(DishFailureReason reason)
+        {
+            _output.SetWorld(FailedWorld(60));
+            _output.Publish(new DishFailed(8, "rice", default, reason));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+        }
+
+        [Test]
+        public void 焦げ警告の後に焦げて失敗したTickでは警告の台詞を出さない()
+        {
+            // 焦げ警告の境目は Rules() の 0.8
+            _output.SetWorld(World(Pot(true), Order(0.5f)));
+            _output.SetWorld(World(Pot(true), Order(0.9f)));
+            Assert.That(SpeechText(), Is.EqualTo(WarningLine));
+
+            _output.SetWorld(FailedWorld(60));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            _output.Publish(new DishFailed(8, "rice", default, DishFailureReason.Burn));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(SpeechText(), Is.EqualTo(FailedLine));
+            Assert.That(_hud.WarningMark.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void 失敗の反応中にPresenterを作り直しても失敗の台詞を繰り返さない()
+        {
+            _output.SetWorld(FailedWorld(60));
+            _output.Publish(new DishFailed(8, "rice", default, DishFailureReason.Oil));
+            Assert.That(SpeechText(), Is.EqualTo(FailedLine));
+
+            _presenter.Dispose();
+            _presenter = CreatePresenter();
+            _presenter.Initialize();
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotPanic);
+
+            _output.SetWorld(FailedWorld(58));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        HudPresenter CreatePresenter() => new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_output.Events),
+            _images, new PauseMenuTexts(), new ReactionSlots(HudPresenterTests.Rules()), HudPresenterTests.Catalog());
+
+        string SpeechText() => _hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text;
+
+        void AssertArt(Image image, string slotId)
+        {
+            Assert.That(image.sprite, Is.SameAs(_images.GetSprite(slotId)), $"{image.name} に {slotId} の絵");
+        }
+
+        static WorldState FailedWorld(long reactionRemainingTicks) =>
+            World(Pot(false), Order(0f), new CustomerState("c1", ReactionIds.Angry, reactionRemainingTicks, 0f));
+
+        // 組み立ては Assets/Tests/EditMode/HudModelTests.cs の World・Pot・Order を写したもの
+        static WorldState World(PotState pot = default, OrderState order = default, CustomerState customer = default)
+        {
+            return new WorldState(GameStatus.Running, new GameStatistics(0, 0, 0, null, 0), 6000,
+                pot, default, order, customer, Array.Empty<HazardState>());
+        }
+
+        static PotState Pot(bool hasOrder, float temperature = 25f) => new PotState(new Vec2(6, 3), hasOrder, temperature);
+
+        static OrderState Order(float burnRatio)
+        {
+            var stepIds = new[] { "fry", "finish" };
+            var heats = new[] { HeatLevel.High, HeatLevel.Mid };
+            var steps = new[] { 0.5f, 0f }.Select((p, i) => new StepState(stepIds[i], heats[i], p)).ToArray();
+            return new OrderState("rice", stepIds[0], 0.25f, 120f, 160f, 1800, 0, 1,
+                true, 0m, 0, burnRatio, 0, steps, true);
+        }
+
+        // IGameOutput の代役。Core と同じく、World を先に替え、その後で事象を流す
+        sealed class FakeGameOutput : IGameOutput, IDisposable
+        {
+            readonly ReactiveProperty<WorldState> _world;
+            readonly ReactiveProperty<GameStatus> _status = new ReactiveProperty<GameStatus>(GameStatus.Running);
+            readonly Subject<GameEvent> _events = new Subject<GameEvent>();
+
+            public FakeGameOutput(WorldState initial)
+            {
+                _world = new ReactiveProperty<WorldState>(initial);
+            }
+
+            public ReadOnlyReactiveProperty<WorldState> World => _world;
+            public ReadOnlyReactiveProperty<GameStatus> Status => _status;
+            public Observable<GameEvent> Events => _events;
+
+            public void SetWorld(WorldState world) => _world.Value = world;
+            public void Publish(GameEvent gameEvent) => _events.OnNext(gameEvent);
+
+            public void Dispose()
+            {
+                _events.Dispose();
+                _world.Dispose();
+                _status.Dispose();
+            }
+        }
+
+        sealed class FakeGameControl : IGameControl
+        {
+            public void Request(ControlRequest request) { }
+            public void Exit() { }
+        }
+
+        sealed class FakeSettingsScreen : ISettingsScreen
+        {
+            readonly ReactiveProperty<bool> _isOpen = new ReactiveProperty<bool>(false);
+            public void Open() => _isOpen.Value = true;
+            public ReadOnlyReactiveProperty<bool> IsOpen => _isOpen;
+        }
+    }
+}
+#endif

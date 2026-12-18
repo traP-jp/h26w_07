@@ -346,6 +346,62 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("焦げそう！"));
         }
 
+        [Test]
+        public void W16_04_失敗の表情に変わると失敗の台詞を1回出し_反応中は保つ()
+        {
+            _handler.HudValue.Value = Display();
+            _handler.HudValue.Value = Display(face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ああ〜っ！"));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotPanic);
+            Assert.That(_hud.WarningMark.activeSelf, Is.False);
+
+            _handler.HudValue.Value = Display(remainingTicks: 11, face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ああ〜っ！"));
+
+            // 反応中に表示値が届き直しても、台詞を出し直さない
+            _hud.ShowSpeech(null);
+            _handler.HudValue.Value = Display(remainingTicks: 10, face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            _handler.HudValue.Value = Display(remainingTicks: 9);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void W16_04_焦げ警告から失敗に変わると警告ではなく失敗の台詞を出す()
+        {
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("焦げそう！"));
+            _handler.HudValue.Value = Display(face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ああ〜っ！"));
+            Assert.That(_hud.WarningMark.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void W16_04_失敗の反応中に作り直しても台詞を繰り返さず_次の皿の失敗では出す()
+        {
+            _handler.HudValue.Value = Display();
+            _handler.HudValue.Value = Display(face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ああ〜っ！"));
+
+            _hudPresenter.Dispose();
+            using var again = CreateHudPresenter();
+            again.Initialize();
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotPanic);
+            _handler.HudValue.Value = Display(face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+
+            // 次の皿の失敗では、また出す
+            _handler.HudValue.Value = Display(remainingTicks: 9);
+            _handler.HudValue.Value = Display(remainingTicks: 8, face: PotFace.Burnt, reactionId: ReactionIds.Angry);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ああ〜っ！"));
+        }
+
         [SetUp]
         public void SetUp()
         {
@@ -1595,7 +1651,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<string>>
                 {
                     [GameLineKeys.PotDone] = new[] { "カタログの完成台詞" },
-                    [GameLineKeys.PotBurnWarning] = new[] { "カタログの警告台詞" }
+                    [GameLineKeys.PotBurnWarning] = new[] { "カタログの警告台詞" },
+                    [GameLineKeys.PotFailed] = new[] { "カタログの失敗台詞" }
                 });
         }
 

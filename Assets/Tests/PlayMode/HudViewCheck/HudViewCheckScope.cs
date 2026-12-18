@@ -46,7 +46,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             return new PotSpeechSource(events, new Dictionary<string, IReadOnlyList<string>>
             {
                 [GameLineKeys.PotDone] = new[] { "できた！" },
-                [GameLineKeys.PotBurnWarning] = new[] { "焦げそう！" }
+                [GameLineKeys.PotBurnWarning] = new[] { "焦げそう！" },
+                [GameLineKeys.PotFailed] = new[] { "ああ〜っ！" }
             });
         }
     }
