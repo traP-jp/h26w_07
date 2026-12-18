@@ -178,7 +178,7 @@ namespace Hackathon26Win07.EditorTools
         internal static bool IsStale() =>
             ShownViews.Keys.Any(IsObsolete) || Ports.Any(pair => pair.Key == null) ||
             CollectViews().Any(NeedsShow) || CollectLayouts().Any(layout => !HasAllPorts(layout)) ||
-            StrayParts().Any();
+            EditableParts().Any(IsStray);
 
         // Edit モードには DI のコンテナが無いので、開いているシーンから集める（13.1）。Prefab Mode の中は別に集める
         static IEnumerable<T> EditableComponents<T>() where T : Component
@@ -193,7 +193,7 @@ namespace Hackathon26Win07.EditorTools
 
         // FindObjectsByType は DontSave の複製を見落とす。アセットや別のプレビューには触れず、
         // 開いているシーンと編集中の Prefab の階層だけを調べる。
-        static IEnumerable<PreviewPart> StrayParts()
+        static IEnumerable<PreviewPart> EditableParts()
         {
             var stage = PrefabStageUtility.GetCurrentPrefabStage();
             foreach (var part in Resources.FindObjectsOfTypeAll<PreviewPart>())
@@ -204,11 +204,12 @@ namespace Hackathon26Win07.EditorTools
                     (stage == null || stage.prefabContentsRoot == null ||
                      part.gameObject == stage.prefabContentsRoot || !part.transform.IsChildOf(stage.prefabContentsRoot.transform))) continue;
 
-                // 保存除外が外れた絵は保存される。残った複製の下では逆に手配置の子まで保存されない。
-                if ((part.gameObject.hideFlags & HideFlags.DontSaveInEditor) == 0 || !HasOwner(part))
-                    yield return part;
+                yield return part;
             }
         }
+
+        static bool IsStray(PreviewPart part) =>
+            (part.gameObject.hideFlags & HideFlags.DontSaveInEditor) == 0 || !HasOwner(part);
 
         // 名前やフラグ、親まで同じ複製もある。生成時の部品と親の組だけを正規の絵として扱う。
         // 破棄された部品をこの記録のために残さない。
@@ -467,8 +468,18 @@ namespace Hackathon26Win07.EditorTools
 
         static void BeforeSave(Scene scene)
         {
-            if (!Suspended && RemoveStrayParts(StrayParts().Where(part => part.gameObject.scene == scene)))
-                Schedule();
+            if (Suspended) return;
+            var parts = EditableParts().Where(part => part.gameObject.scene == scene).ToList();
+            if (RemoveStrayParts(parts.Where(IsStray))) Schedule();
+
+            // 複製がなくても正規の絵の下は丸ごと保存から外れる。生成物の各ルートから手配置の枝だけを戻す。
+            foreach (var part in parts)
+            {
+                if (part == null) continue;
+                var parent = part.transform.parent;
+                if (parent != null && !parent.TryGetComponent<PreviewPart>(out _))
+                    PreserveManualChildren(part.transform, parent);
+            }
         }
 
         static bool RemoveStrayParts(IEnumerable<PreviewPart> parts)
@@ -483,7 +494,7 @@ namespace Hackathon26Win07.EditorTools
         // 消えた View と StageLayout の分を片付ける。部品だけが消えたときは、絵が残っている
         static bool Prune()
         {
-            bool removed = RemoveStrayParts(StrayParts());
+            bool removed = RemoveStrayParts(EditableParts().Where(IsStray));
             var layouts = Ports.Keys.Where(layout => layout == null).ToList();
             foreach (var layout in layouts) RemovePorts(layout);
             var views = ShownViews.Keys.Where(IsObsolete).ToList();

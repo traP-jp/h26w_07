@@ -234,6 +234,19 @@ namespace Hackathon26Win07.Tests.EditMode
         static string SavedBoard(float width, float depth) =>
             FormattableString.Invariant($@"{{""core"":{{""board"":{{""width"":{width},""depth"":{depth}}}}}}}");
 
+        [Test, Description("W40-01")]
+        public void ValidSavedCornerReplacesThePreviousProjection()
+        {
+            var balance = SavedBoard(12, 6);
+            var previous = HitShapeStage.ReadStage(balance, SmallAnchorVisuals, null);
+            Assert.That(previous.BackRight, Is.EqualTo(new Vector2(4, 4)));
+
+            var updated = HitShapeStage.ReadStage(balance, SmallAnchorVisuals.Replace("[4,4]", "[5,4]"), previous);
+            var corner = new Vector2(5, 4);
+            Assert.That(updated.BackRight, Is.EqualTo(corner));
+            Assert.That((updated.FromWorld(corner) - new Vector2(12, 6)).magnitude, Is.LessThan(1e-5f));
+        }
+
         [TestCase("[4,4]", "[6,-3]")]
         [TestCase("[6,3]", "[7,3,99]")]
         [TestCase("[-6,-3]", "[-7,-3,99]")]

@@ -8,18 +8,24 @@ namespace Hackathon26Win07.Infrastructure.Content
 {
     internal static class TextCatalog
     {
-        public static void Validate(IEnumerable<DishData> dishes, TextData text)
+        internal static IEnumerable<(string Key, string Id)> Names(IEnumerable<DishData> dishes)
         {
-            var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var dish in dishes)
             {
-                names.Add(dish.Id);
+                yield return (dish.Id, dish.Id);
                 foreach (var step in dish.Steps)
-                    names.Add($"{dish.Id}.{step.Id}");
+                    yield return ($"{dish.Id}.{step.Id}", step.Id);
             }
-            CheckKeys(text.Names, names, "names", string.IsNullOrWhiteSpace);
-            CheckKeys(text.Ui, CommonUiTextKeys.Required.Concat(GameUiTextKeys.Required), "ui", string.IsNullOrWhiteSpace);
-            CheckKeys(text.Lines, GameLineKeys.Required, "lines",
+        }
+
+        internal static IEnumerable<string> Ui => CommonUiTextKeys.Required.Concat(GameUiTextKeys.Required);
+        internal static IEnumerable<string> Lines => GameLineKeys.Required;
+
+        public static void Validate(IEnumerable<DishData> dishes, TextData text)
+        {
+            CheckKeys(text.Names, Names(dishes).Select(name => name.Key), "names", string.IsNullOrWhiteSpace);
+            CheckKeys(text.Ui, Ui, "ui", string.IsNullOrWhiteSpace);
+            CheckKeys(text.Lines, Lines, "lines",
                 lines => lines == null || lines.Length == 0 || lines.Any(string.IsNullOrWhiteSpace));
         }
 

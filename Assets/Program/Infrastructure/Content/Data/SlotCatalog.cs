@@ -124,6 +124,18 @@ namespace Hackathon26Win07.Infrastructure.Content
             return "art/" + image.Substring(0, image.LastIndexOf('.')).Normalize();
         }
 
+        internal static IEnumerable<(string Category, OrdinalMap<SlotData> Slots)> Groups(VisualsData data)
+        {
+            yield return ("field", data.Field);
+            yield return ("kitchen", data.Kitchen);
+            yield return ("hazard", data.Hazard);
+            yield return ("effect", data.Effect);
+            yield return ("character", data.Character);
+            yield return ("customer", data.Customer);
+            yield return ("ui", data.Ui);
+            yield return ("title", data.Title);
+        }
+
         internal static Dictionary<string, (SlotData Data, int Width, int Height)> GetSlots(
             IEnumerable<string> dishIds, VisualsData data)
         {
@@ -151,14 +163,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 }
             }
 
-            Add("field", data.Field);
-            Add("kitchen", data.Kitchen);
-            Add("hazard", data.Hazard);
-            Add("effect", data.Effect);
-            Add("character", data.Character);
-            Add("customer", data.Customer);
-            Add("ui", data.Ui);
-            Add("title", data.Title);
+            foreach (var group in Groups(data))
+                Add(group.Category, group.Slots);
             foreach (var dish in data.Dish)
             {
                 if (!dishes.Contains(dish.Key) || dish.Value == null)
