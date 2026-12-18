@@ -63,6 +63,9 @@
         "customer": {
           "$ref": "#/definitions/CustomerData"
         },
+        "falling": {
+          "$ref": "#/definitions/CoreFallingData"
+        },
         "bug": {
           "$ref": "#/definitions/BugData"
         },
@@ -372,6 +375,17 @@
       "required": [
         "reactionSec"
       ],
+      "additionalProperties": false
+    },
+    "CoreFallingData": {
+      "type": "object",
+      "properties": {
+        "fullDepth": {
+          "type": "boolean",
+          "description": "落ちる地点の奥行きを調理台の中央にそろえ、左右の位置だけを抽選するか。判定形状を奥行きいっぱいの帯にするときに true"
+        }
+      },
+      "required": [],
       "additionalProperties": false
     },
     "BugData": {
