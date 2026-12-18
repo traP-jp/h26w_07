@@ -31,6 +31,8 @@ namespace Hackathon26Win07.Game.TypeIII
             public Vector2 Port;
             public Vector2 Pot;
             public string ProjectionSlot;
+            public float Elevation;
+            public int Order;
         }
 
         sealed class Playing
@@ -108,7 +110,9 @@ namespace Hackathon26Win07.Game.TypeIII
                     PortKey = "port." + request.PortIndex.Value,
                     Port = logical,
                     Pot = new Vector2(pot.Value.X, pot.Value.Z),
-                    ProjectionSlot = id
+                    ProjectionSlot = id,
+                    Elevation = slot.Elevation,
+                    Order = slot.Order
                 };
                 AnimateTransfer(playing, pot);
             }
@@ -164,6 +168,8 @@ namespace Hackathon26Win07.Game.TypeIII
             float lift = Mathf.Lerp(1.55f, 1.05f, flight.Port.y / projection.Board.y);
             board.Place(food, projection.ToWorld(point) + Vector2.up * (lift * arc));
             food.SetDistortion(projection.Distortion(flight.ProjectionSlot, point));
+            // 描画順は今いる位置の奥行きに合わせる（制作データ管理設計書 12.5）。
+            food.SetSortingOrder(SortingLayers.OrderFor(SortingLayers.Effect, point.y, flight.Elevation, flight.Order));
             food.transform.localRotation = Quaternion.Euler(0f, 0f, -18f * Mathf.Sin(2f * Mathf.PI * t));
             float disappear = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.72f, 1f, t));
             float pop = flight.Pickup ? 0f : 0.15f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(playing.Elapsed / 0.11f));

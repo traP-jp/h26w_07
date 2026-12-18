@@ -310,7 +310,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             public void Dispose() => Scene.Dispose();
         }
 
-        PickupScene StartPickup(string id)
+        PickupScene StartPickup(string id, float seconds = 0.09f)
         {
             var shape = HitShape.Circle(0.5f);
             var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
@@ -334,11 +334,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             result.BoxScale = result.BoxArt.localScale;
             result.PotScale = result.PotArt.localScale;
             Publish(new DishPickedUp(1, id, 0));
-            view.Advance(0.09f);
-            // 中断前は、箱が上がり、鍋の中身は透明になっている
-            Assert.That(result.BoxArt.localPosition.y, Is.Positive);
-            Assert.That(result.Food.color.a, Is.Zero);
+            view.Advance(seconds);
             return result;
+        }
+
+        // 中断前は、箱が上がり、鍋の中身は透明になっている
+        static void AssertBoxRising(PickupScene scene)
+        {
+            Assert.That(scene.BoxArt.localPosition.y, Is.Positive);
+            Assert.That(scene.Food.color.a, Is.Zero);
+        }
+
+        // 中断前は、鍋が沈み、鍋の中身が消えかけている（0 と 1 の間）
+        static void AssertPotSinking(PickupScene scene)
+        {
+            Assert.That(scene.PotArt.localPosition.y, Is.Negative);
+            Assert.That(scene.Food.color.a, Is.GreaterThan(0f).And.LessThan(1f));
         }
 
         void AssertRestored(PickupScene scene)
@@ -354,6 +365,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         public void 受け取りの途中で退出すると箱と鍋の中身が元に戻る()
         {
             using var scene = StartPickup("hamburg_steak");
+            AssertBoxRising(scene);
             presenter.Stop();
             AssertRestored(scene);
         }
@@ -362,6 +374,26 @@ namespace Hackathon26Win07.Tests.PlayMode
         public void 受け取りの途中で皿が終わると箱と鍋の中身が元に戻る()
         {
             using var scene = StartPickup("hamburg_steak");
+            AssertBoxRising(scene);
+            Publish(new DishFailed(2, "hamburg_steak", new Vec2(2, 1), DishFailureReason.TimeUp));
+            AssertRestored(scene);
+        }
+
+        // 着地（0.19 秒〜）の途中で中断しても、沈んだ鍋と消えかけた中身が元に戻る
+        [Test]
+        public void 受け取りの着地中に退出すると鍋の沈みと中身が元に戻る()
+        {
+            using var scene = StartPickup("hamburg_steak", 0.22f);
+            AssertPotSinking(scene);
+            presenter.Stop();
+            AssertRestored(scene);
+        }
+
+        [Test]
+        public void 受け取りの着地中に皿が終わると鍋の沈みと中身が元に戻る()
+        {
+            using var scene = StartPickup("hamburg_steak", 0.22f);
+            AssertPotSinking(scene);
             Publish(new DishFailed(2, "hamburg_steak", new Vec2(2, 1), DishFailureReason.TimeUp));
             AssertRestored(scene);
         }
@@ -372,6 +404,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             const string id = "hamburg_steak";
             var oldPot = new Vec2(5, 3);
             var newPot = new Vec2(11, 4);
+            var previousDelta = Time.captureDeltaTime;
             Time.captureDeltaTime = 0.1f;
             try
             {
@@ -398,7 +431,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
             finally
             {
-                Time.captureDeltaTime = 0f;
+                Time.captureDeltaTime = previousDelta;
             }
         }
 
@@ -429,6 +462,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Vector2.Distance(food.transform.position, finish), Is.LessThan(0.001f));
             presenter.Stop();
             Assert.That(Active, Is.Empty);
+        }
+
+        [Test]
+        public void 飛んでいる料理の描画順は今いる位置の奥行きに従う()
+        {
+            const string id = "hamburg_steak";
+            Publish(new DishPickedUp(1, id, 0));
+            var food = Active.Single();
+            var art = food.GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == EntityView.ArtName);
+            var slot = content.Catalog.Slots[GameSlotIds.DishIngredients(id)];
+            // 口は奥行き 1。鍋の奥行き 4 に着くと、描画順も 4 の値になる。
+            Assert.That(art.sortingOrder,
+                Is.EqualTo(SortingLayers.OrderFor(SortingLayers.Effect, 1f, slot.Elevation, slot.Order)));
+            view.Advance(0.25f, new Vec2(11, 4));
+            Assert.That(art.sortingOrder,
+                Is.EqualTo(SortingLayers.OrderFor(SortingLayers.Effect, 4f, slot.Elevation, slot.Order)));
         }
 
         [Test]
