@@ -93,6 +93,9 @@ namespace Hackathon26Win07.EditorTools
                 projection = nextProjection;
                 WarnedUnreadable.Clear();
             }
+            // 捕まえるのは検証の誤り（InvalidData・Argument）だけにする。ツールの経路（TryMove は EditorStage.TryCreate を通し、
+            // ファイルの null は DTO の Required で LoadError になる）からほかの例外は来ないので、来たらコードの誤りとして
+            // その場で例外を出す（stale は先に下ろしてあるので、その後は警告なしに最後に読めた内容を使う。main の EditorPreview と同じ形）
             catch (Exception e) when (e is InvalidDataException || e is ArgumentException)
             {
                 WarnUnreadable(e.Message);
