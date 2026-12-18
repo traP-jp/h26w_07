@@ -384,14 +384,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"));
             Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("40%"));
 
-            _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.25f, flameStage: 1);
+            // 実効だけを、炎の段階が変わる値に下げる。炎は小さくなり、握りは設定のまま動かない
+            _handler.HudValue.Value = Display(setPower: 0.8f, effectivePower: 0.2f, flameStage: 0);
             yield return null;
 
             Assert.That(_hud.Knob.GripAngle, Is.EqualTo(81f).Within(0.01f), "設定の表示は変わらない");
             Assert.That(_hud.SetPowerText.text, Is.EqualTo("80%"));
-            Assert.That(_hud.Knob.EffectivePower01, Is.EqualTo(0.25f).Within(Tolerance));
-            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(0.47f).Within(Tolerance), "炎は実効 25%");
-            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("25%"));
+            Assert.That(_hud.Knob.EffectivePower01, Is.EqualTo(0.2f).Within(Tolerance));
+            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(0.29f).Within(Tolerance), "炎は実効 20%（段階 0）まで下がる");
+            Assert.That(_hud.EffectivePowerText.text, Is.EqualTo("20%"));
         }
 
         [UnityTest]
@@ -438,7 +439,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator 弱体と焼却の目盛りと炎の段階をつまみの部品に写す()
         {
-            _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 0.5f, weakened: true, flameStage: 3, burnMark: 0.75f);
+            _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 0.5f, weakened: true, flameStage: 2, burnMark: 0.75f);
             yield return null;
             Assert.That(_hud.WeakenedMark.activeSelf, Is.True);
             Assert.That(_hud.SetPowerText.isActiveAndEnabled, Is.False);
@@ -447,14 +448,17 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.WeakenedMark.GetComponentInChildren<Image>().isActiveAndEnabled, Is.True);
             Assert.That(_hud.Knob.BurnMarkAngle, Is.EqualTo(67.5f).Within(0.01f));
             Assert.That(_hud.Knob.BurnMarkLit, Is.False, "実効 50% は境目に届かない");
-            Assert.That(_hud.FlameStageText.text, Is.EqualTo("3"));
+            Assert.That(_hud.Knob.FlameFill, Is.LessThan(1f), "氷で実効が下がると、炎の段階も下がる");
+            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(0.68f).Within(Tolerance));
+            Assert.That(_hud.FlameStageText.text, Is.EqualTo("2"));
 
-            _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 1f, weakened: false, flameStage: 4, burnMark: 0.75f);
+            _handler.HudValue.Value = Display(setPower: 1f, effectivePower: 1f, weakened: false, flameStage: 3, burnMark: 0.75f);
             yield return null;
             Assert.That(_hud.WeakenedMark.activeSelf, Is.False, "解除すると弱体の表示が消える");
             Assert.That(_hud.EffectivePowerText.isActiveAndEnabled, Is.False);
             Assert.That(_hud.Knob.BurnMarkLit, Is.True, "実効 100% は境目に届く");
-            Assert.That(_hud.FlameStageText.text, Is.EqualTo("4"));
+            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(1f).Within(Tolerance), "解除すると炎が全部見える");
+            Assert.That(_hud.FlameStageText.text, Is.EqualTo("3"));
         }
 
         [UnityTest]
@@ -560,6 +564,49 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
+        [Test]
+        public void 公開状態が節目を飛び越えても時計を強調する()
+        {
+            var clock = _hud.RemainingTimeText.rectTransform;
+            _handler.HudValue.Value = Display(remainingTicks: 121 * GameRules.TicksPerSecond);
+            _hud.Advance(0.1f);
+            Assert.That(clock.localScale, Is.EqualTo(Vector3.one), "節目に届く前は強調しない");
+
+            _handler.HudValue.Value = Display(remainingTicks: 119 * GameRules.TicksPerSecond);
+            _hud.Advance(0.1f);
+            Assert.That(clock.localScale.y, Is.GreaterThan(1.36f), "121 秒から 119 秒に飛んでも 2:00 を通ったので強調する");
+
+            _hud.Advance(0.6f);
+            _handler.HudValue.Value = Display(remainingTicks: 118 * GameRules.TicksPerSecond);
+            _hud.Advance(0.1f);
+            Assert.That(clock.localScale, Is.EqualTo(Vector3.one), "通り過ぎた節目は繰り返さない");
+        }
+
+        [TestCase(120, 119, false)]
+        [TestCase(61, 59, true)]
+        [TestCase(125, 55, true)]
+        [TestCase(130, 50, true)]
+        [TestCase(40, 5, true)]
+        [TestCase(10, 0, false)]
+        [TestCase(50, 130, false)]
+        [TestCase(0, 180, false)]
+        public void 時計の節目は進む向きに通ったときだけ一度強調する(int from, int to, bool pulses)
+        {
+            var clock = _hud.RemainingTimeText.rectTransform;
+            _handler.HudValue.Value = Display(remainingTicks: from * GameRules.TicksPerSecond);
+            // 初期表示（60 秒）から from へ動いたときの強調が収まるまで待つ
+            _hud.Advance(1.5f);
+            Assert.That(clock.localScale, Is.EqualTo(Vector3.one));
+
+            _handler.HudValue.Value = Display(remainingTicks: to * GameRules.TicksPerSecond);
+            _hud.Advance(0.1f);
+            if (pulses) Assert.That(clock.localScale.y, Is.GreaterThan(1.36f), "節目を通ったので強調する");
+            else Assert.That(clock.localScale, Is.EqualTo(Vector3.one), "節目を通っていない（または戻した）ので強調しない");
+
+            _hud.Advance(1.5f);
+            Assert.That(clock.localScale, Is.EqualTo(Vector3.one), "強調は 1 回で収まる");
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void 停止中の再購読と再有効化で空枠と評価を即時復元する(bool resubscribe)
@@ -593,6 +640,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.MenuOpenValue.Value = false;
             _hud.Advance(0.1f);
             AssertFaceAtRest();
+            AssertFaceMovesInWarning();
         }
 
         [TestCase(null)]
@@ -609,6 +657,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             _hudPresenter.Initialize();
             _hud.Advance(0.1f);
             AssertFaceAtRest();
+            AssertFaceMovesInWarning();
+        }
+
+        // 再購読で営業中（MenuOpen = false）が流れ、停止が解けて顔が動くことを確かめる
+        void AssertFaceMovesInWarning()
+        {
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            _hud.Advance(0.05f);
+            Assert.That(_hud.FaceImage.rectTransform.localRotation, Is.Not.EqualTo(Quaternion.identity), "再開した HUD は警告の顔が震える");
         }
 
         [Test]
@@ -909,11 +966,14 @@ namespace Hackathon26Win07.Tests.PlayMode
             _hud.Advance(0.4f);
             Assert.That(next.transform.localScale, Is.EqualTo(scale));
             _handler.MenuOpenValue.Value = false;
-            _hud.Advance(0.25f);
-            Assert.That(next.HeatImage.transform.localScale.x, Is.GreaterThan(1f));
-            Assert.That(_hud.TargetBand.localScale.x, Is.GreaterThan(1f));
-            Assert.That(_hud.TargetBand.localScale.y, Is.EqualTo(1f));
-            _hud.Advance(0.15f);
+            bool emphasized = false;
+            for (int i = 0; i < 25; i++)
+            {
+                _hud.Advance(0.02f);
+                emphasized |= next.HeatImage.transform.localScale.x > 1f && _hud.TargetBand.localScale.x > 1f;
+                Assert.That(_hud.TargetBand.localScale.y, Is.EqualTo(1f));
+            }
+            Assert.That(emphasized, Is.True);
             Assert.That(next.transform.localScale, Is.EqualTo(Vector3.one));
             Assert.That(_hud.TargetBand.localScale, Is.EqualTo(Vector3.one));
             _handler.Events.OnNext(advance);
