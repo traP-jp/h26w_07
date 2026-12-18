@@ -978,7 +978,7 @@
       "shadow": false
     },
     "logo": {
-      "image": null,
+      "image": "title/title_logo_mock.png",
       "scale": 1,
       "pivot": [
         0.5,

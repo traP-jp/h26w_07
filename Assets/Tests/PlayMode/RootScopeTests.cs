@@ -66,9 +66,10 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W31_04_TitleAssetsSurviveChildScopesAndAreReleasedWithTheRoot()
         {
             // 破棄まで検査するため、テストランナーが所有する Root と寿命を分ける。
+            // 共通サービスが作る仮画像の寿命を見るので、画像が未割当のままのスロットを使う（タイトルのロゴは W49 で割当済み）。
             var owner = Object.FindFirstObjectByType<RootLifetimeScope>();
             var ownerImages = owner.Container.Resolve<ISpriteResolver>();
-            var ownerLogo = ownerImages.GetSprite(CommonSlotIds.TitleLogo);
+            var ownerLogo = ownerImages.GetSprite(CommonSlotIds.Tape);
             ISpriteResolver images;
             Sprite logo;
             Texture2D texture;
@@ -84,9 +85,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                     images = start.Container.Resolve<ISpriteResolver>();
                     Assert.That(images, Is.Not.SameAs(ownerImages));
                     texts = start.Container.Resolve<IUiTextReader>();
-                    logo = images.GetSprite(CommonSlotIds.TitleLogo);
+                    logo = images.GetSprite(CommonSlotIds.Tape);
                     texture = logo.texture;
-                    Assert.That(logo.rect.width, Is.EqualTo(catalog.Slots[CommonSlotIds.TitleLogo].DummyWidthPx));
+                    Assert.That(logo.rect.width, Is.EqualTo(catalog.Slots[CommonSlotIds.Tape].DummyWidthPx));
                     foreach (var key in CommonUiTextKeys.Required)
                         Assert.That(texts.GetText(key), Is.EqualTo(catalog.UiTexts[key]), key);
                 }
@@ -107,7 +108,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                     var resolver = again.Container.Resolve<ISpriteResolver>();
                     Assert.That(resolver, Is.SameAs(images));
                     Assert.That(again.Container.Resolve<IUiTextReader>(), Is.SameAs(texts));
-                    Assert.That(resolver.GetSprite(CommonSlotIds.TitleLogo), Is.SameAs(logo));
+                    Assert.That(resolver.GetSprite(CommonSlotIds.Tape), Is.SameAs(logo));
                 }
                 yield return SceneManager.LoadSceneAsync("Result");
                 Assert.That(logo != null && texture != null, Is.True);
@@ -115,9 +116,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Assert.That(logo == null, Is.True);
             Assert.That(texture == null, Is.True);
-            Assert.Throws<System.ObjectDisposedException>(() => images.GetSprite(CommonSlotIds.TitleLogo));
+            Assert.Throws<System.ObjectDisposedException>(() => images.GetSprite(CommonSlotIds.Tape));
             Assert.That(owner.Container.Resolve<ISpriteResolver>(), Is.SameAs(ownerImages));
-            Assert.That(ownerImages.GetSprite(CommonSlotIds.TitleLogo), Is.SameAs(ownerLogo));
+            Assert.That(ownerImages.GetSprite(CommonSlotIds.Tape), Is.SameAs(ownerLogo));
             Assert.That(ownerLogo != null, Is.True);
         }
 
