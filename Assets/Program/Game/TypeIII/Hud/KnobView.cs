@@ -114,6 +114,8 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             BurnMarkLit = EffectivePower01 >= _burnPosition;
             burnMarkImage.color = BurnMarkLit ? burnMarkReached : burnMarkIdle;
+            // 目盛りの位置を保ち、色と太さの両方で虫を焼ける境目を示す。
+            burnMarkImage.rectTransform.localScale = BurnMarkLit ? new Vector3(1.6f, 1f, 1f) : Vector3.one;
         }
 
         // Unity の z 回転は反時計回りが正

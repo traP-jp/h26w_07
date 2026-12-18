@@ -40,6 +40,96 @@ namespace Hackathon26Win07.Tests.PlayMode
         GameObject _eventSystem;
         float _timeScale;
 
+        [UnityTest]
+        public IEnumerator 停止メニューではボタンの当たりを動かさず文字が反応し設定と閉じる操作で戻る()
+        {
+            Time.timeScale = 0f;
+            _handler.MenuOpenValue.Value = true;
+            var button = _menu.ResumeButton;
+            var label = button.GetComponentInChildren<TMP_Text>().rectTransform;
+            var pointer = new PointerEventData(_eventSystem.GetComponent<EventSystem>());
+            var bounds = (RectTransform)button.transform;
+            var origin = bounds.anchoredPosition;
+            button.OnPointerEnter(pointer);
+            yield return new WaitForSecondsRealtime(0.16f);
+            Assert.That(label.localScale.x, Is.GreaterThan(1.05f));
+            button.OnPointerDown(pointer);
+            yield return new WaitForSecondsRealtime(0.12f);
+            Assert.That(label.localScale.x, Is.LessThan(0.98f));
+            Assert.That(bounds.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(bounds.anchoredPosition, Is.EqualTo(origin));
+            button.OnPointerUp(pointer);
+            _handler.SettingsOpenValue.Value = true;
+            Assert.That(label.localScale, Is.EqualTo(Vector3.one));
+            _handler.SettingsOpenValue.Value = false;
+            button.OnPointerEnter(pointer);
+            yield return new WaitForSecondsRealtime(0.16f);
+            Assert.That(label.localScale.x, Is.GreaterThan(1f));
+            _handler.MenuOpenValue.Value = false;
+            Assert.That(label.localScale, Is.EqualTo(Vector3.one));
+        }
+
+        [Test]
+        public void 納品ごとに前の合計から数え上げて再通知で戻らない()
+        {
+            _handler.HudValue.Value = Display(score: 300);
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("200"));
+            _hud.Advance(0.078f);
+            _handler.HudValue.Value = Display(score: 300, remainingTicks: 123);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("275"));
+            _hud.Advance(0.078f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("300"));
+            _hud.Advance(0.11f);
+            Assert.That(_hud.ScoreText.transform.localScale, Is.EqualTo(Vector3.one));
+            _handler.HudValue.Value = Display(score: 320);
+            _handler.Events.OnNext(new DeliverySucceeded(20, 20, 1f));
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("300"));
+            _hud.Advance(0.26f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("320"));
+        }
+
+        [Test]
+        public void 感想は右へ広がって二度弾み最後の八Tickで引き込む()
+        {
+            _hud.HideReaction();
+            _hud.ShowReaction(null, null, false, null, 60);
+            var rect = (RectTransform)_hud.Reaction.transform;
+            float start = rect.anchoredPosition.x;
+            _hud.Advance(0.15f);
+            Assert.That(rect.localScale.x, Is.GreaterThan(1.1f));
+            Assert.That(rect.anchoredPosition.x, Is.GreaterThan(start));
+            _hud.Advance(0.13f);
+            Assert.That(rect.localScale.x, Is.LessThan(1f));
+            _hud.Advance(0.08f);
+            Assert.That(rect.localScale.x, Is.GreaterThan(1f));
+            _hud.Advance(0.1f);
+            _hud.ShowReaction(null, null, false, null, 4);
+            Assert.That(rect.localScale.x, Is.EqualTo(0.875f).Within(0.001f));
+            _hud.ShowReaction(null, null, false, null, 1);
+            Assert.That(rect.localScale.x, Is.LessThan(0.34f));
+        }
+
+        [TestCase(99)]
+        [TestCase(12345)]
+        public void 納品時の得点は右端を固定して拡大し連続通知でも位置がずれない(int points)
+        {
+            _handler.HudValue.Value = Display(score: points);
+            var rect = _hud.ScoreText.rectTransform;
+            Vector3 Right() => rect.TransformPoint(new Vector3(rect.rect.xMax, rect.rect.center.y));
+            var origin = Right();
+            for (int i = 0; i < 2; i++)
+            {
+                _handler.Events.OnNext(new DeliverySucceeded(8 + i, points, 1f));
+                Assert.That(rect.localScale.x, Is.GreaterThan(1f));
+                Assert.That(Vector3.Distance(Right(), origin), Is.LessThan(0.001f));
+                _hud.Advance(0.1f);
+            }
+            _hud.Advance(0.4f);
+            Assert.That(Vector3.Distance(Right(), origin), Is.LessThan(0.001f));
+            Assert.That(rect.localScale, Is.EqualTo(Vector3.one));
+        }
+
         [TestCase(null)]
         [TestCase(ReactionIds.Success)]
         public void 反応の有無にかかわらず同時完成と納品を別々に表示する(string reaction)
@@ -172,6 +262,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             var next = Card(0, null, new[] { Row("fry", HeatLevel.Mid, 0f, true) });
             _handler.HudValue.Value = Display(card: next);
             _handler.HudValue.Value = Display(card: next);
+            Assert.That(_hud.Card.activeSelf, Is.True);
+            Assert.That(_hud.DishRemainingText.gameObject.activeSelf, Is.False);
+            Assert.That(_hud.Reaction.activeSelf, Is.False);
+            Assert.That(_hud.ScoreText.transform.localScale.x, Is.GreaterThan(1f));
             yield return null;
             Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
             Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("できた！"));
@@ -463,6 +557,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 _handler.MenuOpenValue.Value = false;
                 _hud.Advance(0.55f);
                 _handler.HudValue.Value = Display(remainingTicks: seconds * GameRules.TicksPerSecond - 1);
+                _hud.Advance(0.1f);
                 Assert.That(clock.localScale, Is.EqualTo(Vector3.one));
                 Assert.That(Vector2.Distance(clock.anchoredPosition, origin), Is.LessThan(0.01f));
                 Assert.That(_hud.Knob.FlameFill, Is.Zero);
@@ -536,7 +631,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.Card.activeSelf, Is.False);
             Assert.That(_hud.Reaction.activeInHierarchy, Is.True);
             Assert.That(_hud.ReactionQualityText.text, Is.EqualTo("100%"));
-            Assert.That(_hud.Reaction.transform.localScale.x, Is.EqualTo(1.28f).Within(0.001f));
+            Assert.That(_hud.Reaction.transform.localScale.x, Is.EqualTo(1f).Within(0.001f));
             Assert.That(_hud.transform.Find("OutgoingFrame").gameObject.activeSelf, Is.False);
             var frame = (RectTransform)_hud.transform.Find("IncomingFrame");
             Assert.That(frame.gameObject.activeInHierarchy, Is.True);
@@ -571,6 +666,195 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
             _hud.Advance(0.05f);
             Assert.That(_hud.FaceImage.rectTransform.localRotation, Is.Not.EqualTo(Quaternion.identity), "再開した HUD は警告の顔が震える");
+        }
+
+        [Test]
+        public void 完成後に焦げ警告が解除されても同じ皿では跳ね直さない()
+        {
+            _handler.HudValue.Value = Display(face: PotFace.Completed);
+            _hud.Advance(0.3f);
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            _hud.Advance(0.05f);
+            _handler.HudValue.Value = Display(face: PotFace.Completed);
+            _hud.Advance(0.1f);
+            AssertFaceAtRest();
+
+            _handler.HudValue.Value = Display(face: PotFace.Completed, reactionId: ReactionIds.Success);
+            _hud.Advance(0.1f);
+            Assert.That(StarsVisible(), Is.True);
+            _handler.HudValue.Value = Display();
+            _handler.HudValue.Value = Display(face: PotFace.Completed);
+            _hud.Advance(0.1f);
+            Assert.That(_hud.FaceImage.rectTransform.anchoredPosition.y, Is.Positive);
+        }
+
+        [Test]
+        public void 非表示中に届いた納品と工程切替は再表示時に確定し完成の台詞は出さない()
+        {
+            // OnEvent 先頭の isActiveAndEnabled のガードを外すと落ちるのは、完成の台詞（SpeechBubble）の検査だけ。
+            // 得点と行の拡大は、ガードがなくても再表示の OnEnable → SettleMotion が確定させるので、その結果を見ている。
+            var score = _hud.ScoreText.transform;
+            var clock = _hud.RemainingTimeText.transform;
+            var size = score.localScale;
+            _handler.HudValue.Value = Display(remainingTicks: 61 * GameRules.TicksPerSecond);
+            _hud.gameObject.SetActive(false);
+            var rows = new[] { Row("fry", HeatLevel.High, 1f, false), Row("steam", HeatLevel.Low, 0f, true) };
+            _handler.HudValue.Value = Display(remainingTicks: 60 * GameRules.TicksPerSecond,
+                score: 300, card: Card(1, 60, rows));
+            _handler.Events.OnNext(new DeliverySucceeded(8, 300, 1f));
+            _handler.Events.OnNext(new StepAdvanced(10, "fried_rice", 1));
+            _handler.Events.OnNext(new DishCompleted(12, "fried_rice", default));
+            _handler.MenuOpenValue.Value = true;
+            _hud.gameObject.SetActive(true);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("300"));
+            Assert.That(score.localScale, Is.EqualTo(size));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            Assert.That(_hud.ActiveRows()[1].transform.localScale, Is.EqualTo(Vector3.one));
+            _handler.MenuOpenValue.Value = false;
+            _hud.Advance(0.1f);
+            Assert.That(clock.localScale, Is.EqualTo(Vector3.one));
+        }
+
+        [Test]
+        public void 虫は吹き出し内の怒り記号の右下に一つだけ出て次の反応に持ち越さない()
+        {
+            for (int i = 0; i < 2; i++)
+                _handler.HudValue.Value = Display(reactionId: ReactionIds.Angry, reactionQuality: 0.7f, showMixedBug: true);
+            var text = _hud.ReactionQualityText;
+            var icon = _hud.Reaction.GetComponentsInChildren<Image>().Single(img => img.name == "MixedBug");
+            AssertArt(icon, GameSlotIds.Bug);
+            var anger = _hud.ReactionImage.rectTransform;
+            Assert.That(anger.rect.width, Is.EqualTo(333f));
+            Assert.That(icon.raycastTarget, Is.False);
+            var center = anger.anchoredPosition + anger.rect.center;
+            var bug = icon.rectTransform;
+            Assert.That(bug.anchoredPosition.x, Is.GreaterThan(center.x));
+            Assert.That(bug.anchoredPosition.y, Is.LessThan(center.y));
+            var bubble = (RectTransform)_hud.Reaction.transform;
+            Assert.That(bug.anchoredPosition.x + bug.rect.xMax, Is.LessThan(bubble.rect.width));
+            Assert.That(bug.anchoredPosition.y + bug.rect.yMin, Is.GreaterThan(-bubble.rect.height));
+            Assert.That(text.enabled, Is.False);
+            Assert.That(text.text, Is.EqualTo("70%"));
+            _handler.HudValue.Value = Display();
+            Assert.That(icon.isActiveAndEnabled, Is.False);
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Success, reactionQuality: 1f);
+            Assert.That(icon.isActiveAndEnabled, Is.False);
+            Assert.That(text.text, Is.EqualTo("100%"));
+        }
+
+        [Test]
+        public void 虫の有無は絵の有無ではなく指定で決まり絵が無くても怒り記号の配置を保つ()
+        {
+            _hud.ShowReaction(null, "70%", true, null);
+            var anger = _hud.ReactionImage.rectTransform;
+            Assert.That(anger.rect.width, Is.EqualTo(333f));
+            var bug = _hud.Reaction.GetComponentsInChildren<Image>(true).Single(img => img.name == "MixedBug");
+            Assert.That(bug.enabled, Is.False);
+            _hud.ShowReaction(null, "70%", false, null);
+            Assert.That(anger.rect.width, Is.EqualTo(242f));
+        }
+
+        // 本番の PresentationService.GetSprite は画像が無いとダミーの絵を返し、null は返さない（制作データ管理設計書 9章）。
+        // そのため虫の画像が無いときは、虫の位置にダミーが出て、怒り記号の配置は変わらない。
+        [Test]
+        public void 虫の画像が無いと_Presenter_経由ではダミーが虫の位置に出て怒り記号の配置を保つ()
+        {
+            _hudPresenter.Dispose();
+            _hudPresenter = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_handler.Events),
+                new DummyFor(_images, GameSlotIds.Bug), new PauseMenuTexts(), new ReactionSlots(Rules()), Catalog());
+            _hudPresenter.Initialize();
+            _handler.HudValue.Value = Display(reactionId: ReactionIds.Angry, reactionQuality: 0.7f, showMixedBug: true);
+            Assert.That(_hud.ReactionImage.rectTransform.rect.width, Is.EqualTo(333f));
+            var bug = _hud.Reaction.GetComponentsInChildren<Image>(true).Single(img => img.name == "MixedBug");
+            Assert.That(bug.enabled, Is.True);
+            Assert.That(bug.sprite, Is.SameAs(_images.GetSprite("dummy")));
+        }
+
+        // 指定したスロットだけ、本番と同じく null ではなくダミーの絵を返す
+        sealed class DummyFor : ISpriteResolver
+        {
+            readonly ISpriteResolver _inner;
+            readonly string _missing;
+
+            public DummyFor(ISpriteResolver inner, string missing)
+            {
+                _inner = inner;
+                _missing = missing;
+            }
+
+            public Sprite GetSprite(string slotId) => _inner.GetSprite(slotId == _missing ? "dummy" : slotId);
+        }
+
+        [Test]
+        public void 評価記号の通常の位置と大きさおよび虫の配置は_Prefab_の値を使う()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPrefabPath);
+            var host = new GameObject("InactiveHost");
+            host.SetActive(false);
+            try
+            {
+                // 非表示の親の下に置くと Awake が遅れるので、起動前に Prefab の値を書き換えられる
+                var hud = Object.Instantiate(prefab, host.transform).GetComponent<HudView>();
+                var symbol = hud.ReactionImage.rectTransform;
+                symbol.anchoredPosition = new Vector2(10f, -20f);
+                symbol.sizeDelta = new Vector2(100f, 120f);
+                using (var serialized = new SerializedObject(hud))
+                {
+                    serialized.FindProperty("reactionWithBugPosition").vector2Value = new Vector2(7f, -9f);
+                    serialized.FindProperty("reactionWithBugSize").floatValue = 150f;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+                var bug = hud.Reaction.GetComponentsInChildren<Image>(true).Single(img => img.name == "MixedBug");
+                bug.rectTransform.anchoredPosition = new Vector2(30f, -40f);
+                host.SetActive(true);
+
+                Assert.That(bug.enabled, Is.False, "Prefab では虫を非表示にしておく");
+                hud.ShowReaction(null, null);
+                Assert.That(symbol.anchoredPosition, Is.EqualTo(new Vector2(10f, -20f)));
+                Assert.That(symbol.sizeDelta, Is.EqualTo(new Vector2(100f, 120f)));
+                hud.ShowReaction(null, null, true, _images.GetSprite(GameSlotIds.Bug));
+                Assert.That(symbol.anchoredPosition, Is.EqualTo(new Vector2(7f, -9f)));
+                Assert.That(symbol.sizeDelta, Is.EqualTo(new Vector2(150f, 150f)));
+                Assert.That(bug.rectTransform.anchoredPosition, Is.EqualTo(new Vector2(30f, -40f)), "虫の位置は Prefab のまま");
+                Assert.That(hud.Reaction.GetComponentsInChildren<Image>(true).Count(img => img.name == "MixedBug"), Is.EqualTo(1));
+                hud.ShowReaction(null, null);
+                Assert.That(symbol.anchoredPosition, Is.EqualTo(new Vector2(10f, -20f)));
+                Assert.That(symbol.sizeDelta, Is.EqualTo(new Vector2(100f, 120f)));
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void 虫の_Image_が未設定でも反応は例外なく出せる()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPrefabPath);
+            var host = new GameObject("InactiveHost");
+            host.SetActive(false);
+            try
+            {
+                var hud = Object.Instantiate(prefab, host.transform).GetComponent<HudView>();
+                using (var serialized = new SerializedObject(hud))
+                {
+                    serialized.FindProperty("mixedBugImage").objectReferenceValue = null;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+                host.SetActive(true);
+
+                var symbol = hud.ReactionImage.rectTransform;
+                var position = symbol.anchoredPosition;
+                var size = symbol.sizeDelta;
+                Assert.DoesNotThrow(() => hud.ShowReaction(null, null, true, _images.GetSprite(GameSlotIds.Bug)));
+                Assert.That(hud.Reaction.activeSelf, Is.True);
+                Assert.That(symbol.anchoredPosition, Is.EqualTo(position), "虫が出ないときは評価記号を虫ありの位置へ動かさない");
+                Assert.That(symbol.sizeDelta, Is.EqualTo(size));
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
         }
 
         bool StarsVisible() => _hud.GetComponentsInChildren<Image>(true)
@@ -608,8 +892,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             balloon.GetWorldCorners(corners);
             foreach (var point in corners)
                 Assert.That(panel.rect.Contains(panel.InverseTransformPoint(point)), Is.True);
-            Assert.That(balloon.anchoredPosition.x, Is.EqualTo(previous.x));
-            Assert.That(balloon.Find("Balloon").localScale.x, Is.Negative);
+            // 0.1 秒の時点の想定は起点から約 +14.5（拡大 1.1 倍の戻り分と横揺れ）。起点の取り違えや符号の逆転を両側で押さえる。
+            Assert.That(balloon.anchoredPosition.x, Is.InRange(previous.x + 6f, previous.x + 24f));
+            // 背景の自身の倍率だけでなく、親（客欄・Canvas）をたどった向きも左右反転していない
+            Assert.That(balloon.Find("Balloon").lossyScale.x, Is.Positive);
             Assert.That(_hud.ReactionQualityText.transform.localScale.x, Is.Positive);
             _hud.Advance(0.2f); // 開始から0.30秒。新旧の枠が両方動いている。
             var frame = _hud.transform.Find("OutgoingFrame").GetComponent<Image>();
@@ -793,7 +1079,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator 客の反応は段階ごとの絵で出し_品質があれば百分率で出し_反応なしでは隠す()
+        public IEnumerator 客の反応は段階ごとの絵だけを出し_反応なしでは隠す()
         {
             foreach (var (quality, slotId, text) in new[]
             {
@@ -804,7 +1090,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 yield return null;
                 Assert.That(_hud.Reaction.activeSelf, Is.True);
                 AssertArt(_hud.ReactionImage, slotId);
-                Assert.That(_hud.ReactionQualityText.gameObject.activeSelf, Is.True);
+                Assert.That(_hud.ReactionQualityText.enabled, Is.False);
                 Assert.That(_hud.ReactionQualityText.text, Is.EqualTo(text));
             }
 
@@ -1187,10 +1473,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             float temperature = 20f, bool band = false, float bandMin = 0f, float bandMax = 0f, PotFace face = PotFace.Normal,
             float setPower = 0f, float effectivePower = 0f, bool weakened = false, int flameStage = 0, float burnMark = 0.75f,
             MenuCardDisplay card = null, string reactionId = null, float? reactionQuality = null,
-            float thermometerMin = 0f, float thermometerMax = 200f)
+            float thermometerMin = 0f, float thermometerMax = 200f, bool showMixedBug = false)
         {
             return new HudDisplay(remainingTicks, score, temperature, thermometerMin, thermometerMax, band, bandMin, bandMax, face,
-                setPower, effectivePower, weakened, flameStage, burnMark, card, card != null, 0, 1, reactionId, reactionQuality);
+                setPower, effectivePower, weakened, flameStage, burnMark, card, card != null, 0, 1, reactionId, reactionQuality, showMixedBug);
         }
 
         static MenuCardDisplay Card(int currentRow, long? dishRemainingTicks, IEnumerable<StepRowDisplay> rows,

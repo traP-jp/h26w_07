@@ -41,6 +41,25 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(sprite.rect.size, Is.EqualTo(new Vector2(width, height)), "取り込みで縮まない");
         }
 
+        // 客の反応の4枚と吹き出しの割り当て。visuals.json でファイル名を取り違えても、ほかのテストは絵の中身を見ないので、ここで固定する。
+        // 置き場所はスロットのカテゴリに合わせる（制作データ管理設計書 7章）。吹き出しは ui、反応は customer
+        [TestCase(GameSlotIds.ReactionGreat, "customer/customer_reaction_great.png")]
+        [TestCase(GameSlotIds.ReactionGood, "customer/customer_reaction_good.png")]
+        [TestCase(GameSlotIds.ReactionMeh, "customer/customer_reaction_meh.png")]
+        [TestCase(GameSlotIds.ReactionAngry, "customer/customer_reaction_angry.png")]
+        [TestCase(GameSlotIds.Balloon, "ui/customer_reaction_frame.png")]
+        public void W48_客の反応の4枚と吹き出しが決まったファイルに割り当たり同じ大きさで読み込める(string slotId, string image)
+        {
+            var data = ContentData.Read(file => Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes);
+            Assert.That(new GameContent(data, "normal").Catalog.Slots[slotId].Image, Is.EqualTo(image));
+            Assert.That(image.Substring(0, image.IndexOf('/')), Is.EqualTo(slotId.Substring(0, slotId.IndexOf('.'))),
+                "フォルダはスロットのカテゴリに合わせる");
+
+            var sprite = Resources.Load<Sprite>("art/" + image.Substring(0, image.Length - ".png".Length));
+            Assert.That(sprite != null, Is.True, image);
+            Assert.That(sprite.rect.size, Is.EqualTo(new Vector2(327, 322)), "取り込みで縮まない");
+        }
+
         // 原画は鍋ごと描いてあるが、割り当てるのは鍋と違う画素だけを残した絵。鍋が入っていると、演出で鍋が二重に見える
         [Test, Description("W37-02")]
         public void W48_ハンバーグの3枚は料理だけで_鍋に重ねる範囲が同じ()

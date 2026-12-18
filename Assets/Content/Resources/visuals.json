@@ -556,7 +556,7 @@
       "shadow": false
     },
     "reaction.angry": {
-      "image": null,
+      "image": "customer/customer_reaction_angry.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -567,7 +567,7 @@
       "shadow": false
     },
     "reaction.good": {
-      "image": null,
+      "image": "customer/customer_reaction_good.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -578,7 +578,7 @@
       "shadow": false
     },
     "reaction.great": {
-      "image": null,
+      "image": "customer/customer_reaction_great.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -589,7 +589,7 @@
       "shadow": false
     },
     "reaction.meh": {
-      "image": null,
+      "image": "customer/customer_reaction_meh.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -602,7 +602,7 @@
   },
   "ui": {
     "balloon": {
-      "image": "ui/balloon_kurabe_mock.png",
+      "image": "ui/customer_reaction_frame.png",
       "scale": 1,
       "pivot": [
         0.5,
