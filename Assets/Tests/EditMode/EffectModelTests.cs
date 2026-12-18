@@ -30,11 +30,11 @@ namespace Hackathon26Win07.Tests.EditMode
         static EffectUseCase UseCase() => new EffectUseCase(Catalog());
 
         static WorldState World(bool hasOrder = false, string dishId = null, float progress = 0f,
-            float burnRatio = 0f, bool heating = false, GameStatus status = GameStatus.Running)
+            float burnRatio = 0f, bool heating = false, GameStatus status = GameStatus.Running, int deliveryPort = 1)
         {
             var order = dishId == null
                 ? default
-                : new OrderState(dishId, "fry", progress, 120f, 160f, 1800, 0, 1,
+                : new OrderState(dishId, "fry", progress, 120f, 160f, 1800, 0, deliveryPort,
                     true, 0m, 0, burnRatio, 0, new[] { new StepState("fry", HeatLevel.High, progress) }, heating);
             return new WorldState(status, new GameStatistics(0, 0, 0, null, 0), 6000,
                 new PotState(new Vec2(6, 3), hasOrder, 140f), new FireState(new Vec2(10, 3), 0.8f, 0.8f, 3, false),
@@ -42,9 +42,9 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         static WorldState Cooking(float progress = 0.5f, float burnRatio = 0f, bool heating = true,
-            GameStatus status = GameStatus.Running, string dishId = "fried_rice")
+            GameStatus status = GameStatus.Running, string dishId = "fried_rice", int deliveryPort = 1)
         {
-            return World(true, dishId, progress, burnRatio, heating, status);
+            return World(true, dishId, progress, burnRatio, heating, status, deliveryPort);
         }
 
         [Test]
@@ -262,15 +262,16 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test]
         public void 反応が0Tickで注文が交代しても直前の料理と納品口を一度だけ使う()
         {
-            using var output = new FakeGameOutput(Cooking(dishId: "fried_rice"));
+            // 旧注文と新注文で納品口を変え、料理IDだけでなく納品口も直前の注文から取ることを確かめる
+            using var output = new FakeGameOutput(Cooking(dishId: "fried_rice", deliveryPort: 3));
             using var handler = new EffectHandler(output, UseCase());
             var received = new List<EffectRequest>();
             using var subscription = handler.Effects.Subscribe(received.Add);
-            output.WorldProperty.Value = World(dishId: "mapo_tofu");
+            output.WorldProperty.Value = World(dishId: "mapo_tofu", deliveryPort: 5);
             output.Publish(new DeliverySucceeded(100, 850, 0.92f));
             output.Republish();
             Assert.That(received.Single().DishId, Is.EqualTo("fried_rice"));
-            Assert.That(received.Single().PortIndex, Is.EqualTo(1));
+            Assert.That(received.Single().PortIndex, Is.EqualTo(3));
         }
 
         [Test]

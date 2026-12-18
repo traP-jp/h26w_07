@@ -300,6 +300,108 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(destinationArt.localScale, Is.EqualTo(scale));
         }
 
+        // 受け取りの途中（箱が上がり、鍋の中身が透明な 0.09 秒）で中断しても、箱と鍋が元の姿勢に戻る
+        sealed class PickupScene : IDisposable
+        {
+            public BoardPresenter Scene;
+            public Transform BoxArt, PotArt;
+            public SpriteRenderer Food;
+            public Vector3 BoxScale, PotScale;
+            public void Dispose() => Scene.Dispose();
+        }
+
+        PickupScene StartPickup(string id)
+        {
+            var shape = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var potAt = new Vec2(2, 1);
+            var display = new BoardDisplay(new BoardItem(potAt, GameSlotIds.Pot),
+                new BoardItem(potAt, GameSlotIds.DishCooking(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
+                false, null, new[] { new PortDisplay(new Vec2(0, 1), true), new PortDisplay(new Vec2(12, 3), true) },
+                Array.Empty<HazardDisplay>());
+            source.SetBoard(display);
+            var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(scene.TryGetView("pot", out var pot), Is.True);
+            Assert.That(scene.TryGetView("port.0", out var box), Is.True);
+            var result = new PickupScene
+            {
+                Scene = scene,
+                Food = pot.GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == EntityView.ContentName),
+                BoxArt = box.transform.Find(EntityView.VisualName),
+                PotArt = pot.transform.Find(EntityView.VisualName)
+            };
+            result.BoxScale = result.BoxArt.localScale;
+            result.PotScale = result.PotArt.localScale;
+            Publish(new DishPickedUp(1, id, 0));
+            view.Advance(0.09f);
+            // 中断前は、箱が上がり、鍋の中身は透明になっている
+            Assert.That(result.BoxArt.localPosition.y, Is.Positive);
+            Assert.That(result.Food.color.a, Is.Zero);
+            return result;
+        }
+
+        void AssertRestored(PickupScene scene)
+        {
+            Assert.That(scene.BoxArt.localPosition, Is.EqualTo(Vector3.zero), "箱の高さ");
+            Assert.That(scene.BoxArt.localScale, Is.EqualTo(scene.BoxScale), "箱の伸縮");
+            Assert.That(scene.PotArt.localPosition, Is.EqualTo(Vector3.zero), "鍋の沈み");
+            Assert.That(scene.PotArt.localScale, Is.EqualTo(scene.PotScale), "鍋の伸縮");
+            Assert.That(scene.Food.color.a, Is.EqualTo(1f), "鍋の中身のα");
+        }
+
+        [Test]
+        public void 受け取りの途中で退出すると箱と鍋の中身が元に戻る()
+        {
+            using var scene = StartPickup("hamburg_steak");
+            presenter.Stop();
+            AssertRestored(scene);
+        }
+
+        [Test]
+        public void 受け取りの途中で皿が終わると箱と鍋の中身が元に戻る()
+        {
+            using var scene = StartPickup("hamburg_steak");
+            Publish(new DishFailed(2, "hamburg_steak", new Vec2(2, 1), DishFailureReason.TimeUp));
+            AssertRestored(scene);
+        }
+
+        [UnityTest]
+        public IEnumerator Tickは移動した鍋の現在位置を演出へ渡す()
+        {
+            const string id = "hamburg_steak";
+            var oldPot = new Vec2(5, 3);
+            var newPot = new Vec2(11, 4);
+            Time.captureDeltaTime = 0.1f;
+            try
+            {
+                yield return null; // 固定の経過時間が効くのを待つ
+                Publish(new DishPickedUp(1, id, 0));
+                var food = Active.Single();
+                source.SetBoard(new BoardDisplay(new BoardItem(newPot, GameSlotIds.Pot), null,
+                    new BoardItem(Point, GameSlotIds.Fire(1)), false, null,
+                    new[] { new PortDisplay(new Vec2(0, 1), true) }, Array.Empty<HazardDisplay>()));
+                float elapsed = 0f;
+                for (int i = 0; i < 3; i++)
+                {
+                    yield return null;
+                    elapsed += Time.deltaTime;
+                    presenter.Tick();
+                }
+                // 飛行の終わり（0.25 秒）を過ぎ、受け取り全体（0.36 秒）の前
+                Assert.That(elapsed, Is.InRange(0.25f, 0.35f));
+                var projection = new StageProjection(content.Catalog.Stage);
+                Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(newPot.X, newPot.Z))),
+                    Is.LessThan(0.001f));
+                Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(oldPot.X, oldPot.Z))),
+                    Is.GreaterThan(1f));
+            }
+            finally
+            {
+                Time.captureDeltaTime = 0f;
+            }
+        }
+
         [Test]
         public void 到着と受取で発光を重ねず食材が移動する鍋を追い停止と退出に従う()
         {
