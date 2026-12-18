@@ -402,6 +402,55 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(row.Bar.anchoredPosition, Is.Not.EqualTo(stopped));
         }
 
+        // MenuOpen の購読はその時点で出ている行にしか配らない。停止したまま初めて作る行には、
+        // カードを写すときに停止の状態を渡す（HudPresenter.ApplyCard）
+        [UnityTest]
+        public IEnumerator 停止したまま初めて出る行は加熱しすぎでも振動せず_再開後に動く()
+        {
+            Time.timeScale = 1f;
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+            var steps = new[] { Row("stir", HeatLevel.High, 1f, true) };
+            _handler.HudValue.Value = Display(card: Card(0, 60, steps, DishCookState.Overheated));
+            var row = _hud.ActiveRows()[0];
+            Assert.That(row.IsShaking, Is.True);
+            var stopped = row.Bar.anchoredPosition;
+            for (var frame = 0; frame < 5; frame++)
+            {
+                yield return null;
+                Assert.That(row.Bar.anchoredPosition, Is.EqualTo(stopped), "停止中に作った行も動かない");
+            }
+            _handler.MenuOpenValue.Value = false;
+            for (var i = 0; i < 10 && row.Bar.anchoredPosition == stopped; i++) yield return null;
+            Assert.That(row.Bar.anchoredPosition, Is.Not.EqualTo(stopped), "再開すれば振動する");
+        }
+
+        [UnityTest]
+        public IEnumerator 停止中に隠れた行は再開後に使い直すと加熱しすぎで振動する()
+        {
+            Time.timeScale = 1f;
+            var twoRows = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 0.5f, true) };
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows));
+            yield return null;
+            var hidden = _hud.ActiveRows()[1];
+            _handler.MenuOpenValue.Value = true;
+            // 停止中に1行のカードへ替えると、2行目は隠れたまま再開の配布から外れる
+            _handler.HudValue.Value = Display(card: Card(0, 60, new[] { Row("fry", HeatLevel.Mid, 0.5f, true) }));
+            yield return null;
+            Assert.That(hidden.gameObject.activeSelf, Is.False);
+            _handler.MenuOpenValue.Value = false;
+            yield return null;
+
+            var overheated = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 1f, true) };
+            _handler.HudValue.Value = Display(card: Card(1, 60, overheated, DishCookState.Overheated));
+            var rows = _hud.ActiveRows();
+            Assert.That(rows[1], Is.SameAs(hidden), "隠れた行を使い直す");
+            Assert.That(rows[1].IsShaking, Is.True);
+            var origin = rows[1].Bar.anchoredPosition;
+            for (var i = 0; i < 10 && rows[1].Bar.anchoredPosition == origin; i++) yield return null;
+            Assert.That(rows[1].Bar.anchoredPosition, Is.Not.EqualTo(origin), "使い直した行も加熱しすぎで振動する");
+        }
+
         [UnityTest]
         public IEnumerator 完成で最後の行が光り_加熱しすぎで最後の行が振動して煙が出る()
         {
