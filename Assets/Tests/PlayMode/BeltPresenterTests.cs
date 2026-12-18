@@ -223,6 +223,75 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Carried(), Is.Empty);
         }
 
+        EntityView[] Ghosts() => board.GetComponentsInChildren<EntityView>()
+            .Where(entity => entity.name == "Belt.Ghost").ToArray();
+
+        static float Alpha(EntityView entity) => entity.GetComponentInChildren<SpriteRenderer>().color.a;
+
+        [Test]
+        public void W50_食材は速い間だけ後ろに薄い残像がつき_遅くなると消える()
+        {
+            using var presenter = Presenter(out var view);
+            source.HudValue.Value = Hud(dish, false);
+            var carried = Carried().Single();
+
+            view.Advance(0.02f); // はじめは速い
+            var ghosts = Ghosts();
+            Assert.That(ghosts, Has.Length.EqualTo(BeltMotion.GhostCount), "残像が出る");
+            Assert.That(Alpha(ghosts[0]), Is.GreaterThan(0.3f).And.LessThanOrEqualTo(0.35f), "手前の残像は35%ほど");
+            Assert.That(Alpha(ghosts[ghosts.Length - 1]), Is.LessThan(Alpha(ghosts[0])), "奥ほど薄い");
+            Assert.That(ghosts[0].transform.position.x, Is.LessThan(carried.transform.position.x), "進む向きの後ろにある");
+
+            view.Advance(0.23f); // 半分の時間で、遅くなっている
+            var slowAlpha = Alpha(Ghosts().First(ghost => ghost.gameObject.activeSelf));
+            Assert.That(slowAlpha, Is.LessThan(0.2f), "遅くなるほど薄い（速さに比例）");
+
+            view.Advance(5f); // 口の手前で止まる
+            Assert.That(Ghosts(), Is.Empty, "止まる前に残像は消えている");
+        }
+
+        [Test]
+        public void W50_食材の打ち切りで残像も消える()
+        {
+            var presenter = Presenter(out var view);
+            source.HudValue.Value = Hud(dish, false);
+            view.Advance(0.02f);
+            Assert.That(Ghosts(), Is.Not.Empty);
+
+            source.HudValue.Value = Hud(null, false); // 客の反応に入って打ち切り
+            Assert.That(Ghosts(), Is.Empty);
+            source.HudValue.Value = Hud(dish, false);
+            view.Advance(0.02f);
+            Assert.That(Ghosts(), Is.Not.Empty);
+            presenter.Dispose(); // 画面の退出
+            Assert.That(Ghosts(), Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator W50_一時停止の間は残像も止まり_再開すると続きから動く()
+        {
+            using var presenter = Presenter(out _);
+            source.HudValue.Value = Hud(dish, false);
+            yield return null;
+            presenter.Tick();
+            var ghost = Ghosts().First(entity => entity.gameObject.activeSelf);
+            var before = ghost.transform.position;
+
+            source.State.Value = GameStatus.Paused;
+            for (var i = 0; i < 3; i++)
+            {
+                yield return null;
+                presenter.Tick();
+            }
+            Assert.That(ghost.gameObject.activeSelf, Is.True);
+            Assert.That(ghost.transform.position, Is.EqualTo(before), "一時停止中は残像も動かない");
+
+            source.State.Value = GameStatus.Running;
+            yield return null;
+            presenter.Tick();
+            Assert.That(ghost.transform.position, Is.Not.EqualTo(before), "再開すると続きから動く");
+        }
+
         EffectRequest Delivery() => new EffectRequest(EffectKind.DeliverySucceeded, 2, null, null,
             AudioIds.DeliverySucceeded, dish, 1);
 
@@ -290,6 +359,34 @@ namespace Hackathon26Win07.Tests.PlayMode
             view.Advance(0.5f, PotAt);
             view.Clear();
             Assert.That(Delivered(), Is.Empty, "画面の退出で消える");
+        }
+
+        [Test]
+        public void W50_料理は終わりに向かって速くなるほど残像がつき_打ち切りで消える()
+        {
+            var view = new EffectView(board, content.Catalog, sprites);
+            view.Play(Delivery(), DeliveryPort, PotAt);
+            view.Advance(0.37f + 0.1f, PotAt); // 運び始めはゆっくり
+            Assert.That(Ghosts().Where(ghost => ghost.gameObject.activeSelf), Is.Empty, "ゆっくりの間は残像が出ない");
+
+            view.Advance(1.2f, PotAt); // 速くなっている
+            var ghosts = Ghosts().Where(ghost => ghost.gameObject.activeSelf).ToArray();
+            Assert.That(ghosts, Has.Length.EqualTo(BeltMotion.GhostCount), "速いと残像が出る");
+            var food = Delivered().Single();
+            Assert.That(ghosts[0].transform.position, Is.Not.EqualTo(food.transform.position), "本体の後ろにずれている");
+            var alpha = ghosts[0].transform.Find("__visual/__art/__content").GetComponent<SpriteRenderer>().color.a;
+            Assert.That(alpha, Is.GreaterThan(0f).And.LessThanOrEqualTo(0.35f), "料理の残像は薄い");
+
+            view.Play(new EffectRequest(EffectKind.DishFailed, 3, null, PotAt, null, dish,
+                failureReason: DishFailureReason.TimeUp), PotAt, PotAt);
+            Assert.That(Ghosts(), Is.Empty, "打ち切りで残像も消える");
+
+            view.Clear();
+            view.Play(Delivery(), DeliveryPort, PotAt);
+            view.Advance(0.37f + 1.4f, PotAt);
+            Assert.That(Ghosts(), Is.Not.Empty);
+            view.Clear();
+            Assert.That(Ghosts(), Is.Empty, "画面の退出で消える");
         }
 
         EntityView[] Delivered() => board.GetComponentsInChildren<EntityView>()

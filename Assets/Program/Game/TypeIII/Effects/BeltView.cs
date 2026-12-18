@@ -14,6 +14,7 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly PresentationCatalog catalog;
         readonly ISpriteResolver sprites;
         readonly StageProjection projection;
+        readonly BeltBlur blur;
 
         EntityView entity;
         BeltMotion.Route route;
@@ -27,6 +28,7 @@ namespace Hackathon26Win07.Game.TypeIII
             this.catalog = catalog;
             this.sprites = sprites;
             projection = new StageProjection(catalog.Stage);
+            blur = new BeltBlur(board, projection);
         }
 
         // 運んでいる最中か
@@ -48,8 +50,10 @@ namespace Hackathon26Win07.Game.TypeIII
             elapsed = 0f;
             entity = board.CreateEntity("Belt.Ingredients");
             entity.SlotId = slotId;
-            entity.Show(new EntityVisual(sprites.GetSprite(slotId), slot.Scale, new Vector2(slot.Pivot.X, slot.Pivot.Y),
-                slot.Elevation, SortingLayers.ForSlot(slotId)));
+            var visual = new EntityVisual(sprites.GetSprite(slotId), slot.Scale, new Vector2(slot.Pivot.X, slot.Pivot.Y),
+                slot.Elevation, SortingLayers.ForSlot(slotId));
+            entity.Show(visual);
+            blur.Begin(slotId, visual, null, slot.Order);
             Pose();
         }
 
@@ -71,6 +75,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 return;
             }
+            blur.End();
             var done = entity;
             entity = null;
             route = null;
@@ -79,15 +84,10 @@ namespace Hackathon26Win07.Game.TypeIII
             board.Release(done);
         }
 
+        // 道すじの上に置く。届くときは ease-out で、速い間だけ進む向きに伸びて後ろに残像がつく
         void Pose()
         {
-            var point = route.At(BeltMotion.IngredientProgress(elapsed));
-            // ベルトは調理台の外にも続くので、歪みと奥行きは調理台の中に収めた位置で決める
-            var logical = projection.FromWorld(point);
-            logical = new Vector2(Mathf.Clamp(logical.x, 0f, projection.Board.x), Mathf.Clamp(logical.y, 0f, projection.Board.y));
-            board.Place(entity, point);
-            entity.SetDistortion(projection.Distortion(slotId, logical));
-            entity.SetSortingOrder(SortingLayers.OrderFor(SortingLayers.ForSlot(slotId), logical.y, slot.Elevation, slot.Order));
+            blur.Pose(entity, route, BeltMotion.IngredientProgress(elapsed), BeltMotion.IngredientSpeed(elapsed), 1f);
         }
     }
 }

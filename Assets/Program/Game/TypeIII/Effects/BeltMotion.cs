@@ -75,20 +75,69 @@ namespace Hackathon26Win07.Game.TypeIII
             return new Route(new[] { port, up, corner, end });
         }
 
-        // 食材の運ぶ動きの、経過 seconds での道すじの進み具合（0〜1）。はじめ速く、着くころにゆっくりになる。
-        // 届くまでは（この動きは届いた時点で打ち切る）、口の手前の WaitProgress より先へ進めない
+        // 食材の運ぶ動きの、経過 seconds での道すじの進み具合（0〜1）。届くときの ease-out（OutCubic）で、
+        // はじめ速く、口の手前でゆっくり止まる。約 IngredientSeconds で口の手前の WaitProgress に着く。
+        // 届くのがそれより遅くても、口の手前の WaitProgress より先へは進めない（届いた時点の位置は盤面の食材が引き継ぐ）
         public static float IngredientProgress(float seconds)
         {
             var t = Mathf.Clamp01(seconds / IngredientSeconds);
-            var eased = 1f - (1f - t) * (1f - t);
-            return Mathf.Min(eased, WaitProgress);
+            var inverse = 1f - t;
+            return WaitProgress * (1f - inverse * inverse * inverse);
         }
 
-        // 料理の運ぶ動きの、経過 seconds での道すじの進み具合（0〜1）。ベルトは一定の速さで動き、はじめだけ加速する
+        // 料理の運ぶ動きの、経過 seconds での道すじの進み具合（0〜1）。運ばれていくときの ease-in（InCubic）で、
+        // はじめゆっくり、だんだん速くなって画面の外へ出る
         public static float DishProgress(float seconds)
         {
             var t = Mathf.Clamp01(seconds / DishSeconds);
-            return t * t * (1.5f - 0.5f * t);
+            return t * t * t;
+        }
+
+        // 食材の、経過 seconds での速さ（0〜1）。進み具合の変わる速さを、いちばん速いとき（はじめ）を 1 として割ったもの。
+        // 口の手前で止まるときに 0 になる
+        public static float IngredientSpeed(float seconds)
+        {
+            var inverse = 1f - Mathf.Clamp01(seconds / IngredientSeconds);
+            return inverse * inverse;
+        }
+
+        // 料理の、経過 seconds での速さ（0〜1）。いちばん速いとき（画面の外へ出る直前）を 1 とする
+        public static float DishSpeed(float seconds)
+        {
+            var t = Mathf.Clamp01(seconds / DishSeconds);
+            return t * t;
+        }
+
+        // ブラー。速く動いている間だけ、進む向きに少し伸ばし、後ろに薄い残像をつける。強さは速さ（0〜1）に比例する。
+        // 後処理は使わず、絵の伸びと残像で表す
+        public const float MaxStretch = 0.15f;
+
+        // 残像の枚数と、いちばん速いときの残像の濃さ（手前から奥へ薄くなる）
+        public const int GhostCount = 3;
+        static readonly float[] GhostAlphas = { 0.35f, 0.25f, 0.15f };
+
+        // いちばん速いときの、残像どうしの間隔（道すじの上の長さ、ワールド単位）。遅くなると詰まって、重なる
+        public const float GhostGap = 0.45f;
+
+        // これより遅いときは、伸びも残像も出さない（止まる前に消える）
+        public const float BlurFloor = 0.05f;
+
+        // 進む向きの伸びの倍率（1 以上）
+        public static float Stretch(float speed)
+        {
+            return speed < BlurFloor ? 1f : 1f + MaxStretch * Mathf.Clamp01(speed);
+        }
+
+        // index 番目（0 が手前）の残像の濃さ（0〜1）。速さに比例して、遅いときは 0
+        public static float GhostAlpha(int index, float speed)
+        {
+            return speed < BlurFloor ? 0f : GhostAlphas[Mathf.Clamp(index, 0, GhostAlphas.Length - 1)] * Mathf.Clamp01(speed);
+        }
+
+        // index 番目の残像が、本体より道すじの上で後ろにずれる長さ（ワールド単位）
+        public static float GhostBehind(int index, float speed)
+        {
+            return GhostGap * (index + 1) * Mathf.Clamp01(speed);
         }
 
         // 料理が箱から出てくる間の大きさの割合（0〜1）。行き過ぎて戻る
@@ -123,6 +172,30 @@ namespace Hackathon26Win07.Game.TypeIII
             public Vector2 Start => _points[0];
 
             public Vector2 End => _points[_points.Count - 1];
+
+            // 進み具合 progress の位置から、道すじの上で distance だけ後ろの位置（始点より後ろには下がらない）
+            public Vector2 Behind(float progress, float distance)
+            {
+                return Length > 0f ? At(progress - distance / Length) : Start;
+            }
+
+            // 進み具合 progress（0〜1）での進む向き（長さ1）。終点では最後の区間の向き
+            public Vector2 Direction(float progress)
+            {
+                if (!(Length > 0f))
+                {
+                    return Vector2.right;
+                }
+                var distance = Mathf.Clamp01(progress) * Length;
+                for (var i = 1; i < _points.Count; i++)
+                {
+                    if (distance <= _lengths[i] && _lengths[i] > _lengths[i - 1])
+                    {
+                        return (_points[i] - _points[i - 1]).normalized;
+                    }
+                }
+                return (End - _points[_points.Count - 2]).normalized;
+            }
 
             // 進み具合 progress（0〜1）の位置
             public Vector2 At(float progress)
