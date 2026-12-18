@@ -28,6 +28,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../Tools/ContentTool/ContentTool.csproj" Aliases="ContentCli" />
     <Compile Include="../../Assets/Program/Infrastructure/Content/Data/**/*.cs" LinkBase="Data" />
     <Compile Include="../../Assets/Program/Contracts/Common/CommonPresentationIds.cs" Link="Contracts/CommonPresentationIds.cs" />
     <Compile Include="../../Assets/Program/Contracts/Game/GamePresentationIds.cs" Link="Contracts/GamePresentationIds.cs" />
