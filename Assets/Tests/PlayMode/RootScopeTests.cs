@@ -77,6 +77,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                 builder.RegisterInstance(new IsolateRootStorage.InMemoryStorage()).As<ISettingsStore, IHighScoreStore>()))
             {
                 var catalog = root.Container.Resolve<PresentationCatalog>();
+                // 前提: Tape は画像が未割当。割り当て済みの画像は Resources の持ち物で Root が破棄しないので、寿命を見られない。
+                Assert.That(string.IsNullOrEmpty(catalog.Slots[CommonSlotIds.Tape].Image), Is.True,
+                    "W31-04 は未割当のスロットで生成物の寿命を見る。ui.tape に絵を割り当てたら、別の未割当の共通スロットに替える");
                 IUiTextReader texts;
                 using (LifetimeScope.EnqueueParent(root))
                 {

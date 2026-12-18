@@ -1,23 +1,35 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Start;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
+using VContainer;
 using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Tests.PlayMode
 {
-    // タイトルの登場の動き（モック案F）の再生と後始末。見た目の値（座標・色）は固定しない。
+    // タイトルの登場の動き（モック案F）の再生・入力・後始末。見た目の値（座標・色）は固定しない。
+    // 待つときは実時間の固定待ちにせず、登場が終わる条件を1フレームずつ待つ（遅い環境でも落ちないように）。
     public sealed class StartIntroTests
     {
         const string GeneratedName = "StartView Generated";
+        // 条件待ちの上限（実時間の秒）。超えたら固まったと見なして失敗にする。
+        const float WaitLimitSeconds = 30f;
+
+        static readonly string[] Pops = { "ScorePanel", "PlayPop", "SettingsPop" };
 
         GameObject cameraObject;
         GameObject parent;
         StartView view;
         StartView prefab;
+        StartViewTests.TitleContent content;
+        IObjectResolver scope;
 
         [SetUp]
         public void SetUp()
@@ -32,16 +44,30 @@ namespace Hackathon26Win07.Tests.PlayMode
         public void TearDown()
         {
             if (parent != null) Object.Destroy(parent);
+            scope?.Dispose();
+            scope = null;
+            content?.Dispose();
+            content = null;
             if (cameraObject != null) Object.Destroy(cameraObject);
         }
 
         // Awake より前に登場の有無を決める（Start シーンの置き場所と同じ設定にする）。
-        void Mount(bool playIntro)
+        // handler を渡すと、本番と同じ Presenter をつなぐ（開始・設定の操作と、設定から戻るときの表示の入口を通すため）。
+        void Mount(bool playIntro, IStartHandler handler = null)
         {
             parent = new GameObject("Inactive title");
             parent.SetActive(false);
             view = Object.Instantiate(prefab, parent.transform, false);
             typeof(StartView).GetField("playIntro", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(view, playIntro);
+            if (handler != null)
+            {
+                content = new StartViewTests.TitleContent();
+                var builder = new ContainerBuilder();
+                builder.RegisterInstance(handler);
+                builder.RegisterInstance(content).As<ISpriteResolver, IUiTextReader>();
+                builder.RegisterStartView(view);
+                scope = builder.Build();
+            }
             parent.SetActive(true);
         }
 
@@ -52,6 +78,62 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Vector2.Distance(Part(name).anchoredPosition, PrefabPart(name).anchoredPosition), Is.LessThan(0.01f), name);
 
         CanvasGroup Group(string name) => Part(name).GetComponent<CanvasGroup>();
+
+        // 出きった姿（透明でなく、元の大きさ）。行き過ぎて戻る途中の「ほぼ 1」を出きったと見なさないよう、厳密に比べる。
+        bool IsShown(string name)
+        {
+            var scale = Group(name).transform.localScale;
+            return Group(name).alpha == 1f && scale.x == 1f && scale.y == 1f;
+        }
+
+        bool AllShown() => Pops.All(IsShown);
+
+        // 登場が終わる（3つの部品が出きる）まで、1フレームずつ進めて待つ。
+        IEnumerator WaitForIntroEnd()
+        {
+            float limit = Time.realtimeSinceStartup + WaitLimitSeconds;
+            while (!AllShown())
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(limit), "登場が終わりませんでした。");
+                yield return null;
+            }
+        }
+
+        void AssertFinalLayout()
+        {
+            foreach (var name in new[] { "LogoSlide", "FireDash", "PotDash" })
+            {
+                AssertSamePosition(name);
+                Assert.That(Part(name).localRotation.eulerAngles.z % 360f, Is.EqualTo(0f).Within(0.01f), name);
+            }
+            foreach (var name in Pops)
+            {
+                Assert.That(Group(name).alpha, Is.EqualTo(1f), name);
+                Assert.That(Group(name).transform.localScale, Is.EqualTo(Vector3.one), name);
+            }
+        }
+
+        Button FindButton(string name) => view.GetComponentsInChildren<Button>(true).Single(item => item.name == name);
+
+        // ボタンの中心に、実際のポインター操作が届くか（登場の途中は届かない）。
+        bool Reaches(Button button, out PointerEventData pointer)
+        {
+            var rect = (RectTransform)button.transform;
+            var camera = view.GetComponent<Canvas>().worldCamera;
+            var center = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center));
+            Assert.That(camera.pixelRect.Contains(center), Is.True, button.name);
+            pointer = new PointerEventData(EventSystem.current) { position = center };
+            var hits = new List<RaycastResult>();
+            view.GetComponent<GraphicRaycaster>().Raycast(pointer, hits);
+            return hits.Count > 0 && hits[0].gameObject == button.gameObject;
+        }
+
+        void Press(string name)
+        {
+            var button = FindButton(name);
+            Assert.That(Reaches(button, out var pointer), Is.True, name);
+            ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+        }
 
         [UnityTest]
         public IEnumerator IntroStartsOffstageAndSettlesAtThePrefabLayout()
@@ -64,33 +146,88 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Group("PlayPop").alpha, Is.Zero);
             Assert.That(Group("SettingsPop").alpha, Is.Zero);
 
-            yield return new WaitForSecondsRealtime(2.2f);
-            foreach (var name in new[] { "LogoSlide", "FireDash", "PotDash" })
+            yield return WaitForIntroEnd();
+            AssertFinalLayout();
+        }
+
+        [UnityTest]
+        public IEnumerator ButtonsCannotBePressedUntilTheyAreShown()
+        {
+            using var handler = new StartViewTests.Handler(850);
+            Mount(true, handler);
+            yield return null;
+            Assert.That(Group("PlayPop").alpha, Is.Zero, "最初のフレームはまだ出ていない");
+
+            int hidden = 0;
+            float limit = Time.realtimeSinceStartup + WaitLimitSeconds;
+            while (!AllShown())
             {
-                AssertSamePosition(name);
-                Assert.That(Part(name).localRotation.eulerAngles.z % 360f, Is.EqualTo(0f).Within(0.01f), name);
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(limit), "登場が終わりませんでした。");
+                foreach (var name in new[] { "Play", "Settings" })
+                {
+                    // 透明・縮小中のボタンは押せず、出きったら押せる。
+                    bool shown = IsShown(name + "Pop");
+                    Assert.That(Reaches(FindButton(name), out _), Is.EqualTo(shown), $"{name}（出きった: {shown}）");
+                    if (!shown) hidden++;
+                }
+                yield return null;
             }
-            foreach (var name in new[] { "ScorePanel", "PlayPop", "SettingsPop" })
-            {
-                Assert.That(Group(name).alpha, Is.EqualTo(1f), name);
-                Assert.That(Group(name).transform.localScale, Is.EqualTo(Vector3.one), name);
-            }
+            Assert.That(hidden, Is.Positive, "出る前のフレームを確かめられていない");
+
+            // 出きった後は、本番の Presenter まで操作が届く。
+            Press("Settings");
+            Assert.That(handler.OpenCalls, Is.EqualTo(1));
+            handler.Score.ForceNotify();
+            yield return null;
+            Press("Play");
+            Assert.That(handler.StartCalls, Is.EqualTo(1));
         }
 
         [UnityTest]
         public IEnumerator ClosingTheSettingsDoesNotReplayTheIntro()
         {
-            Mount(true);
-            yield return new WaitForSecondsRealtime(2.2f);
-            // 設定を開く間は表示を隠し、閉じると戻す。
-            var menu = Part("Menu").gameObject;
-            menu.SetActive(false);
+            using var handler = new StartViewTests.Handler(850);
+            Mount(true, handler);
+            yield return WaitForIntroEnd();
+
+            // 実際に設定を開き、閉じたときと同じ入口（最高得点が届く → ShowScore）で表示を戻す。
+            Press("Settings");
+            Assert.That(handler.OpenCalls, Is.EqualTo(1));
+            Assert.That(Part("Menu").gameObject.activeSelf, Is.False);
             yield return null;
-            menu.SetActive(true);
+            handler.Score.ForceNotify();
+            Assert.That(Part("Menu").gameObject.activeSelf, Is.True);
+            for (int i = 0; i < 3; i++)
+            {
+                yield return null;
+                AssertFinalLayout();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator OpeningTheSettingsMidwayNeitherStopsNorRestartsTheIntro()
+        {
+            using var handler = new StartViewTests.Handler(850);
+            Mount(true, handler);
+            // 最高得点の帯が出始めた（登場の途中）。
+            float limit = Time.realtimeSinceStartup + WaitLimitSeconds;
+            while (Group("ScorePanel").alpha <= 0f)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(limit), "登場が進みませんでした。");
+                yield return null;
+            }
+            Assert.That(AllShown(), Is.False, "途中で開くつもりが、登場が終わっている");
+
+            // 押せるのは出きった後だけなので、途中は Button の onClick を直に呼ぶ（本番の Presenter までは同じ）。
+            FindButton("Settings").onClick.Invoke();
+            Assert.That(handler.OpenCalls, Is.EqualTo(1));
             yield return null;
-            AssertSamePosition("LogoSlide");
-            foreach (var name in new[] { "ScorePanel", "PlayPop", "SettingsPop" })
-                Assert.That(Group(name).alpha, Is.EqualTo(1f), name);
+            handler.Score.ForceNotify();
+            yield return null;
+            Assert.That(Group("ScorePanel").alpha, Is.Positive, "戻ったときに登場をやり直している");
+
+            yield return WaitForIntroEnd();
+            AssertFinalLayout();
         }
 
         [UnityTest]
@@ -98,22 +235,26 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             Mount(false);
             yield return null;
-            AssertSamePosition("LogoSlide");
-            foreach (var name in new[] { "ScorePanel", "PlayPop", "SettingsPop" })
-                Assert.That(Group(name).alpha, Is.EqualTo(1f), name);
+            AssertFinalLayout();
         }
 
         [UnityTest]
         public IEnumerator GeneratedArtIsDestroyedWithTheView()
         {
-            int before = Resources.FindObjectsOfTypeAll<Texture2D>().Count(texture => texture.name == GeneratedName);
+            // 他のテストや読み込み済みのシーンが作った同名の物があっても落ちないよう、前後の差で見る。
+            int textures = CountTextures();
+            int sprites = CountSprites();
             Mount(false);
             yield return null;
-            Assert.That(Resources.FindObjectsOfTypeAll<Texture2D>().Count(texture => texture.name == GeneratedName), Is.GreaterThan(before));
+            Assert.That(CountTextures(), Is.GreaterThan(textures));
+            Assert.That(CountSprites(), Is.GreaterThan(sprites));
             Object.Destroy(parent);
             yield return null;
-            Assert.That(Resources.FindObjectsOfTypeAll<Texture2D>().Count(texture => texture.name == GeneratedName), Is.EqualTo(before));
-            Assert.That(Resources.FindObjectsOfTypeAll<Sprite>().Count(sprite => sprite.name == GeneratedName), Is.Zero);
+            Assert.That(CountTextures(), Is.EqualTo(textures));
+            Assert.That(CountSprites(), Is.EqualTo(sprites));
         }
+
+        static int CountTextures() => Resources.FindObjectsOfTypeAll<Texture2D>().Count(texture => texture.name == GeneratedName);
+        static int CountSprites() => Resources.FindObjectsOfTypeAll<Sprite>().Count(sprite => sprite.name == GeneratedName);
     }
 }

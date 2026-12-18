@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -27,14 +28,15 @@ namespace Hackathon26Win07.Start
         [SerializeField] Image logo;
         [SerializeField] Image pot;
         [SerializeField] Image fire;
-        [SerializeField] Text score;
-        [SerializeField] Text highScoreLabel;
+        [SerializeField] TMP_Text score;
+        [SerializeField] TMP_Text highScoreLabel;
         [SerializeField] Button play;
         [SerializeField] Button settings;
 
         [Header("文字")]
-        [SerializeField] Font headingFont;
-        [SerializeField] Font numberFont;
+        // W47 の共通フォント（Static の Font Asset。見出しは Heading SDF、数字は HudNumber SDF）。元の ttf・otf は参照しない。
+        [SerializeField] TMP_FontAsset headingFont;
+        [SerializeField] TMP_FontAsset numberFont;
 
         [Header("背景と飾り")]
         [SerializeField] RawImage gradient;
@@ -58,8 +60,6 @@ namespace Hackathon26Win07.Start
         Vector2 fireRest, potRest, logoRest, fireBobRest, potBobRest;
         Vector2[] streakRest;
         readonly List<Object> generated = new List<Object>();
-        Font font;
-        bool ownsFont;
         float elapsed;
         bool introFinished;
 
@@ -84,20 +84,14 @@ namespace Hackathon26Win07.Start
 
         void SetFonts()
         {
-            // 共通の書体（見出し・数字）。割り当てがなければ OS の日本語フォントで補う。
-            if (headingFont != null) font = headingFont;
-            else
-            {
-                font = Font.CreateDynamicFontFromOSFont(new[]
-                {
-                    "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP"
-                }, 96);
-                ownsFont = true;
-            }
-            var numbers = numberFont != null ? numberFont : font;
-            // Scene の Scope が先に初期化したボタン文言にも同じフォントを使う。
-            foreach (var label in GetComponentsInChildren<Text>(true))
-                label.font = label == score ? numbers : font;
+            // Scene の Scope が先に初期化したボタン文言にも同じ書体を使う。割り当てがなければ TMP の既定（Body SDF）のまま。
+            foreach (var label in GetComponentsInChildren<TMP_Text>(true))
+                UseFont(label, label == score ? numberFont : headingFont);
+        }
+
+        static void UseFont(TMP_Text label, TMP_FontAsset asset)
+        {
+            if (asset != null) label.font = asset;
         }
 
         void DrawDecoration()
@@ -217,6 +211,8 @@ namespace Hackathon26Win07.Start
             TitleMotion.Pop(seconds, duration, curve, out var scale, out var alpha);
             target.transform.localScale = new Vector3(scale, scale, 1f);
             target.alpha = alpha;
+            // 出る前（透明・縮小中・行き過ぎて戻る間）は押せない。見える姿が出きった（不透明で元の大きさ）ら押せる。
+            target.blocksRaycasts = alpha >= 1f && scale == 1f;
         }
 
         void ApplyIdle(float t)
@@ -254,18 +250,22 @@ namespace Hackathon26Win07.Start
 
         void Caption(Transform parent, string value, int maxSize)
         {
-            var label = new GameObject("Caption", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+            var label = new GameObject("Caption", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
             label.transform.SetParent(parent, false);
             // 絵の枠の中（下の影と、未納画像に描くスロットIDを避けた上側 78%）に収める。
             label.rectTransform.anchorMin = new Vector2(0.04f, 0.26f);
             label.rectTransform.anchorMax = new Vector2(0.94f, 0.90f);
             label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
-            label.font = font;
-            label.fontStyle = FontStyle.Normal;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.resizeTextForBestFit = true;
-            label.resizeTextMinSize = 1;
-            label.resizeTextMaxSize = maxSize;
+            // Scope が View の Awake より先に呼ぶことがあるので、書体は直に渡す。
+            UseFont(label, headingFont);
+            label.fontStyle = FontStyles.Normal;
+            label.alignment = TextAlignmentOptions.Center;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Overflow;
+            label.fontSize = maxSize;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 8;
+            label.fontSizeMax = maxSize;
             label.color = Ink;
             label.raycastTarget = false;
             label.text = value;
@@ -286,7 +286,6 @@ namespace Hackathon26Win07.Start
 
         void OnDestroy()
         {
-            if (ownsFont && font != null) Destroy(font);
             foreach (var asset in generated)
                 if (asset != null) Destroy(asset);
             generated.Clear();
