@@ -111,8 +111,8 @@ namespace Hackathon26Win07.Game.TypeIII
             if (_lastSeconds != seconds)
             {
                 _view.ShowRemainingTime(Clock(seconds));
-                if (_lastSeconds > seconds && seconds is 120 or 60 or 30 or 10)
-                    _view.PulseClock();
+                // 1 秒以上飛んで節目を通り過ぎた場合も、1 回だけ強調する
+                if (CrossedClockMark(_lastSeconds, seconds)) _view.PulseClock();
                 _lastSeconds = seconds;
             }
             _view.ShowScore(hud.Score.ToString(CultureInfo.InvariantCulture));
@@ -261,6 +261,18 @@ namespace Hackathon26Win07.Game.TypeIII
                 return 0;
             }
             return (ticks + GameRules.TicksPerSecond - 1) / GameRules.TicksPerSecond;
+        }
+
+        static readonly long[] ClockMarks = { 120, 60, 30, 10 };
+
+        static bool CrossedClockMark(long? previous, long seconds)
+        {
+            if (!previous.HasValue) return false;
+            foreach (var mark in ClockMarks)
+            {
+                if (previous.Value > mark && seconds <= mark) return true;
+            }
+            return false;
         }
 
         static string Clock(long seconds)
