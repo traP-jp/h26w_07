@@ -167,8 +167,12 @@ namespace Hackathon26Win07.Infrastructure.Content
         internal static void ValidateOverheatDisplay(PresentationData presentation, CoreData core)
         {
             float pct = presentation.OverheatDisplayPct;
-            // 百分率どうしを decimal で比べる。float のままだと、限界のすぐ下の値が丸めで同じになる。
-            if (!(pct >= 100 && pct <= 1000) || (decimal)pct >= core.Overcook.LimitPct)
+            // 範囲の外（NaN・無限大・1000超）は、decimal に直す前に弾く。直すと例外になる値がある。
+            // 百分率どうしを decimal で比べ、さらに実行時と同じ float の倍率（表示は pct/100f、焦げは限界/100m）でも比べる。
+            // どちらかで境目が限界以上になれば、表示が出る前に失敗する。
+            if (!(pct >= 100 && pct <= 1000) ||
+                (decimal)pct >= core.Overcook.LimitPct ||
+                pct / 100f >= (float)(core.Overcook.LimitPct / 100m))
                 throw ContentIssue.Invalid("presentation.overheatDisplayPct",
                     "balance.json: presentation.overheatDisplayPct は 100 以上、core.overcook.limitPct より小さくしてください");
         }
