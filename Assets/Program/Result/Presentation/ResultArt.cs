@@ -7,7 +7,6 @@ namespace Hackathon26Win07.Result
     internal static class ResultArt
     {
         static readonly Color32 Pale = new Color32(0xFF, 0xDE, 0xD6, 255);
-        static readonly Color32 Accent = new Color32(0xFF, 0x6D, 0x8A, 255);
 
         // 背景の紙。linear-gradient(140deg, #fff2bf, #fffdf0 56%, 桃) を、画面と同じ縦横比の箱に敷いたもの。
         internal static Texture2D Paper()
@@ -35,11 +34,13 @@ namespace Hackathon26Win07.Result
             return ScreenSprites.Build(w, h, pixels, TextureWrapMode.Clamp, FilterMode.Bilinear);
         }
 
-        // 薄い点の1マス。53.76（1.4cqw）間隔で並べる。半径 3.84（.1cqw）
+        // 薄い点の1マス。108 間隔（Figma の 54 の 2 倍）で並べる。半径 4（直径 4 の 2 倍の 8）
+        internal const float DotPitch = 108f;
+
         internal static Texture2D Dots()
         {
             const int size = 64;
-            const float radius = 3.84f / 53.76f * size;
+            const float radius = 4f / DotPitch * size;
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
             {
@@ -54,47 +55,28 @@ namespace Hackathon26Win07.Result
             return ScreenSprites.Build(size, size, pixels, TextureWrapMode.Repeat, FilterMode.Bilinear);
         }
 
-        // 日よけの縞の1周期（桃と白、153.6 ずつ）。横に繰り返す
-        internal static Texture2D Awning()
+        // 日よけの縞の1周期（桃 #FF95A4 と白 #FFFDF7、153.6 ずつ）。横に繰り返す
+        internal const int AwningWidth = 256;
+
+        internal static Texture2D Awning() =>
+            ScreenSprites.Build(AwningWidth, 1, AwningPixels(), TextureWrapMode.Repeat, FilterMode.Bilinear);
+
+        internal static Color32[] AwningPixels()
         {
-            const int w = 256;
-            var pixels = new Color32[w];
-            for (int x = 0; x < w; x++)
-                pixels[x] = x < w / 2 ? new Color32(0xFF, 0x95, 0xA4, 255) : new Color32(0xFF, 0xFD, 0xF7, 255);
-            return ScreenSprites.Build(w, 1, pixels, TextureWrapMode.Repeat, FilterMode.Bilinear);
+            var pixels = new Color32[AwningWidth];
+            for (int x = 0; x < pixels.Length; x++)
+                pixels[x] = x < AwningWidth / 2 ? new Color32(0xFF, 0x95, 0xA4, 255) : new Color32(0xFF, 0xFD, 0xF7, 255);
+            return pixels;
         }
 
         // 市松の1周期（2×2 マス。1マス 96）。くっきり出すので補間しない
-        internal static Texture2D Checker()
+        internal static Texture2D Checker() => ScreenSprites.Build(2, 2, CheckerPixels(), TextureWrapMode.Repeat, FilterMode.Point);
+
+        // 左下から右へ、下の段・上の段の順。上の段は #FFFAF1 から、下の段は #FFDED6 から
+        internal static Color32[] CheckerPixels()
         {
             var tile = new Color32(0xFF, 0xFA, 0xF1, 255);
-            // 左下から右へ、下の段・上の段の順
-            var pixels = new[] { Pale, tile, tile, Pale };
-            return ScreenSprites.Build(2, 2, pixels, TextureWrapMode.Repeat, FilterMode.Point);
-        }
-
-        // 札の上端の縞（桃とクリーム、76.8 ずつ）。上の2つの角は札の内側の丸みに合わせて切る。1 画素 = Canvas の 1 単位
-        internal static Sprite TicketStripe(int width, int height, int radius)
-        {
-            var cream = new Color32(0xFF, 0xEF, 0xBD, 255);
-            var pixels = new Color32[width * height];
-            for (int y = 0; y < height; y++)
-            {
-                float fromTop = height - y - 0.5f;
-                float dy = fromTop < radius ? radius - fromTop : 0f;
-                for (int x = 0; x < width; x++)
-                {
-                    float dx = x + 0.5f < radius ? radius - (x + 0.5f) : x + 0.5f > width - radius ? x + 0.5f - (width - radius) : 0f;
-                    float d = Mathf.Sqrt(dx * dx + dy * dy) - radius;
-                    var color = Mathf.FloorToInt((x + 0.5f) / 76.8f) % 2 == 0 ? Accent : cream;
-                    color.a = (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f - d) * 255f);
-                    pixels[y * width + x] = color;
-                }
-            }
-            var texture = ScreenSprites.Build(width, height, pixels, TextureWrapMode.Clamp, FilterMode.Bilinear);
-            var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
-            sprite.name = texture.name;
-            return sprite;
+            return new[] { Pale, tile, tile, Pale };
         }
 
         // 白い5つ角の星（紙吹雪の紙片）。Image の大きさに合わせて伸ばして使う。作った Texture2D・Sprite は呼び出し側が破棄する。

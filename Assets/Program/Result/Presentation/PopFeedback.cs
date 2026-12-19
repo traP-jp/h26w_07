@@ -1,63 +1,76 @@
+using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Result
 {
-    // ボタンの反応。載せると大きく、押すと小さくなって影が縮み、フォーカスは枠の形で示す。
+    // 通常のカプセルのボタンの反応。載せると大きく、押すと小さくなる。見た目は状態（通常・選択中・押下・無効）ごとに
+    // Figma「v2 カプセル統一」の値（CapsuleArt.StyleOf）へ替える。選択中の別枠の光は出さず、選択中の見た目にそろえる。
     // 時間をかけず、イベントを受けたその場で見た目を決める（0〜1コマで反応する）。
     public sealed class PopFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         IPointerDownHandler, IPointerUpHandler, ISelectHandler, IDeselectHandler
     {
         [SerializeField] Selectable control;
-        // 大きさを変える部品（ボタン全体、またはスライダーのつまみ）
+        // 大きさを変える部品（ボタン全体）
         [SerializeField] RectTransform body;
-        // 押すと影が縮む。なければ動かさない
-        [SerializeField] RectTransform shadow;
-        // 押すと下へ下がる部品（縁・面・文字・枠）
-        [SerializeField] RectTransform[] raised;
-        // フォーカスの枠。なければ出さない
-        [SerializeField] Image ring;
-        [SerializeField] int ringRadius;
-        [SerializeField] int ringThickness = 10;
+        // 真下にずれる影。無効のときは消す
+        [SerializeField] Image shadow;
+        [SerializeField] Image face;
+        [SerializeField] GradientTint faceTint;
+        // 斜めの縞。無効のときは消す
+        [SerializeField] RawImage stripes;
+        // 面の上に重ねる枠（外形は変えず、内側へ太る）
+        [SerializeField] Image border;
+        [SerializeField] TMP_Text label;
         [SerializeField] float hoverScale = 1.055f;
         [SerializeField] float pressScale = 0.96f;
-        // 押したときに面が下がる量（Canvas の単位）
-        [SerializeField] float drop = 10.4f;
-        // 押したときに影が上がる量。面が下がる分より小さく、影の見える幅が縮む
-        [SerializeField] float shadowLift = 2.3f;
 
-        Vector2[] raisedRest;
-        Vector2 shadowRest;
-        CanvasGroup group;
-        Sprite ringSprite;
+        readonly List<Object> generated = new List<Object>();
+        readonly Dictionary<int, Sprite> borders = new Dictionary<int, Sprite>();
         bool hover;
         bool pressed;
         bool focused;
         bool focusByPointer;
         bool lastInteractable = true;
+        bool built;
+
+        // いまの状態と、そのときの見た目の値（試験が読む）
+        internal CapsuleState State { get; private set; }
+        internal CapsuleStyle Style { get; private set; }
 
         void Awake()
         {
             if (body == null) body = (RectTransform)transform;
-            raisedRest = new Vector2[raised.Length];
-            for (int i = 0; i < raised.Length; i++) raisedRest[i] = raised[i].anchoredPosition;
-            if (shadow != null) shadowRest = shadow.anchoredPosition;
-            // 押せない間は薄くする（色の切り替えは使わない）
-            group = GetComponent<CanvasGroup>();
-            if (group == null) group = gameObject.AddComponent<CanvasGroup>();
-            if (ring != null)
-            {
-                if (ringRadius > 0)
-                {
-                    ringSprite = ScreenSprites.Ring(ringRadius, ringThickness);
-                    ring.sprite = ringSprite;
-                    ring.type = Image.Type.Sliced;
-                }
-                ring.raycastTarget = false;
-                ring.gameObject.SetActive(false);
-            }
+            Build();
             Apply();
+        }
+
+        void Build()
+        {
+            var capsule = Keep(ScreenSprites.RoundedRect(CapsuleArt.Radius, RoundedCorners.All));
+            shadow.sprite = face.sprite = capsule;
+            shadow.type = face.type = Image.Type.Sliced;
+            shadow.color = CapsuleArt.Shadow;
+            // 面は白のまま、頂点の色で横のグラデーションにする
+            face.color = Color.white;
+            foreach (var state in new[] { CapsuleState.Normal, CapsuleState.Focus, CapsuleState.Pressed, CapsuleState.Disabled })
+            {
+                int width = CapsuleArt.StyleOf(state).BorderWidth;
+                if (!borders.ContainsKey(width)) borders[width] = Keep(ScreenSprites.Ring(CapsuleArt.Radius, width));
+            }
+            border.type = Image.Type.Sliced;
+            stripes.texture = Keep(CapsuleArt.Stripes());
+            built = true;
+        }
+
+        T Keep<T>(T asset) where T : Object
+        {
+            generated.Add(asset);
+            if (asset is Sprite sprite) generated.Add(sprite.texture);
+            return asset;
         }
 
         void Update()
@@ -71,15 +84,18 @@ namespace Hackathon26Win07.Result
         void OnDisable()
         {
             hover = pressed = focused = false;
-            if (body != null && group != null) Apply();
+            if (built) Apply();
         }
 
         void OnDestroy()
         {
-            if (ringSprite == null) return;
-            var texture = ringSprite.texture;
-            Destroy(ringSprite);
-            Destroy(texture);
+            foreach (var asset in generated)
+            {
+                if (asset == null) continue;
+                if (Application.isPlaying) Destroy(asset);
+                else DestroyImmediate(asset);
+            }
+            generated.Clear();
         }
 
         public void OnPointerEnter(PointerEventData eventData)
@@ -113,7 +129,7 @@ namespace Hackathon26Win07.Result
         public void OnSelect(BaseEventData eventData)
         {
             focused = true;
-            // クリックで選ばれたときは枠を出さない。キーボード・ゲームパッドで選んだときだけ出す
+            // クリックで選ばれたときは選択中の見た目にしない。キーボード・ゲームパッドで選んだときだけ
             focusByPointer = eventData is PointerEventData;
             Apply();
         }
@@ -130,11 +146,18 @@ namespace Hackathon26Win07.Result
             bool down = active && pressed;
             float scale = !active ? 1f : down ? pressScale : hover ? hoverScale : 1f;
             body.localScale = new Vector3(scale, scale, 1f);
-            float lowered = down ? drop : 0f;
-            for (int i = 0; i < raised.Length; i++) raised[i].anchoredPosition = raisedRest[i] + new Vector2(0f, -lowered);
-            if (shadow != null) shadow.anchoredPosition = shadowRest + new Vector2(0f, down ? shadowLift : 0f);
-            group.alpha = active ? 1f : 0.6f;
-            if (ring != null) ring.gameObject.SetActive(active && focused && !focusByPointer);
+
+            State = !active ? CapsuleState.Disabled : down ? CapsuleState.Pressed
+                : focused && !focusByPointer ? CapsuleState.Focus : CapsuleState.Normal;
+            var style = Style = CapsuleArt.StyleOf(State);
+            faceTint.SetColors(style.FaceStart, style.FaceEnd);
+            stripes.color = new Color(1f, 1f, 1f, style.StripeAlpha);
+            stripes.enabled = style.StripeAlpha > 0f;
+            border.sprite = borders[style.BorderWidth];
+            border.color = style.Border;
+            shadow.enabled = style.ShadowOffset > 0;
+            shadow.rectTransform.anchoredPosition = new Vector2(0f, -style.ShadowOffset);
+            label.color = style.Label;
         }
     }
 }

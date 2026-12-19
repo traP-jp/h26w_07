@@ -13,6 +13,17 @@ namespace Hackathon26Win07.Result
         // 度。0 が上向き、90 が右向き、180 が下向き
         [SerializeField] float angle = 90f;
 
+        internal Color StartColor => startColor;
+        internal Color EndColor => endColor;
+
+        // ボタンの状態に合わせて色を替える。2色が同じなら単色
+        internal void SetColors(Color start, Color end)
+        {
+            startColor = start;
+            endColor = end;
+            if (graphic != null) graphic.SetVerticesDirty();
+        }
+
         public override void ModifyMesh(VertexHelper vh)
         {
             if (!IsActive() || vh.currentVertCount == 0) return;

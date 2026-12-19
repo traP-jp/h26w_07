@@ -31,6 +31,12 @@ namespace Hackathon26Win07.Result
         // 1 フレームで進める時間の上限（秒）。読み込み直後の長いフレームで、動きの前半を飛ばさない。
         const float MaxStep = 0.05f;
 
+        // 点線の線と間の長さ（Canvas の単位）。行の間は 16・16、見出しの下は 20・16
+        internal const int RowDash = 16;
+        internal const int RowGap = 16;
+        internal const int HeadingDash = 20;
+        internal const int HeadingGap = 16;
+
         [SerializeField] TMP_Text titleLabel;
         [SerializeField] TMP_Text successLabel;
         [SerializeField] TMP_Text failureLabel;
@@ -51,9 +57,13 @@ namespace Hackathon26Win07.Result
         [SerializeField] RawImage dots;
         [SerializeField] RawImage awning;
         [SerializeField] RawImage checker;
-        [SerializeField] Image ticketStripe;
+        // 行の間の薄紫の点線
         [SerializeField] RawImage[] dashes;
+        // 見出しの下のピンクの点線2本
+        [SerializeField] RawImage[] headingDashes;
         [SerializeField] Shape[] shapes;
+        // 金具の輪と留め具の楕円（大きさは Image の大きさ）
+        [SerializeField] Image[] ovals;
 
         [Header("立ち絵")]
         [SerializeField] Image potStanding;
@@ -96,6 +106,14 @@ namespace Hackathon26Win07.Result
 
         internal Button Back => back;
 
+        // 角丸の半径（Canvas の単位）。形を持たない部品は -1（試験が見る）
+        internal int RadiusOf(Image image)
+        {
+            foreach (var shape in shapes)
+                if (shape.image == image) return shape.radius;
+            return -1;
+        }
+
         void Awake()
         {
             GetComponent<Canvas>().worldCamera = Camera.main;
@@ -116,12 +134,21 @@ namespace Hackathon26Win07.Result
             dots.texture = Keep(ResultArt.Dots());
             awning.texture = Keep(ResultArt.Awning());
             checker.texture = Keep(ResultArt.Checker());
-            var dashTexture = Keep(ScreenSprites.Dashes());
+            // 点線は横に繰り返す。左端は線の真ん中から始まる（Figma の点線と同じ）
+            var dashTexture = Keep(ScreenSprites.Dashes(RowDash, RowGap));
             foreach (var dash in dashes) dash.texture = dashTexture;
+            var headingTexture = Keep(ScreenSprites.Dashes(HeadingDash, HeadingGap));
+            foreach (var dash in headingDashes) dash.texture = headingTexture;
 
-            // 札の上端の縞は、札の内側の幅・丸みに合わせた大きさの絵にする（Prefab の置き方と同じ値）
-            ticketStripe.sprite = Keep(ResultArt.TicketStripe(1895, 50, 42));
-            ticketStripe.type = Image.Type.Simple;
+            var ovalCache = new Dictionary<Vector2Int, Sprite>();
+            foreach (var oval in ovals)
+            {
+                var size = Vector2Int.RoundToInt(oval.rectTransform.sizeDelta);
+                if (!ovalCache.TryGetValue(size, out var sprite))
+                    ovalCache[size] = sprite = Keep(ScreenSprites.Oval(size.x, size.y));
+                oval.sprite = sprite;
+                oval.type = Image.Type.Simple;
+            }
 
             var cache = new Dictionary<(int, RoundedCorners), Sprite>();
             foreach (var shape in shapes)

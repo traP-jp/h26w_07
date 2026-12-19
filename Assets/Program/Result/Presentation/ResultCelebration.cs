@@ -60,7 +60,8 @@ namespace Hackathon26Win07.Result
             // 札
             var board = Create("NewRecordStamp", receipt, typeof(Image), typeof(CanvasGroup));
             stampRect = (RectTransform)board.transform;
-            stampRect.anchorMin = stampRect.anchorMax = new Vector2(0.875f, 0.905f);
+            // 用紙の右上。見出しの右で、金具と重ならない
+            stampRect.anchorMin = stampRect.anchorMax = new Vector2(0.854f, 0.901f);
             stampRect.pivot = new Vector2(0.5f, 0.5f);
             stampRect.sizeDelta = new Vector2(560f, 176f);
             Paint(board.GetComponent<Image>(), keep(ScreenSprites.RoundedRect(40, RoundedCorners.All)), Ink);
