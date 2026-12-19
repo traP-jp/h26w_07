@@ -1,13 +1,26 @@
+using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Settings
 {
-    // 文字の書体・大きさ・色は Prefab の TMP の文字が持ち、ここでは文字だけを書く（W47）
+    // 文字の書体・大きさ・色は Prefab の TMP の文字が持ち、ここでは文字だけを書く（W47）。
+    // 窓・ボタン・スライダーの形は画像ファイルを使わず実行時に作る（W55）
     [RequireComponent(typeof(Canvas))]
     public sealed class SettingsView : MonoBehaviour
     {
+        [Serializable]
+        struct Shape
+        {
+            public Image image;
+            // 角の半径（Canvas の単位）。この値の角丸の絵を実行時に作って割り当てる。
+            public int radius;
+            public RoundedCorners corners;
+        }
+
         [SerializeField] GameObject overlay;
         [SerializeField] GameObject controls;
         [SerializeField] GameObject confirmation;
@@ -28,6 +41,12 @@ namespace Hackathon26Win07.Settings
         [SerializeField] Button cancel;
         [SerializeField] Button close;
 
+        [Header("形")]
+        [SerializeField] RawImage[] dashes;
+        [SerializeField] Shape[] shapes;
+
+        readonly List<Object> generated = new List<Object>();
+
         internal Slider Bgm => bgm;
         internal Slider Se => se;
         internal Slider Wheel => wheel;
@@ -39,6 +58,37 @@ namespace Hackathon26Win07.Settings
         void Awake()
         {
             GetComponent<Canvas>().worldCamera = Camera.main;
+            DrawShapes();
+        }
+
+        void DrawShapes()
+        {
+            var dashTexture = Keep(ScreenSprites.Dashes());
+            foreach (var dash in dashes) dash.texture = dashTexture;
+
+            var cache = new Dictionary<(int, RoundedCorners), Sprite>();
+            foreach (var shape in shapes)
+            {
+                var key = (shape.radius, shape.corners);
+                if (!cache.TryGetValue(key, out var sprite))
+                    cache[key] = sprite = Keep(ScreenSprites.RoundedRect(shape.radius, shape.corners));
+                shape.image.sprite = sprite;
+                shape.image.type = Image.Type.Sliced;
+            }
+        }
+
+        T Keep<T>(T asset) where T : Object
+        {
+            generated.Add(asset);
+            if (asset is Sprite sprite) generated.Add(sprite.texture);
+            return asset;
+        }
+
+        void OnDestroy()
+        {
+            foreach (var asset in generated)
+                if (asset != null) Destroy(asset);
+            generated.Clear();
         }
 
         internal void ShowLabels(string title, string bgmText, string seText, string wheelText,
