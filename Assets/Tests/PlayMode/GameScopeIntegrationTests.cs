@@ -513,6 +513,56 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W33_02_開店前の再開後にGOと同じフレームの営業Tickへ押下と差分を持ち越さない()
+        {
+            var sample = GameSceneSteps.SampleData();
+            sample.Balance.Core.Opening.Sec = 0.05m;
+            Build(new GameContent(sample, "normal"), stage =>
+            {
+                stage.PotSpawn = new Vector2(0.5f, 4);
+                stage.FireSpawn = new Vector2(4, 4);
+            });
+            yield return null;
+
+            var driver = Get<FixedTickDriver>();
+            var writer = Get<IInputSessionWriter>();
+            var world = Get<IGameOutput>().World;
+            const double period = 1d / GameRules.TicksPerSecond;
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.OpeningTicks, Is.EqualTo(2));
+            writer.SetFireMove(new Vector2F(-1, 0));
+            writer.SetPowerTarget(0.8f);
+            driver.Request(ControlRequest.Pause);
+            driver.Advance(0);
+            Assert.That(world.CurrentValue.Status, Is.EqualTo(GameStatus.Paused));
+
+            writer.SetFireMove(new Vector2F(1, 0));
+            writer.SetPowerTarget(null);
+            menu.ResumeButton.onClick.Invoke();
+            driver.Advance(0);
+            Assert.That(world.CurrentValue.OpeningTicks, Is.EqualTo(3));
+            driver.Advance(2 * period);
+            Assert.That(world.CurrentValue.OpeningTicks, Is.EqualTo(1));
+            Assert.That(world.CurrentValue.Fire.Position.X, Is.EqualTo(4));
+
+            // GO と最初の営業 Tick を同じフレームで処理する。移動だけが次の Tick に残る。
+            writer.PressInteract();
+            writer.AddPowerDelta(0.5f);
+            driver.Advance(2 * period);
+            Assert.That(world.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(1));
+            Assert.That(world.CurrentValue.Order.Arrived, Is.True);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.False);
+            Assert.That(world.CurrentValue.Fire.Power, Is.Zero);
+            Assert.That(world.CurrentValue.Fire.Position.X, Is.GreaterThan(4));
+
+            writer.PressInteract();
+            writer.AddPowerDelta(0.25f);
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.True);
+            Assert.That(world.CurrentValue.Fire.Power, Is.EqualTo(0.25f));
+        }
+
+        [UnityTest]
         public IEnumerator W33_02_05_停止中の設定保存と入力の破棄を実経路で確認する()
         {
             Build();
