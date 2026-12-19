@@ -246,7 +246,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         public void 吹き出しの倍率は1か所で決まり_右端と上端を保って記号と虫も同じ比率で大きくなる()
         {
             var rect = (RectTransform)_hud.Reaction.transform;
-            Assert.That(_hud.ReactionScale, Is.EqualTo(1.1f), "既定は 1.1 倍（1.75 倍は受け渡し口の▼に重なる）");
+            Assert.That(_hud.ReactionScale, Is.EqualTo(1.5f), "既定は 1.5 倍（2026-12-19 に 1.1 倍から変更。Prefab に残った古い値 1.1 は使わない）");
             Assert.That(rect.localScale.x, Is.EqualTo(_hud.ReactionScale), "出ていない間の姿勢も同じ倍率");
             var corners = new Vector3[4];
             rect.GetWorldCorners(corners);
@@ -268,7 +268,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(bug.transform.lossyScale.x / panelScale, Is.EqualTo(scale).Within(1e-3f), "虫も同じ比率");
                 Assert.That(_hud.ReactionQualityText.transform.lossyScale.x / panelScale, Is.EqualTo(scale).Within(1e-3f), "文字も同じ比率");
             }
-            _hud.SetReactionScale(1.1f);
+            _hud.SetReactionScale(1.5f);
         }
 
         [Test]
@@ -1169,7 +1169,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
-        public void 評価記号の通常の位置と大きさおよび虫の配置は_Prefab_の値を使う()
+        public void 評価記号の大きさと虫の並びは_Prefab_の値から決まり位置は吹き出しの内側の中心へ置く()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPrefabPath);
             var host = new GameObject("InactiveHost");
@@ -1192,17 +1192,32 @@ namespace Hackathon26Win07.Tests.PlayMode
                 host.SetActive(true);
 
                 Assert.That(bug.enabled, Is.False, "Prefab では虫を非表示にしておく");
+                // 大きさは Prefab の値のまま。倍率は localScale で掛け、位置は吹き出しの内側の中心から置き直す（2026-12-19）。
+                // 左上基準なので、絵の四角の中心は (x + 幅 × 倍率 / 2, -y + 高さ × 倍率 / 2)（吹き出しの左上から、y は下向き）
+                Vector2 Center(RectTransform rect) => new Vector2(rect.anchoredPosition.x + rect.sizeDelta.x * rect.localScale.x / 2f,
+                    -rect.anchoredPosition.y + rect.sizeDelta.y * rect.localScale.y / 2f);
                 hud.ShowReaction(null, null);
-                Assert.That(symbol.anchoredPosition, Is.EqualTo(new Vector2(10f, -20f)));
                 Assert.That(symbol.sizeDelta, Is.EqualTo(new Vector2(100f, 120f)));
+                Assert.That(symbol.localScale.x, Is.EqualTo(1.5f), "通常の評価記号の追加の倍率");
+                // 絵の中心が内側の中心（277, 194.5）に来る。絵は四角の少し上に描いてあるので、四角は 0.038 × 高さ × 倍率だけ下
+                Assert.That(Center(symbol).x, Is.EqualTo(277f).Within(0.01f));
+                Assert.That(Center(symbol).y, Is.EqualTo(194.5f + 0.038f * 120f * 1.5f).Within(0.01f));
+                var bugPrefabCenter = new Vector2(30f, 40f);
                 hud.ShowReaction(null, null, true, _images.GetSprite(GameSlotIds.Bug));
-                Assert.That(symbol.anchoredPosition, Is.EqualTo(new Vector2(7f, -9f)));
                 Assert.That(symbol.sizeDelta, Is.EqualTo(new Vector2(150f, 150f)));
-                Assert.That(bug.rectTransform.anchoredPosition, Is.EqualTo(new Vector2(30f, -40f)), "虫の位置は Prefab のまま");
+                Assert.That(symbol.localScale.x, Is.EqualTo(1.15f), "虫のときは怒り記号と虫を 1.15 倍にまとめて大きくする");
+                Assert.That(bug.rectTransform.localScale.x, Is.EqualTo(1.15f));
+                // 並びは保つ（Prefab の記号の中心 (7+75, 9+75) と虫の中心 (30, 40) の差 × 1.15）
+                var symbolPrefabCenter = new Vector2(7f + 75f, 9f + 75f);
+                var bugCenter = new Vector2(bug.rectTransform.anchoredPosition.x, -bug.rectTransform.anchoredPosition.y);
+                Assert.That((bugCenter - Center(symbol)).x, Is.EqualTo(1.15f * (bugPrefabCenter - symbolPrefabCenter).x).Within(0.01f), "虫の並びは Prefab の値の 1.15 倍");
+                Assert.That((bugCenter - Center(symbol)).y, Is.EqualTo(1.15f * (bugPrefabCenter - symbolPrefabCenter).y).Within(0.01f));
                 Assert.That(hud.Reaction.GetComponentsInChildren<Image>(true).Count(img => img.name == "MixedBug"), Is.EqualTo(1));
                 hud.ShowReaction(null, null);
-                Assert.That(symbol.anchoredPosition, Is.EqualTo(new Vector2(10f, -20f)));
                 Assert.That(symbol.sizeDelta, Is.EqualTo(new Vector2(100f, 120f)));
+                Assert.That(symbol.localScale.x, Is.EqualTo(1.5f));
+                Assert.That(bug.rectTransform.anchoredPosition, Is.EqualTo(new Vector2(30f, -40f)), "虫を出さないときは Prefab の位置と倍率に戻す");
+                Assert.That(bug.rectTransform.localScale.x, Is.EqualTo(1f));
             }
             finally
             {
@@ -1227,11 +1242,14 @@ namespace Hackathon26Win07.Tests.PlayMode
                 host.SetActive(true);
 
                 var symbol = hud.ReactionImage.rectTransform;
+                hud.ShowReaction(null, null);
                 var position = symbol.anchoredPosition;
+                var scale = symbol.localScale;
                 var size = symbol.sizeDelta;
                 Assert.DoesNotThrow(() => hud.ShowReaction(null, null, true, _images.GetSprite(GameSlotIds.Bug)));
                 Assert.That(hud.Reaction.activeSelf, Is.True);
                 Assert.That(symbol.anchoredPosition, Is.EqualTo(position), "虫が出ないときは評価記号を虫ありの位置へ動かさない");
+                Assert.That(symbol.localScale, Is.EqualTo(scale), "虫が出ないときは評価記号を虫ありの倍率にしない");
                 Assert.That(symbol.sizeDelta, Is.EqualTo(size));
             }
             finally

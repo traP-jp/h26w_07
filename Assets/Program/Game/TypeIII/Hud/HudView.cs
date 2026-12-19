@@ -74,12 +74,18 @@ namespace Hackathon26Win07.Game.TypeIII
         // 虫（混入で怒られたときだけ出す）。Prefab で非表示（Image を無効）にしておき、ここでは出し入れだけをする
         [SerializeField] Image mixedBugImage;
         // 虫を出すときの怒り記号の位置と大きさ。出さないときは Prefab の reactionImage の値に戻す（どちらも Prefab で調整する）
-        [Tooltip("虫を出すときの怒り記号の位置。虫を出さないときの位置は ReactionImage の RectTransform で調整する")]
+        [Tooltip("虫を出すときの怒り記号の位置（倍率を掛ける前の Prefab の配置。実際の位置は PlaceSymbolAndBug が内側の中心へ寄せて置く）。虫を出さないときの位置は吹き出しの内側の中心から決まる")]
         [SerializeField] Vector2 reactionWithBugPosition = new Vector2(55f, -7f);
         [Tooltip("虫を出すときの怒り記号の大きさ。虫を出さないときの大きさは ReactionImage の RectTransform で調整する")]
         [SerializeField] float reactionWithBugSize = 333f;
-        [Tooltip("客の反応の吹き出しを表示する倍率（既定 1.1。1.75 だと受け渡し口3・4の▼に重なるため、全部収まる上限 約1.15 より少し下げた）。中の記号・虫・文字も同じ比率で大きくなる。右端と上端は動かさず、広げた分だけ左へ伸ばす")]
-        [SerializeField] float reactionScale = 1.1f;
+        // 倍率の名前を reactionScale から変えた。Prefab に古い値 1.1 が残っているので、同じ名前のままだと既定の変更が効かない
+        // （Hud.prefab は W56 が変更中のため触らない。Prefab を次に直すときに古い reactionScale の行を消す）
+        [Tooltip("客の反応の吹き出しを表示する倍率（既定 1.5、2026-12-19 に moppu599 が 1.1 から変更）。中の記号・虫・文字も同じ比率で大きくなる。右端は動かさず、広げた分だけ左へ伸ばす")]
+        [SerializeField] float customerBalloonScale = 1.5f;
+        [Tooltip("吹き出しの上端を Prefab の位置から上へ動かす距離（px）。1.5 倍にすると下の受け渡し口3の▼に届くので、上端が画面の上の縁に近づくまで上げる。Great の行き過ぎでも画面の外に出ない余裕（約 11px）を残す")]
+        [SerializeField] float reactionLift = 80f;
+        [Tooltip("評価記号を吹き出しの内側いっぱいに近づけるための、記号だけの追加の倍率（吹き出しの倍率とは別）。微妙は絵が小さいので PlaceSymbolAndBug でさらに大きくする")]
+        [SerializeField] float reactionSymbolScale = 1.5f;
 
         // 帯の絵（9スライス）が使えるか。ShowArtwork で決まり、帯の高さが端より低い間は単色の帯で出す
         bool _hasMark;
@@ -126,9 +132,9 @@ namespace Hackathon26Win07.Game.TypeIII
             _clockOrigin = remainingTimeText.rectTransform.anchoredPosition;
             _clockColor = remainingTimeText.color;
             _reactionBase = ((RectTransform)reaction.transform).anchoredPosition;
-            // 虫が出ないときの評価記号は、Prefab に置いた位置と大きさで出す
-            _symbolPosition = reactionImage.rectTransform.anchoredPosition;
+            // 虫が出ないときの評価記号の大きさは、Prefab の値で出す（位置は PlaceSymbolAndBug が吹き出しの内側の中心から置く）
             _symbolSize = reactionImage.rectTransform.sizeDelta;
+            if (mixedBugImage != null) _bugPosition = mixedBugImage.rectTransform.anchoredPosition;
             _faceMotion = new HudFaceMotion(faceImage);
             CreateSparkles();
             ApplyReactionScale();
@@ -582,14 +588,15 @@ namespace Hackathon26Win07.Game.TypeIII
 
         // 右上の客欄の左端を起点に右へ広げる。吹き出しの背景は原画のまま反転しない（しっぽは右下）。
         // 段階ごとに出方を変える。左端は動かさず、広げ方だけを変える（仕様書 11.2・12.1）
-        //   大満足: 行き過ぎ約15%の OutBack で 0.3 秒、キラキラを 40ms ずつずらして出す
-        //   満足  : 行き過ぎ約8%の小さな OutBack
+        //   大満足: 行き過ぎ約3.7%の OutBack で 0.3 秒、キラキラを 40ms ずつずらして出す
+        //   満足  : 行き過ぎ約1.8%の小さな OutBack
         //   微妙  : 行き過ぎずに、少し沈んで止まる
         //   怒り  : 横に揺らす（11px）。横に揺れるのは怒りだけ
         const float GreatSeconds = 0.3f;
-        const float GreatOvershoot = 2.165f;
+        // 行き過ぎは 1.5 倍の吹き出しが上の縁と受け渡し口3の▼の間に収まる大きさまで下げた（縦の中心から広げるので、半分の高さ × 行き過ぎ分だけ上下に伸びる）
+        const float GreatOvershoot = 1.0f;
         const float GoodSeconds = 0.3f;
-        const float GoodOvershoot = 1.5f;
+        const float GoodOvershoot = 0.7f;
         const float MehSeconds = 0.36f;
         const float MehSink = 28f;
         const float AngrySeconds = 0.42f;
@@ -621,7 +628,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public void SetReactionScale(float scale)
         {
             PrepareMotion();
-            reactionScale = scale;
+            customerBalloonScale = scale;
             ApplyReactionScale();
         }
 
@@ -639,12 +646,13 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
-        // 右端と上端は Prefab の位置のまま、広げた分だけ左へ伸ばす（右の端まで 807 しかなく、左端のままでは大きくした分がはみ出す）
+        // 右端は Prefab の位置のまま、広げた分だけ左へ伸ばす（右の端まで 255 しかなく、左端のままでは大きくした分がはみ出す）。
+        // 上端は reactionLift だけ上げる（広げた分が下の受け渡し口3の▼に届かないように）
         void ApplyReactionScale()
         {
             var rect = (RectTransform)reaction.transform;
-            _reactionRestScale = Mathf.Max(0.01f, reactionScale);
-            _reactionOrigin = _reactionBase - new Vector2(rect.rect.width * (_reactionRestScale - 1f), 0f);
+            _reactionRestScale = Mathf.Max(0.01f, customerBalloonScale);
+            _reactionOrigin = _reactionBase + new Vector2(-rect.rect.width * (_reactionRestScale - 1f), reactionLift);
             if (reaction.activeSelf) PositionReaction();
             else RestReaction();
         }
@@ -693,7 +701,8 @@ namespace Hackathon26Win07.Game.TypeIII
         // 大満足のキラキラ。吹き出しの縁の外側に置き、反応の絵に描いてある星と重ならないようにする
         static readonly Vector3[] SparkleLayout =
         {
-            new Vector3(505f, -30f, 90f), new Vector3(48f, -62f, 70f), new Vector3(525f, -262f, 60f)
+            // 1つ目は、回って大きくなる最大（約1.4倍の外接）でも吹き出しの上端より上に出ないよう、下げた
+            new Vector3(495f, -72f, 90f), new Vector3(48f, -62f, 70f), new Vector3(525f, -262f, 60f)
         };
 
         void CreateSparkles()
@@ -827,8 +836,63 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public IReadOnlyList<StepRowView> ActiveRows() => _active;
 
-        Vector2 _symbolPosition;
         Vector2 _symbolSize;
+        Vector2 _bugPosition;
+
+        // 吹き出しの内側（customer_reaction_frame.png の白 42〜287 × 32〜285 を、Prefab の 552×396 に伸ばした範囲）の中心。
+        // 吹き出しの左上から、y は下向き。評価記号と虫は、描いてある絵の範囲がこの内側いっぱいに近づくよう、これを中心に置く
+        static readonly Vector2 BalloonInteriorCenter = new Vector2(277f, 194.5f);
+        // 評価記号の絵（327×322）の中で、描いてある範囲の縦の中心（上からの割合）。4種とも 0.458〜0.472
+        const float SymbolArtCenterV = 0.462f;
+        // 微妙の絵は小さく（高さが枠の内側の 0.45）、ほかの種類と同じ倍率では上下に余白が残るので、さらに大きくする
+        const float MehSymbolExtra = 1.2f;
+        // 虫のとき、怒り記号と虫を並べた絵の範囲の中心（Prefab の既定の配置 (55,-7)・333 と (384,-228)・146 で、左上から y は下向き）と、まとめて大きくする倍率
+        static readonly Vector2 BugGroupCenter = new Vector2(294f, 180f);
+        const float BugGroupScale = 1.15f;
+
+        // 評価記号の四角（大きさは Prefab のまま、倍率だけ localScale で掛ける）を、絵の中心が吹き出しの内側の中心に来るよう置く。
+        // 虫のときは、怒り記号と虫の並びを BugGroupCenter を軸に BugGroupScale 倍にして、内側の中心へ寄せる
+        void PlaceSymbolAndBug(bool bug, ReactionKind kind)
+        {
+            var symbol = reactionImage.rectTransform;
+            var size = symbol.sizeDelta;
+            float k;
+            Vector2 center;
+            if (bug)
+            {
+                k = BugGroupScale;
+                center = BalloonInteriorCenter + k * (BoxCenter(reactionWithBugPosition, size, symbol.pivot) - BugGroupCenter);
+            }
+            else
+            {
+                k = reactionSymbolScale * (kind == ReactionKind.Meh ? MehSymbolExtra : 1f);
+                center = BalloonInteriorCenter + new Vector2(0f, (0.5f - SymbolArtCenterV) * size.y * k);
+            }
+            symbol.localScale = new Vector3(k, k, 1f);
+            symbol.anchoredPosition = AnchoredFor(center, size * k, symbol.pivot);
+
+            if (mixedBugImage == null) return;
+            var bugRect = mixedBugImage.rectTransform;
+            if (bug)
+            {
+                var bugCenter = BalloonInteriorCenter + BugGroupScale * (BoxCenter(_bugPosition, bugRect.sizeDelta, bugRect.pivot) - BugGroupCenter);
+                bugRect.localScale = new Vector3(BugGroupScale, BugGroupScale, 1f);
+                bugRect.anchoredPosition = AnchoredFor(bugCenter, bugRect.sizeDelta * BugGroupScale, bugRect.pivot);
+            }
+            else
+            {
+                bugRect.localScale = Vector3.one;
+                bugRect.anchoredPosition = _bugPosition;
+            }
+        }
+
+        // 左上基準（anchor が左上）の RectTransform の、中心の位置（吹き出しの左上から、y は下向き）
+        static Vector2 BoxCenter(Vector2 anchored, Vector2 size, Vector2 pivot) =>
+            new Vector2(anchored.x + (0.5f - pivot.x) * size.x, -anchored.y + (pivot.y - 0.5f) * size.y);
+
+        // BoxCenter の逆。倍率を掛けた後の大きさ scaledSize の四角の中心を center に置く anchoredPosition
+        static Vector2 AnchoredFor(Vector2 center, Vector2 scaledSize, Vector2 pivot) =>
+            new Vector2(center.x - (0.5f - pivot.x) * scaledSize.x, -(center.y - (pivot.y - 0.5f) * scaledSize.y));
 
         // 品質の文字は #218 で表示しない（enabled=false）。部品と文字は残し、qualityText が無いときだけ部品ごと隠す。
         // 虫は showBug が真のときだけ出す。bugSprite が null のとき（View を直接呼ぶ場合）は何も描かない。
@@ -849,9 +913,8 @@ namespace Hackathon26Win07.Game.TypeIII
 
             // 虫の Image が外れていても反応は出す（虫だけ出ない）。虫が描けないときは評価記号を通常の配置のままにする
             var bug = showBug && mixedBugImage != null;
-            var symbol = reactionImage.rectTransform;
-            symbol.anchoredPosition = bug ? reactionWithBugPosition : _symbolPosition;
-            symbol.sizeDelta = bug ? Vector2.one * reactionWithBugSize : _symbolSize;
+            reactionImage.rectTransform.sizeDelta = bug ? Vector2.one * reactionWithBugSize : _symbolSize;
+            PlaceSymbolAndBug(bug, kind);
             if (mixedBugImage == null) return;
             mixedBugImage.sprite = bugSprite;
             mixedBugImage.enabled = bug && bugSprite != null;
