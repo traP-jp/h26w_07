@@ -33,6 +33,10 @@ namespace Hackathon26Win07.Infrastructure.Content
         public CornersData Corners { get; set; }
         [Description("作画の基準点（論理座標の[x,z]）")]
         public float[] ArtAnchor { get; set; }
+        // 書かなければ 100（計算どおり）。null はエラー。
+        [Description("画像の歪みの強さ（%）。100で計算どおり、50で半分、0で歪めない（0〜100）")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public float DistortionPct { get; set; } = 100f;
         [Description("高さ0での影の濃さ（0〜1）")]
         public float ShadowOpacity { get; set; }
         [Description("影の消える高さ（ユニット）")]

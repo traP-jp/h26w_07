@@ -10,7 +10,7 @@ namespace Hackathon26Win07.Game.Core.Tests
         {
             var rules = new GameRules(durationTicks, "none", 12, 6);
             var circle = HitShape.Circle(0.5f);
-            var shapes = new HitShapeSet(circle, circle, circle, circle, HitShape.Circle(0.25f));
+            var shapes = new HitShapeSet(circle, circle, circle, circle, circle, HitShape.Circle(0.25f));
             var layout = new LayoutRule(
                 new[] { new Vec2(0, 0), new Vec2(12, 0), new Vec2(12, 6), new Vec2(0, 6) },
                 new Dictionary<string, Vec2>

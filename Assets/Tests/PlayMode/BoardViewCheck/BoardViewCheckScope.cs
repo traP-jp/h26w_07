@@ -36,7 +36,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             builder.RegisterPresentationServices();
             builder.RegisterInstance(BoardViewCheck.Layout(catalog.Stage));
             builder.RegisterInstance(BoardViewCheck.Shapes());
-            builder.RegisterComponent(check).As<IGameOutput>();
+            builder.RegisterComponent(check).As<IGameStatusReader, IGameOutput>();
             builder.RegisterBoard();
         }
     }

@@ -6,15 +6,15 @@
     "hamburg_steak": "ハンバーグ",
     "hamburg_steak.sear": "焼き目",
     "hamburg_steak.steam": "蒸し焼き",
-    "keema_curry": "キーマカレー",
-    "keema_curry.bloom": "香り出し",
-    "keema_curry.simmer": "煮込む",
-    "kimchi_fried_rice": "キムチチャーハン",
-    "kimchi_fried_rice.fry": "炒める",
-    "kimchi_fried_rice.sear": "焼く",
+    "ketchup_rice": "ケチャップライス",
+    "ketchup_rice.coat": "味を絡める",
+    "ketchup_rice.fry": "具を炒める",
     "mapo_tofu": "麻婆豆腐",
     "mapo_tofu.finish": "香りを立てる",
-    "mapo_tofu.simmer": "煮含める"
+    "mapo_tofu.simmer": "煮含める",
+    "pancake": "パンケーキ",
+    "pancake.brown": "焼き色付け",
+    "pancake.cook": "生地を焼く"
   },
   "ui": {
     "ui.average_quality": "平均品質",
@@ -36,6 +36,8 @@
     "ui.score": "得点",
     "ui.se_volume": "SE音量",
     "ui.settings": "設定",
+    "ui.signal_go": "GO!",
+    "ui.signal_ready": "Ready?",
     "ui.start": "開始",
     "ui.success_count": "成功数",
     "ui.time_left": "残り時間",
@@ -49,6 +51,10 @@
     "line.pot.done": [
       "できた！",
       "完成！"
+    ],
+    "line.pot.failed": [
+      "ああ〜っ！",
+      "しまった…"
     ]
   }
 }

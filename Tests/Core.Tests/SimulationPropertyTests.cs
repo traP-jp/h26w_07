@@ -33,7 +33,7 @@ namespace Hackathon26Win07.Game.Core.Tests
                 0.75f, 0.25f, 2, 0.3f, 0.6f, 0.9f, 0.5f, 0.9f, 0.25f, 0.25f,
                 10, 5, 2, new IceRule(0.5f, 4, 15, 6));
             return new GameRules(180, "normal", 12, 6, 0.5f, 0.5f, 25, 220, 6, dishes, stages,
-                10, 0.5f, 1.8f, 0.1m, 3, new BugRule(8, 14, 0.2f), difficulty);
+                10, 0.5f, 1.8f, 0.1m, 3, new BugRule(8, 14, 0.2f, warningTicks: 3, portClearance: 1f), difficulty);
         }
 
         private static LayoutRule CreateLayout() => new LayoutRule(
@@ -75,14 +75,14 @@ namespace Hackathon26Win07.Game.Core.Tests
         }
 
         // 1皿目に成功し、別列を指定された2皿目は納品しない。3皿目は1皿目の納品列を再利用できる。
-        [TestCase(1, 1, 0)]
-        [TestCase(7, 2, 1)]
+        [TestCase(15, 1, 0)]
+        [TestCase(13, 2, 1)]
         public void NextPickupExcludesFailedOrdersDeliveryRow(int worldSeed, int firstRow, int failedRow)
         {
             var rules = CreateRules();
             var layout = CreateLayout();
             var circle = HitShape.Circle(0.5f);
-            var shapes = new HitShapeSet(circle, circle, HitShape.Circle(0.2f), circle, HitShape.Circle(0.25f));
+            var shapes = new HitShapeSet(circle, circle, HitShape.Circle(0.2f), circle, circle, HitShape.Circle(0.25f));
             var game = new GameSimulation(rules, shapes, layout, worldSeed);
             var input = new System.Random(1873);
             int rows = layout.Ports.Count / 2;
@@ -117,7 +117,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var rules = CreateRules();
             var layout = CreateLayout();
             var circle = HitShape.Circle(0.5f);
-            var shapes = new HitShapeSet(circle, circle, HitShape.Circle(0.2f), circle, HitShape.Circle(0.25f));
+            var shapes = new HitShapeSet(circle, circle, HitShape.Circle(0.2f), circle, circle, HitShape.Circle(0.25f));
             var commands = new List<Command>();
             var snapshots = new List<string>();
             int pickups = 0, completions = 0, results = 0;

@@ -1,0 +1,851 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeIII;
+using Hackathon26Win07.Infrastructure.Content;
+using NUnit.Framework;
+using TMPro;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using VContainer;
+using HeatLevel = Hackathon26Win07.Game.Core.HeatLevel;
+
+namespace Hackathon26Win07.Tests.PlayMode
+{
+    // W48：HUD と停止メニューの絵の受け渡しと、バー・つまみ・工程の行の形。View は実 Prefab から作る。
+    public sealed class HudArtTests
+    {
+        const float Tolerance = 1e-4f;
+
+        HudPresenterTests.StubHudHandler _handler;
+        StubSprites _images;
+        HudView _hud;
+        PauseMenuView _menu;
+        HudPresenter _hudPresenter;
+        PauseMenuPresenter _menuPresenter;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _handler = new HudPresenterTests.StubHudHandler(HudPresenterTests.Display());
+            _images = new StubSprites();
+            // 中身と帯は、スロットの画像そのもの（帯は9スライスの上下の端も）が読めたときだけ出るので、本番の絵を渡す
+            _images.Use(GameSlotIds.ThermometerLiquid, LoadArt(HudPresenterTests.LiquidImage));
+            _images.Use(GameSlotIds.ThermometerMark, LoadArt(HudPresenterTests.MarkImage));
+            // しまを流すには、中身の絵（しまの周期を切り出せる大きさ）が要る
+            _images.Use(GameSlotIds.GaugeFill, LoadArt(GaugeFillImage));
+            _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
+            _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
+            _hudPresenter = CreateHudPresenter(HudPresenterTests.Catalog());
+            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts(), _images);
+            _hudPresenter.Initialize();
+            _menuPresenter.Initialize();
+        }
+
+        HudPresenter CreateHudPresenter(PresentationCatalog catalog, ISpriteResolver images = null) => new HudPresenter(
+            _handler, _hud, HudViewCheckScope.Speech(_handler.Events), images ?? _images, new PauseMenuTexts(),
+            new ReactionSlots(HudPresenterTests.Rules()), catalog);
+
+        // 画像の有無は起動時に決まるので、Presenter を作り直して見る
+        void Restart(PresentationCatalog catalog, ISpriteResolver images = null)
+        {
+            _hudPresenter.Dispose();
+            _hudPresenter = CreateHudPresenter(catalog, images);
+            _hudPresenter.Initialize();
+            Canvas.ForceUpdateCanvases();
+        }
+
+        static Sprite LoadArt(string image)
+        {
+            var sprite = Resources.Load<Sprite>("art/" + System.IO.Path.ChangeExtension(image, null));
+            Assert.That(sprite != null, Is.True, image);
+            return sprite;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _hudPresenter.Dispose();
+            _menuPresenter.Dispose();
+            Object.Destroy(_hud.gameObject);
+            Object.Destroy(_menu.gameObject);
+            _handler.Dispose();
+            _images.Dispose();
+        }
+
+        const string GaugeFillImage = "ui/gauge_fill_kurabe_mock.png";
+        const string Large = "MenuCard/Rows/Row0/Large";
+        const string Small = "MenuCard/Rows/Row1/Small";
+        const string LargeGauge = Large + "/BarArea/Bar";
+        const string SmallGauge = Small + "/BarArea/Bar";
+        const string GaugeContent = "/FillArea/Mask/Content";
+        const string Fill = "Thermometer/Scale/TemperatureFill";
+        const string Band = "Thermometer/Scale/TargetBand";
+
+        [TestCase(GameSlotIds.PanelScore, "ScorePanel")]
+        [TestCase(GameSlotIds.LabelTime, "ScorePanel/TimeLabel")]
+        [TestCase(GameSlotIds.LabelScore, "ScorePanel/ScoreLabel")]
+        [TestCase(GameSlotIds.Thermometer, "Thermometer")]
+        [TestCase(GameSlotIds.ThermometerBracket, Band + "/Bracket")]
+        [TestCase(GameSlotIds.ThermometerLiquid, Fill + "/Liquid")]
+        [TestCase(GameSlotIds.ThermometerMark, Band + "/Mark")]
+        [TestCase(GameSlotIds.BalloonWide, "Face/SpeechBubble")]
+        [TestCase(GameSlotIds.Knob, "PowerGauge/Base")]
+        [TestCase(GameSlotIds.KnobLit, "PowerGauge/Lit")]
+        [TestCase(GameSlotIds.KnobGripSide, "PowerGauge/GripSide")]
+        [TestCase(GameSlotIds.KnobGrip, "PowerGauge/Grip")]
+        [TestCase(GameSlotIds.Chill, "PowerGauge/WeakenedMark/ChillIcon")]
+        [TestCase(GameSlotIds.MenuCard, "MenuCard")]
+        [TestCase(GameSlotIds.StepRow, Large)]
+        [TestCase(GameSlotIds.GaugeFrame, LargeGauge + "/Frame")]
+        [TestCase(GameSlotIds.GaugeFill, LargeGauge + GaugeContent + "/Fill")]
+        [TestCase(GameSlotIds.GaugeFillDone, LargeGauge + GaugeContent + "/FillDone")]
+        [TestCase(GameSlotIds.Smoke, LargeGauge + "/Smoke")]
+        [TestCase(GameSlotIds.StepRowDone, Small)]
+        [TestCase(GameSlotIds.GaugeSmallFrame, SmallGauge + "/Frame")]
+        [TestCase(GameSlotIds.GaugeSmallFillDone, SmallGauge + GaugeContent + "/Fill")]
+        [TestCase(GameSlotIds.GaugeSmallFillDone, SmallGauge + GaugeContent + "/FillDone")]
+        [TestCase(GameSlotIds.Check, Small + "/Check")]
+        [TestCase(GameSlotIds.Star, Small + "/Check/Star")]
+        [TestCase(GameSlotIds.PanelCustomer, "CustomerPanel")]
+        [TestCase(GameSlotIds.CustomerBody, "CustomerPanel/CustomerBody")]
+        [TestCase(GameSlotIds.Balloon, "CustomerPanel/Reaction/Balloon")]
+        public void W48_HUDの絵はスロットごとに決まった場所へ入る(string slotId, string path)
+        {
+            // 行は型から複製されるので、2行のカードを出してから見る
+            Show(Row(0.5f, true), Row(0f, false));
+            var target = _hud.transform.Find(path);
+            Assert.That(target != null, Is.True, path);
+            var image = target.GetComponent<Image>();
+            Assert.That(image.sprite, Is.SameAs(_images.GetSprite(slotId)), path);
+            Assert.That(image.color, Is.EqualTo(Color.white), "絵を色で染めない");
+        }
+
+        [Test]
+        public void 高温でも液面の手前に適温帯と現在温度の線が残る()
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(temperature: 180f, band: true, bandMin: 70f, bandMax: 90f);
+            var band = _hud.TargetBand;
+            var marker = _hud.TemperatureMarker;
+            Assert.That(band.GetSiblingIndex(), Is.GreaterThan(Part(Fill).GetSiblingIndex()));
+            Assert.That(marker.GetSiblingIndex(), Is.GreaterThan(band.GetSiblingIndex()));
+            Assert.That(marker.rect.width, Is.GreaterThan(band.rect.width));
+        }
+
+        [Test]
+        public void W48_完成の光はバーの枠と同じ絵を使う()
+        {
+            // 光は色を付けて使うので、色が白の条件とは分けて絵だけを見る
+            Show(DishCookState.Completed, Row(1f, true));
+            var glow = _hud.transform.Find(LargeGauge + "/Glow").GetComponent<Image>();
+            Assert.That(glow.gameObject.activeInHierarchy, Is.True);
+            Assert.That(glow.sprite, Is.SameAs(_images.GetSprite(GameSlotIds.GaugeFrame)));
+        }
+
+        [Test]
+        public void W48_停止メニューの枠とボタンに絵が入り_選択_押下_無効の絵が替わる()
+        {
+            Assert.That(_menu.transform.Find("Panel/Box").GetComponent<Image>().sprite,
+                Is.SameAs(_images.GetSprite(CommonSlotIds.PanelWindow)));
+            foreach (var button in new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton })
+            {
+                Assert.That(button.transition, Is.EqualTo(Selectable.Transition.SpriteSwap), button.name);
+                Assert.That(button.image.sprite, Is.SameAs(_images.GetSprite(CommonSlotIds.TitleButton)), button.name);
+                Assert.That(button.image.color, Is.EqualTo(Color.white), button.name);
+                var states = button.spriteState;
+                var selected = _images.GetSprite(CommonSlotIds.TitleButtonSelected);
+                Assert.That(states.highlightedSprite, Is.SameAs(selected), button.name);
+                Assert.That(states.selectedSprite, Is.SameAs(selected), button.name);
+                Assert.That(states.pressedSprite, Is.SameAs(_images.GetSprite(CommonSlotIds.TitleButtonPressed)), button.name);
+                Assert.That(states.disabledSprite, Is.SameAs(_images.GetSprite(CommonSlotIds.TitleButtonDisabled)), button.name);
+            }
+        }
+
+        [TestCase(50f, 0.25f)]
+        [TestCase(-30f, 0f)]
+        [TestCase(999f, 1f)]
+        public void W48_温度計の中身は目印と同じ高さまで上がり_端で止まる(float temperature, float expected)
+        {
+            // 目盛りは 0〜200
+            _handler.HudValue.Value = HudPresenterTests.Display(temperature: temperature);
+
+            var fill = (RectTransform)_hud.transform.Find("Thermometer/Scale/TemperatureFill");
+            Assert.That(fill.anchorMin.y, Is.EqualTo(0f), "下の端は動かない");
+            Assert.That(fill.anchorMax.y, Is.EqualTo(expected).Within(Tolerance));
+            Assert.That(Corners(fill)[1].y, Is.EqualTo(_hud.TemperatureMarker.position.y).Within(0.01f));
+        }
+
+        // ---- 画像の無い任意の部品 ----
+
+        // 画像の無いスロットは GetSprite がダミーの四角を返すので、部品のほうを隠す
+        [TestCase(GameSlotIds.KnobGripSide, "PowerGauge/GripSide")]
+        [TestCase(GameSlotIds.ThermometerBracket, Band + "/Bracket")]
+        [TestCase(GameSlotIds.ThermometerLiquid, Fill + "/Liquid")]
+        [TestCase(GameSlotIds.ThermometerMark, Band + "/Mark")]
+        public void W48_画像の無い任意の部品は何も出さず_有れば出す(string slotId, string path)
+        {
+            var image = Part(path).GetComponent<Image>();
+            foreach (var hasImage in new[] { true, false, true })
+            {
+                Restart(hasImage ? HudPresenterTests.Catalog() : HudPresenterTests.Catalog(slotId));
+                Assert.That(image.enabled, Is.EqualTo(hasImage), $"{path}、画像あり {hasImage}");
+                if (hasImage) Assert.That(image.sprite, Is.SameAs(_images.GetSprite(slotId)), path);
+                else Assert.That(image.sprite == null, Is.True, path);
+            }
+        }
+
+        [Test]
+        public void W48_中身と帯の絵が無いときは単色で温度と適温の範囲を出す()
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(temperature: 50f, band: true, bandMin: 60f, bandMax: 120f);
+            var plain = new[] { Fill + "/Left", Fill + "/Right", Band }.Select(path => Part(path).GetComponent<Image>()).ToArray();
+
+            Restart(HudPresenterTests.Catalog(GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark));
+            foreach (var image in plain)
+            {
+                Assert.That(image.enabled && image.gameObject.activeInHierarchy, Is.True, image.name);
+                Assert.That(image.rectTransform.rect.width * image.rectTransform.rect.height, Is.Positive, image.name);
+            }
+            Assert.That(Corners(Part(Fill))[1].y, Is.EqualTo(_hud.TemperatureMarker.position.y).Within(0.01f));
+
+            Restart(HudPresenterTests.Catalog());
+            Assert.That(plain.Where(image => image.enabled).Select(image => image.name), Is.Empty, "絵と単色を重ねない");
+        }
+
+        // パスは書いてあるのにファイルが無いと、本番の GetSprite は不透明なダミーの四角を返す。
+        // 中身と帯の絵は透明な余白を含む大きな枠に置くので、ダミーを出すと管や適温の範囲を覆う。単色の表示に戻す
+        // 単色に戻すときは、スロット ID とパスを警告に出し、画像が足りないことに気付けるようにする
+        [TestCase(HudPresenterTests.LiquidImage, HudPresenterTests.MarkImage, true, true, TestName = "W48_中身と帯の画像が読めれば絵を出す")]
+        [TestCase("ui/UI_Thermometer_Liquid.png", "ui/UI_Thermometer_Mark.png", true, true, TestName = "W48_中身と帯の画像は大文字小文字が違っても読めれば絵を出す")]
+        [TestCase("ui/missing_liquid.png", "ui/missing_mark.png", false, false, TestName = "W48_中身と帯の画像のファイルが無いときはダミーで覆わず単色に戻す")]
+        [TestCase(HudPresenterTests.LiquidImage, HudPresenterTests.LiquidImage, true, false, TestName = "W48_帯の画像に9スライスの上下の端が無いときは単色に戻す")]
+        public void W48_中身と帯は画像そのものが読めたときだけ出す(string liquidImage, string markImage, bool liquidShown, bool markShown)
+        {
+            if (!liquidShown) ExpectFallbackWarning(GameSlotIds.ThermometerLiquid, liquidImage, "ファイル名と合いません");
+            if (!markShown)
+                ExpectFallbackWarning(GameSlotIds.ThermometerMark, markImage, liquidShown ? "9スライス" : "ファイル名と合いません");
+
+            // 本番の制作データと本番の ISpriteResolver（ファイルが無ければダミーを作る）で確かめる
+            var production = new GameContent(ReadContent(), "normal").Catalog;
+            var slots = production.Slots.ToDictionary(pair => pair.Key, pair => pair.Value);
+            slots[GameSlotIds.ThermometerLiquid] = WithImage(slots[GameSlotIds.ThermometerLiquid], liquidImage);
+            slots[GameSlotIds.ThermometerMark] = WithImage(slots[GameSlotIds.ThermometerMark], markImage);
+            var catalog = new PresentationCatalog(production.Stage, production.Rules, slots, production.Names,
+                production.UiTexts, production.Lines, production.BugBurnThreshold);
+            using var scope = VContainer.Unity.LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance(catalog);
+                builder.RegisterPresentationServices();
+            });
+            var images = scope.Container.Resolve<ISpriteResolver>();
+            _handler.HudValue.Value = HudPresenterTests.Display(temperature: 50f, band: true, bandMin: 60f, bandMax: 120f);
+            Restart(catalog, images);
+
+            var liquid = Part(Fill + "/Liquid").GetComponent<Image>();
+            var mark = Part(Band + "/Mark").GetComponent<Image>();
+            Assert.That(liquid.enabled, Is.EqualTo(liquidShown), "中身の絵");
+            Assert.That(mark.enabled, Is.EqualTo(markShown), "帯の絵");
+            if (liquidShown) Assert.That(liquid.sprite, Is.SameAs(images.GetSprite(GameSlotIds.ThermometerLiquid)));
+            else Assert.That(liquid.sprite == null, Is.True, "ダミーを入れたままにしない");
+            if (markShown) Assert.That(mark.sprite, Is.SameAs(images.GetSprite(GameSlotIds.ThermometerMark)));
+            else Assert.That(mark.sprite == null, Is.True, "ダミーを入れたままにしない");
+            foreach (var path in new[] { Fill + "/Left", Fill + "/Right" })
+                Assert.That(Part(path).GetComponent<Image>().enabled, Is.EqualTo(!liquidShown), path);
+            Assert.That(Part(Band).GetComponent<Image>().enabled, Is.EqualTo(!markShown), "単色の帯");
+            // どちらで出しても、温度と適温の範囲は読める
+            Assert.That(Corners(Part(Fill))[1].y, Is.EqualTo(_hud.TemperatureMarker.position.y).Within(0.01f));
+            Assert.That(Part(Band).rect.height, Is.Positive);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        static void ExpectFallbackWarning(string slotId, string image, string reason) => LogAssert.Expect(LogType.Warning,
+            new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(slotId) + ".*" +
+                System.Text.RegularExpressions.Regex.Escape(image) + ".*単色.*" + reason));
+
+        static SlotVisual WithImage(SlotVisual slot, string image) => new SlotVisual(image, slot.Scale, slot.Pivot,
+            slot.Order, slot.Elevation, slot.Shadow, slot.DummyWidthPx, slot.DummyHeightPx);
+
+        // ---- 温度計と顔 ----
+
+        // 原画の px（左上が原点）。縮尺 s は部品の幅から求める
+        const float CanvasWidth = 432f, CanvasHeight = 1198f, MarkTop = 199f, MarkBottomMargin = 806f, MarkLines = 27f;
+        const float OutlineWidth = 471f, OutlineHeight = 1237f, BulbX = 228.5f, BulbY = 994f, BulbDiameter = 320f;
+
+        [Test]
+        public void W48_温度を変えても中身の絵は動かず_見える高さだけが変わる()
+        {
+            var fill = Part(Fill);
+            var liquid = Part(Fill + "/Liquid");
+            Assert.That(fill.GetComponent<RectMask2D>().isActiveAndEnabled, Is.True);
+            Assert.That(liquid.rect.width / liquid.rect.height, Is.EqualTo(CanvasWidth / CanvasHeight).Within(0.1).Percent);
+            Vector3[] expected = null;
+            var tops = new List<float>();
+            foreach (var temperature in new[] { 0f, 50f, 100f, 200f, 999f })
+            {
+                _handler.HudValue.Value = HudPresenterTests.Display(temperature: temperature);
+                Canvas.ForceUpdateCanvases();
+                var corners = Corners(liquid);
+                expected ??= corners;
+                for (var i = 0; i < 4; i++)
+                    Assert.That(Vector3.Distance(corners[i], expected[i]), Is.LessThan(0.01f), $"{temperature}℃ で絵が動かない");
+                tops.Add(Corners(fill)[1].y);
+            }
+            Assert.That(tops.Take(4), Is.Ordered.Ascending.And.Unique, "見える高さは温度で変わる");
+        }
+
+        [Test]
+        public void W48_適温の帯の線は範囲の上下端に合い_どの工程でもつぶれない()
+        {
+            var content = new GameContent(ReadContent(), "normal");
+            var min = content.Catalog.Rules.ThermometerMinTemp;
+            var max = content.Catalog.Rules.ThermometerMaxTemp;
+            var image = Part(Band + "/Mark").GetComponent<Image>();
+            Assert.That(image.type, Is.EqualTo(Image.Type.Sliced));
+            var mark = image.rectTransform;
+            var localScale = mark.rect.width / CanvasWidth;
+            float scale = LocalRect(mark, (RectTransform)_hud.transform).width / CanvasWidth;
+            Assert.That(image.pixelsPerUnitMultiplier * localScale, Is.EqualTo(1f).Within(0.01f), "上下の線を幅と同じ縮尺で描く");
+
+            var measured = 0;
+            foreach (var dish in content.GetRules().Dishes.Values)
+            foreach (var step in dish.Steps)
+            {
+                var label = $"{dish.Id}.{step.Id}";
+                AssertBandEdges((step.MinTemperature - min) / (max - min), (step.MaxTemperature - min) / (max - min), label);
+                Assert.That(image.enabled, Is.True, label + " は線のある絵で出す");
+                Assert.That(LocalRect(Part(Band), (RectTransform)_hud.transform).height, Is.GreaterThanOrEqualTo(MarkLines * scale), label + " の線がつぶれない高さ");
+                measured++;
+            }
+            Assert.That(measured, Is.Positive);
+        }
+
+        // 9スライスの上下の端（透明な余白と線）より帯が低いと、Unity は端を縮めて描き、線が範囲からずれる。
+        // そのときは単色の帯（範囲そのものの大きさ）に切り替え、広がれば絵に戻す
+        [TestCase(70f / 250f, 75f / 250f, false, TestName = "W48_狭い適温の帯_0から250の目盛りで70から75は単色で上下端を保つ")]
+        [TestCase(0.3f, 0.3f, false, TestName = "W48_狭い適温の帯_幅0は単色で上下端を保つ")]
+        [TestCase(0.3f, 0.35f, true, TestName = "W48_狭い適温の帯_端が収まる高さなら線のある絵で出す")]
+        public void W48_狭い適温の帯も上下端が範囲に合う(float low, float high, bool markShown)
+        {
+            var mark = Part(Band + "/Mark").GetComponent<Image>();
+            var plain = Part(Band).GetComponent<Image>();
+            AssertBandEdges(low, high, "狭い帯");
+            Assert.That(mark.enabled, Is.EqualTo(markShown), "線のある絵");
+            Assert.That(plain.enabled, Is.EqualTo(!markShown), "単色の帯");
+
+            AssertBandEdges(0.3f, 0.6f, "広げた帯");
+            Assert.That(mark.enabled && !plain.enabled, Is.True, "広がれば絵に戻す");
+        }
+
+        // 境目は、9スライスの上下の端（端の px ÷ (pixelsPerUnit × pixelsPerUnitMultiplier)）が Mark に収まる帯の高さ。
+        // Mark は帯より、上下の透明な余白の分（sizeDelta.y）だけ高い。境目のすぐ下は単色、すぐ上は線のある絵で出す
+        [TestCase(-0.5f, false, TestName = "W48_狭い適温の帯_端が収まる境目のすぐ下は単色で出す")]
+        [TestCase(0.5f, true, TestName = "W48_狭い適温の帯_端が収まる境目のすぐ上は線のある絵で出す")]
+        public void W48_狭い適温の帯は端が収まる境目で絵に切り替わる(float offset, bool markShown)
+        {
+            var mark = Part(Band + "/Mark");
+            var image = mark.GetComponent<Image>();
+            var plain = Part(Band).GetComponent<Image>();
+            var border = image.sprite.border;
+            var threshold = (border.y + border.w) / (image.pixelsPerUnit * image.pixelsPerUnitMultiplier) - mark.sizeDelta.y;
+            // (820 + 213) ÷ 1.3812 − 727.6
+            Assert.That(threshold, Is.EqualTo(20.3f).Within(0.1f), "境目の帯の高さ");
+
+            const float low = 0.3f;
+            var high = low + (threshold + offset) / Part("Thermometer/Scale").rect.height;
+            AssertBandEdges(low, high, "境目の近くの帯");
+            Assert.That(Part(Band).rect.height, Is.EqualTo(threshold + offset).Within(0.01f), "帯の高さ");
+            Assert.That(image.enabled, Is.EqualTo(markShown), "線のある絵");
+            Assert.That(plain.enabled, Is.EqualTo(!markShown), "単色の帯");
+        }
+
+        // 目印は帯より手前で高さ10。0〜250 の目盛りの 70〜75℃（高さ約10）のまん中に今の温度があっても、
+        // 帯の上下端まで見える所が残り、目印も管の両脇に残ること
+        [Test]
+        public void W48_狭い適温の帯と今の温度の目印が同時に見える()
+        {
+            _hud.ShowTemperature(72.5f / 250f, "73");
+            AssertBandEdges(70f / 250f, 75f / 250f, "70〜75℃");
+            var hud = (RectTransform)_hud.transform;
+            var band = LocalRect(Part(Band), hud);
+            var covers = _hud.TemperatureMarker.GetComponentsInChildren<Graphic>()
+                .Where(graphic => graphic.isActiveAndEnabled).Select(graphic => LocalRect(graphic.rectTransform, hud)).ToArray();
+
+            // 帯を縦の列に分け、目印が重ならない列（上下端まで見える列）の幅を足す
+            const float step = 0.5f;
+            float clear = 0f, left = 0f, right = 0f;
+            for (var x = band.xMin + step / 2f; x < band.xMax; x += step)
+            {
+                var covered = covers.Any(cover => cover.xMin <= x && x <= cover.xMax && cover.yMax > band.yMin && cover.yMin < band.yMax);
+                if (!covered) clear += step;
+                else if (x < band.center.x) left += step;
+                else right += step;
+            }
+            Assert.That(clear, Is.GreaterThanOrEqualTo(band.width * 0.35f), "帯の見えている幅");
+            Assert.That(Mathf.Min(left, right), Is.GreaterThanOrEqualTo(band.width * 0.2f), "目印は両脇に残る");
+            foreach (var cover in covers)
+                Assert.That(cover.center.y, Is.EqualTo(LocalRect(_hud.TemperatureMarker, hud).center.y).Within(0.01f), "目印は今の温度の高さ");
+        }
+
+        // 見えている帯（絵か単色）の上下端が、0〜1 の範囲を管の目盛りに置いた位置に合うこと
+        void AssertBandEdges(float low, float high, string label)
+        {
+            _hud.ShowTargetBand(low, high);
+            Canvas.ForceUpdateCanvases();
+            var hud = (RectTransform)_hud.transform;
+            var scaleRect = LocalRect(Part("Thermometer/Scale"), hud);
+            var bandRect = LocalRect(Part(Band), hud);
+            Assert.That(bandRect.yMin, Is.EqualTo(scaleRect.yMin + low * scaleRect.height).Within(0.5f), label + " の範囲の下端");
+            Assert.That(bandRect.yMax, Is.EqualTo(scaleRect.yMin + high * scaleRect.height).Within(0.5f), label + " の範囲の上端");
+
+            var mark = Part(Band + "/Mark");
+            var image = mark.GetComponent<Image>();
+            var plain = Part(Band).GetComponent<Image>();
+            Assert.That(image.enabled ^ plain.enabled, Is.True, label + " は絵か単色のどちらか一方で出す");
+            if (!image.enabled) return; // 単色の帯は範囲そのものの大きさ
+
+            // 端を縮めずに描ける高さで、線が範囲の上下端にある
+            var border = image.sprite.border;
+            var unitsPerPixel = 1f / (image.pixelsPerUnit * image.pixelsPerUnitMultiplier);
+            Assert.That(mark.rect.height, Is.GreaterThanOrEqualTo((border.y + border.w) * unitsPerPixel - 0.01f), label + " の9スライスの端が収まる");
+            var scale = LocalRect(mark, hud).width / CanvasWidth;
+            var markRect = LocalRect(mark, hud);
+            Assert.That(markRect.yMax - MarkTop * scale, Is.EqualTo(bandRect.yMax).Within(0.5f), label + " の上の線");
+            Assert.That(markRect.yMin + MarkBottomMargin * scale, Is.EqualTo(bandRect.yMin).Within(0.5f), label + " の下の線");
+        }
+
+        [Test]
+        public void W48_顔は液だまりの白い丸の中に収まる()
+        {
+            var thermometer = Part("Thermometer");
+            var hud = (RectTransform)_hud.transform;
+            var outline = LocalRect(thermometer, hud);
+            var face = LocalRect((RectTransform)_hud.FaceImage.transform, hud);
+            Assert.That(outline.width / outline.height, Is.EqualTo(OutlineWidth / OutlineHeight).Within(0.2).Percent);
+            var scale = outline.width / OutlineWidth;
+            var bulb = new Vector2(outline.xMin + BulbX * scale, outline.yMax - BulbY * scale);
+            Assert.That(Vector2.Distance(face.center, bulb), Is.LessThan(1f));
+            Assert.That(Mathf.Max(face.width, face.height), Is.LessThanOrEqualTo(BulbDiameter * scale));
+            Assert.That(_hud.FaceImage.preserveAspect, Is.True);
+        }
+
+        [Test]
+        public void W48_残り時間と得点の札はUI文言から出す()
+        {
+            Assert.That(_hud.TimeLabelText.text, Is.EqualTo("残り時間"));
+            Assert.That(_hud.ScoreLabelText.text, Is.EqualTo("得点"));
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPresenterTests.HudPrefabPath).GetComponent<HudView>();
+            Assert.That(prefab.TimeLabelText.text, Is.Empty, "文言は Prefab に保存しない");
+            Assert.That(prefab.ScoreLabelText.text, Is.Empty);
+        }
+
+        [TestCase(0f, -135f)]
+        [TestCase(0.5f, 0f)]
+        [TestCase(1f, 135f)]
+        public void W48_握りは0で左下_半分で真上_1で右下を向き_2枚が同じ角度で回る(float power, float expected)
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: power, effectivePower: 0.3f);
+
+            Assert.That(_hud.Knob.GripAngle, Is.EqualTo(expected).Within(0.01f));
+            var grip = (RectTransform)_hud.Knob.transform.Find("Grip");
+            var side = (RectTransform)_hud.Knob.transform.Find("GripSide");
+            foreach (var part in new[] { grip, side })
+                Assert.That(Mathf.DeltaAngle(part.localEulerAngles.z, -expected), Is.EqualTo(0f).Within(0.01f), part.name + " は時計回り");
+            // 側面は、握りの厚みの分だけ下にずれた軸で回る
+            var center = ((RectTransform)_hud.Knob.transform).rect.center;
+            Assert.That((Vector2)grip.localPosition - center, Is.EqualTo(Vector2.zero).Using(Near));
+            Assert.That((Vector2)side.localPosition - center, Is.EqualTo(new Vector2(0f, -26.4f)).Using(Near));
+        }
+
+        static readonly System.Comparison<Vector2> Near = (a, b) => Vector2.Distance(a, b) < 0.01f ? 0 : 1;
+
+        [TestCase(0f, 0, 0f)]
+        [TestCase(0.01f, 0, 0.29f)]
+        [TestCase(0.249f, 0, 0.29f)]
+        [TestCase(0.25f, 1, 0.47f)]
+        [TestCase(0.499f, 1, 0.47f)]
+        [TestCase(0.50f, 2, 0.68f)]
+        [TestCase(0.749f, 2, 0.68f)]
+        [TestCase(0.75f, 3, 1f)]
+        [TestCase(1f, 3, 1f)]
+        [TestCase(0.40f, 2, 0.68f)] // 制作データで境目を変えても公開段階に従う
+        public void W48_炎は消灯と実効火力の四段階を塊で示す(float power, int stage, float expected)
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: power, flameStage: stage);
+
+            var flame = _hud.Knob.transform.Find("Lit").GetComponent<Image>();
+            Assert.That(flame.type, Is.EqualTo(Image.Type.Filled));
+            Assert.That(flame.fillMethod, Is.EqualTo(Image.FillMethod.Radial360));
+            Assert.That(flame.fillOrigin, Is.EqualTo((int)Image.Origin360.Bottom));
+            Assert.That(flame.fillClockwise, Is.True);
+            Assert.That(flame.fillAmount, Is.EqualTo(expected).Within(Tolerance));
+            Assert.That(_hud.Knob.FlameFill, Is.EqualTo(flame.fillAmount));
+        }
+
+        [TestCase(0f, 135f)]
+        [TestCase(0.5f, 0f)]
+        [TestCase(0.75f, -67.5f)]
+        [TestCase(1f, -135f)]
+        public void W48_境目の印は握りと同じ決まりで境目の位置へ回る(float burnMark, float expectedZ)
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(burnMark: burnMark);
+
+            var mark = _hud.Knob.transform.Find("BurnMark");
+            Assert.That(Mathf.DeltaAngle(mark.localEulerAngles.z, expectedZ), Is.EqualTo(0f).Within(0.01f));
+        }
+
+        [Test]
+        public void W48_境目の印は実効火力が境目に届いたときだけ色が変わる()
+        {
+            var mark = _hud.Knob.transform.Find("BurnMark/Mark").GetComponent<Image>();
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: 0.74f, burnMark: 0.75f);
+            Assert.That(_hud.Knob.BurnMarkLit, Is.False, "設定ではなく実効で決める");
+            var idle = mark.color;
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: 0.75f, burnMark: 0.75f);
+            Assert.That(_hud.Knob.BurnMarkLit, Is.True);
+            Assert.That(mark.color, Is.Not.EqualTo(idle));
+            // 色に加えて太さでも示し、境目を下回ったら戻す
+            Assert.That(mark.rectTransform.localScale, Is.EqualTo(new Vector3(1.6f, 1f, 1f)));
+            _handler.HudValue.Value = HudPresenterTests.Display(setPower: 1f, effectivePower: 0.74f, burnMark: 0.75f);
+            Assert.That(mark.rectTransform.localScale, Is.EqualTo(Vector3.one));
+        }
+
+        [Test]
+        public void W48_進捗を変えてもしまの絵は動かず_見える幅だけが変わる()
+        {
+            foreach (var current in new[] { true, false })
+            {
+                Show(Row(0.3f, current));
+                var row = _hud.ActiveRows()[0];
+                var area = Corners(row.Fill.parent);
+                var content = row.Fill.Find("Content");
+                foreach (var (value, expected) in new[] { (0.3f, 0.3f), (0.7f, 0.7f), (-0.5f, 0f), (1.5f, 1f) })
+                {
+                    // 範囲外の値は Presenter も止めるので、View に直接渡して確かめる
+                    row.Show("step", null, value, current);
+                    Canvas.ForceUpdateCanvases();
+                    var label = $"今の工程 {current}、割合 {value}";
+                    var shown = Corners(content);
+                    for (var i = 0; i < 4; i++)
+                        Assert.That(Vector3.Distance(shown[i], area[i]), Is.LessThan(0.01f), label + " で中身の絵が動かない");
+                    Assert.That(Corners(row.Fill)[2].x, Is.EqualTo(Mathf.Lerp(area[0].x, area[2].x, expected)).Within(0.01f), label);
+                }
+            }
+        }
+
+        [Test]
+        public void W48_行は今の工程だけ大きく_終わった工程だけチェックが付き_完成で中身の絵が替わる()
+        {
+            Show(Row(0.5f, true), Row(0f, false));
+            var rows = _hud.ActiveRows();
+            Assert.That(rows.Select(row => row.Highlight.activeInHierarchy), Is.EqualTo(new[] { true, false }));
+            Assert.That(rows.Select(row => row.Check.activeInHierarchy), Is.EqualTo(new[] { false, false }), "まだの工程に印を付けない");
+            Assert.That(rows[1].Fill.anchorMax.x, Is.EqualTo(0f).Within(Tolerance));
+
+            Show(Row(1f, false), Row(0.5f, true));
+            rows = _hud.ActiveRows();
+            Assert.That(rows.Select(row => row.Highlight.activeInHierarchy), Is.EqualTo(new[] { false, true }));
+            Assert.That(rows.Select(row => row.Check.activeInHierarchy), Is.EqualTo(new[] { true, false }));
+
+            bool ShowsDone(StepRowView row) => row.Fill.Find("Content/FillDone").gameObject.activeInHierarchy;
+            bool ShowsNormal(StepRowView row) => row.Fill.Find("Content/Fill").gameObject.activeInHierarchy;
+            Assert.That(ShowsDone(rows[1]), Is.False);
+            foreach (var (state, done) in new[] { (DishCookState.Completed, true), (DishCookState.Overheated, false) })
+            {
+                Show(state, Row(1f, false), Row(1f, true));
+                rows = _hud.ActiveRows();
+                Assert.That(ShowsDone(rows[1]), Is.EqualTo(done), state.ToString());
+                Assert.That(ShowsNormal(rows[1]), Is.EqualTo(!done), state.ToString());
+            }
+        }
+
+        // W45_07 は全部の行を今の工程として測る。ここでは実際に起きる組（今の工程1つと、終わった・まだの工程）で測る
+        [Test]
+        public void W48_どの料理でも実際の工程の並びで注文カードに収まる()
+        {
+            var content = new GameContent(ReadContent(), "normal");
+            var names = content.Catalog.Names;
+            var problems = new List<string>();
+            var card = (RectTransform)_hud.Card.transform;
+            foreach (var dish in content.GetRules().Dishes.Values)
+            for (var current = 0; current < dish.Steps.Count; current++)
+            {
+                var rows = dish.Steps.Select((step, i) => new StepRowDisplay(step.Id, names[$"{dish.Id}.{step.Id}"], step.Heat,
+                    i < current ? 1f : i == current ? 0.5f : 0f, i == current)).ToArray();
+                _handler.HudValue.Value = HudPresenterTests.Display(card: new MenuCardDisplay(dish.Id, names[dish.Id], rows, current,
+                    dish.TimeLimitTicks, DishCookState.Cooking));
+                Canvas.ForceUpdateCanvases();
+                var label = $"{dish.Id} の {current + 1} 番目";
+                var measured = 0;
+                // 見えない切り抜きの枠は、割合の分だけ左へはみ出すので除く
+                foreach (var graphic in card.GetComponentsInChildren<Graphic>()
+                             .Where(graphic => !(graphic.TryGetComponent<Mask>(out var mask) && !mask.showMaskGraphic)))
+                {
+                    var rect = LocalRect(graphic.rectTransform, card);
+                    if (rect.xMin < card.rect.xMin - 0.5f || rect.xMax > card.rect.xMax + 0.5f ||
+                        rect.yMin < card.rect.yMin - 0.5f || rect.yMax > card.rect.yMax + 0.5f)
+                        problems.Add($"{label}: {graphic.name} {rect} がカードの外");
+                    if (!(graphic is TMP_Text text)) continue;
+                    measured++;
+                    if (text.preferredWidth > text.rectTransform.rect.width || text.preferredHeight > text.rectTransform.rect.height)
+                        problems.Add($"{label}: 「{text.text}」が {text.name} の枠に入らない");
+                }
+                Assert.That(measured, Is.EqualTo(2 + dish.Steps.Count), $"{label}: 測った文字（料理名・残り時間・工程名）の数");
+                var areas = _hud.ActiveRows().SelectMany(row => new[] { row.NameText.rectTransform, row.Bar })
+                    .Append(_hud.DishNameText.rectTransform).Append(_hud.DishRemainingText.rectTransform).ToArray();
+                for (var i = 0; i < areas.Length; i++)
+                for (var j = i + 1; j < areas.Length; j++)
+                    if (LocalRect(areas[i], card).Overlaps(LocalRect(areas[j], card)))
+                        problems.Add($"{label}: {areas[i].name} と {areas[j].name} が重なる");
+            }
+            Assert.That(problems, Is.Empty);
+        }
+
+        // ---- 文字（W47、#220 の2章） ----
+
+        // 料理名・工程名・注文の残りは、上の検査と W45_07 が料理ごとに見る
+        [Test]
+        public void W47_台詞と反応とメニューと数字が枠に収まる()
+        {
+            var text = ReadContent().Text;
+            var problems = new List<string>();
+            var measured = 0;
+            void Check(TMP_Text target, string value, bool checkHeight, bool wraps = false)
+            {
+                Assert.That(target.gameObject.activeInHierarchy, Is.True, target.name);
+                Assert.That(target.text, Is.EqualTo(value), target.name);
+                measured++;
+                var size = target.rectTransform.rect.size;
+                // preferredWidth は折り返す文字でも1行の幅を返すので、折り返す台詞は描いた後の幅で見る
+                var width = wraps ? target.textBounds.size.x : target.preferredWidth;
+                if (width > size.x || checkHeight && target.preferredHeight > size.y)
+                    problems.Add($"{target.name}「{value}」{width}×{target.preferredHeight} が枠 {size} に入らない");
+            }
+
+            // 台詞は制作データの全文。字が縮むとふちも細くなるので、大きさが決めたままなことも見る
+            var lines = text.Lines[GameLineKeys.PotBurnWarning].Concat(text.Lines[GameLineKeys.PotDone])
+                .Concat(text.Lines[GameLineKeys.PotFailed]).ToArray();
+            Assert.That(lines, Is.Not.Empty);
+            foreach (var line in lines)
+            {
+                _hud.ShowSpeech(line);
+                Canvas.ForceUpdateCanvases();
+                var speech = _hud.SpeechBubble.GetComponentInChildren<TMP_Text>();
+                speech.ForceMeshUpdate();
+                Assert.That(speech.fontSize, Is.EqualTo(91.2f).Within(0.01f), line);
+                Check(speech, line, true, true);
+            }
+
+            var resume = text.Ui[GameUiTextKeys.Resume];
+            var settings = text.Ui[CommonUiTextKeys.Settings];
+            var exit = text.Ui[GameUiTextKeys.ReturnToTitle];
+            _menu.SetVisible(true);
+            _menu.SetLabels(resume, settings, exit);
+            Canvas.ForceUpdateCanvases();
+            Check(_menu.ResumeButton.GetComponentInChildren<TMP_Text>(), resume, true);
+            Check(_menu.SettingsButton.GetComponentInChildren<TMP_Text>(), settings, true);
+            Check(_menu.ExitButton.GetComponentInChildren<TMP_Text>(), exit, true);
+
+            // 実行時に出る長めの値。1行なので幅だけを見る
+            _hud.ShowLabels(text.Ui[GameUiTextKeys.TimeLeft], text.Ui[GameUiTextKeys.Score]);
+            _hud.ShowRemainingTime("10:00");
+            _hud.ShowScore(99999);
+            _hud.ShowTemperature(0f, "-100");
+            _hud.ShowSetPower(1f, "100%");
+            _hud.ShowFireWeakened(true);
+            _hud.ShowEffectivePower(1f, "100%", 3);
+            _hud.ShowCard("");
+            _hud.ShowDishRemaining("999");
+            _hud.ShowReaction(null, "100%");
+            Canvas.ForceUpdateCanvases();
+            Check(_hud.TimeLabelText, text.Ui[GameUiTextKeys.TimeLeft], false);
+            Check(_hud.ScoreLabelText, text.Ui[GameUiTextKeys.Score], false);
+            Check(_hud.RemainingTimeText, "10:00", false);
+            Check(_hud.ScoreText, "99999", false);
+            Assert.That(_hud.TemperatureText.enabled, Is.False, "現在温度は液面で示す");
+            Check(_hud.TemperatureText, "-100", false);
+            Check(_hud.SetPowerText, "100%", false);
+            Check(_hud.EffectivePowerText, "100%", false);
+            Check(_hud.DishRemainingText, "999", false);
+            Assert.That(_hud.ReactionQualityText.enabled, Is.False);
+            Check(_hud.ReactionQualityText, "100%", false);
+
+            Assert.That(problems, Is.Empty);
+            Assert.That(measured, Is.EqualTo(lines.Length + 12), "測った文字の数");
+        }
+
+        // 実行中に fontMaterial に触ると、その文字だけのマテリアルが複製される
+        [Test]
+        public void W47_表示した後も文字は共通のマテリアルを使う()
+        {
+            Show(Row(0.5f, true), Row(0f, false));
+            _hud.ShowSpeech("できた！");
+            _hud.ShowReaction(null, "100%");
+            _menu.SetVisible(true);
+            Canvas.ForceUpdateCanvases();
+
+            var texts = _hud.GetComponentsInChildren<TMP_Text>(true).Concat(_menu.GetComponentsInChildren<TMP_Text>(true)).ToArray();
+            Assert.That(texts, Is.Not.Empty);
+            Assert.That(texts.Where(text => !AssetDatabase.Contains(text.fontSharedMaterial)).Select(text => text.name), Is.Empty);
+
+            var names = _hud.ActiveRows().Select(row => row.NameText).ToArray();
+            Assert.That(names, Has.Length.EqualTo(2));
+            foreach (var name in names)
+            {
+                Assert.That(name, Is.InstanceOf<TextMeshProUGUI>());
+                Assert.That(AssetDatabase.GetAssetPath(name.font), Is.EqualTo("Assets/Fonts/Body SDF.asset"));
+            }
+        }
+
+        [Test]
+        public void W48_しまは加熱が進む間だけ今の工程のバーで右へ等速に流れ_止まると位置を保ち戻らない()
+        {
+            Show(Row(1f, false), Row(0.3f, true), Row(0f, false));
+            var gauge = _hud.ActiveRows()[1].Gauge;
+            Assert.That(gauge.HasStripes, Is.True, "本番の絵からしまを切り出して流せる");
+
+            _hud.Advance(0.3f);
+            Assert.That(gauge.StripePhase, Is.Zero, "加熱が進まない間は動かない");
+            _hud.SetHeating(true);
+            var start = gauge.StripeOffset;
+            _hud.Advance(0.1f);
+            var moved = gauge.StripeOffset;
+            Assert.That(moved, Is.GreaterThan(start), "右へ流れる");
+            var phase = gauge.StripePhase;
+            _hud.Advance(0.1f);
+            Assert.That(gauge.StripeOffset - moved, Is.EqualTo(moved - start).Within(0.01f), "等速");
+
+            phase = gauge.StripePhase;
+            var offset = gauge.StripeOffset;
+            _hud.SetHeating(false);
+            _hud.Advance(0.5f);
+            Assert.That(gauge.StripePhase, Is.EqualTo(phase), "止まった位置を保つ");
+            Assert.That(gauge.StripeOffset, Is.EqualTo(offset));
+            // 進捗の更新や行の表示し直しでも、最初の位置に戻らない
+            Show(Row(1f, false), Row(0.35f, true), Row(0f, false));
+            Assert.That(gauge.StripePhase, Is.EqualTo(phase));
+
+            _hud.SetHeating(true);
+            _handler.MenuOpenValue.Value = true;
+            _hud.Advance(0.3f);
+            Assert.That(gauge.StripePhase, Is.EqualTo(phase), "一時停止中も止まる");
+            _handler.MenuOpenValue.Value = false;
+            _hud.Advance(0.05f);
+            Assert.That(gauge.StripePhase, Is.GreaterThan(phase), "再開で続きから動く");
+        }
+
+        [Test]
+        public void W48_しまは完了した小さい行と100パーセントに届いた工程では流さない()
+        {
+            Show(Row(1f, false), Row(1f, true));
+            _hud.SetHeating(true);
+            _hud.Advance(0.5f);
+            var rows = _hud.ActiveRows();
+            Assert.That(rows.Select(row => row.Gauge.StripePhase), Is.All.EqualTo(0f));
+            Assert.That(rows[0].Gauge.HasStripes, Is.False, "小さい行にはしまの層を足さない");
+
+            // 完成で中身の絵が替わると、しまの層も隠れる。作り直すと戻る
+            Show(DishCookState.Completed, Row(1f, false), Row(1f, true));
+            var clip = _hud.ActiveRows()[1].Fill.Find("Content/StripeClip").gameObject;
+            Assert.That(clip.activeSelf, Is.False);
+            Show(DishCookState.Cooking, Row(1f, false), Row(0.5f, true));
+            Assert.That(clip.activeSelf, Is.True);
+        }
+
+        [Test]
+        public void W48_しまを流しても先端と端は元の絵の形のままで_並べた絵に継ぎ目も欠けも出ない()
+        {
+            Show(Row(0.6f, true));
+            var row = _hud.ActiveRows()[0];
+            var content = (RectTransform)row.Fill.Find("Content");
+            var area = Corners(row.Fill.parent);
+            var clip = (RectTransform)content.Find("StripeClip");
+            var stripes = (RectTransform)clip.Find("Stripes");
+            var fill = _images.GetSprite(GameSlotIds.GaugeFill);
+            Assert.That(clip.GetComponent<Image>().sprite, Is.SameAs(fill), "先端の形は元の絵のまま");
+            Assert.That(clip.GetComponent<Mask>().showMaskGraphic, Is.False);
+            Assert.That(Corners(clip).Select(c => c.x), Is.EqualTo(area.Select(c => c.x)).Within(0.01f), "切り抜きは元の枠と同じ大きさ");
+
+            // 切り出す幅は、しま1周期（絵の幅の 1/11）の整数倍にして、並べたとき周期が合う
+            var tiles = Enumerable.Range(0, stripes.childCount).Select(i => (RectTransform)stripes.GetChild(i)).ToArray();
+            Assert.That(tiles, Is.Not.Empty);
+            var cycles = tiles[0].GetComponent<Image>().sprite.rect.width / (fill.rect.width / 11f);
+            Assert.That(cycles, Is.EqualTo(Mathf.Round(cycles)).Within(0.01f));
+
+            _hud.SetHeating(true);
+            for (int step = 0; step < 90; step++)
+            {
+                _hud.Advance(0.0167f);
+                var ordered = tiles.Select(tile => LocalRect(tile, content)).OrderBy(r => r.xMin).ToArray();
+                Assert.That(ordered[0].xMin, Is.LessThanOrEqualTo(content.rect.xMin + 0.01f), $"左に隙間 {step}");
+                Assert.That(ordered[ordered.Length - 1].xMax, Is.GreaterThanOrEqualTo(content.rect.xMax - 0.01f), $"右に隙間 {step}");
+                for (int i = 1; i < ordered.Length; i++)
+                    Assert.That(ordered[i].xMin, Is.EqualTo(ordered[i - 1].xMax).Within(0.01f), $"継ぎ目 {step}");
+                foreach (var tile in ordered)
+                    Assert.That(tile.height, Is.EqualTo(content.rect.height).Within(0.01f), "しまの太さ（高さ）は元の絵と同じ");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator W48_切り出したしまの絵はHUDを破棄すると破棄され_共有の元の絵は残る()
+        {
+            const string template = "MenuCard/Rows/RowTemplate/Large/BarArea/Bar/FillArea/Mask/Content/StripeClip/Stripes";
+            var slots = HudPresenterTests.Catalog().Slots;
+            var hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
+            hud.ShowArtwork(_images, slots);
+            Sprite Slice() => hud.transform.Find(template).GetChild(0).GetComponent<Image>().sprite;
+            var first = Slice();
+            Assert.That(first != null, Is.True);
+            hud.ShowArtwork(_images, slots);
+            yield return null;
+            Assert.That(first == null, Is.True, "絵を入れ直したら、前の切り出しを破棄する");
+
+            var second = Slice();
+            var fill = _images.GetSprite(GameSlotIds.GaugeFill);
+            Object.Destroy(hud.gameObject);
+            yield return null;
+            Assert.That(second == null, Is.True, "HUD を破棄したら切り出しも破棄する");
+            Assert.That(fill != null && fill.texture != null, Is.True, "共有の元の絵は壊さない");
+        }
+
+        static ContentData ReadContent() => ContentData.Read(file =>
+            Resources.Load<TextAsset>(System.IO.Path.GetFileNameWithoutExtension(file)).bytes);
+
+        void Show(params StepRowDisplay[] rows) => Show(DishCookState.Cooking, rows);
+
+        void Show(DishCookState state, params StepRowDisplay[] rows)
+        {
+            _handler.HudValue.Value = HudPresenterTests.Display(card: new MenuCardDisplay("fried_rice", "Fried Rice", rows,
+                System.Array.FindIndex(rows, row => row.IsCurrent), 60, state));
+            Canvas.ForceUpdateCanvases();
+        }
+
+        static StepRowDisplay Row(float bar, bool current) => new StepRowDisplay("step", "step", HeatLevel.Mid, bar, current);
+
+        RectTransform Part(string path)
+        {
+            var part = _hud.transform.Find(path);
+            Assert.That(part != null, Is.True, path);
+            return (RectTransform)part;
+        }
+
+        static Vector3[] Corners(Transform transform)
+        {
+            var corners = new Vector3[4];
+            ((RectTransform)transform).GetWorldCorners(corners);
+            return corners;
+        }
+
+        static Rect LocalRect(RectTransform rect, RectTransform parent)
+        {
+            var corners = Corners(rect).Select(corner => parent.InverseTransformPoint(corner)).ToArray();
+            return Rect.MinMaxRect(corners.Min(c => c.x), corners.Min(c => c.y), corners.Max(c => c.x), corners.Max(c => c.y));
+        }
+    }
+}
+#endif

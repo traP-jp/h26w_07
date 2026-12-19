@@ -37,7 +37,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var path = Path.Combine(TestContext.CurrentContext.TestDirectory, "balance.json");
             using var data = JsonDocument.Parse(File.ReadAllBytes(path));
             var dishes = data.RootElement.GetProperty("core").GetProperty("dishes");
-            var ids = new[] { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
+            var ids = new[] { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
             var heat = new[] { "mid", "mid low", "mid high", "low high", "high low" };
             Assert.That(dishes.GetArrayLength(), Is.EqualTo(5));
             int last = 0;

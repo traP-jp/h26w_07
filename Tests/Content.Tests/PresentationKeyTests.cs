@@ -89,7 +89,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(ContentFiles.Text, "ui", "ui.start", "ui.start")]
         [TestCase(ContentFiles.Text, "ui", "ui.se_volume", "ui.se_volume")]
         [TestCase(ContentFiles.Text, "ui", "ui.time_left", "ui.time_left")]
+        [TestCase(ContentFiles.Text, "ui", "ui.signal_ready", "ui.signal_ready")]
+        [TestCase(ContentFiles.Text, "ui", "ui.signal_go", "ui.signal_go")]
         [TestCase(ContentFiles.Text, "lines", "line.pot.done", "line.pot.done")]
+        [TestCase(ContentFiles.Text, "lines", "line.pot.failed", "line.pot.failed")]
         public void ReportsTheMissingKey(string file, string group, string key, string expected)
         {
             var read = ReadFixture();

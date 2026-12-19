@@ -36,7 +36,8 @@ namespace Hackathon26Win07.EditorTools
             {
                 projection = new StageProjection(new Vector2(board.Width, board.Depth),
                     Pair(stage.Corners.FrontLeft), Pair(stage.Corners.FrontRight),
-                    Pair(stage.Corners.BackRight), Pair(stage.Corners.BackLeft), Pair(stage.ArtAnchor));
+                    Pair(stage.Corners.BackRight), Pair(stage.Corners.BackLeft), Pair(stage.ArtAnchor),
+                    stage.DistortionPct / 100f);
                 error = null;
                 return true;
             }

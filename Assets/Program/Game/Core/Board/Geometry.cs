@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Generic;
 
 namespace Hackathon26Win07.Game.Core.Board
 {
     internal static class Geometry
     {
+        // 帯の奥行きが範囲とちょうど同じときに、丸めの差で収まらないことにしないための幅（ユニット）。
+        private const double FitTolerance = 1e-4;
+
         private static readonly Point[] EllipseDirections = CreateEllipseDirections();
 
         public static bool Overlaps(Vec2 firstPosition, HitShape first, Vec2 secondPosition, HitShape second)
@@ -103,6 +107,105 @@ namespace Hackathon26Win07.Game.Core.Board
                     return true;
             }
             return false;
+        }
+
+        // 形の輪郭が、反時計回りの凸多角形 area からはみ出さない足元を、[0, 1) の標本2つから決める。収まる所がなければ null。
+        // 奥行きを先に決め、その奥行きで収まる左右の端から端までに sampleX を写す（area と形が四角なら一様）。
+        // fullDepth なら奥行きは area の中央にそろえ、sampleZ は使わない。
+        public static Vec2? PlaceInside(IReadOnlyList<Vec2> area, HitShape shape, bool fullDepth,
+            double sampleX, double sampleZ)
+        {
+            if (area.Count < 3) return null;
+            var edges = new Edge[area.Count];
+            for (int i = 0; i < edges.Length; i++)
+                edges[i] = Edge.Inset(area[i], area[(i + 1) % area.Count], shape);
+
+            double minZ = double.PositiveInfinity, maxZ = double.NegativeInfinity;
+            if (fullDepth)
+            {
+                foreach (var vertex in area)
+                {
+                    minZ = Math.Min(minZ, vertex.Z);
+                    maxZ = Math.Max(maxZ, vertex.Z);
+                }
+                minZ = maxZ = (minZ + maxZ) * 0.5d;
+            }
+            else
+            {
+                // 足元を置ける範囲も凸多角形で、その頂点は内側へ寄せた辺の交点にある。
+                for (int i = 0; i < edges.Length; i++)
+                    for (int j = i + 1; j < edges.Length; j++)
+                        if (Edge.Cross(edges[i], edges[j]) is Point corner && IsInside(edges, corner))
+                        {
+                            minZ = Math.Min(minZ, corner.Z);
+                            maxZ = Math.Max(maxZ, corner.Z);
+                        }
+                if (minZ > maxZ) return null;
+            }
+
+            double z = minZ + (maxZ - minZ) * sampleZ;
+            double minX = double.NegativeInfinity, maxX = double.PositiveInfinity;
+            foreach (var edge in edges)
+            {
+                double rest = edge.Limit - edge.Inward.Z * z;
+                if (Math.Abs(edge.Inward.X) < 1e-9)
+                {
+                    if (rest > FitTolerance) return null;
+                }
+                else if (edge.Inward.X > 0d)
+                    minX = Math.Max(minX, rest / edge.Inward.X);
+                else
+                    maxX = Math.Min(maxX, rest / edge.Inward.X);
+            }
+            if (minX > maxX + FitTolerance) return null;
+            return new Vec2((float)(minX + (maxX - minX) * sampleX), (float)z);
+        }
+
+        private static bool IsInside(Edge[] edges, Point point)
+        {
+            foreach (var edge in edges)
+                if (Dot(edge.Inward, point) < edge.Limit - FitTolerance) return false;
+            return true;
+        }
+
+        // 足元から単位ベクトル axis の向きに、形がどこまで届くか（ずれを含む）。
+        private static double Reach(HitShape shape, Point axis)
+        {
+            double offset = shape.Offset.X * axis.X + shape.Offset.Z * axis.Z;
+            if (shape.Type == HitShapeType.Circle) return offset + shape.Radius;
+            Span<Point> vertices = stackalloc Point[HitShape.EllipseSegments];
+            int count = WritePolygon(shape, vertices);
+            return offset + Extent(vertices.Slice(0, count), axis);
+        }
+
+        // 多角形の辺 a → b を、形が辺に接する足元の線まで内側へ寄せたもの。Dot(Inward, 足元) >= Limit なら形は辺を越えない。
+        private readonly struct Edge
+        {
+            public Point Inward { get; }
+            public double Limit { get; }
+
+            private Edge(Point inward, double limit)
+            {
+                Inward = inward;
+                Limit = limit;
+            }
+
+            public static Edge Inset(Vec2 a, Vec2 b, HitShape shape)
+            {
+                double x = (double)b.X - a.X, z = (double)b.Z - a.Z;
+                double length = Math.Sqrt(x * x + z * z);
+                var inward = new Point(-z / length, x / length);
+                return new Edge(inward, inward.X * a.X + inward.Z * a.Z + Reach(shape, inward.Negated()));
+            }
+
+            // 2本の線の交点。平行なら null
+            public static Point? Cross(Edge a, Edge b)
+            {
+                double determinant = a.Inward.X * b.Inward.Z - a.Inward.Z * b.Inward.X;
+                if (Math.Abs(determinant) < 1e-9) return null;
+                return new Point((a.Limit * b.Inward.Z - b.Limit * a.Inward.Z) / determinant,
+                    (b.Limit * a.Inward.X - a.Limit * b.Inward.X) / determinant);
+            }
         }
 
         // 四角と内接24角形は原点対称。射影区間は [-extent, extent] になる。

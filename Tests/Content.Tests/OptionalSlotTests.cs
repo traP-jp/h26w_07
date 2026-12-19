@@ -10,7 +10,7 @@ using NUnit.Framework;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tests
 {
-    // UI の飾り用スロット（W48）。visuals.json に無くても既定値で補う。
+    // UI の飾り用スロット（W48）と、氷の帯の予告（W54）。visuals.json に無くても既定値で補う。
     [Category("W41-01")]
     public sealed class OptionalSlotTests
     {
@@ -20,10 +20,16 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             CommonSlotIds.TitleButtonSelected, CommonSlotIds.TitleButtonPressed, CommonSlotIds.TitleButtonDisabled,
             GameSlotIds.PanelScore, GameSlotIds.PanelCustomer, GameSlotIds.BalloonWide, GameSlotIds.StepRow,
             GameSlotIds.GaugeFrame, GameSlotIds.GaugeFill, GameSlotIds.GaugeFillDone, GameSlotIds.KnobGripSide,
-            GameSlotIds.KnobGrip, GameSlotIds.Check, GameSlotIds.Star
+            GameSlotIds.KnobGrip, GameSlotIds.Check, GameSlotIds.Star,
+            GameSlotIds.LabelTime, GameSlotIds.LabelScore, GameSlotIds.StepRowDone, GameSlotIds.GaugeSmallFrame,
+            GameSlotIds.GaugeSmallFillDone, GameSlotIds.KnobLit, GameSlotIds.ThermometerBracket,
+            GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft,
+            GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark, GameSlotIds.WarningBand,
+            CommonSlotIds.PotStandingHappy, CommonSlotIds.PotStandingSad,
+            CommonSlotIds.FireStandingHappy, CommonSlotIds.FireStandingSad
         };
 
-        static readonly string[] DishIds = { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
+        static readonly string[] DishIds = { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
 
         static string W38Directory => Path.Combine(TestContext.CurrentContext.TestDirectory, "W38");
 
@@ -31,6 +37,13 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             JObject.Parse(Encoding.UTF8.GetString(ContentFiles.ReadFrom(W38Directory)(ContentFiles.Visuals)));
 
         // ID は最初のドットまでがカテゴリ、残りが辞書の1キー。
+        static OrdinalMap<SlotData> GroupOf(VisualsData visuals, string id) =>
+            id.StartsWith("title.", StringComparison.Ordinal) ? visuals.Title
+            : id.StartsWith("field.", StringComparison.Ordinal) ? visuals.Field
+            : id.StartsWith("hazard.", StringComparison.Ordinal) ? visuals.Hazard
+            : id.StartsWith("character.", StringComparison.Ordinal) ? visuals.Character
+            : visuals.Ui;
+
         static bool RemoveSlot(JObject visuals, string id)
         {
             int dot = id.IndexOf('.');
@@ -47,6 +60,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         {
             foreach (var id in OptionalIds)
                 yield return new TestCaseData(new object[] { new[] { id } }).SetName("MissingSlotsUseDefaults(" + id + ")");
+            yield return new TestCaseData(new object[] { new[] { GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark } })
+                .SetName("MissingSlotsUseDefaults(thermometer liquid and mark)");
             yield return new TestCaseData(new object[] { OptionalIds }).SetName("MissingSlotsUseDefaults(all)");
         }
 
@@ -67,6 +82,22 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(GameSlotIds.KnobGrip, "ui.knob.grip", 600, 600)]
         [TestCase(GameSlotIds.Check, "ui.check", 92, 86)]
         [TestCase(GameSlotIds.Star, "ui.star", 132, 132)]
+        [TestCase(GameSlotIds.LabelTime, "ui.label.time", 281, 79)]
+        [TestCase(GameSlotIds.LabelScore, "ui.label.score", 151, 79)]
+        [TestCase(GameSlotIds.StepRowDone, "ui.step_row.done", 936, 101)]
+        [TestCase(GameSlotIds.GaugeSmallFrame, "ui.gauge_small.frame", 491, 55)]
+        [TestCase(GameSlotIds.GaugeSmallFillDone, "ui.gauge_small.fill_done", 471, 34)]
+        [TestCase(GameSlotIds.KnobLit, "ui.knob.lit", 720, 720)]
+        [TestCase(GameSlotIds.ThermometerBracket, "ui.thermometer.bracket", 35, 155)]
+        [TestCase(GameSlotIds.PortMarker, "field.port_marker", 350, 384)]
+        [TestCase(GameSlotIds.PortMarkerLeft, "field.port_marker_left", 350, 384)]
+        [TestCase(GameSlotIds.ThermometerLiquid, "ui.thermometer.liquid", 432, 1198)]
+        [TestCase(GameSlotIds.ThermometerMark, "ui.thermometer.mark", 432, 1198)]
+        [TestCase(GameSlotIds.WarningBand, "hazard.warning.band", 971, 902)]
+        [TestCase(CommonSlotIds.PotStandingHappy, "character.pot.standing.happy", 720, 1060)]
+        [TestCase(CommonSlotIds.PotStandingSad, "character.pot.standing.sad", 720, 1060)]
+        [TestCase(CommonSlotIds.FireStandingHappy, "character.fire.standing.happy", 720, 1060)]
+        [TestCase(CommonSlotIds.FireStandingSad, "character.fire.standing.sad", 720, 1060)]
         public void DefinesTheIdAndDummySize(string constant, string id, int width, int height)
         {
             Assert.That(constant, Is.EqualTo(id));
@@ -85,7 +116,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(read);
             var catalog = new GameContent(data, "normal").Catalog;
             var sizes = SlotCatalog.GetDummySizes(DishIds);
-            Assert.That(catalog.Slots.Count, Is.EqualTo(58));
+            Assert.That(catalog.Slots.Count, Is.EqualTo(74));
             foreach (var id in removed)
             {
                 var slot = catalog.Slots[id];
@@ -98,7 +129,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(slot.Shadow, Is.False, id);
                 Assert.That((slot.DummyWidthPx, slot.DummyHeightPx), Is.EqualTo(sizes[id]), id);
                 int dot = id.IndexOf('.');
-                var group = id.StartsWith("title.", StringComparison.Ordinal) ? data.Visuals.Title : data.Visuals.Ui;
+                var group = GroupOf(data.Visuals, id);
                 Assert.That(group.ContainsKey(id.Substring(dot + 1)), Is.False, "data に書き足さない: " + id);
             }
         }
@@ -108,7 +139,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(ContentFiles.ReadFrom(source));
             foreach (var id in OptionalIds)
             {
-                var group = id.StartsWith("title.", StringComparison.Ordinal) ? data.Visuals.Title : data.Visuals.Ui;
+                var group = GroupOf(data.Visuals, id);
                 Assert.That(group.Remove(id.Substring(id.IndexOf('.') + 1)), Is.True, id);
             }
             File.WriteAllBytes(Path.Combine(directory, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
@@ -177,9 +208,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 
                 var issues = ContentValidator.ValidateDirectory(directory.FullName);
                 Assert.That(issues.Where(issue => issue.Severity == ContentSeverity.Error), Is.Empty);
-                // 書式を固定する3件。
-                var paths = new List<string> { "ui['panel.window']", "ui.tape", "title['button.selected']" };
-                // 17個すべて。
+                // 書式を固定する4件。
+                var paths = new List<string>
+                    { "ui['panel.window']", "ui.tape", "title['button.selected']", "hazard['warning.band']" };
+                // 33個すべて。
                 paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
                 foreach (var key in paths.Distinct())
                 {
@@ -197,6 +229,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase("ui.knob")]
         [TestCase("ui.balloon")]
         [TestCase("title.button")]
+        [TestCase("hazard.warning")]
         public void RequiredSlotsStillCannotBeMissing(string required)
         {
             var visuals = ReadVisuals();

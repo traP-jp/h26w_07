@@ -87,7 +87,7 @@ Type IIIの開発開始とmainへの取り込みを分ける。既存のCore関�
 
 | ID | 担当Issue | 完了条件 |
 |---|---|---|
-| HOLD-01 | [C07 #47](https://github.com/traP-jp/h26w_07/issues/47) | 受取で期限を開始し、加熱・焦げ・妨害抽選は次の通常Tickから始まる |
+| HOLD-01 | [C07 #47](https://github.com/traP-jp/h26w_07/issues/47) | 受取で期限を開始し、加熱・焦げ・落下物の抽選は次の通常Tickから始まる（虫は受取Tickにも抽選する） |
 | HOLD-02 | [C04 #44](https://github.com/traP-jp/h26w_07/issues/44)・[C05 #45](https://github.com/traP-jp/h26w_07/issues/45)・C07 | C05で氷を反映した実効火力をC04の焼却判定に使う。C07で同時接触時の混入数も照合する |
 | HOLD-03 | [C03 #43](https://github.com/traP-jp/h26w_07/issues/43)・C07 | C03の集計とC07の公開結果が完了0件の `null` と失敗のみの `0f` を区別する |
 | HOLD-04 | [C02 #42](https://github.com/traP-jp/h26w_07/issues/42) | 適温の両端で進捗が増え、上限を超えたときにだけ焦げが増える |

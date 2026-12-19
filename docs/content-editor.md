@@ -171,7 +171,12 @@ flowchart LR
 | `overcook.gracePct` | % | 100 以上で `limitPct` 未満。省略時は 100。さらに全料理で、進捗が境目を超える最初の Tick が上限に達する Tick より前にあること | 品質を下げない進捗の上限（猶予の境目）。加熱しすぎの演出もこの値を超えてから出す（仕様書 6.4・6.5・12.2）。進捗は Tick ごとに飛び飛びに進むため、数値が上限未満でも演出が1 Tick も出ずに焦げる値は、読込時の検証で弾く |
 | `quality.bugPenaltyPct` | % | 0〜100 | 虫1匹あたりの品質の減少 |
 | `customer.reactionSec` | 秒 | 0〜60 | 次の客に替わるまでの時間 |
+| `opening.sec` | 秒 | 0〜10。省略時は 0（合図なしで始める） | 営業画面に入ってから開店するまでの時間（仕様書 12.3）。営業の残り時間には含めない |
+| `cooking.lowToleranceTemp` / `lowSpeedPct` / `highToleranceTemp` | ℃ / % / ℃ | 0〜100 / 0〜100 / 0〜100。省略時はどれも0 | 適温から少し外れたときの調理（仕様書 6.2）。低温側は下限から `lowToleranceTemp` 下までを `lowSpeedPct` の速さで進め、高温側は上限から `highToleranceTemp` 上までを通常の速さで進める（焦げポイントはたまる） |
+| `falling.iceFullDepth` / `oilFullDepth` | 真偽 / 真偽 | 省略時はどちらも false | その種類の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右だけを抽選する（仕様書 10.2）。どの種類も、判定形状が移動可能範囲からはみ出さない地点だけを抽選する。その種類のプレハブの判定形状を奥行きいっぱいの帯にするときに使う |
 | `bug.spawnIntervalSec` / `lifetimeSec` / `speed` | 秒 / 秒 / ユニット/秒 | (0, 600] / (0, 600] / 0〜100 | `BugRule` |
+| `bug.warningSec` | 秒 | 0〜10。省略時は 0（予告しない） | 虫が出現する前に地点を予告する時間（仕様書 10.1） |
+| `bug.portClearance` | ユニット | 0〜100。省略時は 0（避けない） | 虫が出現する地点から外す、受け渡し口（左右すべて）のまわりの距離（仕様書 10.1） |
 
 `presentation` の基本項目は `reactionTiers.greatPct`・`reactionTiers.goodPct`（客の反応の段階の境目。0〜100、great > good）と `nearBurnSmokePct`（焦げポイントがこの割合を超えたら煙を出す。0〜100）。加熱しすぎの演出を始める進捗は、品質の猶予と同じ `core.overcook.gracePct` を使い、`presentation` には置かない。読込時に同じ値を `GameRules` と `PresentationCatalog` の両方に渡し、演出と減点の始まりをずらさない。
 
@@ -182,10 +187,14 @@ flowchart LR
 | キー | 型・単位 | 範囲 | 意味 |
 |---|---|---|---|
 | `chill.flameScalePct` | % | (0, 100] | 氷で火が弱っている間の炎の大きさ |
-| `chill.flameTint` | `#RRGGBB` | | 氷で火が弱っている間に炎に掛ける色 |
-| `falling.warningOpacityPct` | % | (0, 100] | 落下の予告（`hazard.warning`）の不透明度 |
+| `chill.flameTint` | `#RRGGBB` | | 氷で火が弱っている間に炎に掛ける色。弱った炎の絵（`kitchen.fire.N.ice`）があるときは掛けない |
+| `falling.warningOpacityPct` | % | (0, 100] | 落下の予告（`hazard.warning`・`hazard.warning.band`）の不透明度 |
+| `bug.warningOpacityPct` | % | (0, 100]。省略時は 50 | 虫の出現の予告で、`hazard.bug` を薄く描く不透明度 |
 | `falling.dropSec` | 秒 | (0, 10] | 落ちる直前に、落下物が落ちてくるように見せる時間 |
 | `falling.dropElevation` | ユニット | (0, 100] | 落ちてくるように見せ始める高さ |
+| `startSignal.readySec` | 秒 | 0 以上で `core.opening.sec` 以下。省略時は 0 | 開店前の最後に「Ready?」を出す時間（仕様書 12.3） |
+| `result.happyScore` / `result.sadScore` | 点 / 点 | 0〜100000、sadScore ≤ happyScore | 結果画面の立ち絵の表情の境目（仕様書 3 章）。得点が happyScore 以上なら喜ぶ、sadScore 未満なら悲しむ、それ以外はふだん |
+| `startSignal.goSec` | 秒 | (0, 5]。省略時は 0.8 | 「GO!」を出す時間。最後の 0.25 秒で消える |
 
 [D06](design/D06_受け渡し口と同一Tickの判定順.md) の調整値も `balance.json` で管理する。氷による火力の倍率（%）・鍋の冷却量（℃）・各効果の持続時間（秒）、虫の追尾の強さ、妨害頻度や難易度などの判定用の値は `core` に置く。具体値はプレイテストで調整する。
 
@@ -219,6 +228,7 @@ flowchart LR
 |---|---|---|
 | `stage.corners` | 調理台の四隅が画面のどこに来るか（ワールド座標）。手前左・手前右・奥右・奥左の順で凸の四角形 | 12.1 |
 | `stage.artAnchor` | 作画の基準点。画像と判定輪郭は、この位置に置いたときの見え方で描く（論理座標）。既定は調理台の中央 | 調理台の中 |
+| `stage.distortionPct` | 画像の歪み（12.2）の強さ（%）。100 で計算どおり、50 で半分、0 で歪めない。省略時は 100 | 0〜100 |
 | `stage.shadowOpacity` | 高さ0のときの影の濃さ。0 で影を描かない | 0〜1 |
 | `stage.shadowFadeElevation` | この高さで影が消える | (0, 100] |
 | `<カテゴリ>.<キー>.image` | art/ からの相対パス（区切りは `/`、拡張子込み）。null ならダミー | |
@@ -269,7 +279,7 @@ flowchart LR
 | `title` | `title.logo`・`button`（タイトル画面） | コード | UI |
 
 - タイトル・共通UIのIDはContracts.Common、ゲーム固有のIDと料理・炎のキー生成はContracts.Gameで定義する。`SlotCatalog` はその定義を使い、各スロットのダミー寸法を管理する。必須キーの一覧は表示と検証で共有する（[D05 §5](design/D05_制作データ取得契約.md)）。
-- `visuals.json` では、グラフィック発注書 5.3 に挙げた装飾用の17個だけを省略できる。これ以外の必須スロットが足りない場合や、定義にない ID がある場合は検証エラーにする。
+- `visuals.json` では、グラフィック発注書 5.3 に挙げた装飾用の33個だけを省略できる。これ以外の必須スロットが足りない場合や、定義にない ID がある場合は検証エラーにする。
 - ダミーはスロット ID から決めた色の四角に、スロット ID の文字を重ねたものとする。`image` が null のときと、画像のファイルが無いときに表示する。
 - ダミーの大きさは、発注書の「サイズの目安」（3840×2160 のキャンバス上のピクセル）にそろえ、スロットごとに `SlotCatalog` に持たせる。絵が届く前から配置を決められるようにするためである（[D07](design/D07_盤面の投影とイラストの合成.md)）。
 - `Infrastructure.Content` は `SlotCatalog.GetDummySizes(料理IDの一覧)` から各スロットの幅と高さを取得し、画像の有無にかかわらず `SlotVisual` に渡す。実行時の `ISpriteResolver` は `DummyWidthPx`・`DummyHeightPx` でダミーを生成する。表示側が倍率を掛ける。寸法を `visuals.json` に書き足す必要はない。
@@ -345,7 +355,8 @@ art/ の画像のインポート設定は AssetPostprocessor（`OnPreprocessText
 | 鍋 | Game のシーンの鍋のオブジェクトの `HitShapeAuthoring` | `Pot` |
 | 火 | Game のシーンの火のオブジェクトの `HitShapeAuthoring`。虫を焼ける範囲にも、この形を使う | `Fire` |
 | 虫 | 虫のプレハブの `HitShapeAuthoring` | `Bug` |
-| 落下物 | 落下物のプレハブの `HitShapeAuthoring` | `Falling` |
+| 氷 | 氷のプレハブの `HitShapeAuthoring` | `Ice` |
+| 油 | 油のプレハブの `HitShapeAuthoring` | `Oil` |
 | 受け渡し口 | Game のシーンの `StageLayout` の `portShape`（どの受け渡し口も同じ形） | `Port` |
 
 `HitShapeAuthoring` は判定形状だけを持つ部品で、表示用の `EntityView` とは分ける。Type II が読む値を、Type III の部品に持たせないためである。`HitShapeAuthoring` の GameObject の位置は Core には渡さない（位置は Core が決める）。Edit モードでは置いた位置に輪郭を描いて重なりを確かめるのに使う。
@@ -395,7 +406,8 @@ public sealed class HitShapeSet
     public HitShape Pot { get; }
     public HitShape Fire { get; }
     public HitShape Bug { get; }
-    public HitShape Falling { get; }
+    public HitShape Ice { get; }       // 氷の落ちる範囲
+    public HitShape Oil { get; }       // 油の落ちる範囲
     public HitShape Port { get; }
 }
 
@@ -459,6 +471,7 @@ d = p1.y − p0.y + g·p1.y,  e = p3.y − p0.y + h·p3.y,  f = p0.y
 J(p) = 投影の微分。列は「左右に1ユニット」「奥へ1ユニット」動いたときの画面上の移動
        （モックでは ±0.01 ユニットの中心差分で求める）
 M = J(p) × J(artAnchor)⁻¹
+M' = I + k × (M − I)   （k = stage.distortionPct / 100、I は単位行列。M' を下の分解に使う）
 ```
 
 | 四隅の形と置いた位置 | 結果 |
@@ -520,8 +533,8 @@ public sealed class EntityView : MonoBehaviour
 - 画像のずれ v は `(取り込みの接地点 − pivot) × 画像の大きさ × scale + 上向き × elevation` とする。`__art` の位置は `回転θ × v`、回転は θ、拡大は `scale` にする。`__visual` の回転は φ、拡大は `(sx, sy)` にする。こうすると v と画像の両方に M がかかる。
 - Edit モードで作る子オブジェクトには `HideFlags.DontSave | HideFlags.NotEditable` を付ける。
 - 鍋の中の料理（`dish.<料理ID>.cooking`・`done`・`burnt`）は、鍋の `EntityView` の `__art` の下に SpriteRenderer をもう1つ置いて描き、鍋の画像と同じ位置・接地点・倍率・高さにする。料理の画像は鍋と同じ範囲で書き出す（[D07](design/D07_盤面の投影とイラストの合成.md)）ので、料理のスロットの `pivot`・`scale`・`elevation` は表示に使わない。重なり順は鍋の1つ手前にする。
-- 氷で火が弱っている間（Core が公開する状態で判断する）は、炎の `EntityView` に `effect.chill` を重ね、炎の大きさに `chill.flameScalePct` を掛け、色に `chill.flameTint` を掛ける。氷が鍋にだけ当たったときは、炎を変えない（D06）。
-- 落下物は、落ちる前の `falling.dropSec` 秒の間に、`elevation` を `falling.dropElevation` から 0 まで下げて描く。表示だけの動きで、Core の判定には使わない。予告（`hazard.warning`）は `falling.warningOpacityPct` の不透明度で描く。
+- 氷で火が弱っている間（Core が公開する状態で判断する）は、炎の絵をその段階の `kitchen.fire.N.ice` に差し替え、炎の大きさに `chill.flameScalePct` を掛ける。`kitchen.fire.N.ice` が無いときだけ、今までどおり `effect.chill` を重ねて `chill.flameTint` を掛ける。氷が鍋にだけ当たったときは、炎を変えない（D06）。
+- 落下物は、落ちる前の `falling.dropSec` 秒の間に、`elevation` を `falling.dropElevation` から 0 まで下げて描く。表示だけの動きで、Core の判定には使わない。予告は、油（円）を `hazard.warning`、氷（帯）を `hazard.warning.band` で、`falling.warningOpacityPct` の不透明度で描く。
 
 ### 12.5 重なり順と影
 
@@ -626,7 +639,8 @@ public sealed class StageLayout : MonoBehaviour
     [SerializeField] private HitShapeAuthoring pot;            // Game のシーンの鍋
     [SerializeField] private HitShapeAuthoring fire;           // Game のシーンの火
     [SerializeField] private HitShapeAuthoring bugPrefab;      // 虫のプレハブ
-    [SerializeField] private HitShapeAuthoring fallingPrefab;  // 落下物のプレハブ
+    [SerializeField] private HitShapeAuthoring icePrefab;      // 氷のプレハブ
+    [SerializeField] private HitShapeAuthoring oilPrefab;      // 油のプレハブ
     public LayoutRule ToRule();
     public HitShapeSet ToShapeSet();
 }
@@ -699,7 +713,7 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 | 構文・形 | JSON として読めるか（コメントと末尾のカンマは不可）、型、必須の項目、知らないキー | エラー |
 | 書式 | 決まった整形になっているか | エラー |
 | 範囲・ID | 8.2・8.4 の範囲、ID の書式と重複 | エラー |
-| ファイル間の対応 | 料理・工程・必須スロット・文言の参照が一致し、未知の ID がないか。9.1 の17個の省略は許容する | エラー |
+| ファイル間の対応 | 料理・工程・必須スロット・文言の参照が一致し、未知の ID がないか。9.1 の33個の省略は許容する | エラー |
 | 値の大小関係 | 適温の範囲、温度計の上下端と全適温帯の包含、炎の段階、客の反応の境目 | エラー |
 | 投影 | 四隅が凸の四角形か、作画の基準点が調理台の中か | エラー |
 | Tick への変換 | 秒を Tick に直したときに割り切れるか | 警告 |
