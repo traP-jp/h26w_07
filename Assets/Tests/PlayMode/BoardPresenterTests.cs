@@ -733,6 +733,40 @@ namespace Hackathon26Win07.Tests.PlayMode
                 $"足元から画像までの位置が M × ずれ と合う。期待 {expected}、実際 {actual}");
         }
 
+        // W64：stage.distortionPct は画像の歪みだけを変える。足元・影の位置と大きさと濃さ（12.3・12.5）は変えない
+        [Test]
+        public void W64_歪みの強さは絵だけに効き影と足元は変わらない()
+        {
+            var logical = new Vector2(1f, 5f);
+            _board.Value = Display(hazards: new[] { Bug(1, logical.x, logical.y) });
+            var fullFoot = Snapshot("hazard.1");
+            var fullPot = Snapshot("pot");
+            var fullCenter = (Vector2)Art(View("hazard.1")).transform.position;
+
+            _presenter.Dispose();
+            Object.Destroy(_view.gameObject);
+            _view = new GameObject("BoardView").AddComponent<BoardView>();
+            var catalog = Catalog(distortionStrength: 0.5f);
+            _presenter = new BoardPresenter(_handler, _game, _view, catalog, _sprites, Shapes());
+            _presenter.Initialize();
+
+            Assert.That(Snapshot("hazard.1"), Is.EqualTo(fullFoot), "虫の足元と影");
+            Assert.That(Snapshot("pot"), Is.EqualTo(fullPot), "鍋の足元と影");
+            // 虫の絵の中心は、足元から接地点 (0.5, 0) と中心 (0.5, 0.5) の差 (0, 0.5) だけ、強さ 0.5 の歪みで動いた所にある
+            var half = new StageProjection(catalog.Stage);
+            var foot = (Vector2)View("hazard.1").transform.position;
+            var expected = foot + half.Distortion(logical).Apply(new Vector2(0f, 0.5f));
+            var center = (Vector2)Art(View("hazard.1")).transform.position;
+            Assert.That(Vector2.Distance(center, expected), Is.LessThan(Tolerance));
+            Assert.That(Vector2.Distance(center, fullCenter), Is.GreaterThan(0.01f), "強さ 1 のときから絵だけが動く");
+        }
+
+        (Vector3 Foot, Bounds Shadow, float Alpha) Snapshot(string key)
+        {
+            var view = View(key);
+            return (view.transform.position, Shadow(view).bounds, Shadow(view).color.a);
+        }
+
         [UnityTest]
         public IEnumerator 地平線の手前でも投影結果が非有限なら影を消す()
         {
@@ -843,7 +877,8 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         static HazardDisplay Bug(int id, float x, float z) => new HazardDisplay(id, HazardKinds.Bug, new BoardItem(new Vec2(x, z), GameSlotIds.Bug));
 
-        static PresentationCatalog Catalog(Vector2F[] corners = null, bool fallShadow = false)
+        static PresentationCatalog Catalog(Vector2F[] corners = null, bool fallShadow = false,
+            float distortionStrength = 1f)
         {
             corners = corners ?? new[] { new Vector2F(-8, -4), new Vector2F(8, -4), new Vector2F(5.6f, 0.4f), new Vector2F(-5.6f, 0.4f) };
             var slots = new Dictionary<string, SlotVisual>
@@ -869,7 +904,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             var empty = new Dictionary<string, string>();
             return new PresentationCatalog(
                 new StageVisualRule(new GameRules(1, "none", 12, 6), corners[0], corners[1],
-                    corners[2], corners[3], new Vec2(6, 3), ShadowOpacity, ShadowFadeElevation),
+                    corners[2], corners[3], new Vec2(6, 3), ShadowOpacity, ShadowFadeElevation,
+                    distortionStrength),
                 new PresentationRules(0.9f, 0.7f, 0.8f, ChillFlameScale, "#0080FF", 0.5f, 0.5f, 3f),
                 slots, empty, empty, new Dictionary<string, IReadOnlyList<string>>());
         }

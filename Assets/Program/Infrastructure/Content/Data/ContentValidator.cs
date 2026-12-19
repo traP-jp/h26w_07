@@ -144,6 +144,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             var anchor = Pair(stage.ArtAnchor, "stage.artAnchor");
             if (!(anchor.X >= 0 && anchor.X <= rules.BoardWidth && anchor.Y >= 0 && anchor.Y <= rules.BoardDepth))
                 throw ContentIssue.Invalid("stage.artAnchor", "visuals.json: stage.artAnchor が調理台の外です");
+            if (!(stage.DistortionPct >= 0 && stage.DistortionPct <= 100))
+                throw ContentIssue.Invalid("stage.distortionPct", "visuals.json: stage.distortionPct（歪みの強さ）は 0〜100 にします");
             if (!(stage.ShadowOpacity >= 0 && stage.ShadowOpacity <= 1))
                 throw ContentIssue.Invalid("stage.shadowOpacity", "visuals.json: stage.shadowOpacity（影の濃さ）が不正です");
             if (!(stage.ShadowFadeElevation > 0 && stage.ShadowFadeElevation <= 100))

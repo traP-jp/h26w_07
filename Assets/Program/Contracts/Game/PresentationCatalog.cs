@@ -49,8 +49,13 @@ namespace Hackathon26Win07.Contracts.Game
         public float ShadowOpacity { get; }
         public float ShadowFadeElevation { get; }
 
+        // 画像の歪み（制作データ管理設計書 12.2）の強さ k（0〜1）。1 で計算どおり、0.5 で半分、0 で歪めない。
+        // ShadowOpacity と同じく、制作データの割合（%）を読み込み時に変換した値。省略すると 1。
+        public float DistortionStrength { get; }
+
         public StageVisualRule(GameRules rules, Vector2F frontLeft, Vector2F frontRight, Vector2F backRight,
-            Vector2F backLeft, Vec2 artAnchor, float shadowOpacity, float shadowFadeElevation)
+            Vector2F backLeft, Vec2 artAnchor, float shadowOpacity, float shadowFadeElevation,
+            float distortionStrength = 1f)
         {
             this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
             FrontLeft = frontLeft;
@@ -60,6 +65,7 @@ namespace Hackathon26Win07.Contracts.Game
             ArtAnchor = artAnchor;
             ShadowOpacity = shadowOpacity;
             ShadowFadeElevation = shadowFadeElevation;
+            DistortionStrength = distortionStrength;
         }
     }
 
