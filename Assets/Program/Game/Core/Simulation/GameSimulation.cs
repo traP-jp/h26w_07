@@ -89,13 +89,14 @@ namespace Hackathon26Win07.Game.Core
             if (order.Dish is DishState plate)
             {
                 int mixed = MoveBugs(tick, board, heat.EffectivePower, events);
-                var cooked = CookingDispatcher.Advance(recipe, plate.HeatedTicks, plate.BurnPoints,
+                var cooked = CookingDispatcher.Advance(recipe, plate.HeatedTicks, plate.HeatCredit, plate.BurnPoints,
                     heat.Temperature, rules);
                 if (step != cooked.StepIndex)
                     events.Add(new StepAdvanced(tick, recipe.Id, cooked.StepIndex));
                 if (plate.HeatedTicks < requiredTicks && cooked.HeatedTicks >= requiredTicks)
                     events.Add(new DishCompleted(tick, recipe.Id, board.PotPosition));
-                heating = cooked.HeatedTicks > plate.HeatedTicks;
+                // 低温の許容幅で端数だけ進んだ Tick も調理中にする（調理音を途切れさせない）。
+                heating = cooked.Heated;
                 step = cooked.StepIndex;
                 var reason = oil ? DishFailure.Oil : cooked.Failure switch
                 {
@@ -103,7 +104,8 @@ namespace Hackathon26Win07.Game.Core
                     CookingFailure.Overcook => DishFailure.Overcook,
                     _ => DishFailure.None
                 };
-                update = new DishUpdate(cooked.HeatedTicks, cooked.BurnPoints, plate.Bugs + mixed, reason);
+                update = new DishUpdate(cooked.HeatedTicks, cooked.BurnPoints, plate.Bugs + mixed, reason,
+                    cooked.HeatCredit);
             }
 
             var inputOrder = new OrderInput(order, totals, board.TouchesSpecifiedPort, input.Pot.Interact, update);

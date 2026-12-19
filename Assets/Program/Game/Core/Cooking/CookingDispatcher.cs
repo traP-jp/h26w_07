@@ -54,10 +54,10 @@ namespace Hackathon26Win07.Game.Core.Cooking
             return 0;
         }
 
-        public static CookingProgress Advance(DishRule dish, long heatedTicks, decimal burnPoints,
-            float temperature, GameRules rules) =>
-            CookingProgress.Advance(dish.Steps, heatedTicks, burnPoints, temperature, rules.BurnLimitTicks,
-                rules.BurnRecoveryRate, rules.OvercookLimit);
+        public static CookingProgress Advance(DishRule dish, long heatedTicks, decimal heatCredit,
+            decimal burnPoints, float temperature, GameRules rules) =>
+            CookingProgress.Advance(dish.Steps, heatedTicks, heatCredit, burnPoints, temperature,
+                rules.BurnLimitTicks, rules.BurnRecoveryRate, rules.OvercookLimit, rules.CookingTolerance);
 
         public static HeatResult Heat(HeatInput input, IceRule ice, float ambientTemperature,
             float maximumTemperature, float heatingRange)

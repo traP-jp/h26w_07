@@ -10,13 +10,17 @@ namespace Hackathon26Win07.Game.Core.Order
         public decimal BurnPoints { get; }
         public int Bugs { get; }
         public DishFailure ForcedFailure { get; }
+        // 低温の許容幅でたまった1 Tick 未満の端数。次の Tick に持ち越す。
+        public decimal HeatCredit { get; }
 
-        public DishUpdate(long heatedTicks, decimal burnPoints, int bugs, DishFailure forcedFailure)
+        public DishUpdate(long heatedTicks, decimal burnPoints, int bugs, DishFailure forcedFailure,
+            decimal heatCredit = 0m)
         {
             HeatedTicks = heatedTicks;
             BurnPoints = burnPoints;
             Bugs = bugs;
             ForcedFailure = forcedFailure;
+            HeatCredit = heatCredit;
         }
     }
 

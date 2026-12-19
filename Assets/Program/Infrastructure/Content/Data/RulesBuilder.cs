@@ -89,8 +89,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             Require(core.Overcook.GracePct >= 100 && core.Overcook.GracePct < core.Overcook.LimitPct && displayGrace < limit,
                 "overcook.gracePct");
             // 全料理で、焦げる前に加熱しすぎの演出を少なくとも1 Tick は見せられる値に限る。
-            // Core と同じ Tick 単位の進み方（適温の Tick ごとに加熱量が1増える）で、進捗が境目を超える最初の Tick と、
-            // 上限に達する Tick を求める。前者が後者より前にないと、演出が0 Tick のまま失敗する。
+            // Core と同じ Tick 単位の進み方（加熱量は1 Tick に高々1増える（低温の許容幅では端数を持ち越し、1にそろってから1増える））で、
+            // 進捗が境目を超える最初の Tick と、上限に達する Tick を求める。前者が後者より前にないと、演出が0 Tick のまま失敗する。
             foreach (var dish in dishes.Values)
             {
                 long total = dish.Steps.Sum(step => step.RequiredTicks);
@@ -104,6 +104,12 @@ namespace Hackathon26Win07.Infrastructure.Content
                     throw ContentIssue.Invalid("core.overcook.gracePct",
                         $"balance.json: core.overcook.gracePct の桁が細かすぎて、{dish.Id} の減点が加熱しすぎの演出より先に始まります");
             }
+            // 適温から少し外れたときの調理（仕様書 6.2）。書かなければ許容幅なし。
+            var c = core.Cooking;
+            var tolerance = c == null ? default : new CookingToleranceRule(
+                InRange(c.LowToleranceTemp, 0, 100, "cooking.lowToleranceTemp"),
+                Percent(c.LowSpeedPct, "cooking.lowSpeedPct"),
+                InRange(c.HighToleranceTemp, 0, 100, "cooking.highToleranceTemp"));
             Require(core.Quality.BugPenaltyPct >= 0 && core.Quality.BugPenaltyPct <= 100, "quality.bugPenaltyPct");
             float ambientTemp = InRange(core.Heat.AmbientTemp, -50, 1000, "heat.ambientTemp");
             float maxTemp = InRange(core.Heat.MaxTemp, 0, 1000, "heat.maxTemp");
@@ -127,7 +133,13 @@ namespace Hackathon26Win07.Infrastructure.Content
                     Ticks(core.Bug.LifetimeSec, 600, "bug.lifetimeSec"),
                     InRange(core.Bug.Speed, 0, 100, "bug.speed") / GameRules.TicksPerSecond),
                 core.Difficulty == null ? null : BuildDifficulty(core.Difficulty),
-                grace);
+                grace, tolerance);
+
+            static decimal Percent(decimal value, string key)
+            {
+                Require(value >= 0 && value <= 100, key);
+                return value / 100m;
+            }
 
             DifficultyRule BuildDifficulty(DifficultyData data)
             {
