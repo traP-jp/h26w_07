@@ -76,6 +76,9 @@ namespace Hackathon26Win07.Contracts.Game
         public float DropElevation { get; }
         public float ThermometerMinTemp { get; }
         public float ThermometerMaxTemp { get; }
+        // 得点が ResultHappyScore 以上なら喜ぶ、ResultSadScore 未満なら悲しむ。指定しない契約では常にふだん。
+        public int ResultHappyScore { get; }
+        public int ResultSadScore { get; }
 
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation)
@@ -84,7 +87,8 @@ namespace Hackathon26Win07.Contracts.Game
 
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation,
-            float thermometerMinTemp, float thermometerMaxTemp)
+            float thermometerMinTemp, float thermometerMaxTemp,
+            int resultHappyScore = int.MaxValue, int resultSadScore = int.MinValue)
         {
             GreatThreshold = greatThreshold;
             GoodThreshold = goodThreshold;
@@ -96,6 +100,8 @@ namespace Hackathon26Win07.Contracts.Game
             DropElevation = dropElevation;
             ThermometerMinTemp = thermometerMinTemp;
             ThermometerMaxTemp = thermometerMaxTemp;
+            ResultHappyScore = resultHappyScore;
+            ResultSadScore = resultSadScore;
         }
     }
 

@@ -38,7 +38,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             // 演出時間は秒のまま。Core の Tick に換算しない。
             return new PresentationRules(tiers.GreatPct / 100f, tiers.GoodPct / 100f, data.NearBurnSmokePct / 100f,
                 chill.FlameScalePct / 100f, chill.FlameTint, falling.WarningOpacityPct / 100f,
-                falling.DropSec, falling.DropElevation, data.Thermometer.MinTemp, data.Thermometer.MaxTemp);
+                falling.DropSec, falling.DropElevation, data.Thermometer.MinTemp, data.Thermometer.MaxTemp,
+                resultHappyScore: data.Result.HappyScore, resultSadScore: data.Result.SadScore);
         }
 
         static StageVisualRule BuildStage(GameRules rules, StageData stage)

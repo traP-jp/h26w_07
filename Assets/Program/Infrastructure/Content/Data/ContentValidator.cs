@@ -130,6 +130,9 @@ namespace Hackathon26Win07.Infrastructure.Content
             Check(falling.WarningOpacityPct > 0 && falling.WarningOpacityPct <= 100, "falling.warningOpacityPct");
             Check(falling.DropSec > 0 && falling.DropSec <= 10, "falling.dropSec");
             Check(falling.DropElevation > 0 && falling.DropElevation <= 100, "falling.dropElevation");
+            var result = data.Result;
+            Check(result.HappyScore >= 0 && result.HappyScore <= 100000, "result.happyScore");
+            Check(result.SadScore >= 0 && result.SadScore <= 100000 && result.SadScore <= result.HappyScore, "result.sadScore");
         }
 
         internal static (Vector2F Anchor, Vector2F[] Points) CheckStage(GameRules rules, StageData stage)

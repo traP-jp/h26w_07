@@ -476,6 +476,28 @@
       "elevation": 0,
       "shadow": false
     },
+    "fire.standing.happy": {
+      "image": "character/characters_fire_happy.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "fire.standing.sad": {
+      "image": "character/characters_fire_sad.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "pot.calm": {
       "image": null,
       "scale": 1,
@@ -511,6 +533,28 @@
     },
     "pot.standing": {
       "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "pot.standing.happy": {
+      "image": "character/characters_pot_happy.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "pot.standing.sad": {
+      "image": "character/characters_pot_sad.png",
       "scale": 1,
       "pivot": [
         0.5,

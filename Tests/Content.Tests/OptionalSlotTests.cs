@@ -20,7 +20,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             CommonSlotIds.TitleButtonSelected, CommonSlotIds.TitleButtonPressed, CommonSlotIds.TitleButtonDisabled,
             GameSlotIds.PanelScore, GameSlotIds.PanelCustomer, GameSlotIds.BalloonWide, GameSlotIds.StepRow,
             GameSlotIds.GaugeFrame, GameSlotIds.GaugeFill, GameSlotIds.GaugeFillDone, GameSlotIds.KnobGripSide,
-            GameSlotIds.KnobGrip, GameSlotIds.Check, GameSlotIds.Star
+            GameSlotIds.KnobGrip, GameSlotIds.Check, GameSlotIds.Star,
+            CommonSlotIds.PotStandingHappy, CommonSlotIds.PotStandingSad,
+            CommonSlotIds.FireStandingHappy, CommonSlotIds.FireStandingSad
         };
 
         static readonly string[] DishIds = { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
@@ -41,6 +43,14 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         {
             var read = ContentFiles.ReadFrom(W38Directory);
             return file => file == ContentFiles.Visuals ? Encoding.UTF8.GetBytes(visuals.ToString()) : read(file);
+        }
+
+        // ID の最初のドットまでがカテゴリ。
+        static OrdinalMap<SlotData> GroupOf(VisualsData visuals, string id)
+        {
+            if (id.StartsWith("title.", StringComparison.Ordinal)) return visuals.Title;
+            if (id.StartsWith("character.", StringComparison.Ordinal)) return visuals.Character;
+            return visuals.Ui;
         }
 
         static IEnumerable<TestCaseData> MissingCases()
@@ -67,6 +77,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(GameSlotIds.KnobGrip, "ui.knob.grip", 600, 600)]
         [TestCase(GameSlotIds.Check, "ui.check", 92, 86)]
         [TestCase(GameSlotIds.Star, "ui.star", 132, 132)]
+        [TestCase(CommonSlotIds.PotStandingHappy, "character.pot.standing.happy", 720, 1060)]
+        [TestCase(CommonSlotIds.PotStandingSad, "character.pot.standing.sad", 720, 1060)]
+        [TestCase(CommonSlotIds.FireStandingHappy, "character.fire.standing.happy", 720, 1060)]
+        [TestCase(CommonSlotIds.FireStandingSad, "character.fire.standing.sad", 720, 1060)]
         public void DefinesTheIdAndDummySize(string constant, string id, int width, int height)
         {
             Assert.That(constant, Is.EqualTo(id));
@@ -85,7 +99,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(read);
             var catalog = new GameContent(data, "normal").Catalog;
             var sizes = SlotCatalog.GetDummySizes(DishIds);
-            Assert.That(catalog.Slots.Count, Is.EqualTo(58));
+            Assert.That(catalog.Slots.Count, Is.EqualTo(62));
             foreach (var id in removed)
             {
                 var slot = catalog.Slots[id];
@@ -98,8 +112,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(slot.Shadow, Is.False, id);
                 Assert.That((slot.DummyWidthPx, slot.DummyHeightPx), Is.EqualTo(sizes[id]), id);
                 int dot = id.IndexOf('.');
-                var group = id.StartsWith("title.", StringComparison.Ordinal) ? data.Visuals.Title : data.Visuals.Ui;
-                Assert.That(group.ContainsKey(id.Substring(dot + 1)), Is.False, "data に書き足さない: " + id);
+                Assert.That(GroupOf(data.Visuals, id).ContainsKey(id.Substring(dot + 1)), Is.False, "data に書き足さない: " + id);
             }
         }
 
@@ -108,8 +121,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(ContentFiles.ReadFrom(source));
             foreach (var id in OptionalIds)
             {
-                var group = id.StartsWith("title.", StringComparison.Ordinal) ? data.Visuals.Title : data.Visuals.Ui;
-                Assert.That(group.Remove(id.Substring(id.IndexOf('.') + 1)), Is.True, id);
+                Assert.That(GroupOf(data.Visuals, id).Remove(id.Substring(id.IndexOf('.') + 1)), Is.True, id);
             }
             File.WriteAllBytes(Path.Combine(directory, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
             File.WriteAllBytes(Path.Combine(directory, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
@@ -179,7 +191,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(issues.Where(issue => issue.Severity == ContentSeverity.Error), Is.Empty);
                 // 書式を固定する3件。
                 var paths = new List<string> { "ui['panel.window']", "ui.tape", "title['button.selected']" };
-                // 17個すべて。
+                // 21個すべて。
                 paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
                 foreach (var key in paths.Distinct())
                 {

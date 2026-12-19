@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -73,13 +74,62 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(source.Writes, Is.Zero);
         }
 
-        static IObjectResolver BuildResult(ResultSource source, ISceneNavigator scenes)
+        // 立ち絵の表情は得点と、制作データの境目だけで決まる（W58）。
+        [TestCase(399, ResultFace.Sad)]
+        [TestCase(400, ResultFace.Calm)]
+        [TestCase(1199, ResultFace.Calm)]
+        [TestCase(1200, ResultFace.Happy)]
+        [TestCase(1201, ResultFace.Happy)]
+        [Description("W22-01")]
+        public void FaceFollowsTheScoreThresholds(int score, ResultFace face)
+        {
+            Assert.That(FaceOf(score, 0.5f, 1200, 400), Is.EqualTo(face));
+        }
+
+        [TestCase(499, ResultFace.Sad)]
+        [TestCase(500, ResultFace.Happy)]
+        [Description("W22-01")]
+        public void EqualThresholdsSkipTheCalmFace(int score, ResultFace face)
+        {
+            Assert.That(FaceOf(score, 0.5f, 500, 500), Is.EqualTo(face));
+        }
+
+        [TestCase(1200, ResultFace.Happy)]
+        [TestCase(400, ResultFace.Calm)]
+        [TestCase(0, ResultFace.Sad)]
+        [Description("W22-02")]
+        public void FaceDependsOnlyOnTheScore(int score, ResultFace face)
+        {
+            Assert.That(FaceOf(score, null, 1200, 400), Is.EqualTo(face));
+        }
+
+        static ResultFace FaceOf(int score, float? averageQuality, int happy, int sad)
+        {
+            var source = new ResultSource(new GameStatistics(score, 1, 0, averageQuality, 10800),
+                new HighScoreUpdate(200, 200, false, false));
+            using var scope = BuildResult(source, new Navigator(), happy, sad);
+            Assert.That(scope.Resolve<IResultHandler>().TryGetLatest(out var display), Is.True);
+            return display.Face;
+        }
+
+        static IObjectResolver BuildResult(ResultSource source, ISceneNavigator scenes, int happy = 1200, int sad = 400)
         {
             var builder = new ContainerBuilder();
             builder.RegisterInstance<IResultQuery>(source);
             builder.RegisterInstance(scenes);
+            builder.RegisterInstance(Catalog(happy, sad));
             builder.RegisterResultPresentation();
             return builder.Build();
+        }
+
+        static PresentationCatalog Catalog(int happy, int sad)
+        {
+            var stage = new StageVisualRule(new GameRules(1, "none", 16, 6), default, new Vector2F(16, 0),
+                new Vector2F(16, 6), new Vector2F(0, 6), new Vec2(8, 3), 0.35f, 3);
+            var rules = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 250, happy, sad);
+            return new PresentationCatalog(stage, rules, new Dictionary<string, SlotVisual>(),
+                new Dictionary<string, string>(), new Dictionary<string, string>(),
+                new Dictionary<string, IReadOnlyList<string>>());
         }
 
         sealed class ResultSource : IResultQuery, IHighScoreWriter

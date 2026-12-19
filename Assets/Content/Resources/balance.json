@@ -211,6 +211,10 @@
       "warningOpacityPct": 65,
       "dropSec": 0.5,
       "dropElevation": 1.5
+    },
+    "result": {
+      "happyScore": 1200,
+      "sadScore": 400
     }
   }
 }
