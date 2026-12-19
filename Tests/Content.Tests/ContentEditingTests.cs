@@ -43,19 +43,58 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             return Read();
         }
 
+        // 本番の料理や工程が入れ替わっても、編集前の順序・名前・重みを固定して検査する。
+        // 検査対象の AddDish や Fix を使わず、複製した3ファイルの料理関連だけを差し替える。
+        ContentData UseTestDishes()
+        {
+            var data = Read();
+            var core = data.Balance.Core;
+            core.Dishes = new[]
+            {
+                new DishData { Id = "toast", BaseScore = 100, TimeLimitSec = 15, Steps = new[] { NewStep("bake") } },
+                new DishData { Id = "stew", BaseScore = 140, TimeLimitSec = 20,
+                    Steps = new[] { NewStep("sear"), NewStep("simmer") } },
+                new DishData { Id = "salad", BaseScore = 120, TimeLimitSec = 15, Steps = new[] { NewStep("mix") } }
+            };
+            core.Difficulty.Dishes = new OrdinalMap<DishWeightData>
+            {
+                ["toast"] = new DishWeightData { Early = 10, Late = 30 },
+                ["stew"] = new DishWeightData { Early = 20, Late = 15 },
+                ["salad"] = new DishWeightData { Early = 30, Late = 10 }
+            };
+            data.Text.Names = new OrdinalMap<string>
+            {
+                ["toast"] = "トースト", ["toast.bake"] = "焼く",
+                ["stew"] = "シチュー", ["stew.sear"] = "焼き目", ["stew.simmer"] = "煮込む",
+                ["salad"] = "サラダ", ["salad.mix"] = "混ぜる"
+            };
+            data.Visuals.Dish.Clear();
+            var center = new[] { 0.5f, 0.5f };
+            foreach (var dish in core.Dishes)
+            {
+                var slots = new OrdinalMap<SlotData>();
+                foreach (var key in new[] { "ingredients", "cooking", "done", "burnt" })
+                    slots.Add(key, new SlotData { Scale = 1, Pivot = center });
+                data.Visuals.Dish.Add(dish.Id, slots);
+            }
+            File.WriteAllBytes(PathOf(ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
+            WriteFixture(data);
+            return ReadValid();
+        }
+
         [Test]
         public void FixFillsOnlyMissingSlotsAndTextAndCanBeRepeated()
         {
-            var data = Read();
-            data.Visuals.Dish["fried_rice"]["done"].Image = "dish/rice.png";
-            data.Visuals.Dish["fried_rice"].Remove("burnt");
-            data.Visuals.Dish.Remove("keema_curry");
+            var data = UseTestDishes();
+            data.Visuals.Dish["toast"]["done"].Image = "dish/toast.png";
+            data.Visuals.Dish["toast"].Remove("burnt");
+            data.Visuals.Dish.Remove("stew");
             data.Visuals.Field.Remove("belt.left");
             data.Visuals.Kitchen.Remove("pot");
             data.Visuals.Hazard.Remove("bug");
             data.Visuals.Title.Clear();
-            data.Text.Names.Remove("keema_curry");
-            data.Text.Names.Remove("keema_curry.simmer");
+            data.Text.Names.Remove("stew");
+            data.Text.Names.Remove("stew.simmer");
             data.Text.Ui.Remove("ui.start");
             data.Text.Lines.Remove("line.pot.done");
             WriteFixture(data);
@@ -65,15 +104,15 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(Snapshot(), Is.EqualTo(before));
             Assert.That(edit.Save(), Is.EqualTo(new[] { ContentFiles.Visuals, ContentFiles.Text }));
             var result = ReadValid();
-            Assert.That(result.Visuals.Dish["fried_rice"]["done"].Image, Is.EqualTo("dish/rice.png"));
-            Assert.That(result.Visuals.Dish["fried_rice"]["burnt"].Image, Is.Null);
+            Assert.That(result.Visuals.Dish["toast"]["done"].Image, Is.EqualTo("dish/toast.png"));
+            Assert.That(result.Visuals.Dish["toast"]["burnt"].Image, Is.Null);
             Assert.That(result.Visuals.Field["belt.left"].Image, Is.Null);
             Assert.That(result.Visuals.Kitchen["pot"].Shadow, Is.True);
             Assert.That(result.Visuals.Hazard["bug"].Shadow, Is.True);
-            Assert.That(result.Visuals.Dish["keema_curry"].Values.Select(slot => slot.Image), Is.All.Null);
-            Assert.That(result.Text.Names["keema_curry"], Is.EqualTo("keema_curry"));
-            Assert.That(result.Text.Names["keema_curry.simmer"], Is.EqualTo("simmer"));
-            Assert.That(result.Text.Names["keema_curry.bloom"], Is.EqualTo("香り出し"));
+            Assert.That(result.Visuals.Dish["stew"].Values.Select(slot => slot.Image), Is.All.Null);
+            Assert.That(result.Text.Names["stew"], Is.EqualTo("stew"));
+            Assert.That(result.Text.Names["stew.simmer"], Is.EqualTo("simmer"));
+            Assert.That(result.Text.Names["stew.sear"], Is.EqualTo("焼き目"));
             Assert.That(result.Text.Ui["ui.start"], Is.EqualTo("ui.start"));
             Assert.That(result.Text.Lines["line.pot.done"].Single(), Is.EqualTo("line.pot.done"));
             edit.Fix();
@@ -110,7 +149,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [Test]
         public void PruneDropsOnlyUnusedEntriesAndKeepsArtwork()
         {
-            var data = Read();
+            var data = UseTestDishes();
             data.Visuals.Field["board"].Image = "board.png";
             WriteFixture(data);
             var before = Snapshot();
@@ -118,10 +157,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var path = Path.Combine(art.FullName, "old.png");
             File.WriteAllText(path, "image");
             data.Visuals.Ui["old"] = new SlotData { Image = "old.png", Scale = 1, Pivot = new[] { 0f, 0f } };
-            data.Visuals.Dish["fried_rice"]["old"] = data.Visuals.Ui["old"];
-            data.Visuals.Dish["retired"] = data.Visuals.Dish["keema_curry"];
+            data.Visuals.Dish["toast"]["old"] = data.Visuals.Ui["old"];
+            data.Visuals.Dish["retired"] = data.Visuals.Dish["stew"];
             data.Text.Names["retired"] = "旧名";
-            data.Text.Names["fried_rice.retired"] = "旧名";
+            data.Text.Names["toast.retired"] = "旧名";
             data.Text.Ui["ui.old"] = "旧UI";
             data.Text.Lines["line.old"] = new[] { "旧台詞" };
             WriteFixture(data);
@@ -190,23 +229,26 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [Test]
         public void RenamePreservesImagesNamesWeightsAndOrder()
         {
-            var data = Read();
-            data.Visuals.Dish["keema_curry"]["cooking"].Image = "dish/curry.png";
+            var data = UseTestDishes();
+            data.Visuals.Dish["stew"]["cooking"].Image = "dish/stew.png";
             WriteFixture(data);
             var before = Snapshot();
             var edit = new ContentEditing(directory);
-            edit.RenameDish("keema_curry", "green_curry");
-            edit.RenameStep("green_curry", "simmer", "boil");
+            edit.RenameDish("stew", "soup");
+            edit.RenameStep("soup", "simmer", "boil");
             edit.Save();
             var result = ReadValid();
-            Assert.That(result.Balance.Core.Dishes[1].Id, Is.EqualTo("green_curry"));
-            Assert.That(result.Balance.Core.Dishes[1].Steps[1].Id, Is.EqualTo("boil"));
-            Assert.That(result.Visuals.Dish["green_curry"]["cooking"].Image, Is.EqualTo("dish/curry.png"));
-            Assert.That(result.Text.Names["green_curry"], Is.EqualTo("キーマカレー"));
-            Assert.That(result.Text.Names["green_curry.boil"], Is.EqualTo("煮込む"));
-            Assert.That(result.Balance.Core.Difficulty.Dishes["green_curry"].Early, Is.EqualTo(20));
-            edit.RenameStep("green_curry", "boil", "simmer");
-            edit.RenameDish("green_curry", "keema_curry");
+            var expectedDishes = new[] { "toast", "soup", "salad" };
+            var expectedSteps = new[] { "sear", "boil" };
+            Assert.That(result.Balance.Core.Dishes.Select(d => d.Id), Is.EqualTo(expectedDishes));
+            Assert.That(result.Balance.Core.Dishes[1].Steps.Select(s => s.Id), Is.EqualTo(expectedSteps));
+            Assert.That(result.Visuals.Dish["soup"]["cooking"].Image, Is.EqualTo("dish/stew.png"));
+            Assert.That(result.Text.Names["soup"], Is.EqualTo("シチュー"));
+            Assert.That(result.Text.Names["soup.boil"], Is.EqualTo("煮込む"));
+            Assert.That(result.Balance.Core.Difficulty.Dishes["soup"].Early, Is.EqualTo(20));
+            Assert.That(result.Balance.Core.Difficulty.Dishes["soup"].Late, Is.EqualTo(15));
+            edit.RenameStep("soup", "boil", "simmer");
+            edit.RenameDish("soup", "stew");
             edit.Save();
             Assert.That(Snapshot(), Is.EqualTo(before));
         }
@@ -214,12 +256,13 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [Test]
         public void RejectsDuplicatesAndInvalidCountsWithoutLosingData()
         {
+            UseTestDishes();
             var before = Snapshot();
             var edit = new ContentEditing(directory);
-            Assert.Throws<InvalidDataException>(() => edit.RenameDish("fried_rice", "keema_curry"));
-            Assert.Throws<InvalidDataException>(() => edit.RenameStep("keema_curry", "bloom", "simmer"));
-            Assert.Throws<InvalidDataException>(() => edit.AddStep("keema_curry", NewStep("third")));
-            Assert.Throws<InvalidDataException>(() => edit.RemoveStep("fried_rice", "fry"));
+            Assert.Throws<InvalidDataException>(() => edit.RenameDish("toast", "stew"));
+            Assert.Throws<InvalidDataException>(() => edit.RenameStep("stew", "sear", "simmer"));
+            Assert.Throws<InvalidDataException>(() => edit.AddStep("stew", NewStep("third")));
+            Assert.Throws<InvalidDataException>(() => edit.RemoveStep("toast", "bake"));
             Assert.Throws<InvalidDataException>(() => edit.RemoveDish("absent"));
             Assert.That(edit.Save(), Is.Empty);
             Assert.That(Snapshot(), Is.EqualTo(before));
@@ -269,18 +312,18 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [Test]
         public void RemovingOnlyPositiveWeightDoesNotPoisonPendingEdits()
         {
-            var data = Read();
+            var data = UseTestDishes();
             foreach (var pair in data.Balance.Core.Difficulty.Dishes)
-                pair.Value.Early = pair.Key == "fried_rice" ? 1 : 0;
+                pair.Value.Early = pair.Key == "toast" ? 1 : 0;
             File.WriteAllBytes(PathOf(ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
             var edit = new ContentEditing(directory);
-            edit.RenameDish("fried_rice", "rice");
-            Assert.Throws<InvalidDataException>(() => edit.RemoveDish("rice"));
-            edit.RemoveDish("keema_curry");
+            edit.RenameDish("toast", "bread");
+            Assert.Throws<InvalidDataException>(() => edit.RemoveDish("bread"));
+            edit.RemoveDish("stew");
             edit.Save();
             var result = ReadValid();
-            Assert.That(result.Text.Names["rice"], Is.EqualTo("チャーハン"));
-            Assert.That(result.Text.Names.ContainsKey("keema_curry"), Is.False);
+            Assert.That(result.Text.Names["bread"], Is.EqualTo("トースト"));
+            Assert.That(result.Text.Names.ContainsKey("stew"), Is.False);
         }
 
         [Test]
@@ -705,13 +748,14 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [Test]
         public void StepIdsAreUniqueOnlyWithinTheirDish()
         {
+            UseTestDishes();
             var edit = new ContentEditing(directory);
-            Assert.Throws<InvalidDataException>(() => edit.AddStep("fried_rice", NewStep("fry")));
-            edit.AddStep("fried_rice", NewStep("bloom"));
+            Assert.Throws<InvalidDataException>(() => edit.AddStep("toast", NewStep("bake")));
+            edit.AddStep("toast", NewStep("sear"));
             edit.Save();
             var names = ReadValid().Text.Names;
-            Assert.That(names.ContainsKey("fried_rice.bloom"), Is.True);
-            Assert.That(names.ContainsKey("keema_curry.bloom"), Is.True);
+            Assert.That(names["toast.sear"], Is.EqualTo("sear"));
+            Assert.That(names["stew.sear"], Is.EqualTo("焼き目"));
         }
 
         [TestCase("fix", true, false, 0)]
