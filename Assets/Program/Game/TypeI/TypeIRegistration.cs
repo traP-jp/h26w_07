@@ -24,6 +24,7 @@ namespace Hackathon26Win07.Game.TypeI
             var actions = ProjectActions();
             if (!actions) throw new InvalidOperationException("プロジェクト全体の入力設定が登録されていない。");
             builder.RegisterTypeI(actions);
+            builder.RegisterEntryPoint<GameUiNavigation>(Lifetime.Scoped);
         }
 
         // テストでは、テスト用の入力設定を渡す。渡した元のアセットは変更・破棄しない。
