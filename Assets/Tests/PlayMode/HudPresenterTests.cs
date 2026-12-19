@@ -2087,14 +2087,17 @@ namespace Hackathon26Win07.Tests.PlayMode
     // Scope の破棄で Presenter の購読が解除されること（補足 8.4）。
     public sealed class HudViewRegistrationTests
     {
-        // World は HudViewRegistration が加熱の有無（Order.Heating）を読むために購読する。この確認では World を使わないので、空のまま流す
-        sealed class SpeechOutput : IGameOutput, IDisposable
+        // World は、加熱の有無（Order.Heating）と開始の合図（W56、OpeningTicks）の両方が購読する。寿命はテスト側が持つ
+        sealed class SpeechOutput : IGameOutput
         {
-            readonly ReactiveProperty<WorldState> _world = new ReactiveProperty<WorldState>(null);
-            public SpeechOutput(Observable<GameEvent> events) => Events = events;
-            public void Dispose() => _world.Dispose();
+            public SpeechOutput(Observable<GameEvent> events, ReadOnlyReactiveProperty<WorldState> world)
+            {
+                Events = events;
+                World = world;
+            }
+
             public Observable<GameEvent> Events { get; }
-            public ReadOnlyReactiveProperty<WorldState> World => _world;
+            public ReadOnlyReactiveProperty<WorldState> World { get; }
             public ReadOnlyReactiveProperty<GameStatus> Status => throw new NotSupportedException();
         }
 
@@ -2172,14 +2175,16 @@ namespace Hackathon26Win07.Tests.PlayMode
             _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
             handler.MenuOpenValue.Value = true;
+            // 開店済みで営業中の状態
+            var world = new ReactiveProperty<WorldState>(new WorldState(GameStatus.Running,
+                new GameStatistics(0, 0, 0, null, 0), 1, default, default, default, default, Array.Empty<HazardState>()));
+            _disposables.Add(world);
             _scopeObject = LifetimeScope.Create(builder =>
             {
                 builder.RegisterInstance<IHudHandler>(handler);
                 builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
                 builder.RegisterInstance<ISpriteResolver>(images);
-                var output = new SpeechOutput(handler.Events);
-                _disposables.Add(output);
-                builder.RegisterInstance<IGameOutput>(output);
+                builder.RegisterInstance<IGameOutput>(new SpeechOutput(handler.Events, world));
                 builder.RegisterInstance(Catalog());
                 builder.RegisterHudView();
             }).gameObject;

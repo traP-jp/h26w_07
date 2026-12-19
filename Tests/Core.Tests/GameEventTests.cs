@@ -105,7 +105,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var types = new[] {
                 typeof(OrderArrived), typeof(DishPickedUp), typeof(FallingWarned), typeof(IceHit),
                 typeof(OilHitFire), typeof(BugMixedIn), typeof(StepAdvanced), typeof(DishCompleted),
-                typeof(DishFailed)
+                typeof(DishFailed), typeof(ShopOpened)
             };
 
             foreach (var type in types)

@@ -58,6 +58,13 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(hazard.Position, Is.EqualTo(position));
             Assert.That(hazard.State, Is.EqualTo(HazardStates.Moving));
             Assert.That(hazard.RemainingTicks, Is.Zero);
+
+            var statistics = new GameStatistics(0, 0, 0, null, 0);
+            var world = new WorldState(GameStatus.Running, statistics, 10, default, default, default, default,
+                new HazardState[0]);
+            Assert.That(world.OpeningTicks, Is.Zero);
+            Assert.That(new WorldState(GameStatus.Running, statistics, 10, default, default, default, default,
+                new HazardState[0], openingTicks: 3).OpeningTicks, Is.EqualTo(3));
         }
 
         [Test, Category("W42-A-02")]

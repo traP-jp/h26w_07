@@ -75,6 +75,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                     Assert.That(statuses[0], Is.EqualTo(GameStatus.Running));
                     // 初期配信後の状態は Root が読み込んだ本番ルールと照合する。
                     var output = sceneScope.Container.Resolve<IGameOutput>();
+                    // 本番の値には開店前がある（W56）。下の5秒は、開店してから最初の Tick までの上限
+                    yield return GameSceneSteps.WaitUntil(() => output.World.CurrentValue.OpeningTicks == 0, "開店しません。");
                     float deadline = Time.realtimeSinceStartup + 5;
                     while (output.World.CurrentValue.Statistics.PlayedTicks == 0)
                     {

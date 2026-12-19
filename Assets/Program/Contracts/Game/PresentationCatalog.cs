@@ -82,6 +82,10 @@ namespace Hackathon26Win07.Contracts.Game
         public float OverheatDisplayThreshold { get; }
         // 虫の出現の予告で、虫の絵を薄く描く不透明度（0〜1、仕様書 10.1）。落下の予告の WarningOpacity とは別の値。
         public float BugWarningOpacity { get; }
+        // 開始の合図（仕様書 12.3）。開店前の最後の StartReadySeconds 秒に「Ready?」を、開店してから StartGoSeconds 秒だけ「GO!」を出す。
+        // 0 秒の「Ready?」は出さない。いつ開店するかは Core（WorldState.OpeningTicks と ShopOpened）が決める。
+        public float StartReadySeconds { get; }
+        public float StartGoSeconds { get; }
 
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation)
@@ -97,7 +101,7 @@ namespace Hackathon26Win07.Contracts.Game
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation,
             float thermometerMinTemp, float thermometerMaxTemp, float overheatDisplayThreshold,
-            float bugWarningOpacity = 0.5f)
+            float bugWarningOpacity = 0.5f, float startReadySeconds = 0f, float startGoSeconds = 0.8f)
         {
             GreatThreshold = greatThreshold;
             GoodThreshold = goodThreshold;
@@ -111,6 +115,8 @@ namespace Hackathon26Win07.Contracts.Game
             ThermometerMaxTemp = thermometerMaxTemp;
             OverheatDisplayThreshold = overheatDisplayThreshold;
             BugWarningOpacity = bugWarningOpacity;
+            StartReadySeconds = startReadySeconds;
+            StartGoSeconds = startGoSeconds;
         }
     }
 

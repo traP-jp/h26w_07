@@ -83,6 +83,22 @@ namespace Hackathon26Win07.Game.Core.Tests
                 new BugRule(120, 90, 0.05f), null, grace));
         }
 
+        [Test, Category("W56")]
+        public void OpeningDefaultsToZeroAndCannotBeNegative()
+        {
+            var steps = new[] { new StepRule("fry", 120, 120f, 145f) };
+            var dishes = new List<DishRule> { new DishRule("fried_rice", 100, 480, steps) };
+            var flames = new[] { new FlameStageRule(0f, false), new FlameStageRule(0.75f, true) };
+            GameRules Create(long opening) => new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), openingTicks: opening);
+
+            Assert.That(new GameRules(120, "normal", 12, 6).OpeningTicks, Is.Zero);
+            Assert.That(new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f)).OpeningTicks, Is.Zero);
+            Assert.That((Create(0).OpeningTicks, Create(150).OpeningTicks), Is.EqualTo((0L, 150L)));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => Create(-1));
+        }
+
         [Test, Category("W52")]
         public void BugRuleDefaultsAndRejectsInvalidValues()
         {
