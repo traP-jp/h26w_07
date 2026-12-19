@@ -228,7 +228,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(artwork, Does.Contain(content.Art["character.pot.standing"]));
             Assert.That(artwork, Does.Contain(content.Art["character.fire.standing"]));
             // v2: ボタンは実行時に作るカプセル。TitleButton のスロットの絵は、タイトルでは使わない。
-            Assert.That(artwork, Does.Not.Contain(content.Art["title.button"]));
+            Assert.That(artwork, Has.No.Member(content.Art["title.button"]));
             Assert.That(labels, Has.Count.EqualTo(4));
             Assert.That(labels, Does.Contain("ハイスコア"));
             Assert.That(labels, Does.Contain("開始"));
