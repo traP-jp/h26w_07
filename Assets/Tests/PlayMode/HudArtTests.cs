@@ -38,6 +38,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 中身と帯は、スロットの画像そのもの（帯は9スライスの上下の端も）が読めたときだけ出るので、本番の絵を渡す
             _images.Use(GameSlotIds.ThermometerLiquid, LoadArt(HudPresenterTests.LiquidImage));
             _images.Use(GameSlotIds.ThermometerMark, LoadArt(HudPresenterTests.MarkImage));
+            // しまを流すには、中身の絵（しまの周期を切り出せる大きさ）が要る
+            _images.Use(GameSlotIds.GaugeFill, LoadArt(GaugeFillImage));
             _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
             _hudPresenter = CreateHudPresenter(HudPresenterTests.Catalog());
@@ -77,6 +79,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _images.Dispose();
         }
 
+        const string GaugeFillImage = "ui/gauge_fill_kurabe_mock.png";
         const string Large = "MenuCard/Rows/Row0/Large";
         const string Small = "MenuCard/Rows/Row1/Small";
         const string LargeGauge = Large + "/BarArea/Bar";
@@ -696,6 +699,117 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(name, Is.InstanceOf<TextMeshProUGUI>());
                 Assert.That(AssetDatabase.GetAssetPath(name.font), Is.EqualTo("Assets/Fonts/Body SDF.asset"));
             }
+        }
+
+        [Test]
+        public void W48_しまは加熱が進む間だけ今の工程のバーで右へ等速に流れ_止まると位置を保ち戻らない()
+        {
+            Show(Row(1f, false), Row(0.3f, true), Row(0f, false));
+            var gauge = _hud.ActiveRows()[1].Gauge;
+            Assert.That(gauge.HasStripes, Is.True, "本番の絵からしまを切り出して流せる");
+
+            _hud.Advance(0.3f);
+            Assert.That(gauge.StripePhase, Is.Zero, "加熱が進まない間は動かない");
+            _hud.SetHeating(true);
+            var start = gauge.StripeOffset;
+            _hud.Advance(0.1f);
+            var moved = gauge.StripeOffset;
+            Assert.That(moved, Is.GreaterThan(start), "右へ流れる");
+            var phase = gauge.StripePhase;
+            _hud.Advance(0.1f);
+            Assert.That(gauge.StripeOffset - moved, Is.EqualTo(moved - start).Within(0.01f), "等速");
+
+            phase = gauge.StripePhase;
+            var offset = gauge.StripeOffset;
+            _hud.SetHeating(false);
+            _hud.Advance(0.5f);
+            Assert.That(gauge.StripePhase, Is.EqualTo(phase), "止まった位置を保つ");
+            Assert.That(gauge.StripeOffset, Is.EqualTo(offset));
+            // 進捗の更新や行の表示し直しでも、最初の位置に戻らない
+            Show(Row(1f, false), Row(0.35f, true), Row(0f, false));
+            Assert.That(gauge.StripePhase, Is.EqualTo(phase));
+
+            _hud.SetHeating(true);
+            _handler.MenuOpenValue.Value = true;
+            _hud.Advance(0.3f);
+            Assert.That(gauge.StripePhase, Is.EqualTo(phase), "一時停止中も止まる");
+            _handler.MenuOpenValue.Value = false;
+            _hud.Advance(0.05f);
+            Assert.That(gauge.StripePhase, Is.GreaterThan(phase), "再開で続きから動く");
+        }
+
+        [Test]
+        public void W48_しまは完了した小さい行と100パーセントに届いた工程では流さない()
+        {
+            Show(Row(1f, false), Row(1f, true));
+            _hud.SetHeating(true);
+            _hud.Advance(0.5f);
+            var rows = _hud.ActiveRows();
+            Assert.That(rows.Select(row => row.Gauge.StripePhase), Is.All.EqualTo(0f));
+            Assert.That(rows[0].Gauge.HasStripes, Is.False, "小さい行にはしまの層を足さない");
+
+            // 完成で中身の絵が替わると、しまの層も隠れる。作り直すと戻る
+            Show(DishCookState.Completed, Row(1f, false), Row(1f, true));
+            var clip = _hud.ActiveRows()[1].Fill.Find("Content/StripeClip").gameObject;
+            Assert.That(clip.activeSelf, Is.False);
+            Show(DishCookState.Cooking, Row(1f, false), Row(0.5f, true));
+            Assert.That(clip.activeSelf, Is.True);
+        }
+
+        [Test]
+        public void W48_しまを流しても先端と端は元の絵の形のままで_並べた絵に継ぎ目も欠けも出ない()
+        {
+            Show(Row(0.6f, true));
+            var row = _hud.ActiveRows()[0];
+            var content = (RectTransform)row.Fill.Find("Content");
+            var area = Corners(row.Fill.parent);
+            var clip = (RectTransform)content.Find("StripeClip");
+            var stripes = (RectTransform)clip.Find("Stripes");
+            var fill = _images.GetSprite(GameSlotIds.GaugeFill);
+            Assert.That(clip.GetComponent<Image>().sprite, Is.SameAs(fill), "先端の形は元の絵のまま");
+            Assert.That(clip.GetComponent<Mask>().showMaskGraphic, Is.False);
+            Assert.That(Corners(clip).Select(c => c.x), Is.EqualTo(area.Select(c => c.x)).Within(0.01f), "切り抜きは元の枠と同じ大きさ");
+
+            // 切り出す幅は、しま1周期（絵の幅の 1/11）の整数倍にして、並べたとき周期が合う
+            var tiles = Enumerable.Range(0, stripes.childCount).Select(i => (RectTransform)stripes.GetChild(i)).ToArray();
+            Assert.That(tiles, Is.Not.Empty);
+            var cycles = tiles[0].GetComponent<Image>().sprite.rect.width / (fill.rect.width / 11f);
+            Assert.That(cycles, Is.EqualTo(Mathf.Round(cycles)).Within(0.01f));
+
+            _hud.SetHeating(true);
+            for (int step = 0; step < 90; step++)
+            {
+                _hud.Advance(0.0167f);
+                var ordered = tiles.Select(tile => LocalRect(tile, content)).OrderBy(r => r.xMin).ToArray();
+                Assert.That(ordered[0].xMin, Is.LessThanOrEqualTo(content.rect.xMin + 0.01f), $"左に隙間 {step}");
+                Assert.That(ordered[ordered.Length - 1].xMax, Is.GreaterThanOrEqualTo(content.rect.xMax - 0.01f), $"右に隙間 {step}");
+                for (int i = 1; i < ordered.Length; i++)
+                    Assert.That(ordered[i].xMin, Is.EqualTo(ordered[i - 1].xMax).Within(0.01f), $"継ぎ目 {step}");
+                foreach (var tile in ordered)
+                    Assert.That(tile.height, Is.EqualTo(content.rect.height).Within(0.01f), "しまの太さ（高さ）は元の絵と同じ");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator W48_切り出したしまの絵はHUDを破棄すると破棄され_共有の元の絵は残る()
+        {
+            const string template = "MenuCard/Rows/RowTemplate/Large/BarArea/Bar/FillArea/Mask/Content/StripeClip/Stripes";
+            var slots = HudPresenterTests.Catalog().Slots;
+            var hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
+            hud.ShowArtwork(_images, slots);
+            Sprite Slice() => hud.transform.Find(template).GetChild(0).GetComponent<Image>().sprite;
+            var first = Slice();
+            Assert.That(first != null, Is.True);
+            hud.ShowArtwork(_images, slots);
+            yield return null;
+            Assert.That(first == null, Is.True, "絵を入れ直したら、前の切り出しを破棄する");
+
+            var second = Slice();
+            var fill = _images.GetSprite(GameSlotIds.GaugeFill);
+            Object.Destroy(hud.gameObject);
+            yield return null;
+            Assert.That(second == null, Is.True, "HUD を破棄したら切り出しも破棄する");
+            Assert.That(fill != null && fill.texture != null, Is.True, "共有の元の絵は壊さない");
         }
 
         static ContentData ReadContent() => ContentData.Read(file =>
