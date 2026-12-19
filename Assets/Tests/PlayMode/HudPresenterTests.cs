@@ -2099,6 +2099,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             public Observable<GameEvent> Events { get; }
             // 開始の合図（W56）が購読する
             public ReadOnlyReactiveProperty<WorldState> World { get; }
+            public void Dispose() { }
             public ReadOnlyReactiveProperty<GameStatus> Status => throw new NotSupportedException();
         }
 
