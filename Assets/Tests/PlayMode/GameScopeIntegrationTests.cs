@@ -133,7 +133,10 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         void StartScope(GameObject go, GameContent content, IAudioOutput audio = null)
         {
-            new GameObject("Camera", typeof(Camera)) { tag = "MainCamera" };
+            var camera = new GameObject("Camera", typeof(Camera)) { tag = "MainCamera" };
+            // 再入場時は前の試験シーンが残るため、有効なリスナーがない場合だけ補う。
+            if (!Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Any(listener => listener.isActiveAndEnabled))
+                camera.AddComponent<AudioListener>();
             new GameObject("Board", typeof(BoardView));
             HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
@@ -927,9 +930,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var watch = Disposable.Create(() => Application.logMessageReceivedThreaded -= Record);
 
             Build();
-            // 単独実行時も本番と同様に有効なリスナーを1つ置く。テストシーンと一緒に破棄される。
-            if (!Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Any(listener => listener.isActiveAndEnabled))
-                new GameObject("AudioListener", typeof(AudioListener));
             if (EventSystem.current == null) new GameObject("EventSystem", typeof(EventSystem));
             var session = root.Begun.Single();
             Get<FixedTickDriver>().Request(ControlRequest.Pause);
@@ -979,6 +979,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Build();
             Assert.That(root.Begun[1], Is.Not.EqualTo(first));
+            Assert.That(Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None)
+                .Count(listener => listener.isActiveAndEnabled), Is.EqualTo(1), "再入場後も有効なリスナーは1つ");
             Assert.That(Get<IInputSessionReader>(), Is.Not.SameAs(reader));
             old.Exit();
             Assert.That(root.Starts, Is.EqualTo(1));
