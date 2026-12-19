@@ -62,12 +62,97 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var scope = Mount(handler);
             yield return null;
             Click("Settings");
-            Assert.That(view.GetComponentsInChildren<Button>(), Is.Empty);
+            var covered = view.GetComponentsInChildren<Button>();
+            Assert.That(covered, Has.Length.EqualTo(2));
+            Assert.That(covered.Select(button => button.IsInteractable()), Is.All.False);
             handler.Score.ForceNotify();
             yield return null;
             Assert.That(Score(), Is.EqualTo("850"));
             Click("Play");
             Assert.That(handler.StartCalls, Is.EqualTo(1));
+        }
+
+        [UnityTest, Category("W67"), Description("W67-01")]
+        public IEnumerator OpeningTheSettingsKeepsTheTitleOnScreen()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            var menu = view.GetComponentsInChildren<RectTransform>(true).Single(item => item.name == "Menu");
+            var before = view.GetComponentsInChildren<Button>().Select(button => button.image.canvasRenderer.GetColor()).ToList();
+            Click("Settings");
+            Assert.That(handler.OpenCalls, Is.EqualTo(1));
+            for (int i = 0; i < 3; i++)
+            {
+                yield return null;
+                Assert.That(menu.gameObject.activeInHierarchy, Is.True);
+                var buttons = view.GetComponentsInChildren<Button>();
+                Assert.That(buttons, Has.Length.EqualTo(2));
+                Assert.That(Score(), Is.EqualTo("850"));
+                // 押せない状態でも、ボタンは灰色の半透明にならない。
+                Assert.That(buttons.Select(button => button.image.canvasRenderer.GetColor()), Is.EqualTo(before));
+            }
+        }
+
+        [UnityTest, Category("W67"), Description("W67-02")]
+        public IEnumerator TitleButtonsIgnoreInputWhileTheSettingsAreOpen()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            Assert.That(CanBeSelected(Find("Play")), Is.True);
+            Assert.That(CanBeSelected(Find("Settings")), Is.True);
+
+            EventSystem.current.SetSelectedGameObject(Find("Settings").gameObject);
+            Click("Settings");
+            Assert.That(handler.OpenCalls, Is.EqualTo(1));
+            var selected = EventSystem.current.currentSelectedGameObject;
+            Assert.That(selected != Find("Play").gameObject && selected != Find("Settings").gameObject, Is.True);
+            Assert.That(CanBeSelected(Find("Play")), Is.False);
+            Assert.That(CanBeSelected(Find("Settings")), Is.False);
+
+            Click("Play");
+            Click("Settings");
+            foreach (var name in new[] { "Play", "Settings" })
+                ExecuteEvents.Execute(Find(name).gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
+            Assert.That(handler.StartCalls, Is.Zero);
+            Assert.That(handler.OpenCalls, Is.EqualTo(1));
+
+            handler.Score.ForceNotify();
+            Assert.That(CanBeSelected(Find("Play")), Is.True);
+            Assert.That(CanBeSelected(Find("Settings")), Is.True);
+            Click("Play");
+            Assert.That(handler.StartCalls, Is.EqualTo(1));
+        }
+
+        [UnityTest, Category("W67"), Description("W67-04")]
+        public IEnumerator ScoreArrivingDuringTheTransitionKeepsTheButtonsLocked()
+        {
+            var transition = new UniTaskCompletionSource<SceneTransitionResult>();
+            using var handler = new Handler(850) { Pending = transition };
+            using var scope = Mount(handler);
+            yield return null;
+            var modes = view.GetComponentsInChildren<Button>().Select(button => button.transition).ToList();
+            Click("Settings");
+            handler.Score.ForceNotify();
+            Assert.That(view.GetComponentsInChildren<Button>().Select(button => button.transition), Is.EqualTo(modes));
+
+            Click("Play");
+            handler.Score.ForceNotify();
+            yield return null;
+            Click("Play");
+            Click("Settings");
+            Assert.That(handler.StartCalls, Is.EqualTo(1));
+            Assert.That(handler.OpenCalls, Is.EqualTo(1));
+            // 開始後の「押せない見た目」は残る。
+            Assert.That(view.GetComponentsInChildren<Button>().Select(button => button.transition), Is.EqualTo(modes));
+            Assert.That(view.GetComponentsInChildren<Button>().Select(button => button.IsInteractable()), Is.All.False);
+
+            handler.Pending = null;
+            transition.TrySetResult(SceneTransitionResult.Failed);
+            yield return null;
+            Click("Play");
+            Assert.That(handler.StartCalls, Is.EqualTo(2));
         }
 
         [UnityTest]
@@ -355,6 +440,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             builder.RegisterStartView(view);
             return builder.Build();
         }
+
+        Button Find(string name) => view.GetComponentsInChildren<Button>(true).Single(item => item.name == name);
+
+        // ugui の FindSelectable が移動先を選ぶ条件と同じ。
+        static bool CanBeSelected(Button button) =>
+            Array.IndexOf(Selectable.allSelectablesArray, button) >= 0 && button.IsInteractable() &&
+            button.navigation.mode != Navigation.Mode.None;
 
         string Score() => view.GetComponentsInChildren<TMP_Text>().Single(text => text.name == "Score").text;
 

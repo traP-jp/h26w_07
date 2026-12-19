@@ -39,7 +39,7 @@ namespace Hackathon26Win07.Start
 
         void OnEnable()
         {
-            // 設定を開いて閉じる間に表示が消える。入力の状態は残さず、元の大きさから始める。
+            // 表示し直したときに入力の状態を残さず、元の大きさから始める。
             hovered = selected = pressed = false;
             startScale = endScale = current = 1f;
             ((RectTransform)transform).localScale = Vector3.one;

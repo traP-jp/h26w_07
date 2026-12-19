@@ -29,7 +29,6 @@ namespace Hackathon26Win07.Start
             public int radius;
         }
 
-        [SerializeField] GameObject menu;
         [SerializeField] Image logo;
         [SerializeField] Image pot;
         [SerializeField] Image fire;
@@ -154,7 +153,7 @@ namespace Hackathon26Win07.Start
             for (int i = 0; i < streaks.Length; i++) streakRest[i] = streaks[i].rectTransform.anchoredPosition;
         }
 
-        // 登場を最初から始める。Awake が1回だけ呼ぶ（設定を閉じて表示が戻ったときには呼ばない）。
+        // 登場を最初から始める。Awake が1回だけ呼ぶ（設定を閉じたときには呼ばない）。
         void StartIntro()
         {
             elapsed = 0f;
@@ -277,13 +276,23 @@ namespace Hackathon26Win07.Start
             label.text = value;
         }
 
-        internal void ShowScore(int value)
-        {
-            score.text = value.ToString();
-            menu.SetActive(true);
-        }
+        internal void ShowScore(int value) => score.text = value.ToString();
 
-        internal void HideMenu() => menu.SetActive(false);
+        // 設定を上に重ねている間、開始・設定ボタンの操作だけを止める。見た目は変えない。
+        // 無効の色が付かないよう、止めるときは transition を先に None にし、戻すときは interactable を先に戻す。
+        internal void SetCoveredBySettings(bool covered)
+        {
+            if (covered)
+            {
+                play.transition = settings.transition = Selectable.Transition.None;
+                play.interactable = settings.interactable = false;
+            }
+            else
+            {
+                play.interactable = settings.interactable = true;
+                play.transition = settings.transition = Selectable.Transition.ColorTint;
+            }
+        }
 
         internal void SetInteractable(bool enabled)
         {
