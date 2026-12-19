@@ -1589,6 +1589,7 @@ MonoBehaviour:
   mixedBugImage: {fileID: 4928112233445566774}
   reactionWithBugPosition: {x: 55, y: -7}
   reactionWithBugSize: 333
+  reactionScale: 1.1
 --- !u!1 &2037227385709269234
 GameObject:
   m_ObjectHideFlags: 0
@@ -2244,6 +2245,9 @@ MonoBehaviour:
   fillImage: {fileID: 7237814528846678567}
   fillDoneImage: {fileID: 8249374229564406816}
   frameImage: {fileID: 3167928671646829263}
+  stripePeriod: 61.181816
+  stripeCycles: 1
+  stripeSeconds: 0.7
 --- !u!1 &3165517970362248941
 GameObject:
   m_ObjectHideFlags: 0
@@ -4464,6 +4468,9 @@ MonoBehaviour:
   fillImage: {fileID: 5359214011897726080}
   fillDoneImage: {fileID: 1618595554114364682}
   frameImage: {fileID: 4712464112451553330}
+  stripePeriod: 61.181816
+  stripeCycles: 1
+  stripeSeconds: 0.7
 --- !u!1 &5997736201085030945
 GameObject:
   m_ObjectHideFlags: 0

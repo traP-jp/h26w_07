@@ -40,6 +40,7 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly IUiTextReader _texts;
         readonly ReactionSlots _reactions;
         readonly PresentationCatalog _catalog;
+        readonly HeatingSource _heating;
         PotFace? _previousFace;
         long? _lastSeconds;
         int? _completionFrame;
@@ -47,8 +48,11 @@ namespace Hackathon26Win07.Game.TypeIII
         bool _failureReaction;
 
         public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech,
-            ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions, PresentationCatalog catalog)
+            ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions, PresentationCatalog catalog,
+            HeatingSource heating = null)
         {
+            // 省くと、進捗バーのしまは流れない（HudDisplay に加熱の有無は入っていない）
+            _heating = heating;
             _images = images ?? throw new ArgumentNullException(nameof(images));
             _texts = texts ?? throw new ArgumentNullException(nameof(texts));
             _reactions = reactions ?? throw new ArgumentNullException(nameof(reactions));
@@ -66,6 +70,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _handler.MenuOpen.Subscribe(_view.SetPaused).AddTo(_subscriptions);
             _handler.Hud.Subscribe(Apply).AddTo(_subscriptions);
             _speech.Events.Subscribe(OnEvent).AddTo(_subscriptions);
+            _heating?.Heating.Subscribe(_view.SetHeating).AddTo(_subscriptions);
         }
 
         void OnEvent(GameEvent gameEvent)
@@ -113,8 +118,11 @@ namespace Hackathon26Win07.Game.TypeIII
             if (_lastSeconds != seconds)
             {
                 _view.ShowRemainingTime(Clock(seconds));
-                // 1 秒以上飛んで節目を通り過ぎた場合も、1 回だけ強調する
+                _view.ShowClockDanger(seconds <= ClockDangerSeconds);
+                // 1 秒以上飛んで節目を通り過ぎた場合も、1 回だけ強調する。
+                // 残り10秒の節目は縦の伸びだけにして、脈打ちを重ねない。10秒を切ってからは1秒ごとに脈打つ
                 if (CrossedClockMark(_lastSeconds, seconds)) _view.PulseClock();
+                else if (BeatsClock(_lastSeconds, seconds)) _view.BeatClock();
                 _lastSeconds = seconds;
             }
             _view.ShowScore(hud.Score);
@@ -151,11 +159,14 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             else
             {
-                _view.ShowReaction(_images.GetSprite(_reactions.SlotFor(hud.ReactionId, hud.ReactionQuality)),
+                // 段階の境目は ReactionSlots が決める。ここでは選ばれた絵から動きの種類を引くだけにする
+                var reactionSlot = _reactions.SlotFor(hud.ReactionId, hud.ReactionQuality);
+                _view.ShowReaction(_images.GetSprite(reactionSlot),
                     hud.ReactionQuality.HasValue ? Percent(hud.ReactionQuality.Value) : null,
                     hud.ShowMixedBug,
                     hud.ShowMixedBug ? _images.GetSprite(GameSlotIds.Bug) : null,
-                    hud.ReactionRemainingTicks);
+                    hud.ReactionRemainingTicks,
+                    ReactionKinds.FromSlot(reactionSlot));
             }
             if (restoring) _view.SettleMotion();
         }
@@ -278,6 +289,15 @@ namespace Hackathon26Win07.Game.TypeIII
                 if (previous.Value > mark && seconds <= mark) return true;
             }
             return false;
+        }
+
+        // 残りがこの秒数以下の間は、時計の文字を危険の色にする
+        const long ClockDangerSeconds = 10;
+
+        // 残り10〜1秒になった瞬間（秒が減ったときだけ）。0秒は営業の終わりなので脈打たない
+        static bool BeatsClock(long? previous, long seconds)
+        {
+            return previous.HasValue && seconds < previous.Value && seconds >= 1 && seconds <= ClockDangerSeconds;
         }
 
         static string Clock(long seconds)
