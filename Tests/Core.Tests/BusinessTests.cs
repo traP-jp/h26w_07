@@ -17,7 +17,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             float fireX = 5, int seed = 0, bool twoSteps = false, int baseScore = 100,
             bool separatePorts = false, bool twoDishes = false, StepRule[] recipe = null,
             decimal overcookGrace = 1m, CookingToleranceRule tolerance = default, bool iceFullDepth = false,
-            bool oilFullDepth = false, int bugWarning = 0)
+            bool oilFullDepth = false, int bugWarning = 0, HitShape ice = null)
         {
             var weights = new List<DishWeight> { new DishWeight("rice", 1, 1) };
             if (twoDishes) weights.Add(new DishWeight("curry", 1, 1));
