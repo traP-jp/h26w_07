@@ -29,6 +29,11 @@ namespace Hackathon26Win07.Infrastructure.Content
                 [GameSlotIds.KnobGrip] = (600, 600),
                 [GameSlotIds.Check] = (92, 86),
                 [GameSlotIds.Star] = (132, 132),
+                // 結果画面の立ち絵の表情（W58）。
+                [CommonSlotIds.PotStandingHappy] = (720, 1060),
+                [CommonSlotIds.PotStandingSad] = (720, 1060),
+                [CommonSlotIds.FireStandingHappy] = (720, 1060),
+                [CommonSlotIds.FireStandingSad] = (720, 1060),
             };
 
         // グラフィック発注書 4・5章「サイズの目安」。単位は原画のピクセル。

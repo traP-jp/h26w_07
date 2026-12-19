@@ -229,6 +229,7 @@ namespace Hackathon26Win07.Infrastructure.Content
         public float NearBurnSmokePct { get; set; }
         public ChillData Chill { get; set; }
         public FallingData Falling { get; set; }
+        public ResultData Result { get; set; }
     }
 
     [JsonObject(ItemRequired = Required.Always)]
@@ -258,5 +259,14 @@ namespace Hackathon26Win07.Infrastructure.Content
         public float DropSec { get; set; }
         [Description("落下演出の開始高さ（ユニット）")]
         public float DropElevation { get; set; }
+    }
+
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class ResultData
+    {
+        [Description("結果画面の立ち絵が喜ぶ得点の下限（点、境界を含む）")]
+        public int HappyScore { get; set; }
+        [Description("結果画面の立ち絵が悲しむ得点の上限（点、境界を含まない。happyScore 以下）")]
+        public int SadScore { get; set; }
     }
 }

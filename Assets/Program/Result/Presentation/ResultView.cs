@@ -50,6 +50,10 @@ namespace Hackathon26Win07.Result
         [SerializeField] RawImage[] dashes;
         [SerializeField] Shape[] shapes;
 
+        [Header("立ち絵")]
+        [SerializeField] Image potStanding;
+        [SerializeField] Image fireStanding;
+
         // 数え上げの途中の数字は、TMP の textPreprocessor で表示だけを差し替える。
         // text（Presenter・テストが読む値）は、数え上げの間も最終の値のまま変えない。
         sealed class Counter : ITextPreprocessor
@@ -139,6 +143,13 @@ namespace Hackathon26Win07.Result
                 counters[i] = new Counter { Text = texts[i], Group = group, Rect = rect, Rest = rect.anchoredPosition, Suffix = string.Empty };
                 texts[i].textPreprocessor = counters[i];
             }
+        }
+
+        // 共有画像を入れるだけ。generated には入れず、破棄しない（寿命は Root が持つ）。
+        internal void ShowStandings(Sprite pot, Sprite fire)
+        {
+            potStanding.sprite = pot;
+            fireStanding.sprite = fire;
         }
 
         internal void ShowLabels(string title, string current, string best, string successes, string failures,
