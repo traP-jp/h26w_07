@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using Cysharp.Threading.Tasks;
 using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
@@ -13,6 +14,7 @@ using Hackathon26Win07.Start;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -48,6 +50,20 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator StartGameResultStartGame()
         {
+            InputActionReference previousMove = null;
+            InputActionAsset previousAsset = null;
+            void CheckNavigation()
+            {
+                // 各シーンの表示待ちで Destroy が反映されてから、旧シーンの所有物を調べる。
+                if (previousMove is not null)
+                {
+                    Assert.That(previousMove == null, Is.True, "旧シーンの move 参照が残っています。");
+                    Assert.That(previousAsset == null, Is.True, "旧シーンの UI 入力の複製が残っています。");
+                }
+                previousMove = KnobUiNavigationTests.AssertNavigation();
+                previousAsset = previousMove.asset;
+            }
+
             // 注文到着音が未納品の間だけ、この警告を許す。他の音声の欠落は検出する。
             const string missingOrderSound = "音声素材が見つかりません（ID se/order_arrived）。";
             int missingCount = 0;
@@ -70,6 +86,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(await navigator.GoToStartAsync(default), Is.EqualTo(SceneTransitionResult.Success));
             });
             yield return WaitForTitle(root);
+            CheckNavigation();
 
             var query = root.Container.Resolve<IResultQuery>();
             var rules = root.Container.Resolve<IGameRulesProvider>().GetRules();
@@ -83,6 +100,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                     builder.RegisterBuildCallback(container => current.Observe(container, _subscriptions));
             }));
             yield return EnterGame(root, first, rules);
+            CheckNavigation();
 
             // 1 Tick ずつ本番 Driver で進める。終了後の Core は自力で止まるため、Tick 数だけでは
             // Driver の停止漏れを検出できない。Scope 破棄より前、Finished 配信時点の入力停止を調べる。
@@ -92,6 +110,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 "営業終了後に結果画面が開きません。");
             yield return null;
             var result = AssertScene<ResultLifetimeScope>("Result", root);
+            CheckNavigation();
             first.AssertClosed();
             Assert.That(result.Container.Resolve<IResultQuery>(), Is.SameAs(query));
             Assert.That(query.TryGetLatest(out var snapshot), Is.True);
@@ -100,8 +119,19 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             GameSceneSteps.ClickAtCenter(Object.FindFirstObjectByType<ResultView>().GetComponentInChildren<Button>());
             yield return WaitForTitle(root);
+            CheckNavigation();
+            var title = Object.FindFirstObjectByType<StartView>().GetComponentsInChildren<Button>();
+            var play = title.Single(b => b.name == "Play");
+            var settings = title.Single(b => b.name == "Settings");
+            var joystick = InputSystem.AddDevice<Joystick>();
+            _subscriptions.Add(Disposable.Create(() => InputSystem.RemoveDevice(joystick)));
+            InputSystem.EnableDevice(joystick);
+            foreach (float end in new[] { -1f, 1f })
+                yield return KnobUiNavigationTests.CheckStick(joystick, play, settings, end);
+
             current = second;
             yield return EnterGame(root, second, rules);
+            CheckNavigation();
             Assert.That(query.TryGetLatest(out _), Is.False, "前回の結果が新しい営業に残っています。");
             Assert.That(second.Driver, Is.Not.SameAs(first.Driver));
             Assert.That(second.Simulation, Is.Not.SameAs(first.Simulation));
@@ -109,9 +139,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             var game = second.Scope.Container;
             yield return CheckPauseAndResume(game);
             yield return GameSceneSteps.OpenPauseMenu(game);
+            var menu = game.Resolve<PauseMenuView>();
+            foreach (float end in new[] { -1f, 1f })
+                yield return KnobUiNavigationTests.CheckStick(joystick, menu.ResumeButton, menu.SettingsButton, end);
             var paused = second.Simulation.Current;
-            GameSceneSteps.ClickAtCenter(game.Resolve<PauseMenuView>().ExitButton);
+            GameSceneSteps.ClickAtCenter(menu.ExitButton);
             yield return WaitForTitle(root);
+            CheckNavigation();
 
             second.AssertClosed();
             Assert.That(query.TryGetLatest(out _), Is.False, "途中退出した営業の結果が登録されました。");
