@@ -76,6 +76,26 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
         }
 
+        // 出した描画フレームの保護だけでも通らないように、描画フレームを進めてから次の表示値を流す
+        [UnityTest]
+        public IEnumerator 反応が終わるまで描画フレームをまたいで失敗の台詞を残し_終わると消す()
+        {
+            _output.SetWorld(FailedWorld(60));
+            _output.Publish(new DishFailed(8, "rice", default, DishFailureReason.Burn));
+            AssertFailedLine("失敗の事象の直後");
+
+            yield return null;
+            _output.SetWorld(FailedWorld(59));
+            AssertFailedLine("次の描画フレームの反応中");
+            yield return null;
+            _output.SetWorld(FailedWorld(58));
+            AssertFailedLine("さらに次の描画フレームの反応中");
+
+            yield return null;
+            _output.SetWorld(NextOrderWorld());
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "反応が終わったら消す");
+        }
+
         [TestCase(DishFailureReason.ZeroScore)]
         [TestCase(DishFailureReason.TimeUp)]
         public void W16_04_0点の納品と時間切れでは失敗の台詞を出さない(DishFailureReason reason)
