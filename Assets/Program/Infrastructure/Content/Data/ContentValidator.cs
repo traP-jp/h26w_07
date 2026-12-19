@@ -28,7 +28,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                 var balance = ContentData.Parse<BalanceData>(file, bytes[file]);
                 var rules = RulesBuilder.Build(balance.Core, "normal");
                 RulesBuilder.ValidateThermometer(balance.Presentation.Thermometer, rules);
-                CheckPresentation(balance.Presentation);
+                CheckPresentation(balance.Presentation, balance.Core.Opening.Sec);
                 if (issues.Count != 0) return issues;
 
                 var dishes = balance.Core.Dishes;
@@ -111,7 +111,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             return issues;
         }
 
-        internal static void CheckPresentation(PresentationData data)
+        // openingSec は core.opening.sec。「Ready?」は開店前の中に収める。
+        internal static void CheckPresentation(PresentationData data, decimal openingSec)
         {
             var tiers = data.ReactionTiers;
             var chill = data.Chill;
@@ -131,6 +132,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             Check(falling.DropSec > 0 && falling.DropSec <= 10, "falling.dropSec");
             Check(falling.DropElevation > 0 && falling.DropElevation <= 100, "falling.dropElevation");
             Check(data.Bug.WarningOpacityPct > 0 && data.Bug.WarningOpacityPct <= 100, "bug.warningOpacityPct");
+            Check(data.StartSignal.ReadySec >= 0 && data.StartSignal.ReadySec <= openingSec, "startSignal.readySec");
+            Check(data.StartSignal.GoSec > 0 && data.StartSignal.GoSec <= 5, "startSignal.goSec");
         }
 
         internal static (Vector2F Anchor, Vector2F[] Points) CheckStage(GameRules rules, StageData stage)

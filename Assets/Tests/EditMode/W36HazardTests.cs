@@ -178,6 +178,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(impact.Events.OfType<IceHit>().Single().Tick, Is.EqualTo(inputs.Count), context);
 
             var replay = new GameSimulation(stage.Rules, stage.Shapes, stage.Layout, IceSeed);
+            W36StageFixture.OpenShop(replay);
             for (int i = 0; i < inputs.Count; i++)
             {
                 var expected = changes[i];

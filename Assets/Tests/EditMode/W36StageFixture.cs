@@ -41,6 +41,14 @@ namespace Hackathon26Win07.Tests.EditMode
             return rules;
         }
 
+        // 本番の値には開店前がある（W56、仕様書 12.3）。営業の Tick だけを数えるよう、先に開店させる。
+        internal static void OpenShop(GameSimulation game)
+        {
+            for (long left = game.Current.OpeningTicks; left > 0; left--) game.Step(default);
+            Assert.That(game.Current.OpeningTicks, Is.Zero);
+            Assert.That(game.Current.Statistics.PlayedTicks, Is.Zero);
+        }
+
         static StageLayout FindLayout(Scene scene)
         {
             var layouts = scene.GetRootGameObjects().SelectMany(o => o.GetComponentsInChildren<StageLayout>(true)).ToArray();
@@ -277,6 +285,7 @@ namespace Hackathon26Win07.Tests.EditMode
             this.seed = seed;
             this.recordStep = recordStep;
             game = new GameSimulation(stage.Rules, stage.Shapes, stage.Layout, seed);
+            W36StageFixture.OpenShop(game);
         }
 
         public static string Point(Vec2 p) => $"({p.X:R}, {p.Z:R})";

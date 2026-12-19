@@ -93,7 +93,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
         // ---- 文字（W47、#220 の2章） ----
 
-        [TestCase(HudPath, 14)]
+        [TestCase(HudPath, 16)]
         [TestCase(PauseMenuPath, 3)]
         public void W47_HUDと停止メニューに古い文字とふち影の部品が残っていない(string path, int expectedCount)
         {
@@ -115,6 +115,7 @@ namespace Hackathon26Win07.Tests.EditMode
         const string White = "FFFFFF";
         const string Pink = "F27D9A";
         const string Ink = "3A22A6";
+        const string Gold = "FFD056";
         const HorizontalAlignmentOptions Left = HorizontalAlignmentOptions.Left;
         const HorizontalAlignmentOptions Center = HorizontalAlignmentOptions.Center;
         const HorizontalAlignmentOptions Right = HorizontalAlignmentOptions.Right;
@@ -137,6 +138,9 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(HudPath, "PowerGauge/SetPower", Body, null, 53f, 0f, Ink, Center)]
         [TestCase(HudPath, "PowerGauge/WeakenedMark/EffectivePower", Body, null, 43f, 0f, Ink, Center)]
         [TestCase(HudPath, "PowerGauge/FlameStage", Body, null, 43f, 0f, Ink, Center)]
+        // 開始の合図（W56）。字の高さ（大きさの72%）が画面の約11%と約18%になる
+        [TestCase(HudPath, "StartSignal/Ready", HudNumber, "Outline Signal", 330f, 0f, Gold, Center)]
+        [TestCase(HudPath, "StartSignal/Go", HudNumber, "Outline Signal", 540f, 0f, Gold, Center)]
         [TestCase(PauseMenuPath, "Panel/Box/ResumeButton/Label", Heading, "Outline 80", 80f, 0f, White, Center)]
         [TestCase(PauseMenuPath, "Panel/Box/SettingsButton/Label", Heading, "Outline 80", 80f, 0f, White, Center)]
         [TestCase(PauseMenuPath, "Panel/Box/ExitButton/Label", Heading, "Outline 80", 80f, 0f, White, Center)]

@@ -86,6 +86,21 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(new[] { eight, ten, eleven, given }.Select(r => r.WarningOpacity), Is.All.EqualTo(0.65f));
         }
 
+        // 開始の合図の時間も足した項目。指定しない既存の呼び出しでは「Ready?」を出さず、「GO!」は 0.8 秒になる。
+        [Test, Category("W56"), Description("W56-09")]
+        public void StartSignalDefaultsToNoReadyAndShortGo()
+        {
+            var eight = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2);
+            var ten = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260);
+            var eleven = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260, 1.15f);
+            var given = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260, 1.15f,
+                startReadySeconds: 1.5f, startGoSeconds: 0.6f);
+
+            Assert.That(new[] { eight, ten, eleven, given }.Select(r => (r.StartReadySeconds, r.StartGoSeconds)),
+                Is.EqualTo(new[] { (0f, 0.8f), (0f, 0.8f), (0f, 0.8f), (1.5f, 0.6f) }));
+            Assert.That(given.BugWarningOpacity, Is.EqualTo(0.5f));
+        }
+
         [TestCase(12f, 6f)]
         [TestCase(24f, 7.5f)]
         public void StageUsesLogicalDimensionsIndependentlyOfProjectionCorners(float width, float depth)

@@ -41,23 +41,35 @@ namespace Hackathon26Win07.Game.Core
                 BeginOrder(0, null);
                 Current = Publish(GameStatus.Running, new GameStatistics(0, 0, 0, null, 0),
                     new PotState(spawns[SpawnIds.Pot], false, rules.AmbientTemperature),
-                    new FireState(spawns[SpawnIds.Fire], 0, 0));
+                    new FireState(spawns[SpawnIds.Fire], 0, 0), openingTicks: rules.OpeningTicks);
                 return;
             }
 
             Current = new WorldState(GameStatus.Running, new GameStatistics(0, 0, 0, null, 0), duration,
                 new PotState(spawns[SpawnIds.Pot], false, 0),
                 new FireState(spawns[SpawnIds.Fire], 0, 0),
-                default, default, Array.Empty<HazardState>());
+                default, default, Array.Empty<HazardState>(), rules.OpeningTicks);
         }
 
         public TransitionResult Step(InputFrame input)
         {
             if (Current.Status != GameStatus.Running)
                 return new TransitionResult(Current, Array.Empty<GameEvent>());
+            if (Current.OpeningTicks > 0) return AdvanceOpening();
 
             // 料理定義のない旧4引数のルールは、B10の既存配線・回帰試験専用。
             return recipe == null ? StepWithoutRecipes(input) : AdvanceBusiness(input);
+        }
+
+        // 開店前（仕様書 12.3）。入力は見ずに捨て、開店までの残りだけを減らす。通常 Tick に数えず、乱数も引かない。
+        TransitionResult AdvanceOpening()
+        {
+            long opening = Current.OpeningTicks - 1;
+            Current = new WorldState(Current.Status, Current.Statistics, Current.RemainingTicks,
+                Current.Pot, Current.Fire, Current.Order, Current.Customer, Current.Hazards, opening);
+            return new TransitionResult(Current, opening == 0
+                ? new GameEvent[] { new ShopOpened(Current.Statistics.PlayedTicks) }
+                : Array.Empty<GameEvent>());
         }
 
         TransitionResult AdvanceBusiness(InputFrame input)
@@ -198,10 +210,11 @@ namespace Hackathon26Win07.Game.Core
         }
 
         WorldState Publish(GameStatus status, GameStatistics stats, PotState pot, FireState fire,
-            bool heating = false)
+            bool heating = false, long openingTicks = 0)
         {
             if (recipe == null)
-                return new WorldState(status, stats, 0, pot, fire, default, default, PublishHazards(stats.PlayedTicks));
+                return new WorldState(status, stats, 0, pot, fire, default, default,
+                    PublishHazards(stats.PlayedTicks), openingTicks);
             var phase = recipe.Steps[step];
             var dish = order.Dish;
             var result = order.Result;
@@ -226,7 +239,7 @@ namespace Hackathon26Win07.Game.Core
                 : null;
             var guest = new CustomerState(customer, reaction, order.ReactionRemainingTicks, (float?)result?.Quality);
             return new WorldState(status, stats, rules.DurationTicks - stats.PlayedTicks, pot, fire,
-                item, guest, PublishHazards(stats.PlayedTicks));
+                item, guest, PublishHazards(stats.PlayedTicks), openingTicks);
         }
 
         TransitionResult StepWithoutRecipes(InputFrame input)
@@ -261,8 +274,11 @@ namespace Hackathon26Win07.Game.Core
                 };
                 if (status != Current.Status)
                 {
+                    // 開店前に再開したら、開店前を最初からやり直す（仕様書 12.3）。開店した後は 0 のまま。
+                    long opening = status == GameStatus.Running && Current.OpeningTicks > 0
+                        ? rules.OpeningTicks : Current.OpeningTicks;
                     Current = new WorldState(status, Current.Statistics, Current.RemainingTicks,
-                        Current.Pot, Current.Fire, Current.Order, Current.Customer, Current.Hazards);
+                        Current.Pot, Current.Fire, Current.Order, Current.Customer, Current.Hazards, opening);
                 }
             }
             return new TransitionResult(Current, Array.Empty<GameEvent>());

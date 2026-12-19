@@ -77,6 +77,9 @@
     "customer": {
       "reactionSec": 0.025
     },
+    "opening": {
+      "sec": 0
+    },
     "falling": {
       "iceFullDepth": false,
       "oilFullDepth": false
@@ -110,6 +113,10 @@
     },
     "bug": {
       "warningOpacityPct": 50
+    },
+    "startSignal": {
+      "readySec": 0,
+      "goSec": 0.8
     }
   }
 }

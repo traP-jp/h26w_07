@@ -36,6 +36,8 @@ namespace Hackathon26Win07.Game.Core
         // その種類の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右だけを抽選する（仕様書 10.2）。既定はどちらも false。
         public bool IceFullDepth { get; }
         public bool OilFullDepth { get; }
+        // 営業を始める前に待つ Tick 数（開店前、仕様書 12.3）。営業の長さには含めない。0 ならすぐに始める。
+        public long OpeningTicks { get; }
 
         public GameRules(long durationTicks, string randomEventPolicyId, float boardWidth, float boardDepth)
             : this(durationTicks, randomEventPolicyId, boardWidth, boardDepth, 0, 0, 0, 0, 0,
@@ -48,11 +50,13 @@ namespace Hackathon26Win07.Game.Core
             float heatingRange, IEnumerable<DishRule> dishes, IEnumerable<FlameStageRule> flameStages,
             long burnLimitTicks, float burnRecoveryRate, float overcookLimit, decimal bugPenalty,
             long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null, decimal overcookGrace = 1m,
-            CookingToleranceRule cookingTolerance = default, bool iceFullDepth = false, bool oilFullDepth = false)
+            CookingToleranceRule cookingTolerance = default, bool iceFullDepth = false, bool oilFullDepth = false,
+            long openingTicks = 0)
         {
             DurationTicks = durationTicks > 0 ? durationTicks : throw new ArgumentOutOfRangeException(nameof(durationTicks));
             if (!(boardWidth > 0f) || float.IsInfinity(boardWidth)) throw new ArgumentOutOfRangeException(nameof(boardWidth));
             if (!(boardDepth > 0f) || float.IsInfinity(boardDepth)) throw new ArgumentOutOfRangeException(nameof(boardDepth));
+            if (openingTicks < 0) throw new ArgumentOutOfRangeException(nameof(openingTicks));
             if (overcookGrace < 1m) throw new ArgumentOutOfRangeException(nameof(overcookGrace));
             RandomEventPolicyId = randomEventPolicyId ?? throw new ArgumentNullException(nameof(randomEventPolicyId));
             BoardWidth = boardWidth;
@@ -83,6 +87,7 @@ namespace Hackathon26Win07.Game.Core
             CookingTolerance = cookingTolerance;
             IceFullDepth = iceFullDepth;
             OilFullDepth = oilFullDepth;
+            OpeningTicks = openingTicks;
         }
     }
 
