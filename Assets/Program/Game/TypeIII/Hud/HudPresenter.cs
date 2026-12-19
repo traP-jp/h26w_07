@@ -48,6 +48,8 @@ namespace Hackathon26Win07.Game.TypeIII
         int? _failedFrame;
         // 客の反応が失敗（成功以外）の間は、完成の台詞を出さない（moppu599 の決定。残すのは納品に成功したときだけ）
         bool _failureReaction;
+        // 今の皿に虫が混入したか。反応が 0 Tick だと、公開状態に怒りの反応が残らないので事象から覚える
+        bool _bugMixed;
 
         public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech,
             ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions, PresentationCatalog catalog,
@@ -77,6 +79,11 @@ namespace Hackathon26Win07.Game.TypeIII
 
         void OnEvent(GameEvent gameEvent)
         {
+            // 表示していない間も、皿の切り替わりは覚える
+            var bugMixed = _bugMixed;
+            if (gameEvent is BugMixedIn) _bugMixed = true;
+            if (gameEvent is DeliverySucceeded or DishFailed) _bugMixed = false;
+
             if (!_view.isActiveAndEnabled) return;
             // 同じ Tick に納品・失敗してカードが消えていたら再生しない。
             if (gameEvent is StepAdvanced step && _handler.Hud.CurrentValue?.Card is MenuCardDisplay card &&
@@ -85,9 +92,12 @@ namespace Hackathon26Win07.Game.TypeIII
                 _view.PlayStepChange(step.StepIndex);
             }
 
-            // 反応が 0 Tick でも、完成とは独立して得点欄で納品を示す。
-            if (gameEvent is DeliverySucceeded delivery && delivery.Score > 0)
-                _view.PulseScore(delivery.Score);
+            // 反応が 0 Tick でも、完成とは独立して得点欄と顔で納品を示す。
+            if (gameEvent is DeliverySucceeded delivery && _handler.Hud.CurrentValue is HudDisplay hud)
+            {
+                _view.PlayDelivery(delivery.Score, IsGreat(delivery, hud, bugMixed), hud.RemainingTicks > 0);
+                ApplyFace(hud);
+            }
 
             // 同じ Tick に納品してカードが消えた後も、完成の台詞は残す。警告中は上書きしない。
             // 失敗の反応が出ている間は出さない（公開状態の配信の後に完成の事象が届く順でも同じ）
@@ -119,6 +129,22 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
+        // 段の境目は ReactionSlots が決める。客が怒る納品（虫の混入）は、品質が高くても大満足にしない
+        bool IsGreat(DeliverySucceeded delivery, HudDisplay hud, bool bugMixed)
+        {
+            if (bugMixed || (hud.ReactionId != null && hud.ReactionId != ReactionIds.Success)) return false;
+            return ReactionKinds.FromSlot(_reactions.SlotFor(ReactionIds.Success, delivery.Quality)) == ReactionKind.Great;
+        }
+
+        // 大満足の納品の間だけ、通常の顔を喜ぶ顔に替える。焦げ警告と失敗の顔は優先する（仕様書 11.1）
+        void ApplyFace(HudDisplay hud)
+        {
+            var great = _view.GreatDeliveryPlaying && hud.Face == PotFace.Normal;
+            var face = great ? PotFace.Completed : hud.Face;
+            _view.ShowFace(_images.GetSprite(FaceSlot(face)), hud.Face == PotFace.NearBurnWarning, face,
+                great || hud.ReactionId == ReactionIds.Success);
+        }
+
         public void Dispose()
         {
             _subscriptions.Dispose();
@@ -148,6 +174,8 @@ namespace Hackathon26Win07.Game.TypeIII
                 else if (BeatsClock(_lastSeconds, seconds)) _view.BeatClock();
                 _lastSeconds = seconds;
             }
+            // 営業が終わると結果画面へ移るので、料理の着地を待たせない
+            if (hud.RemainingTicks <= 0) _view.EndDeliveryWait();
             _view.ShowScore(hud.Score);
 
             ApplyThermometer(hud);
@@ -155,8 +183,7 @@ namespace Hackathon26Win07.Game.TypeIII
 
             var warning = hud.Face == PotFace.NearBurnWarning;
             _failureReaction = hud.ReactionId != null && hud.ReactionId != ReactionIds.Success;
-            _view.ShowFace(_images.GetSprite(FaceSlot(hud.Face)), warning, hud.Face,
-                hud.ReactionId == ReactionIds.Success);
+            ApplyFace(hud);
             // 反応が0 Tickでも、同じ描画フレームの次の注文通知で完成台詞を消さない。
             // 次の皿を受け取った場合と警告への切り替えは即時に反映する。
             bool keepCompletion = _completionFrame == Time.frameCount && hud.Card?.DishRemainingTicks == null;

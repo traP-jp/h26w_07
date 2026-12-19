@@ -10,18 +10,36 @@ namespace Hackathon26Win07.Game.TypeIII
     public sealed class EffectView
     {
         const float TransferDuration = 0.36f;
-        const float FlightDuration = 0.25f;
+        const float FlightDuration = DeliveryTiming.LandingSeconds;
         const float Duration = 0.45f;
         const float BurntDuration = 2f;
         const float ShakeDuration = 1f;
         const float DishDuration = 1.5f;
         const float SmokeScale = 1.5f;
         const float FadeDuration = 0.3f;
+        // 納品の星。箱の口の高さから出し、口が左を向いているので全体を左に傾ける（真上から左へ何度か）
+        const float StarHeight = 0.65f;
+        const float StarDistance = 2f;
+        const float StarScale = 0.7f;
+        static readonly float[] GreatStarAngles = { 20f, 50f, -10f, 80f, -40f };
+        static readonly float[] GoodStarAngles = { 20f, 55f, -15f };
         readonly BoardView board;
         readonly PresentationCatalog catalog;
         readonly ISpriteResolver sprites;
         readonly StageProjection projection;
         readonly List<Playing> active = new List<Playing>();
+        // 納品の星。次の皿で料理の絵を打ち切っても最後まで流すので、active とは分けて持つ
+        readonly List<Burst> bursts = new List<Burst>();
+
+        sealed class Burst
+        {
+            public EntityView Entity;
+            public SpriteRenderer[] Stars;
+            public float[] Angles;
+            public float Stagger;
+            public float Scale;
+            public float Elapsed;
+        }
 
         // 受け渡しは同時に1皿。納品は発生地点から、受け取りは移動中の鍋へ向かう。
         sealed class Transfer
@@ -178,6 +196,77 @@ namespace Hackathon26Win07.Game.TypeIII
                     effect.Entity.transform.localScale = Vector3.one * (1f + 0.3f * Mathf.Sin(Mathf.PI * progress));
                 }
             }
+            for (int i = bursts.Count - 1; i >= 0; --i)
+            {
+                var burst = bursts[i];
+                burst.Elapsed += seconds;
+                if (burst.Entity == null ||
+                    burst.Elapsed >= DeliveryTiming.StarSeconds + burst.Stagger * (burst.Stars.Length - 1)) ReleaseStars(i);
+                else AnimateStars(burst);
+            }
+        }
+
+        // 納品口から星をはじけさせる。elapsed は着地を過ぎた分の秒数。星を出さない段では何も作らない
+        public void PlayStars(Vec2 port, ReactionKind? reaction, float elapsed = 0f)
+        {
+            int count = DeliveryTiming.StarCount(reaction);
+            if (count == 0) return;
+            var sprite = sprites.GetSprite(GameSlotIds.Star);
+            if (sprite == null) return;
+
+            bool great = reaction == ReactionKind.Great;
+            var entity = board.CreateEntity("Effect.DeliveryStars");
+            entity.SlotId = GameSlotIds.Star;
+            board.Place(entity, projection.ToWorld(new Vector2(port.X, port.Z)) + Vector2.up * StarHeight);
+            int order = SortingLayers.OrderFor(SortingLayers.Effect, port.Z, 0f, 0) + 100;
+            var stars = new SpriteRenderer[count];
+            for (int i = 0; i < count; i++)
+            {
+                var star = new GameObject("DeliveryStar").AddComponent<SpriteRenderer>();
+                star.transform.SetParent(entity.transform, false);
+                star.sprite = sprite;
+                if (entity.SpriteMaterial != null) star.sharedMaterial = entity.SpriteMaterial;
+                star.sortingLayerName = SortingLayers.Effect;
+                star.sortingOrder = order + i;
+                stars[i] = star;
+            }
+            var burst = new Burst
+            {
+                Entity = entity, Stars = stars, Angles = great ? GreatStarAngles : GoodStarAngles,
+                Stagger = great ? DeliveryTiming.StarStagger : 0f,
+                Scale = StarScale * (catalog.Slots.TryGetValue(GameSlotIds.Star, out var slot) ? slot.Scale : 1f),
+                Elapsed = elapsed
+            };
+            AnimateStars(burst);
+            bursts.Add(burst);
+        }
+
+        // 外へ飛びながら開いて閉じる。点滅に見えないよう、透明度は変えない
+        static void AnimateStars(Burst burst)
+        {
+            for (int i = 0; i < burst.Stars.Length; i++)
+            {
+                var star = burst.Stars[i];
+                float u = (burst.Elapsed - i * burst.Stagger) / DeliveryTiming.StarSeconds;
+                star.enabled = u >= 0f && u < 1f;
+                if (!star.enabled) continue;
+                float angle = burst.Angles[i] * Mathf.Deg2Rad;
+                var direction = new Vector3(-Mathf.Sin(angle), Mathf.Cos(angle), 0f);
+                float size = u < 0.45f ? HudEasing.OutBack(u / 0.45f, HudEasing.StandardBack)
+                    : 1f - HudEasing.InQuad((u - 0.45f) / 0.55f);
+                star.transform.localPosition = direction * (StarDistance * HudEasing.OutCubic(u));
+                star.transform.localScale = Vector3.one * (size * burst.Scale);
+                star.transform.localRotation = Quaternion.Euler(0f, 0f, (i % 2 == 0 ? 36f : -36f) * u);
+            }
+        }
+
+        void ReleaseStars(int index)
+        {
+            var entity = bursts[index].Entity;
+            bursts.RemoveAt(index);
+            if (entity == null) return;
+            entity.gameObject.SetActive(false);
+            board.Release(entity);
         }
 
         void AnimateTransfer(Playing playing, Vec2? pot)
@@ -207,8 +296,21 @@ namespace Hackathon26Win07.Game.TypeIII
             float impact = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0.19f, TransferDuration, playing.Elapsed));
             float box = flight.Pickup ? launch : -impact;
             PoseBox(flight, box);
-            if (flight.Pickup)
-                board.SetTransferPose("pot", -0.16f * impact, -0.13f * impact, disappear);
+            if (flight.Pickup) board.SetTransferPose("pot", -0.16f * impact, -0.13f * impact, disappear);
+            else PosePot(DeliveryPot(playing.Elapsed));
+        }
+
+        // 納品の予兆。鍋が一度沈んでから（負）、料理を放して跳ねる（正）
+        static float DeliveryPot(float elapsed)
+        {
+            const float sink = DeliveryTiming.AnticipationSeconds;
+            if (elapsed < sink) return -Mathf.Sin(Mathf.PI * elapsed / sink);
+            return elapsed < 0.19f ? Mathf.Sin(Mathf.PI * (elapsed - sink) / (0.19f - sink)) : 0f;
+        }
+
+        void PosePot(float amount)
+        {
+            board.SetTransferPose("pot", amount * (amount < 0f ? 0.16f : 0.26f), amount * 0.13f);
         }
 
         // 納品した料理を、箱から出して右のベルトで奥へ運ぶ。箱は元の姿勢に戻し、料理は箱の位置から現れる
@@ -219,6 +321,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 playing.BeltStarted = true;
                 PoseBox(flight, 0f);
+                PosePot(0f);
                 playing.Blur = new BeltBlur(board, projection);
                 playing.Blur.Begin(playing.SlotId, playing.Visual, playing.Content, flight.Order);
             }
@@ -301,6 +404,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public void Clear()
         {
             for (int i = active.Count - 1; i >= 0; --i) Release(i);
+            for (int i = bursts.Count - 1; i >= 0; --i) ReleaseStars(i);
         }
 
         void Release(int index)
@@ -309,7 +413,7 @@ namespace Hackathon26Win07.Game.TypeIII
             if (flight != null && board != null)
             {
                 PoseBox(flight, 0f);
-                if (flight.Pickup) board.SetTransferPose("pot", 0f, 0f);
+                PosePot(0f);
             }
             if (active[index].Burnt && board != null) board.SetShake(Vector2.zero);
             active[index].Blur?.End();

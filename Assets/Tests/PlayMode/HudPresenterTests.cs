@@ -69,13 +69,23 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(label.localScale, Is.EqualTo(Vector3.one));
         }
 
-        [Test]
+        [Test, Category("W65"), Description("W65-08")]
         public void 納品ごとに前の合計から数え上げて再通知で戻らない()
         {
+            var size = _hud.ScoreText.transform.localScale;
             _handler.HudValue.Value = Display(score: 300);
             _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
             Assert.That(_hud.ScoreText.text, Is.EqualTo("200"));
-            _hud.Advance(0.078f);
+            Assert.That(_hud.ScoreText.transform.localScale, Is.EqualTo(size), "着地までは跳ねない");
+            // 着地の前の再通知で、新しい得点を先に見せない
+            _hud.Advance(0.1f);
+            _handler.HudValue.Value = Display(score: 300, remainingTicks: 124);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("200"));
+            _hud.Advance(0.14f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("200"), "着地の直前");
+            Assert.That(_hud.ScoreText.transform.localScale, Is.EqualTo(size));
+            _hud.Advance(0.01f + 0.078f);
+            Assert.That(_hud.ScoreText.transform.localScale, Is.Not.EqualTo(size), "着地の後に跳ねる");
             _handler.HudValue.Value = Display(score: 300, remainingTicks: 123);
             Assert.That(_hud.ScoreText.text, Is.EqualTo("275"));
             _hud.Advance(0.078f);
@@ -85,8 +95,165 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.HudValue.Value = Display(score: 320);
             _handler.Events.OnNext(new DeliverySucceeded(20, 20, 1f));
             Assert.That(_hud.ScoreText.text, Is.EqualTo("300"));
-            _hud.Advance(0.26f);
+            _hud.Advance(0.24f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("300"));
+            _hud.Advance(0.28f);
             Assert.That(_hud.ScoreText.text, Is.EqualTo("320"));
+            Assert.That(_hud.ScoreText.transform.localScale, Is.EqualTo(size));
+        }
+
+        [Test, Category("W65"), Description("W65-09")]
+        public void W65_09_着地を待つ間に次の納品が入り反応が無くても最後の得点が正しい()
+        {
+            var size = _hud.ScoreText.transform.localScale;
+            var next = Card(0, null, new[] { Row("fry", HeatLevel.High, 0f, true) });
+            _handler.HudValue.Value = Display(score: 100, card: next);
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("0"));
+            _hud.Advance(0.1f);
+            _handler.HudValue.Value = Display(score: 250, card: next);
+            _handler.Events.OnNext(new DeliverySucceeded(14, 150, 1f));
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("100"), "1回目の合計から待ち直す");
+            Assert.That(_hud.Card.activeSelf, Is.True, "次の注文は待たせない");
+            _hud.Advance(1f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("250"));
+            Assert.That(_hud.ScoreText.transform.localScale, Is.EqualTo(size));
+        }
+
+        [Test, Category("W65"), Description("W65-10")]
+        public void W65_10_納品すると得点の後に吹き出しが出て最後にカードが短く退場し次の注文を妨げない()
+        {
+            var card = (RectTransform)_hud.Card.transform;
+            var center = card.anchoredPosition + card.rect.center;
+            var order = Card(0, null, new[] { Row("fry", HeatLevel.High, 0f, true) });
+            void Deliver(int score)
+            {
+                _handler.HudValue.Value = Display(score: score - 100, card: order);
+                _handler.HudValue.Value = Display(score: score, face: PotFace.Completed,
+                    reactionId: ReactionIds.Success, reactionQuality: 0.8f);
+                _handler.Events.OnNext(new DeliverySucceeded(8, 100, 0.8f));
+            }
+
+            Deliver(100);
+            var outgoing = (RectTransform)_hud.transform.Find("OutgoingFrame");
+            var incoming = (RectTransform)_hud.transform.Find("IncomingFrame");
+            var balloon = _hud.Reaction.transform;
+            void AssertFrameWaits(string when)
+            {
+                Assert.That(outgoing.gameObject.activeSelf, Is.True, when);
+                Assert.That(outgoing.localScale, Is.EqualTo(Vector3.one), when);
+                Assert.That(Vector2.Distance(outgoing.anchoredPosition, center), Is.LessThan(0.01f), when);
+                Assert.That(incoming.GetComponent<Image>().color.a, Is.Zero, when);
+            }
+            Assert.That(_hud.Card.activeSelf, Is.False, "注文の中身は納品と同時に隠す");
+            Assert.That(balloon.localScale.x, Is.LessThan(0.01f));
+            AssertFrameWaits("納品の直後");
+
+            _hud.Advance(DeliveryTiming.LandingSeconds + 0.05f);
+            Assert.That(_hud.ScoreText.transform.localScale.x, Is.Not.EqualTo(1f), "得点が先に動く");
+            Assert.That(balloon.localScale.x, Is.LessThan(0.01f), "吹き出しは得点の後");
+            AssertFrameWaits("得点が動いている間");
+
+            _hud.Advance(0.2f); // 0.5 秒
+            Assert.That(balloon.localScale.x, Is.GreaterThan(0.1f));
+            AssertFrameWaits("吹き出しが広がっている間");
+
+            _hud.Advance(0.4f); // 0.9 秒
+            Assert.That(outgoing.gameObject.activeSelf, Is.True);
+            Assert.That(outgoing.localScale.x, Is.LessThan(1f), "最後にカードが退場する");
+            _hud.Advance(0.2f); // 1.1 秒
+            Assert.That(outgoing.gameObject.activeSelf, Is.False, "約 0.3 秒で退場を終える");
+
+            // 退場の途中で次の注文が公開されたら、すぐに入れ替える
+            _handler.HudValue.Value = Display(score: 100);
+            Deliver(200);
+            _hud.Advance(0.8f);
+            Assert.That(outgoing.gameObject.activeSelf, Is.True);
+            _handler.HudValue.Value = Display(score: 200, card: order);
+            Assert.That(_hud.Card.activeSelf, Is.True);
+            Assert.That(outgoing.gameObject.activeSelf, Is.False);
+            Assert.That(incoming.gameObject.activeSelf, Is.False);
+        }
+
+        [Test, Category("W65"), Description("W65-11")]
+        public void W65_11_大満足の納品は反応が0Tickでも喜ぶ顔になり警告を優先して時間で戻る()
+        {
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
+            _handler.HudValue.Value = Display(remainingTicks: 100);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
+            _hud.Advance(0.3f);
+            _handler.HudValue.Value = Display(remainingTicks: 99, face: PotFace.NearBurnWarning);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotPanic);
+            Assert.That(_hud.WarningMark.activeSelf, Is.True);
+            _handler.HudValue.Value = Display(remainingTicks: 98);
+            _hud.Advance(0.5f);
+            _handler.HudValue.Value = Display(remainingTicks: 97);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+
+            foreach (var quality in new[] { 0.8f, 0.5f })
+            {
+                _handler.Events.OnNext(new DeliverySucceeded(8, 100, quality));
+                AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            }
+
+            // 虫が混ざった皿は客が怒るので、品質が高くても喜ばない。次の皿には持ち越さない
+            _handler.Events.OnNext(new BugMixedIn(10, 1, default));
+            _handler.Events.OnNext(new DeliverySucceeded(10, 100, 1f));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            _handler.Events.OnNext(new DeliverySucceeded(12, 100, 1f));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
+        }
+
+        [Test, Category("W65"), Description("W65-13")]
+        public void W65_13_着地を待つ得点は停止中に進まず作り直すと最後の得点で確定する()
+        {
+            var size = _hud.ScoreText.transform.localScale;
+            _handler.HudValue.Value = Display(score: 300);
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            _hud.Advance(0.1f);
+            _handler.MenuOpenValue.Value = true;
+            _hud.Advance(1f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("200"), "停止中は進まない");
+            _handler.MenuOpenValue.Value = false;
+            _hud.Advance(0.1f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("200"), "再開は続きから");
+            _hud.Advance(1f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("300"));
+
+            _handler.HudValue.Value = Display(score: 400);
+            _handler.Events.OnNext(new DeliverySucceeded(20, 100, 1f));
+            _hud.Advance(0.1f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("300"));
+            _hudPresenter.Dispose();
+            _hudPresenter = CreateHudPresenter();
+            _hudPresenter.Initialize();
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("400"));
+            Assert.That(_hud.ScoreText.transform.localScale, Is.EqualTo(size));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+        }
+
+        [Test, Category("W65"), Description("W65-15")]
+        public void W65_15_営業の最後の納品は待たずに数え上げて正しい得点で終わる()
+        {
+            // 最後の Tick の納品。結果画面へ移るので着地を待たない
+            _handler.HudValue.Value = Display(remainingTicks: 0, score: 100);
+            _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("0"));
+            _hud.Advance(0.156f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("100"));
+            _hud.Advance(1f);
+
+            // 着地を待つ間に営業が終わったら、その場で数え上げを始める
+            _handler.HudValue.Value = Display(remainingTicks: 5, score: 200);
+            _handler.Events.OnNext(new DeliverySucceeded(20, 100, 1f));
+            _hud.Advance(0.1f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("100"));
+            _handler.HudValue.Value = Display(remainingTicks: 0, score: 200);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("100"));
+            _hud.Advance(0.156f);
+            Assert.That(_hud.ScoreText.text, Is.EqualTo("200"));
         }
 
         // 4種とも、吹き出しは左端を起点に右へ広がる（仕様書 12.1）。出方（行き過ぎ・沈み・揺れ）は種類ごとに違う。
@@ -322,6 +489,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             for (int i = 0; i < 2; i++)
             {
                 _handler.Events.OnNext(new DeliverySucceeded(8 + i, points, 1f));
+                Assert.That(rect.localScale, Is.EqualTo(Vector3.one), "着地までは元の大きさ");
+                _hud.Advance(DeliveryTiming.LandingSeconds);
                 Assert.That(rect.localScale.x, Is.GreaterThan(1f));
                 Assert.That(Vector3.Distance(Right(), origin), Is.LessThan(0.001f));
                 _hud.Advance(0.1f);
@@ -341,6 +510,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.Events.OnNext(new DishCompleted(8, "rice", default));
             Assert.That(score.localScale, Is.EqualTo(original));
             _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            Assert.That(score.localScale, Is.EqualTo(original), "着地までは跳ねない");
+            _hud.Advance(DeliveryTiming.LandingSeconds);
             _handler.HudValue.Value = Display(remainingTicks: 10, reactionId: reaction);
             Assert.That(score.localScale.x, Is.GreaterThan(original.x));
             Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
@@ -357,6 +528,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             // 拡大の直後にメニューを開く。止まっている間は何フレーム待っても縮まない
             _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
+            _hud.Advance(DeliveryTiming.LandingSeconds);
             var enlarged = score.localScale;
             Assert.That(enlarged.x, Is.GreaterThan(original.x));
             _handler.MenuOpenValue.Value = true;
@@ -376,9 +548,11 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             // 拡大の途中で次の納品が来ても、途中の大きさを元の大きさとして覚えない
             _handler.Events.OnNext(new DeliverySucceeded(8, 100, 1f));
-            yield return null;
-            if (Time.deltaTime < 0.2f) Assert.That(score.localScale.x, Is.GreaterThan(original.x), "拡大の途中");
+            _hud.Advance(DeliveryTiming.LandingSeconds);
+            Assert.That(score.localScale.x, Is.GreaterThan(original.x), "拡大の途中");
             _handler.Events.OnNext(new DeliverySucceeded(9, 100, 1f));
+            Assert.That(score.localScale, Is.EqualTo(original), "次の着地を待つ間は元の大きさ");
+            _hud.Advance(DeliveryTiming.LandingSeconds);
             Assert.That(score.localScale.x, Is.GreaterThan(original.x));
             elapsed = 0f;
             while (elapsed < 0.36f)
@@ -508,6 +682,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.Card.activeSelf, Is.True);
             Assert.That(_hud.DishRemainingText.gameObject.activeSelf, Is.False);
             Assert.That(_hud.Reaction.activeSelf, Is.False);
+            _hud.Advance(DeliveryTiming.LandingSeconds);
             Assert.That(_hud.ScoreText.transform.localScale.x, Is.GreaterThan(1f));
             yield return null;
             Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True);
@@ -1417,7 +1592,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 背景の自身の倍率だけでなく、親（客欄・Canvas）をたどった向きも左右反転していない
             Assert.That(balloon.Find("Balloon").lossyScale.x, Is.Positive);
             Assert.That(_hud.ReactionQualityText.transform.localScale.x, Is.Positive);
-            _hud.Advance(0.2f); // 開始から0.30秒。新旧の枠が両方動いている。
+            _hud.Advance(0.1f); // 開始から0.20秒。新旧の枠が両方動いている。
             var frame = _hud.transform.Find("OutgoingFrame").GetComponent<Image>();
             var incoming = _hud.transform.Find("IncomingFrame").GetComponent<Image>();
             Assert.That(incoming.isActiveAndEnabled && frame.isActiveAndEnabled, Is.True);
@@ -1441,10 +1616,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(frame.rectTransform.anchoredPosition, Is.EqualTo(exit));
             Assert.That(incoming.rectTransform.anchoredPosition, Is.EqualTo(entry));
             _handler.MenuOpenValue.Value = false;
-            _hud.Advance(0.43f); // 0.73秒で旧枠だけ退場
+            _hud.Advance(0.12f); // 0.32秒で旧枠だけ退場
             Assert.That(frame.gameObject.activeSelf, Is.False);
             Assert.That(incoming.transform.localScale.x, Is.GreaterThan(1f));
-            _hud.Advance(0.24f); // 0.97秒で新枠が定位置に戻る
+            _hud.Advance(0.1f); // 0.42秒で新枠が定位置に戻る
             Assert.That(Vector2.Distance(incoming.rectTransform.anchoredPosition, center), Is.LessThan(0.01f));
             Assert.That(incoming.transform.localScale, Is.EqualTo(Vector3.one));
             _handler.HudValue.Value = Display(card: next);

@@ -486,7 +486,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Is.EqualTo(SortingLayers.OrderFor(SortingLayers.Effect, 4f, slot.Elevation, slot.Order)));
         }
 
-        [Test]
+        [Test, Category("W65"), Description("W65-04")]
         public void 同時完成と納品は料理を二重に描かず指定口に運び音を順番に鳴らす()
         {
             const string id = "hamburg_steak";
@@ -498,16 +498,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(food.SlotId, Is.EqualTo(GameSlotIds.DishDone(id)));
             Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(5, 3))),
                 Is.LessThan(0.001f));
-            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted }), "納品音は着地まで鳴らさない");
             var origin = food.transform.position;
-            view.Advance(0.05f, new Vec2(10, 5));
+            // 納品の後に空の鍋が動いても、料理は納品した地点から飛ぶ
+            source.SetBoard(new BoardDisplay(new BoardItem(new Vec2(10, 5), GameSlotIds.Pot), null,
+                new BoardItem(new Vec2(4, 3), GameSlotIds.Fire(1)), false, null,
+                new[] { new PortDisplay(new Vec2(0, 1), true) }, Array.Empty<HazardDisplay>()));
+            presenter.Advance(0.05f);
             Assert.That(food.transform.position, Is.EqualTo(origin));
             Assert.That(food.transform.localScale.x, Is.GreaterThan(1f));
-            view.Advance(0.20f, new Vec2(10, 5));
+            presenter.Advance(0.20f);
             Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(0, 1))),
                 Is.LessThan(0.001f));
-            view.Advance(0.12f);
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
+            presenter.Advance(0.12f);
             Assert.That(Active, Is.Empty);
+            Assert.That(services.Sounds.Count, Is.EqualTo(2));
         }
 
         [Test]
@@ -518,6 +524,218 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishDone("fried_rice")));
             Publish(new DishPickedUp(5, "hamburg_steak", 0));
             Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishIngredients("hamburg_steak")));
+        }
+
+        void Deliver(ReactionKind? reaction, int port = 0) => source.Requests.OnNext(new EffectRequest(
+            EffectKind.DeliverySucceeded, 4, null, null, AudioIds.DeliverySucceeded, "hamburg_steak", port, reaction: reaction));
+
+        // 星の入れ物（納品口の上に置く）と、今見えている星
+        EntityView[] StarRoots() => Active.Where(entity => entity.name == "Effect.DeliveryStars").ToArray();
+
+        SpriteRenderer[] Stars() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Where(r => r.name == "DeliveryStar" && r.enabled).ToArray();
+
+        static readonly string[] DeliverySound = { AudioIds.DeliverySucceeded };
+
+        [Test, Category("W65"), Description("W65-01")]
+        public void W65_01_納品成功の音は着地で一度だけ鳴る()
+        {
+            Deliver(ReactionKind.Great);
+            Assert.That(services.Sounds, Is.Empty, "要求と同時には鳴らさない");
+            presenter.Advance(0.24f);
+            Assert.That(services.Sounds, Is.Empty, "着地の直前");
+            presenter.Advance(0.02f);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+            for (int i = 0; i < 3; i++) presenter.Advance(1f);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound), "着地の後に鳴らし直さない");
+        }
+
+        [Test, Category("W65"), Description("W65-02")]
+        public void W65_02_待っている納品音は一時停止で止まり再開で一度だけ鳴る()
+        {
+            Deliver(ReactionKind.Great);
+            presenter.Advance(0.1f);
+            source.State.Value = GameStatus.Paused;
+            for (int i = 0; i < 3; i++) presenter.Advance(1f);
+            Assert.That(services.Sounds, Is.Empty);
+            Assert.That(StarRoots(), Is.Empty);
+
+            source.State.Value = GameStatus.Running;
+            Assert.That(services.Sounds, Is.Empty, "再開した瞬間には鳴らさない");
+            presenter.Advance(0.1f);
+            Assert.That(services.Sounds, Is.Empty, "停止の前と合わせて 0.2 秒");
+            presenter.Advance(0.06f);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound), "停止の前の続きから進む");
+            Assert.That(StarRoots(), Has.Length.EqualTo(1));
+
+            // 星が出ている途中の停止でも、星は止まったまま残る
+            presenter.Advance(0.1f);
+            var positions = Stars().Select(star => star.transform.position).ToArray();
+            Assert.That(positions, Is.Not.Empty);
+            source.State.Value = GameStatus.Paused;
+            presenter.Advance(1f);
+            Assert.That(Stars().Select(star => star.transform.position), Is.EqualTo(positions));
+        }
+
+        [Test, Category("W65"), Description("W65-03")]
+        public void W65_03_着地の前に退出すると納品音も星も出ず入り直しても出ない()
+        {
+            Deliver(ReactionKind.Great);
+            presenter.Advance(0.1f);
+            presenter.Dispose();
+            presenter.Advance(1f);
+            Assert.That(services.Sounds, Is.Empty);
+            Assert.That(Active, Is.Empty);
+
+            presenter = new EffectPresenter(source, source, source, view, services);
+            presenter.Initialize();
+            presenter.Advance(1f);
+            Assert.That(services.Sounds, Is.Empty, "前の画面の音を持ち越さない");
+            Assert.That(Active, Is.Empty);
+
+            // 星が出ている途中の退出でも、星を残さない
+            Deliver(ReactionKind.Great);
+            presenter.Advance(0.3f);
+            Assert.That(StarRoots(), Has.Length.EqualTo(1));
+            presenter.Dispose();
+            Assert.That(Active, Is.Empty);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+        }
+
+        [Test, Category("W65"), Description("W65-05")]
+        public void W65_05_星は着地の時刻に指定の納品口から外へ飛び終わると消える()
+        {
+            BoardDisplay WithPorts(params PortDisplay[] ports) => new BoardDisplay(
+                new BoardItem(new Vec2(5, 3), GameSlotIds.Pot), null, new BoardItem(new Vec2(4, 3), GameSlotIds.Fire(1)),
+                false, null, ports, Array.Empty<HazardDisplay>());
+            source.SetBoard(WithPorts(new PortDisplay(new Vec2(0, 1), true), new PortDisplay(new Vec2(12, 3), true)));
+            Deliver(ReactionKind.Great, port: 1);
+            // 着地の前に公開状態の口が替わっても、納品した口から出す
+            source.SetBoard(WithPorts(new PortDisplay(new Vec2(0, 1), true), new PortDisplay(new Vec2(3, 5), true)));
+            presenter.Advance(0.24f);
+            Assert.That(StarRoots(), Is.Empty, "着地より先に出さない");
+
+            presenter.Advance(0.02f);
+            var root = StarRoots().Single();
+            Assert.That(root.SlotId, Is.EqualTo(GameSlotIds.Star));
+            var port = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(12, 3));
+            Assert.That(Vector2.Distance(root.transform.position, port + Vector2.up * 0.65f), Is.LessThan(0.001f));
+            var first = Stars().Single();
+            Assert.That(first.sprite, Is.SameAs(services.Sprite));
+            Assert.That(first.sortingLayerName, Is.EqualTo(SortingLayers.Effect));
+            float near = first.transform.localPosition.magnitude;
+            presenter.Advance(0.15f);
+            Assert.That(first.transform.localPosition.magnitude, Is.GreaterThan(near + 0.5f), "口から離れていく");
+
+            presenter.Advance(0.16f + 0.36f);
+            Assert.That(StarRoots(), Is.Empty);
+            Assert.That(Stars(), Is.Empty);
+        }
+
+        [TestCase(ReactionKind.Great, 1, 5)]
+        [TestCase(ReactionKind.Good, 3, 3)]
+        [TestCase(ReactionKind.Meh, 0, 0)]
+        [TestCase(ReactionKind.Angry, 0, 0)]
+        [Category("W65"), Description("W65-06")]
+        public void W65_06_星の数は段で変わり大満足だけ少しずつずれて出る(ReactionKind reaction, int early, int all)
+        {
+            Deliver(reaction);
+            presenter.Advance(DeliveryTiming.LandingSeconds);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound), "音は段で変えない");
+            presenter.Advance(0.02f);
+            Assert.That(Stars(), Has.Length.EqualTo(early));
+            presenter.Advance(0.15f);
+            Assert.That(Stars(), Has.Length.EqualTo(all));
+            presenter.Advance(1f);
+            Assert.That(Stars(), Is.Empty);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+        }
+
+        [TestCase(EffectKind.DishPickedUp)]
+        [TestCase(EffectKind.DishFailed)]
+        [Category("W65"), Description("W65-06b")]
+        public void W65_06b_次の皿の受け取りと失敗で料理は打ち切っても納品音と星は残る(EffectKind next)
+        {
+            const string id = "hamburg_steak";
+            Deliver(ReactionKind.Good);
+            presenter.Advance(0.1f);
+            source.Requests.OnNext(next == EffectKind.DishPickedUp
+                ? new EffectRequest(next, 5, null, null, null, id, 0)
+                : new EffectRequest(next, 5, null, Point, null, id, failureReason: DishFailureReason.TimeUp));
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.DishDone(id)), Is.False, "納品の料理は打ち切る");
+            Assert.That(services.Sounds, Is.Empty, "打ち切りで早めない");
+            presenter.Advance(0.15f);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+            presenter.Advance(0.02f);
+            Assert.That(Stars(), Has.Length.EqualTo(3));
+
+            // 星が出ている途中に打ち切りが来ても、星は最後まで流す
+            source.Requests.OnNext(new EffectRequest(EffectKind.DishPickedUp, 6, null, null, null, id, 0));
+            Assert.That(Stars(), Has.Length.EqualTo(3));
+            presenter.Advance(1f);
+            Assert.That(Stars(), Is.Empty);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+        }
+
+        [Test, Category("W65"), Description("W65-12")]
+        public void W65_12_納品の始めに鍋が沈んで跳ね打ち切りで元に戻る()
+        {
+            var shape = HitShape.Circle(0.5f);
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services,
+                new HitShapeSet(shape, shape, shape, shape, shape, shape));
+            scene.Initialize();
+            Assert.That(scene.TryGetView("pot", out var pot), Is.True);
+            var art = pot.transform.Find(EntityView.VisualName);
+            var foot = pot.transform.position;
+            var scale = art.localScale;
+
+            Deliver(ReactionKind.Good);
+            presenter.Advance(0.03f);
+            Assert.That(art.localPosition.y, Is.Negative, "0.06 秒まで沈む");
+            presenter.Advance(0.09f);
+            Assert.That(art.localPosition.y, Is.Positive, "その後に跳ねる");
+            Assert.That(pot.transform.position, Is.EqualTo(foot), "足元は動かさない");
+            presenter.Advance(0.08f);
+            Assert.That(art.localPosition, Is.EqualTo(Vector3.zero));
+            Assert.That(art.localScale, Is.EqualTo(scale));
+
+            Deliver(ReactionKind.Good);
+            presenter.Advance(0.12f);
+            Assert.That(art.localPosition.y, Is.Positive);
+            presenter.Stop();
+            Assert.That(art.localPosition, Is.EqualTo(Vector3.zero));
+            Assert.That(art.localScale, Is.EqualTo(scale));
+        }
+
+        [Test, Category("W65"), Description("W65-14")]
+        public void W65_14_営業終了では着地を待たずに納品音を一度だけ鳴らす()
+        {
+            // 最後の Tick は、Finished が届いた後に事象が届く。結果画面へ移る前に鳴らし切る
+            source.State.Value = GameStatus.Finished;
+            Publish(new DishCompleted(4, dish, Point));
+            Deliver(ReactionKind.Great);
+            var both = new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded };
+            Assert.That(services.Sounds, Is.EqualTo(both));
+            presenter.Advance(DeliveryTiming.LandingSeconds);
+            Assert.That(services.Sounds, Is.EqualTo(both), "着地でもう一度鳴らさない");
+            Assert.That(StarRoots(), Has.Length.EqualTo(1), "星は予定の時刻に出す");
+            presenter.Advance(1f);
+            presenter.Dispose();
+            Assert.That(services.Sounds, Is.EqualTo(both));
+
+            // 着地を待つ間に営業が終わったときも、その場で鳴らす
+            services.Sounds.Clear();
+            source.State.Value = GameStatus.Running;
+            presenter = new EffectPresenter(source, source, source, view, services);
+            presenter.Initialize();
+            Deliver(ReactionKind.Great);
+            presenter.Advance(0.1f);
+            Assert.That(services.Sounds, Is.Empty);
+            source.State.Value = GameStatus.Finished;
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+            presenter.Advance(1f);
+            presenter.Dispose();
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
         }
 
         SpriteRenderer[] Smoke() => board.GetComponentsInChildren<SpriteRenderer>()
@@ -763,13 +981,17 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.StepAdvanced }));
         }
 
-        [Test]
+        [Test, Category("W65"), Description("W65-04")]
         public void 同じTickで完成と納品の両方を順に再生する()
         {
             Publish(new DishCompleted(4, dish, Point));
             Publish(new DeliverySucceeded(4, 200, 1f));
             Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishDone(dish)));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted }));
+            presenter.Advance(DeliveryTiming.LandingSeconds);
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
+            presenter.Advance(1f);
+            Assert.That(services.Sounds.Count, Is.EqualTo(2));
         }
     }
 }

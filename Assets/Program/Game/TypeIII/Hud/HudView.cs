@@ -274,41 +274,99 @@ namespace Hackathon26Win07.Game.TypeIII
 
         int _scoreTarget;
         int _scoreStart;
-        float _scoreTime;
+        bool _scorePlaying;
+        // 数え上げを始めてからの秒数。負の間は料理の着地を待ち、前の得点を見せる
+        float _scoreElapsed;
         Vector3 _scoreScale;
+        const float ScoreCountSeconds = 0.156f;
+        const float ScoreSeconds = 0.26f;
+        // 大満足の喜ぶ顔を保つ残り秒数
+        float _greatFaceTime;
+
+        // 反応が 0 Tick で公開状態に喜ぶ顔が出ないときも、大満足なら鍋側のキャラが喜ぶ（顔は Presenter が選ぶ）
+        internal bool GreatDeliveryPlaying => _greatFaceTime > 0f;
 
         // World の合計が先に届き、同じ Tick の納品通知で今回の加点分だけを数え上げる。
         public void ShowScore(int value)
         {
-            if (_scoreTime > 0f && value == _scoreTarget) return;
+            if (_scorePlaying && value == _scoreTarget) return;
             StopScorePulse();
             _scoreTarget = value;
             scoreText.text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        internal void PulseScore(int added)
+        // 納品の見返り（仕様書 12.2）。得点 → 客の吹き出し → 注文カードの退場の順に、盤面の着地に合わせて見せる。
+        // 公開状態は同じ呼び出しの中で先に届いているので、ここで時計を負の時刻に戻すだけで、新しい表示は一瞬も見えない。
+        // wait が false（営業終了）なら、画面が替わる前に見せるため待たずに始める
+        internal void PlayDelivery(int added, bool great, bool wait)
         {
-            if (_scoreTime <= 0f) _scoreScale = scoreText.transform.localScale;
-            _scoreStart = Mathf.Max(0, _scoreTarget - added);
-            _scoreTime = 0.26f;
-            AdvanceScore(0f);
+            if (added > 0)
+            {
+                if (!_scorePlaying) _scoreScale = scoreText.transform.localScale;
+                _scoreStart = Mathf.Max(0, _scoreTarget - added);
+                _scorePlaying = true;
+                _scoreElapsed = wait ? -DeliveryTiming.LandingSeconds : 0f;
+                AdvanceScore(0f);
+            }
+            _greatFaceTime = great ? DeliveryTiming.GreatFaceSeconds : 0f;
+            if (!wait) return;
+            if (reaction.activeSelf)
+            {
+                _reactionTime = -DeliveryTiming.ReactionStart;
+                PositionReaction();
+            }
+            if (!card.activeSelf && _incoming != null && _incoming.gameObject.activeSelf)
+            {
+                _cardTime = -DeliveryTiming.CardExitStart;
+                AdvanceCardChange(0f);
+            }
+        }
+
+        // 待っている得点・吹き出し・カードをその場で始める（営業終了）
+        internal void EndDeliveryWait()
+        {
+            if (_scorePlaying && _scoreElapsed < 0f)
+            {
+                _scoreElapsed = 0f;
+                AdvanceScore(0f);
+            }
+            if (reaction.activeSelf && _reactionTime < 0f)
+            {
+                _reactionTime = 0f;
+                PositionReaction();
+            }
+            if (_cardTime < 0f)
+            {
+                _cardTime = 0f;
+                AdvanceCardChange(0f);
+            }
         }
 
         void AdvanceScore(float delta)
         {
-            if (_scoreTime <= 0f) return;
-            _scoreTime = Mathf.Max(0f, _scoreTime - delta);
-            float elapsed = 0.26f - _scoreTime;
-            float u = Mathf.Clamp01(1f - elapsed / 0.156f);
+            if (!_scorePlaying) return;
+            _scoreElapsed += delta;
+            if (_scoreElapsed >= ScoreSeconds)
+            {
+                StopScorePulse();
+                return;
+            }
+            float u = Mathf.Clamp01(1f - _scoreElapsed / ScoreCountSeconds);
             int value = _scoreTarget - Mathf.RoundToInt((_scoreTarget - _scoreStart) * u * u);
             scoreText.text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            float t = elapsed / 0.26f;
-            float punch = 0.2f * (1f - t) * (1f - t) * Mathf.Cos(4f * Mathf.PI * t);
+            float t = _scoreElapsed / ScoreSeconds;
+            float punch = t < 0f ? 0f : 0.2f * (1f - t) * (1f - t) * Mathf.Cos(4f * Mathf.PI * t);
             scoreText.transform.localScale = _scoreScale * (1f + punch);
         }
 
-        internal void StopScorePulse() => AdvanceScore(_scoreTime);
-
+        // 着地を待っている間でも、最後の得点と元の大きさに確定する
+        internal void StopScorePulse()
+        {
+            if (!_scorePlaying) return;
+            _scorePlaying = false;
+            scoreText.text = _scoreTarget.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            scoreText.transform.localScale = _scoreScale;
+        }
 
         // 位置は Presenter が 0〜1 にそろえて渡す（D05-4 の端で止めるのも Presenter）。
         // View の Clamp01 は範囲外の念のための守りで、NaN は通すので、NaN を落とすのは Presenter の Position01 だけ
@@ -409,6 +467,7 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             if (_paused || !isActiveAndEnabled) return;
             AdvanceScore(delta);
+            _greatFaceTime = Mathf.Max(0f, _greatFaceTime - delta);
             _faceMotion.Advance(delta);
             knob.AdvanceFlame(delta);
             if (_clockTime < 0.5f || _beatTime < BeatSeconds) AdvanceClock(delta);
@@ -520,8 +579,8 @@ namespace Hackathon26Win07.Game.TypeIII
         ReactionKind _reactionKind = ReactionKind.Good;
         Image _outgoing;
         Image _incoming;
-        const float ExitDuration = 0.72f;
-        const float EnterDuration = 0.96f;
+        const float ExitDuration = DeliveryTiming.CardExitSeconds;
+        const float EnterDuration = DeliveryTiming.CardEnterSeconds;
         float _cardTime = EnterDuration;
 
         // 両方とも装飾の枠だけ。注文の中身は次の公開状態が届くまで表示しない。
@@ -757,6 +816,7 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             StopScorePulse();
             StopStepChange();
+            _greatFaceTime = 0f;
             if (_faceMotion == null) return;
             _faceMotion.Reset();
             knob.ResetMotion();
