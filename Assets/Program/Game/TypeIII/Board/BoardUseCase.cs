@@ -87,14 +87,25 @@ namespace Hackathon26Win07.Game.TypeIII
             var result = new HazardDisplay[hazards.Count];
             for (var i = 0; i < hazards.Count; i++)
             {
-                var hazard = hazards[i];
-                result[i] = hazard.State == HazardStates.Warning
-                    ? new HazardDisplay(hazard.Id, hazard.Kind,
-                        new BoardItem(hazard.Position, GameSlotIds.Warning, opacity: _rules.WarningOpacity),
-                        Falling(hazard))
-                    : new HazardDisplay(hazard.Id, hazard.Kind, new BoardItem(hazard.Position, HazardSlotId(hazard.Kind)));
+                result[i] = Hazard(hazards[i]);
             }
             return result;
+        }
+
+        HazardDisplay Hazard(HazardState hazard)
+        {
+            if (hazard.State != HazardStates.Warning)
+            {
+                return new HazardDisplay(hazard.Id, hazard.Kind, new BoardItem(hazard.Position, HazardSlotId(hazard.Kind)));
+            }
+            // 虫の予告は、出現する地点に虫の絵を薄く描くだけ（仕様書 10.1）。落下の斜線と落下中の絵は出さない
+            if (hazard.Kind == HazardKinds.Bug)
+            {
+                return new HazardDisplay(hazard.Id, hazard.Kind,
+                    new BoardItem(hazard.Position, GameSlotIds.Bug, opacity: _rules.BugWarningOpacity));
+            }
+            return new HazardDisplay(hazard.Id, hazard.Kind,
+                new BoardItem(hazard.Position, GameSlotIds.Warning, opacity: _rules.WarningOpacity), Falling(hazard));
         }
 
         // 落ちる前の DropSeconds 秒の間、落下物を DropElevation から 0 まで下げて描く（制作データ管理設計書 12、D07 3章）。

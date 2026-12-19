@@ -195,6 +195,24 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(SortingOrder("hazard.9.falling"), Is.GreaterThan(SortingOrder("hazard.9")), "高い方が手前");
         }
 
+        [UnityTest, Description("W14-02")]
+        public IEnumerator W52_虫は予告から出現まで同じViewで_出現すると不透明に戻る()
+        {
+            _board.Value = Display(hazards: new[]
+            {
+                new HazardDisplay(5, HazardKinds.Bug, new BoardItem(new Vec2(3, 3), GameSlotIds.Bug, opacity: 0.5f)),
+            });
+            yield return null;
+            var view = View("hazard.5");
+            Assert.That(Art(view).color.a, Is.EqualTo(0.5f).Within(Tolerance));
+
+            _board.Value = Display(hazards: new[] { Bug(5, 3, 3) });
+            yield return null;
+            Assert.That(View("hazard.5"), Is.SameAs(view));
+            Assert.That(Art(view).color.a, Is.EqualTo(1f).Within(Tolerance));
+            Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.5" }));
+        }
+
         [Test]
         public void 影は影を落とすスロットにだけ_判定の輪郭を囲む大きさで描き_高いほど薄くする()
         {
