@@ -10,7 +10,7 @@ using NUnit.Framework;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tests
 {
-    // UI の飾り用スロット（W48）と、氷の帯の予告（W54）。visuals.json に無くても既定値で補う。
+    // UI の飾り用スロット（W48）と、氷の帯の予告（W54）、納品の皿（W69）。visuals.json に無くても既定値で補う。
     [Category("W41-01")]
     public sealed class OptionalSlotTests
     {
@@ -26,7 +26,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft,
             GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark, GameSlotIds.WarningBand,
             CommonSlotIds.PotStandingHappy, CommonSlotIds.PotStandingSad,
-            CommonSlotIds.FireStandingHappy, CommonSlotIds.FireStandingSad
+            CommonSlotIds.FireStandingHappy, CommonSlotIds.FireStandingSad,
+            GameSlotIds.DishPlate
         };
 
         static readonly string[] DishIds = { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
@@ -43,6 +44,21 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             : id.StartsWith("hazard.", StringComparison.Ordinal) ? visuals.Hazard
             : id.StartsWith("character.", StringComparison.Ordinal) ? visuals.Character
             : visuals.Ui;
+
+        // 皿（dish.plate）は料理ごとの2段の辞書ではなく、dish の直下の1つ（W69）。
+        static bool HasSlot(VisualsData visuals, string id) =>
+            id == GameSlotIds.DishPlate
+                ? visuals.Dish.Plate != null
+                : GroupOf(visuals, id).ContainsKey(id.Substring(id.IndexOf('.') + 1));
+
+        static bool RemoveSlot(VisualsData visuals, string id)
+        {
+            if (id != GameSlotIds.DishPlate)
+                return GroupOf(visuals, id).Remove(id.Substring(id.IndexOf('.') + 1));
+            bool had = visuals.Dish.Plate != null;
+            visuals.Dish.Plate = null;
+            return had;
+        }
 
         static bool RemoveSlot(JObject visuals, string id)
         {
@@ -98,6 +114,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(CommonSlotIds.PotStandingSad, "character.pot.standing.sad", 720, 1060)]
         [TestCase(CommonSlotIds.FireStandingHappy, "character.fire.standing.happy", 720, 1060)]
         [TestCase(CommonSlotIds.FireStandingSad, "character.fire.standing.sad", 720, 1060)]
+        [TestCase(GameSlotIds.DishPlate, "dish.plate", 700, 260)]
         public void DefinesTheIdAndDummySize(string constant, string id, int width, int height)
         {
             Assert.That(constant, Is.EqualTo(id));
@@ -116,7 +133,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(read);
             var catalog = new GameContent(data, "normal").Catalog;
             var sizes = SlotCatalog.GetDummySizes(DishIds);
-            Assert.That(catalog.Slots.Count, Is.EqualTo(74));
+            Assert.That(catalog.Slots.Count, Is.EqualTo(75));
             foreach (var id in removed)
             {
                 var slot = catalog.Slots[id];
@@ -128,9 +145,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(slot.Elevation, Is.EqualTo(0f), id);
                 Assert.That(slot.Shadow, Is.False, id);
                 Assert.That((slot.DummyWidthPx, slot.DummyHeightPx), Is.EqualTo(sizes[id]), id);
-                int dot = id.IndexOf('.');
-                var group = GroupOf(data.Visuals, id);
-                Assert.That(group.ContainsKey(id.Substring(dot + 1)), Is.False, "data に書き足さない: " + id);
+                Assert.That(HasSlot(data.Visuals, id), Is.False, "data に書き足さない: " + id);
             }
         }
 
@@ -139,8 +154,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(ContentFiles.ReadFrom(source));
             foreach (var id in OptionalIds)
             {
-                var group = GroupOf(data.Visuals, id);
-                Assert.That(group.Remove(id.Substring(id.IndexOf('.') + 1)), Is.True, id);
+                Assert.That(RemoveSlot(data.Visuals, id), Is.True, id);
             }
             File.WriteAllBytes(Path.Combine(directory, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
             File.WriteAllBytes(Path.Combine(directory, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
@@ -211,7 +225,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 // 書式を固定する4件。
                 var paths = new List<string>
                     { "ui['panel.window']", "ui.tape", "title['button.selected']", "hazard['warning.band']" };
-                // 33個すべて。
+                // 34個すべて。
                 paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
                 foreach (var key in paths.Distinct())
                 {

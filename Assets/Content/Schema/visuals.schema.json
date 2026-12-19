@@ -18,6 +18,11 @@
     },
     "dish": {
       "type": "object",
+      "properties": {
+        "plate": {
+          "$ref": "#/definitions/SlotData"
+        }
+      },
       "additionalProperties": {
         "type": "object",
         "additionalProperties": {

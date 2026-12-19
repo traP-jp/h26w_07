@@ -68,6 +68,8 @@ namespace Hackathon26Win07.Game.TypeIII
             public BeltBlur Blur;
             public EntityVisual Visual;
             public Sprite Content;
+            // 料理の下に敷く皿（納品の成功だけ）。残像にも同じ皿を付ける
+            public EntityVisual? Plate;
             public string SlotId;
         }
 
@@ -125,12 +127,17 @@ namespace Hackathon26Win07.Game.TypeIII
                 slot.Elevation, SortingLayers.Effect, dish == null ? Color.white : Color.clear);
             entity.Show(visual);
             if (dish != null) entity.ShowContent(content);
+            // 皿は納品の成功だけ。料理と同じ親に付け、納品の瞬間から料理の後ろに出す。
+            // スロットか絵が無ければ皿なしで続ける。ダミーかどうかは見分けない。
+            var plate = delivery ? PlateVisual() : null;
+            if (plate.HasValue) entity.ShowPlate(plate.Value);
             board.Place(entity, foot);
             entity.SetDistortion(projection.Distortion(id, logical));
             entity.SetSortingOrder(SortingLayers.OrderFor(SortingLayers.Effect, position.Z, slot.Elevation, slot.Order));
             var playing = new Playing
             {
-                Entity = entity, Dish = dish != null || pickup || delivery, Visual = visual, Content = content, SlotId = id
+                Entity = entity, Dish = dish != null || pickup || delivery, Visual = visual, Content = content, SlotId = id,
+                Plate = plate
             };
             if (pickup || delivery)
             {
@@ -158,6 +165,15 @@ namespace Hackathon26Win07.Game.TypeIII
                 AnimateBurn(playing);
             }
             active.Add(playing);
+        }
+
+        EntityVisual? PlateVisual()
+        {
+            if (!catalog.Slots.TryGetValue(GameSlotIds.DishPlate, out var slot)) return null;
+            var sprite = sprites.GetSprite(GameSlotIds.DishPlate);
+            if (sprite == null) return null;
+            return new EntityVisual(sprite, slot.Scale, new Vector2(slot.Pivot.X, slot.Pivot.Y), slot.Elevation,
+                SortingLayers.Effect);
         }
 
         public void Advance(float seconds, Vec2? pot = null)
@@ -323,7 +339,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 PoseBox(flight, 0f);
                 PosePot(0f);
                 playing.Blur = new BeltBlur(board, projection);
-                playing.Blur.Begin(playing.SlotId, playing.Visual, playing.Content, flight.Order);
+                playing.Blur.Begin(playing.SlotId, playing.Visual, playing.Content, flight.Order, playing.Plate);
             }
             float seconds = playing.Elapsed - TransferDuration;
             var food = playing.Entity;

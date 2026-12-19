@@ -1,5 +1,6 @@
 using System;
 using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
 using UnityEngine;
 
 namespace Hackathon26Win07.Infrastructure.Content
@@ -14,10 +15,18 @@ namespace Hackathon26Win07.Infrastructure.Content
             foreach (var c in id) hash = unchecked(hash * 31 + c);
             byte Channel(int shift) => (byte)(32 + ((hash >> shift) & 0xff) % 96);
             var pixels = new Color32[width * height];
-            Array.Fill(pixels, new Color32(Channel(0), Channel(8), Channel(16), 255));
-            // タイトルのボタン中央は、画面側が「開始」「設定」を重ねるために空ける。
-            int labelHeight = id == CommonSlotIds.TitleButton ? height * 22 / 100 : height;
-            DrawLabel(pixels, width, labelHeight, id);
+            if (id == GameSlotIds.DishPlate)
+            {
+                // 料理の下に敷く皿は、色付きの四角ではなく白い楕円にする（W69）。
+                DrawPlate(pixels, width, height);
+            }
+            else
+            {
+                Array.Fill(pixels, new Color32(Channel(0), Channel(8), Channel(16), 255));
+                // タイトルのボタン中央は、画面側が「開始」「設定」を重ねるために空ける。
+                int labelHeight = id == CommonSlotIds.TitleButton ? height * 22 / 100 : height;
+                DrawLabel(pixels, width, labelHeight, id);
+            }
 
             var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
             {
@@ -33,6 +42,31 @@ namespace Hackathon26Win07.Infrastructure.Content
             // 名前がファイル名と同じかどうかで本物の画像かを見分け、ダミーなら単色に戻す
             sprite.name = id;
             return sprite;
+        }
+
+        // 画像いっぱいの白い楕円。外は透明、縁の約1割は薄い灰色にして皿の縁に見せる。
+        static void DrawPlate(Color32[] pixels, int width, int height)
+        {
+            var rim = new Color32(214, 218, 222, 255);
+            var outside = new Color32(214, 218, 222, 0);
+            float halfMin = Math.Min(width, height) / 2f;
+            for (int y = 0; y < height; y++)
+            {
+                float dy = (y + 0.5f - height / 2f) / (height / 2f);
+                for (int x = 0; x < width; x++)
+                {
+                    float dx = (x + 0.5f - width / 2f) / (width / 2f);
+                    float r = (float)Math.Sqrt(dx * dx + dy * dy);
+                    if (r > 1f) pixels[y * width + x] = outside;
+                    else
+                    {
+                        // 縁のぎりぎりだけ半透明にして、ギザギザを目立たなくする
+                        var color = r > 0.9f ? rim : new Color32(255, 255, 255, 255);
+                        color.a = (byte)(255f * Math.Min(1f, (1f - r) * halfMin));
+                        pixels[y * width + x] = color;
+                    }
+                }
+            }
         }
 
         static void DrawLabel(Color32[] pixels, int width, int height, string id)

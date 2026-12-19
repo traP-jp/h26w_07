@@ -453,6 +453,85 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Ghosts(), Is.Empty, "画面の退出で消える");
         }
 
+        // W69: 納品した料理は皿に載せて運ぶ。皿は料理と同じ親（EntityView）の子なので、後始末も一緒になる。
+        SpriteRenderer[] Plates() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Where(r => r.name == EntityView.PlateName && r.enabled).ToArray();
+
+        [Test, Category("W69"), Description("W69-06b")]
+        public void W69_06b_左のベルトの食材と残像には皿を出さない()
+        {
+            using var presenter = Presenter(out var view);
+            source.HudValue.Value = Hud(dish, false);
+            view.Advance(0.02f);
+            Assert.That(Ghosts().Where(ghost => ghost.gameObject.activeSelf), Is.Not.Empty, "残像が出ている");
+            Assert.That(Carried(), Has.Length.EqualTo(1));
+            Assert.That(Plates(), Is.Empty);
+        }
+
+        [Test, Category("W69"), Description("W69-07")]
+        public void W69_07_運んでいる皿は次の受け取りと失敗と退出と運び終わりで残らない()
+        {
+            var view = new EffectView(board, content.Catalog, sprites);
+            var next = new[]
+            {
+                ("受け取り", new EffectRequest(EffectKind.DishPickedUp, 3, null, null, AudioIds.DishPickedUp, dish, 0)),
+                ("失敗", new EffectRequest(EffectKind.DishFailed, 3, null, PotAt, null, dish,
+                    failureReason: DishFailureReason.TimeUp)),
+                ("退出", (EffectRequest)null)
+            };
+            foreach (float seconds in new[] { 0.15f, 1.67f })
+            foreach (var (label, request) in next)
+            {
+                view.Play(Delivery(), DeliveryPort, PotAt);
+                view.Advance(seconds, PotAt);
+                string where = $"{seconds} 秒の{label}";
+                Assert.That(Plates(), Is.Not.Empty, where + "の前には皿がある");
+                if (seconds > 1f) Assert.That(Plates().Length, Is.GreaterThan(1), where + "の前には残像の皿もある");
+
+                if (request == null) view.Clear();
+                else view.Play(request, request.Kind == EffectKind.DishPickedUp ? PickupPort : PotAt, PotAt);
+                Assert.That(Plates(), Is.Empty, where);
+                view.Clear();
+            }
+
+            view.Play(Delivery(), DeliveryPort, PotAt);
+            view.Advance(0.37f + 1.4f, PotAt);
+            Assert.That(Plates(), Is.Not.Empty, "運び終わる前");
+            view.Advance(BeltMotion.DishSeconds, PotAt);
+            Assert.That(Plates(), Is.Empty, "運び終わり");
+        }
+
+        [Test, Category("W69"), Description("W69-08")]
+        public void W69_08_ベルトの皿と残像は料理と同じ濃さと順番で運ばれる()
+        {
+            var view = new EffectView(board, content.Catalog, sprites);
+            view.Play(Delivery(), DeliveryPort, PotAt);
+            view.Advance(0.37f + 1.3f, PotAt);
+
+            var food = Delivered().Single();
+            var plate = food.transform.Find("__visual/__plate").GetComponent<SpriteRenderer>();
+            var dishArt = food.transform.Find("__visual/__art/__content").GetComponent<SpriteRenderer>();
+            Assert.That(plate.sprite.name, Is.EqualTo(GameSlotIds.DishPlate));
+            Assert.That(plate.sortingOrder, Is.LessThan(dishArt.sortingOrder), "皿は料理より後ろ");
+            Assert.That(plate.color.a, Is.EqualTo(1f));
+            Assert.That(dishArt.color.a, Is.EqualTo(1f));
+
+            var ghosts = Ghosts().Where(ghost => ghost.gameObject.activeSelf).ToArray();
+            Assert.That(ghosts, Has.Length.EqualTo(BeltMotion.GhostCount), "残像が出ている");
+            foreach (var ghost in ghosts)
+            {
+                var ghostPlate = ghost.transform.Find("__visual/__plate");
+                Assert.That(ghostPlate, Is.Not.Null, "残像にも皿がある");
+                var ghostPlateRenderer = ghostPlate.GetComponent<SpriteRenderer>();
+                var ghostDish = ghost.transform.Find("__visual/__art/__content").GetComponent<SpriteRenderer>();
+                Assert.That(ghostPlateRenderer.enabled, Is.True);
+                Assert.That(ghostDish.color.a, Is.GreaterThan(0f).And.LessThan(1f), "残像は薄い");
+                Assert.That(ghostPlateRenderer.color.a, Is.EqualTo(ghostDish.color.a), "皿も料理と同じ濃さ");
+                Assert.That(ghostPlateRenderer.sortingOrder, Is.LessThan(plate.sortingOrder), "残像の皿は本体の皿より後ろ");
+                Assert.That(ghostDish.sortingOrder, Is.LessThan(plate.sortingOrder), "残像の料理は本体の皿より後ろ");
+            }
+        }
+
         EntityView[] Delivered() => board.GetComponentsInChildren<EntityView>()
             .Where(entity => entity.name == "Effect.DeliverySucceeded" && entity.gameObject.activeSelf).ToArray();
     }

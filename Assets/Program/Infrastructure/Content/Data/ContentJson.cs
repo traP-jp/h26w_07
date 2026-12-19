@@ -30,6 +30,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                 Converters =
                 {
                     new StringEnumConverter(names, allowIntegerValues: false),
+                    new DishSlotsConverter(),
                     new CanonicalNumberConverter()
                 }
             };
