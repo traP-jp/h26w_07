@@ -10,6 +10,7 @@ using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
 using Hackathon26Win07.Settings;
 using NUnit.Framework;
+using R3;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -137,7 +138,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator W45_07_注文カードは6か所の受け渡し口の強調を隠さない()
+        public IEnumerator W45_07_注文カードは6か所の受け渡し口と矢印を隠さない()
         {
             yield return LoadGameAt4K();
             var card = ScreenRect((RectTransform)Get<HudView>().Card.transform);
@@ -145,13 +146,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             var ports = Get<LayoutRule>().Ports;
             Assert.That(ports, Has.Count.EqualTo(6));
 
-            // 強調が出るのは注文の口だけなので、6か所とも BoardPresenter が置いた口の位置に強調の絵を置いて測る
+            // 6か所の箱と、各口を指定した場合の▼の範囲を測る。
             var hidden = new List<string>();
             for (int i = 0; i < ports.Count; i++)
             {
                 Assert.That(presenter.TryGetView("port." + i, out var port), Is.True, $"口{i}");
                 var logical = new Vector2(ports[i].X, ports[i].Z);
-                var area = ArtOnBoard(GameSlotIds.PortHighlight, logical, port.transform.position);
+                var area = ArtOnBoard(GameSlotIds.Port, logical, port.transform.position);
                 if (area.Overlaps(card)) hidden.Add($"口{i} {area}");
                 // ▼は跳ね上がって大きくなる動きの間も、カードの裏に入らない
                 var arrow = ArrowOnBoard(logical, port.transform.position);
@@ -274,6 +275,86 @@ namespace Hackathon26Win07.Tests.PlayMode
                 .Select(graphic => $"{graphic.name} {ScreenRect(graphic.rectTransform)}"), Is.Empty, $"注文カード {card} と重なる部品");
         }
 
+        // 吹き出しは倍率を掛けて右上の客欄より大きく出る。出る動き（行き過ぎ・沈み・揺れ・キラキラ）の間も、
+        // 画面からはみ出さず、注文カード・時計・得点・6か所の受け渡し口（と▼）に重ならない。1フレームの中で全部測る
+        [UnityTest]
+        public IEnumerator W48_客の反応の吹き出しは3840x2160で既定の倍率なら画面に収まり他のHUDと受け渡し口に重ならない()
+        {
+            yield return LoadGameAt(3840, 2160);
+            AssertReactionFits(Get<HudView>().ReactionScale, 1f);
+        }
+
+        [UnityTest]
+        public IEnumerator W48_客の反応の吹き出しは1920x1080でも画面に収まり他のHUDと受け渡し口に重ならない()
+        {
+            yield return LoadGameAt(1920, 1080);
+            AssertReactionFits(Get<HudView>().ReactionScale);
+        }
+
+        void AssertReactionFits(params float[] scales)
+        {
+            var hud = Get<HudView>();
+            var shipped = hud.ReactionScale;
+            var screen = new Rect(0, 0, _screen.width, _screen.height);
+            var others = new List<(string name, Rect area)>
+            {
+                ("注文カード", ScreenRect((RectTransform)hud.Card.transform)),
+                ("時計", ScreenRect(hud.RemainingTimeText.rectTransform)),
+                ("得点", ScreenRect(hud.ScoreText.rectTransform)),
+            };
+            var presenter = Get<BoardPresenter>();
+            var ports = Get<LayoutRule>().Ports;
+            Assert.That(ports, Has.Count.EqualTo(6));
+            for (int i = 0; i < ports.Count; i++)
+            {
+                Assert.That(presenter.TryGetView("port." + i, out var port), Is.True, $"口{i}");
+                var logical = new Vector2(ports[i].X, ports[i].Z);
+                others.Add(($"口{i}", ArtOnBoard(GameSlotIds.Port, logical, port.transform.position)));
+                others.Add(($"口{i}の▼", ArrowOnBoard(logical, port.transform.position)));
+            }
+
+            var problems = new List<string>();
+            foreach (var scale in scales)
+            {
+                hud.SetReactionScale(scale);
+                foreach (var kind in new[] { ReactionKind.Great, ReactionKind.Good, ReactionKind.Meh, ReactionKind.Angry })
+                {
+                    hud.HideReaction();
+                    hud.ShowReaction(null, "70%", kind == ReactionKind.Angry, null, 60, kind);
+                    var graphics = hud.Reaction.GetComponentsInChildren<Graphic>(true);
+                    // 出る間と、落ち着いた後の全部の姿を合わせた範囲
+                    var union = Rect.zero;
+                    for (int step = 0; step <= 70; step++)
+                    {
+                        foreach (var graphic in graphics)
+                        {
+                            var area = ScreenRect(graphic.rectTransform);
+                            union = union == Rect.zero ? area : Rect.MinMaxRect(Mathf.Min(union.xMin, area.xMin),
+                                Mathf.Min(union.yMin, area.yMin), Mathf.Max(union.xMax, area.xMax), Mathf.Max(union.yMax, area.yMax));
+                        }
+                        hud.Advance(0.01f);
+                    }
+                    var label = $"{scale} 倍の{kind}";
+                    if (!Contains(screen, union)) problems.Add($"{label}: 画面 {screen} の外に出る {union}");
+                    foreach (var (name, area) in others)
+                        if (union.Overlaps(area)) problems.Add($"{label}: {name} {area} と重なる {union}");
+                }
+            }
+            hud.HideReaction();
+            hud.SetReactionScale(shipped);
+            Assert.That(problems, Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator W48_本番の営業では加熱の有無がWorldのOrderから渡る()
+        {
+            yield return LoadGame();
+            var received = new List<bool>();
+            using var subscription = Get<HeatingSource>().Heating.Subscribe(received.Add);
+            Assert.That(received, Has.Count.EqualTo(1), "購読した時点の値が届く");
+            Assert.That(received[0], Is.EqualTo(Get<IGameOutput>().World.CurrentValue.Order.Heating));
+        }
+
         [UnityTest]
         public IEnumerator W45_07_どの料理の名前と工程と残り時間も注文カードに収まる()
         {
@@ -319,10 +400,13 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         // バッチ実行時の画面は 16:9 と限らないので、HUD の基準解像度と同じ大きさの描画先で配置する。
         // -nographics では描画先付きのカメラで描くと Unity が落ちるため、本番のカメラを写した、描画しないカメラで測る
-        IEnumerator LoadGameAt4K()
+        IEnumerator LoadGameAt4K() => LoadGameAt(3840, 2160);
+
+        // HUD は 3840×2160 を基準に、描画先の幅に合わせて縮む（1920×1080 なら半分）
+        IEnumerator LoadGameAt(int width, int height)
         {
             yield return LoadGame();
-            _screen = new RenderTexture(3840, 2160, 0);
+            _screen = new RenderTexture(width, height, 0);
             _measure = new GameObject("W45_07.Measure", typeof(Camera)).GetComponent<Camera>();
             _measure.CopyFrom(Camera.main);
             _measure.enabled = false;
@@ -331,7 +415,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Get<HudView>().Canvas.worldCamera = _measure;
             yield return null;
             Canvas.ForceUpdateCanvases();
-            Assert.That(Get<HudView>().Canvas.scaleFactor, Is.EqualTo(1f).Within(0.001f), "HUD が 3840×2160 で配置されている");
+            Assert.That(Get<HudView>().Canvas.scaleFactor, Is.EqualTo(width / 3840f).Within(0.001f), $"HUD が {width}×{height} で配置されている");
         }
 
         // BoardPresenter と同じ手順でスロットの絵を足元 foot（論理座標 logical を投影した点）に置き、画面での範囲を測る

@@ -45,11 +45,11 @@ namespace Hackathon26Win07.Game.Core.Tests
             var flames = new[] { new FlameStageRule(0f, false), new FlameStageRule(0.75f, true) };
             var withDefault = new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
                 flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f));
-            Assert.That(withDefault.OvercookGrace, Is.EqualTo(1f));
-            Assert.That(new GameRules(120, "normal", 12, 6).OvercookGrace, Is.EqualTo(1f));
+            Assert.That(withDefault.OvercookGrace, Is.EqualTo(1m));
+            Assert.That(new GameRules(120, "normal", 12, 6).OvercookGrace, Is.EqualTo(1m));
             var graced = new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
-                flames, 90, 0.5f, 1.5f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15f);
-            Assert.That(graced.OvercookGrace, Is.EqualTo(1.15f));
+                flames, 90, 0.5f, 1.5f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15m);
+            Assert.That(graced.OvercookGrace, Is.EqualTo(1.15m));
         }
 
         [Test, Category("D05-2")]
@@ -61,21 +61,19 @@ namespace Hackathon26Win07.Game.Core.Tests
             var flames = new[] { new FlameStageRule(0f, false), new FlameStageRule(0.75f, true) };
             Assert.That(FullDepth(new GameRules(120, "normal", 12, 6)), Is.EqualTo((false, false)));
             Assert.That(FullDepth(new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
-                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15f)), Is.EqualTo((false, false)));
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15m)), Is.EqualTo((false, false)));
             Assert.That(FullDepth(new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
-                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15f,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15m,
                 iceFullDepth: true)), Is.EqualTo((true, false)));
             Assert.That(FullDepth(new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
-                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15f,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15m,
                 oilFullDepth: true)), Is.EqualTo((false, true)));
         }
 
-        [TestCase(0.99f)]
-        [TestCase(0f)]
-        [TestCase(float.NaN)]
-        [TestCase(float.PositiveInfinity)]
+        [TestCase(0.99)]
+        [TestCase(0)]
         [Category("C03-08")]
-        public void OvercookGraceMustBeFiniteAndAtLeastCompletion(float grace)
+        public void OvercookGraceMustBeAtLeastCompletion(decimal grace)
         {
             var steps = new[] { new StepRule("fry", 120, 120f, 145f) };
             var dishes = new List<DishRule> { new DishRule("fried_rice", 100, 480, steps) };
@@ -114,6 +112,44 @@ namespace Hackathon26Win07.Game.Core.Tests
             foreach (float clearance in new[] { -0.1f, float.NaN, float.PositiveInfinity })
                 Assert.Throws<System.ArgumentOutOfRangeException>(
                     () => new BugRule(120, 90, 0.05f, portClearance: clearance), $"{clearance}");
+        }
+
+        [Test, Category("C02-07")]
+        public void CookingToleranceDefaultsToNone()
+        {
+            var steps = new[] { new StepRule("fry", 120, 120f, 145f) };
+            var dishes = new List<DishRule> { new DishRule("fried_rice", 100, 480, steps) };
+            var flames = new[] { new FlameStageRule(0f, false), new FlameStageRule(0.75f, true) };
+            var withDefault = new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f));
+            AssertTolerance(withDefault.CookingTolerance, 0f, 0m, 0f);
+            AssertTolerance(new GameRules(120, "normal", 12, 6).CookingTolerance, 0f, 0m, 0f);
+            var tolerant = new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1m,
+                new CookingToleranceRule(15f, 0.5m, 10f));
+            AssertTolerance(tolerant.CookingTolerance, 15f, 0.5m, 10f);
+
+            static void AssertTolerance(CookingToleranceRule rule, float low, decimal speed, float high)
+            {
+                Assert.That(rule.LowTemperature, Is.EqualTo(low));
+                Assert.That(rule.LowSpeed, Is.EqualTo(speed));
+                Assert.That(rule.HighTemperature, Is.EqualTo(high));
+            }
+        }
+
+        [Test, Category("C02-07")]
+        public void CookingToleranceRejectsInvalidValues()
+        {
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new CookingToleranceRule(-0.1f, 0m, 0f));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new CookingToleranceRule(float.NaN, 0m, 0f));
+            Assert.Throws<System.ArgumentOutOfRangeException>(
+                () => new CookingToleranceRule(float.PositiveInfinity, 0m, 0f));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new CookingToleranceRule(0f, -0.01m, 0f));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new CookingToleranceRule(0f, 1.01m, 0f));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new CookingToleranceRule(0f, 0m, -0.1f));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new CookingToleranceRule(0f, 0m, float.NaN));
+            Assert.DoesNotThrow(() => new CookingToleranceRule(0f, 1m, 0f));
+            Assert.DoesNotThrow(() => new CookingToleranceRule(100f, 0m, 100f));
         }
     }
 }

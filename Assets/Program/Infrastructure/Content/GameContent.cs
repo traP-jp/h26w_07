@@ -19,7 +19,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             TextCatalog.Validate(data.Balance.Core.Dishes, text);
             Catalog = new PresentationCatalog(
                 BuildStage(rules, data.Visuals.Stage),
-                BuildPresentation(data.Balance.Presentation, rules.OvercookGrace, data.Balance.Core.Opening.Sec),
+                BuildPresentation(data.Balance.Presentation, (float)rules.OvercookGrace, data.Balance.Core.Opening.Sec),
                 BuildSlots(rules, data.Visuals),
                 text.Names, text.Ui, text.Lines.ToDictionary(pair => pair.Key,
                     pair => (IReadOnlyList<string>)pair.Value, StringComparer.Ordinal),

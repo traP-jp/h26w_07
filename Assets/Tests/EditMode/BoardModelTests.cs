@@ -84,13 +84,19 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Board(handler).Ingredients, Is.Null);
             Assert.That(Board(handler).Dish?.SlotId, Is.EqualTo("dish.fried_rice.cooking"));
             Assert.That(Board(handler).Dish?.Position, Is.EqualTo(PotAt));
-            Assert.That(HighlightedPorts(handler), Is.EqualTo(new[] { 1, 3 }));
+            Assert.That(HighlightedPorts(handler), Is.EqualTo(new[] { 3 }));
+
+            Assert.That(Board(handler).Ports.Any(port => port.CompletedDish), Is.False);
 
             // 完成（100%）と、加熱しすぎ（100% 超）はどちらも完成の絵
             _output.Publish(World(order: Order("fried_rice", 1f, pickup: 1, delivery: 3), potHasOrder: true));
             Assert.That(Board(handler).Dish?.SlotId, Is.EqualTo("dish.fried_rice.done"));
+            Assert.That(Board(handler).Ports.Count(port => port.CompletedDish), Is.EqualTo(1));
+            Assert.That(Board(handler).Ports[3].CompletedDish, Is.True);
             _output.Publish(World(order: Order("fried_rice", 1.2f, pickup: 1, delivery: 3), potHasOrder: true));
             Assert.That(Board(handler).Dish?.SlotId, Is.EqualTo("dish.fried_rice.done"));
+            Assert.That(Board(handler).Ports.Count(port => port.CompletedDish), Is.EqualTo(1));
+            Assert.That(Board(handler).Ports[3].CompletedDish, Is.True);
 
             // 納品して客が反応している：鍋は空、強調なし。次の注文が決まっていても反応中は出さない
             _output.Publish(World(
@@ -98,6 +104,10 @@ namespace Hackathon26Win07.Tests.EditMode
                 customer: new CustomerState("customer", ReactionIds.Success, 60)));
             Assert.That(Board(handler).Dish, Is.Null);
             Assert.That(Board(handler).Ingredients, Is.Null);
+            Assert.That(HighlightedPorts(handler), Is.Empty);
+
+            // 次の食材が届くまでは矢印を戻さない。
+            _output.Publish(World(order: Order("mapo_tofu", 0f, pickup: 0, delivery: 5, arrived: false)));
             Assert.That(HighlightedPorts(handler), Is.Empty);
 
             // 次の注文：指定口が新しい注文に追従する
@@ -280,7 +290,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(board.Fire.Position, Is.EqualTo(FireAt));
             Assert.That(board.Ports.Select(p => p.Position), Is.EqualTo(Ports));
             Assert.That(board.Ports.Select(p => p.SlotId).Distinct(), Is.EqualTo(new[] { "field.port" }));
-            Assert.That(board.Ports.Select(p => p.HighlightSlotId).Distinct(), Is.EqualTo(new string[] { null }));
+            Assert.That(board.Ports.Any(p => p.IsHighlighted), Is.False);
         }
 
         [Test]

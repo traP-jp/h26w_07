@@ -57,6 +57,9 @@
         "overcook": {
           "$ref": "#/definitions/OvercookData"
         },
+        "cooking": {
+          "$ref": "#/definitions/CookingData"
+        },
         "quality": {
           "$ref": "#/definitions/QualityData"
         },
@@ -348,6 +351,31 @@
       "required": [
         "limitPct"
       ],
+      "additionalProperties": false
+    },
+    "CookingData": {
+      "type": "object",
+      "properties": {
+        "lowToleranceTemp": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "適温の下限より下でも調理が進む幅（℃）。省略時は0"
+        },
+        "lowSpeedPct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "低温の許容幅の中で進む速さ（通常に対する%）。省略時は0"
+        },
+        "highToleranceTemp": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "適温の上限より上でも調理が進む幅（℃、焦げポイントはたまる）。省略時は0"
+        }
+      },
+      "required": [],
       "additionalProperties": false
     },
     "QualityData": {

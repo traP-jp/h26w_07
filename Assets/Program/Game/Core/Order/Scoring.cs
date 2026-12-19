@@ -51,7 +51,7 @@ namespace Hackathon26Win07.Game.Core.Order
         // overcookGrace は猶予の境目（進捗の比。1 = 完成）。100% を超えても境目までは品質を下げず、
         // 境目を超えたら境目からの差だけ下げる。1 なら完成からの差で下げる（仕様書 6.4・6.5）。
         public static DishResult Deliver(int baseScore, long heatedTicks, long requiredTicks,
-            int bugs, decimal bugPenalty, float overcookGrace = 1f)
+            int bugs, decimal bugPenalty, decimal overcookGrace = 1m)
         {
             // 100% より前は完成までの差、境目を超えたら境目からの差、その間は0。混入分を加える。
             // 皿ごとの四捨五入まで分子を保つ。
@@ -61,14 +61,13 @@ namespace Hackathon26Win07.Game.Core.Order
             return new DishResult(score, earned / requiredTicks, bugs);
         }
 
-        static decimal Distance(long heatedTicks, long requiredTicks, float overcookGrace)
+        static decimal Distance(long heatedTicks, long requiredTicks, decimal overcookGrace)
         {
             if (heatedTicks < requiredTicks) return requiredTicks - heatedTicks;
             // 100% から境目までは0。境目ちょうども0で、超えた分だけ増える。
-            // 超えたかどうかは、表示（進捗 > 境目）と同じ float の比で決める。猶予が小数の % でも
-            // 品質が下がり始める Tick と演出が始まる Tick は同じになる。差の大きさだけ decimal で出す。
-            if (!((float)heatedTicks / requiredTicks > overcookGrace)) return 0m;
-            return Math.Max(0m, heatedTicks - requiredTicks * (decimal)overcookGrace);
+            // 境目の判定と減点の両方を、読み込んだ decimal の値のまま計算する。float に直すと境目が丸め直され、
+            // 小数の % で得点がずれる。表示（float の比）と同じ Tick に始まることは、読み込みの検証が守る。
+            return Math.Max(0m, heatedTicks - requiredTicks * overcookGrace);
         }
 
         public static ScoreTotals Add(ScoreTotals totals, DishResult result) =>

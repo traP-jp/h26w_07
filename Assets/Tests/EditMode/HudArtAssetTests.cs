@@ -121,6 +121,7 @@ namespace Hackathon26Win07.Tests.EditMode
         const HorizontalAlignmentOptions Right = HorizontalAlignmentOptions.Right;
 
         // 大きさと色は KURABE.md 3章。字間は px の値を字の大きさの 1/100 に直したもの（5.8 ÷ 145.1 など、どれも約4）。
+        // #218 で皿の残り秒数と小さい工程名の表示だけを拡大。数字のふちは最も近い Outline 62 を使う。
         // 温度・火力・炎の段階・停止メニューのボタンは3章に無いので、TMP に移す前の Prefab の大きさと色を引き継いだ。
         // 数字の色 #FFD28E はプリセットが持つので、文字の色は白。本文はプリセットが無く、Font Asset の中のマテリアルを使う
         [TestCase(HudPath, "MenuCard/DishName", Heading, "Outline", 71.8f, 0f, White, Left)]
@@ -128,11 +129,11 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(HudPath, "CustomerPanel/Reaction/ReactionQuality", Heading, "Outline 65", 64.8f, 0f, Pink, Center)]
         [TestCase(HudPath, "ScorePanel/RemainingTime", HudNumber, "Outline 145", 145.1f, 4f, White, Right)]
         [TestCase(HudPath, "ScorePanel/Score", HudNumber, "Outline", 93.6f, 4f, White, Right)]
-        [TestCase(HudPath, "MenuCard/DishRemaining", HudNumber, "Outline 62", 61.8f, 4f, White, Right)]
+        [TestCase(HudPath, "MenuCard/DishRemaining", HudNumber, "Outline 62", 74f, 4f, White, Right)]
         [TestCase(HudPath, "ScorePanel/TimeLabel/TimeLabelText", Body, null, 43.2f, 0f, Ink, Center)]
         [TestCase(HudPath, "ScorePanel/ScoreLabel/ScoreLabelText", Body, null, 43.2f, 0f, Ink, Center)]
         [TestCase(HudPath, "MenuCard/Rows/RowTemplate/Large/StepName", Body, null, 72f, 0f, Ink, Left)]
-        [TestCase(HudPath, "MenuCard/Rows/RowTemplate/Small/StepName", Body, null, 40.8f, 0f, Ink, Left)]
+        [TestCase(HudPath, "MenuCard/Rows/RowTemplate/Small/StepName", Body, null, 48f, 0f, Ink, Left)]
         [TestCase(HudPath, "Thermometer/Temperature", Body, null, 62f, 0f, Ink, Center)]
         [TestCase(HudPath, "PowerGauge/SetPower", Body, null, 53f, 0f, Ink, Center)]
         [TestCase(HudPath, "PowerGauge/WeakenedMark/EffectivePower", Body, null, 43f, 0f, Ink, Center)]

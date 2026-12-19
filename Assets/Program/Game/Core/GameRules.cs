@@ -25,11 +25,14 @@ namespace Hackathon26Win07.Game.Core
         public float OvercookLimit { get; }
         // 品質を下げない進捗の上限（猶予の境目。進捗の比で、1 = 完成）。1 以上。
         // 100% を超えてもここまでは完成と同じ品質で、超えた分だけ下がる。加熱しすぎの演出もここを超えてから出す。
-        public float OvercookGrace { get; }
+        // 読み込んだ小数のまま持ち、品質の計算で丸め直さない。
+        public decimal OvercookGrace { get; }
         public decimal BugPenalty { get; }
         public long CustomerReactionTicks { get; }
         public BugRule Bug { get; }
         public DifficultyRule Difficulty { get; }
+        // 適温から少し外れたときの調理（仕様書 6.2）。default は許容幅なし（適温の外では進まない）。
+        public CookingToleranceRule CookingTolerance { get; }
         // その種類の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右だけを抽選する（仕様書 10.2）。既定はどちらも false。
         public bool IceFullDepth { get; }
         public bool OilFullDepth { get; }
@@ -46,14 +49,15 @@ namespace Hackathon26Win07.Game.Core
             float potSpeedPerTick, float fireSpeedPerTick, float ambientTemperature, float maximumTemperature,
             float heatingRange, IEnumerable<DishRule> dishes, IEnumerable<FlameStageRule> flameStages,
             long burnLimitTicks, float burnRecoveryRate, float overcookLimit, decimal bugPenalty,
-            long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null, float overcookGrace = 1f,
-            bool iceFullDepth = false, bool oilFullDepth = false, long openingTicks = 0)
+            long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null, decimal overcookGrace = 1m,
+            CookingToleranceRule cookingTolerance = default, bool iceFullDepth = false, bool oilFullDepth = false,
+            long openingTicks = 0)
         {
             DurationTicks = durationTicks > 0 ? durationTicks : throw new ArgumentOutOfRangeException(nameof(durationTicks));
             if (!(boardWidth > 0f) || float.IsInfinity(boardWidth)) throw new ArgumentOutOfRangeException(nameof(boardWidth));
             if (!(boardDepth > 0f) || float.IsInfinity(boardDepth)) throw new ArgumentOutOfRangeException(nameof(boardDepth));
             if (openingTicks < 0) throw new ArgumentOutOfRangeException(nameof(openingTicks));
-            if (!(overcookGrace >= 1f) || float.IsInfinity(overcookGrace)) throw new ArgumentOutOfRangeException(nameof(overcookGrace));
+            if (overcookGrace < 1m) throw new ArgumentOutOfRangeException(nameof(overcookGrace));
             RandomEventPolicyId = randomEventPolicyId ?? throw new ArgumentNullException(nameof(randomEventPolicyId));
             BoardWidth = boardWidth;
             BoardDepth = boardDepth;
@@ -80,6 +84,7 @@ namespace Hackathon26Win07.Game.Core
                 }
             }
             Difficulty = difficulty;
+            CookingTolerance = cookingTolerance;
             IceFullDepth = iceFullDepth;
             OilFullDepth = oilFullDepth;
             OpeningTicks = openingTicks;
@@ -119,6 +124,30 @@ namespace Hackathon26Win07.Game.Core
             SpeedPerTick = speedPerTick;
             WarningTicks = warningTicks;
             PortClearance = portClearance;
+        }
+    }
+
+    // 適温から外れたときの調理（仕様書 6.2）。default は許容幅なし（今までどおり、適温の外では進まない）。
+    // 100℃の上限は制作データの検証（RulesBuilder）で見る。
+    public readonly struct CookingToleranceRule
+    {
+        // 適温の下限から下へ何℃まで進めるか。
+        public float LowTemperature { get; }
+        // 低温の許容幅の中で進む速さ（通常を1とする比、0〜1）。
+        public decimal LowSpeed { get; }
+        // 適温の上限から上へ何℃まで進めるか（焦げポイントはたまる）。
+        public float HighTemperature { get; }
+
+        public CookingToleranceRule(float lowTemperature, decimal lowSpeed, float highTemperature)
+        {
+            if (!(lowTemperature >= 0f) || float.IsInfinity(lowTemperature))
+                throw new ArgumentOutOfRangeException(nameof(lowTemperature));
+            if (lowSpeed < 0m || lowSpeed > 1m) throw new ArgumentOutOfRangeException(nameof(lowSpeed));
+            if (!(highTemperature >= 0f) || float.IsInfinity(highTemperature))
+                throw new ArgumentOutOfRangeException(nameof(highTemperature));
+            LowTemperature = lowTemperature;
+            LowSpeed = lowSpeed;
+            HighTemperature = highTemperature;
         }
     }
 }
