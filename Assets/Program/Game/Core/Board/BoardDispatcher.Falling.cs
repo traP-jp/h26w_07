@@ -23,9 +23,10 @@ namespace Hackathon26Win07.Game.Core.Board
             if (!HazardMotion.HasLanded(warning, tick))
                 return new FallResult(warning, false, false);
 
+            var shape = warning.Kind == FallingKind.Ice ? shapes.Ice : shapes.Oil;
             bool hitPot = warning.Kind == FallingKind.Ice &&
-                Geometry.Overlaps(warning.Position, shapes.Falling, pot, shapes.Pot);
-            bool hitFire = Geometry.Overlaps(warning.Position, shapes.Falling, fire, shapes.Fire);
+                Geometry.Overlaps(warning.Position, shape, pot, shapes.Pot);
+            bool hitFire = Geometry.Overlaps(warning.Position, shape, fire, shapes.Fire);
             return new FallResult(null, hitPot, hitFire);
         }
     }

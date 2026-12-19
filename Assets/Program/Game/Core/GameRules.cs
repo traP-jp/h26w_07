@@ -33,6 +33,9 @@ namespace Hackathon26Win07.Game.Core
         public DifficultyRule Difficulty { get; }
         // 適温から少し外れたときの調理（仕様書 6.2）。default は許容幅なし（適温の外では進まない）。
         public CookingToleranceRule CookingTolerance { get; }
+        // その種類の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右だけを抽選する（仕様書 10.2）。既定はどちらも false。
+        public bool IceFullDepth { get; }
+        public bool OilFullDepth { get; }
 
         public GameRules(long durationTicks, string randomEventPolicyId, float boardWidth, float boardDepth)
             : this(durationTicks, randomEventPolicyId, boardWidth, boardDepth, 0, 0, 0, 0, 0,
@@ -45,7 +48,7 @@ namespace Hackathon26Win07.Game.Core
             float heatingRange, IEnumerable<DishRule> dishes, IEnumerable<FlameStageRule> flameStages,
             long burnLimitTicks, float burnRecoveryRate, float overcookLimit, decimal bugPenalty,
             long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null, decimal overcookGrace = 1m,
-            CookingToleranceRule cookingTolerance = default)
+            CookingToleranceRule cookingTolerance = default, bool iceFullDepth = false, bool oilFullDepth = false)
         {
             DurationTicks = durationTicks > 0 ? durationTicks : throw new ArgumentOutOfRangeException(nameof(durationTicks));
             if (!(boardWidth > 0f) || float.IsInfinity(boardWidth)) throw new ArgumentOutOfRangeException(nameof(boardWidth));
@@ -78,6 +81,8 @@ namespace Hackathon26Win07.Game.Core
             }
             Difficulty = difficulty;
             CookingTolerance = cookingTolerance;
+            IceFullDepth = iceFullDepth;
+            OilFullDepth = oilFullDepth;
         }
     }
 
@@ -98,12 +103,22 @@ namespace Hackathon26Win07.Game.Core
         public long SpawnIntervalTicks { get; }
         public long LifetimeTicks { get; }
         public float SpeedPerTick { get; }
+        // 出現する前に地点を予告する Tick 数（仕様書 10.1）。0 なら予告せず、抽選した Tick に出現する。
+        public long WarningTicks { get; }
+        // 出現する地点から外す、受け渡し口のまわりの距離（ユニット。ちょうどを含む）。0 なら避けない。
+        public float PortClearance { get; }
 
-        public BugRule(long spawnIntervalTicks, long lifetimeTicks, float speedPerTick)
+        public BugRule(long spawnIntervalTicks, long lifetimeTicks, float speedPerTick,
+            long warningTicks = 0, float portClearance = 0f)
         {
+            if (warningTicks < 0) throw new ArgumentOutOfRangeException(nameof(warningTicks));
+            if (!(portClearance >= 0f) || float.IsInfinity(portClearance))
+                throw new ArgumentOutOfRangeException(nameof(portClearance));
             SpawnIntervalTicks = spawnIntervalTicks;
             LifetimeTicks = lifetimeTicks;
             SpeedPerTick = speedPerTick;
+            WarningTicks = warningTicks;
+            PortClearance = portClearance;
         }
     }
 

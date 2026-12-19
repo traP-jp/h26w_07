@@ -208,7 +208,8 @@ namespace Hackathon26Win07.Game.TypeIII
                 _entries.Add(new Entry(key, hazard.Item, shadow: ShapeFor(hazard.Item.SlotId)));
                 if (hazard.Falling != null)
                 {
-                    _entries.Add(new Entry(key + ".falling", hazard.Falling.Value, shadow: _shapes.Falling));
+                    _entries.Add(new Entry(key + ".falling", hazard.Falling.Value,
+                        shadow: ShapeFor(hazard.Falling.Value.SlotId)));
                 }
             }
         }
@@ -220,8 +221,8 @@ namespace Hackathon26Win07.Game.TypeIII
             switch (slotId)
             {
                 case GameSlotIds.Bug: return _shapes.Bug;
-                case GameSlotIds.Ice:
-                case GameSlotIds.Oil: return _shapes.Falling;
+                case GameSlotIds.Ice: return _shapes.Ice;
+                case GameSlotIds.Oil: return _shapes.Oil;
                 default: return null;
             }
         }

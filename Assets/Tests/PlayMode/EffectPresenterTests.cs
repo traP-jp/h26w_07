@@ -132,7 +132,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W18_皿終了で盤面から消えた落下予告を同じTickの演出が再生成しない()
         {
             var shape = HitShape.Circle(0.3f);
-            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
             // 盤面と演出で同じ入力元を使い、営業状態の購読も本番と同様に解決する。
             presenter.Dispose();
             using var scope = BuildScope(shapes);
@@ -268,7 +268,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             const string id = "hamburg_steak";
             var shape = HitShape.Circle(0.5f);
-            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
             var potAt = new Vec2(2, 1);
             var display = new BoardDisplay(new BoardItem(potAt, GameSlotIds.Pot),
                 new BoardItem(potAt, GameSlotIds.DishCooking(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
@@ -319,7 +319,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         PickupScene StartPickup(string id, float seconds = 0.09f)
         {
             var shape = HitShape.Circle(0.5f);
-            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
             var potAt = new Vec2(2, 1);
             var display = new BoardDisplay(new BoardItem(potAt, GameSlotIds.Pot),
                 new BoardItem(potAt, GameSlotIds.DishCooking(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
@@ -607,7 +607,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var shape = HitShape.Circle(0.3f);
             using var boardPresenter = new BoardPresenter(source, source, board, content.Catalog, services,
-                new HitShapeSet(shape, shape, shape, shape, shape));
+                new HitShapeSet(shape, shape, shape, shape, shape, shape));
             boardPresenter.Initialize();
             var projection = new StageProjection(content.Catalog.Stage);
             var potFoot = projection.ToWorld(new Vector2(5, 3));
@@ -683,7 +683,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             const string id = "hamburg_steak";
             var shape = HitShape.Circle(0.5f);
-            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
             BoardDisplay DoneAt(Vec2 position) => new BoardDisplay(new BoardItem(position, GameSlotIds.Pot),
                 new BoardItem(position, GameSlotIds.DishDone(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
                 false, null, Array.Empty<PortDisplay>(), Array.Empty<HazardDisplay>());

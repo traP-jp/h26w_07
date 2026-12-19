@@ -131,9 +131,12 @@ namespace Hackathon26Win07.Infrastructure.Content
                 Ticks(core.Customer.ReactionSec, 60, "customer.reactionSec", allowZero: true),
                 new BugRule(Ticks(core.Bug.SpawnIntervalSec, 600, "bug.spawnIntervalSec"),
                     Ticks(core.Bug.LifetimeSec, 600, "bug.lifetimeSec"),
-                    InRange(core.Bug.Speed, 0, 100, "bug.speed") / GameRules.TicksPerSecond),
+                    InRange(core.Bug.Speed, 0, 100, "bug.speed") / GameRules.TicksPerSecond,
+                    warningTicks: Ticks(core.Bug.WarningSec, 10, "bug.warningSec", allowZero: true),
+                    portClearance: InRange(core.Bug.PortClearance, 0, 100, "bug.portClearance")),
                 core.Difficulty == null ? null : BuildDifficulty(core.Difficulty),
-                grace, tolerance);
+                grace, tolerance,
+                iceFullDepth: core.Falling.IceFullDepth, oilFullDepth: core.Falling.OilFullDepth);
 
             static decimal Percent(decimal value, string key)
             {

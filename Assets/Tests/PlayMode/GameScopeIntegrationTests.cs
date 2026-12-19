@@ -122,7 +122,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             stage.SetPort(0, new Vector2(0, 4));
             configure?.Invoke(stage);
             using var serialized = new SerializedObject(stage);
-            foreach (string name in new[] { "pot", "fire", "bugPrefab", "fallingPrefab" })
+            foreach (string name in new[] { "pot", "fire", "bugPrefab", "icePrefab", "oilPrefab" })
             {
                 var shape = new GameObject(name).AddComponent<HitShapeAuthoring>();
                 serialized.FindProperty(name).objectReferenceValue = shape;

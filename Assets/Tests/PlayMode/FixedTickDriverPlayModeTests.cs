@@ -120,7 +120,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var builder = new ContainerBuilder();
             var shape = HitShape.Circle(0.5f);
-            builder.RegisterInstance(new HitShapeSet(shape, shape, shape, shape, shape));
+            builder.RegisterInstance(new HitShapeSet(shape, shape, shape, shape, shape, shape));
             builder.RegisterInstance(new LayoutRule(
                 new[] { new Vec2(0, 0), new Vec2(16, 0), new Vec2(16, 6), new Vec2(0, 6) },
                 new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(6, 3), [SpawnIds.Fire] = new Vec2(10, 3) },

@@ -9,38 +9,39 @@ namespace Hackathon26Win07.Tests.EditMode
     [Category("W36")]
     public sealed class W36HazardTests
     {
-        const int BugSeed = 19510;
+        // 虫：Tick 1 の抽選は外れ、次（Tick 121）で当たり、出現する Tick 181 まで落下の予告が出ない。
+        const int BugSeed = 33;
+        // 氷・油：受取の次の Tick に予告が出る。
         const int IceSeed = 108;
         const int OilSeed = 582;
         const float Power = .2f;
         W36StageFixture stage;
+        long appearTick; // 対照試行で観測した虫が出現する Tick
 
         [OneTimeSetUp]
         public void LoadStage() => stage = W36StageFixture.Reload();
 
-        // 最初の抽選を対照試行で観測する。虫は受取の次 Tick に移動せず接触するので、
-        // 対照では鍋を左端まで寄せ、出現した虫が消えないようにする。
+        // 最初の妨害の予告を対照試行で観測する。落下物は受取の次の Tick に予告が出る。
         HazardState Observe(int seed, string kind)
         {
             var trial = new W36Trial(stage, seed);
-            if (kind == HazardKinds.Bug)
-            {
-                trial.MoveTo(stage.AtPort(trial.State.Order.PickupPortIndex));
-                for (int i = 0; i < 3; i++) trial.Step(pot: new Vector2F(-1, 0));
-                trial.TakeDish();
-            }
-            else trial.Pickup();
-
+            trial.Pickup();
+            Assert.That(trial.State.Hazards, Is.Empty, trial.Context);
             var result = trial.Step();
+            if (kind == HazardKinds.Bug)
+                while (trial.State.Hazards.Count == 0 && trial.Tick <= stage.Rules.Bug.SpawnIntervalTicks)
+                    result = trial.Step();
+
             var hazards = trial.State.Hazards;
-            Assert.That(hazards.Count, Is.EqualTo(1), $"最初の抽選で {kind} を期待。{trial.Context}");
+            Assert.That(hazards.Count, Is.EqualTo(1), $"最初の妨害に {kind} を期待。{trial.Context}");
             var item = hazards[0];
             Assert.That(item.Kind, Is.EqualTo(kind), trial.Context);
             if (kind == HazardKinds.Bug)
             {
-                Assert.That(item.State, Is.EqualTo(HazardStates.Moving), trial.Context);
-                Assert.That(item.RemainingTicks, Is.EqualTo(stage.Rules.Bug.LifetimeTicks), trial.Context);
+                Assert.That(item.State, Is.EqualTo(HazardStates.Warning), trial.Context);
+                Assert.That(item.RemainingTicks, Is.EqualTo(stage.Rules.Bug.WarningTicks), trial.Context);
                 Assert.That(result.Events, Is.Empty, trial.Context);
+                appearTick = trial.Tick + item.RemainingTicks;
             }
             else CheckWarning(result, item, trial.Context);
             return item;
@@ -54,7 +55,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Action<TransitionResult> afterStep = null)
         {
             var shapes = stage.Shapes;
-            var other = item.Kind == HazardKinds.Bug ? shapes.Bug : shapes.Falling;
+            var other = item.Kind == HazardKinds.Bug ? shapes.Bug
+                : item.Kind == HazardKinds.Ice ? shapes.Ice : shapes.Oil;
             var pot = W36StageFixture.Beside(item.Position, other, shapes.Pot, -1, potGap);
             var fire = W36StageFixture.Beside(item.Position, other, shapes.Fire, -1, fireGap);
             trial.MoveTo(pot, afterStep: afterStep);
@@ -79,9 +81,16 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var bug = Observe(BugSeed, HazardKinds.Bug);
             var trial = new W36Trial(stage, BugSeed);
+            trial.Pickup();
             PositionForContact(trial, bug, potGap, fireGap);
-            trial.TakeDish();
+            Assert.That(trial.Tick, Is.LessThan(appearTick), trial.Context);
+            while (trial.Tick < appearTick - 1) trial.Step();
             var before = trial.State;
+            // 出現の1つ前の Tick まで、鍋と火が重なっていても予告のまま残る。
+            var warned = new HazardState(bug.Id, bug.Kind, bug.Position, HazardStates.Warning, 1);
+            Assert.That(before.Hazards, Is.EqualTo(new[] { warned }), trial.Context);
+            Assert.That(before.Pot.HasOrder, Is.True, trial.Context);
+            Assert.That(before.Order.Bugs, Is.Zero, trial.Context);
             var result = trial.Step(power: maximum ? 1 : stage.Rules.BugBurnThreshold / 2);
             string context = Describe(trial, bug, result);
             Assert.That(trial.State.Fire.FlameStage == stage.Rules.FlameStages.Count - 1, Is.EqualTo(maximum), context);
@@ -92,7 +101,9 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(result.Events.OfType<BugMixedIn>().Select(e => (e.BugId, e.Position, e.Tick)),
                 Is.EqualTo(mixed ? contact : none), context);
             Assert.That(trial.State.Order.Bugs, Is.EqualTo(before.Order.Bugs + (mixed ? 1 : 0)), context);
-            Assert.That(trial.State.Hazards, Is.EqualTo(burned || mixed ? Array.Empty<HazardState>() : new[] { bug }), context);
+            var appeared = new HazardState(bug.Id, bug.Kind, bug.Position, HazardStates.Moving, stage.Rules.Bug.LifetimeTicks);
+            Assert.That(trial.State.Hazards,
+                Is.EqualTo(burned || mixed ? Array.Empty<HazardState>() : new[] { appeared }), context);
         }
 
         void CheckWarning(TransitionResult result, HazardState expected, string context)

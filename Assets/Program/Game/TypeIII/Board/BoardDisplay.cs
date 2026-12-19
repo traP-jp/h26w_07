@@ -46,7 +46,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // LayoutRule.Ports と同じ順
         public IReadOnlyList<PortDisplay> Ports { get; }
 
-        // 妨害は Core の妨害 ID ごとに1つ。予告から落下まで同じ ID のまま
+        // 妨害は Core の妨害 ID ごとに1つ。予告から、落下または虫の出現・退場まで同じ ID のまま
         public IReadOnlyList<HazardDisplay> Hazards { get; }
     }
 
@@ -72,7 +72,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // 足元からの高さ（ユニット）。落下物が落ちてくる間だけ正
         public float Elevation { get; }
 
-        // 不透明度（0〜1）。予告だけ PresentationRules.WarningOpacity
+        // 不透明度（0〜1）。落下の予告は PresentationRules.WarningOpacity、虫の予告は BugWarningOpacity、ほかは 1
         public float Opacity { get; }
     }
 
@@ -110,10 +110,10 @@ namespace Hackathon26Win07.Game.TypeIII
         // Core の妨害 ID。View の生成・更新・破棄はこの ID の集合の差分で決める（architecture.md 8.1）
         public int Id { get; }
 
-        // 妨害の種類（Core の HazardKinds）。予告の絵は種類によらず同じなので、落ちてくる前の予告でも種類はここで分かる
+        // 妨害の種類（Core の HazardKinds）。落下の予告の絵は氷も油も同じなので、落ちてくる前の予告でも種類はここで分かる
         public string Kind { get; }
 
-        // 虫の体、または落下の予告
+        // 虫の体、虫の予告（薄い虫の体）、または落下の予告
         public BoardItem Item { get; }
 
         // 落ちる直前に、予告地点の上から落ちてくる落下物（D07 3章）。それ以外は null

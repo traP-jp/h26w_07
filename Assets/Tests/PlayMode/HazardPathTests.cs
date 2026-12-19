@@ -346,7 +346,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         bool IceOverlapsFire(Vec2 ice, Vec2 fire)
         {
             var shapes = _game.Resolve<HitShapeSet>();
-            return HitShape.Overlaps(shapes.Falling, ice, shapes.Fire, fire);
+            return HitShape.Overlaps(shapes.Ice, ice, shapes.Fire, fire);
         }
 
         // 虫が退場する前に確かめ終わるよう、残りが1秒を超える虫だけを選ぶ
