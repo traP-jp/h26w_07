@@ -19,6 +19,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase("ui.failure_count")]
         [TestCase("ui.average_quality")]
         [TestCase("ui.high_score_save_failed")]
+        [TestCase("ui.new_record")]
         [Category("W38-01")]
         public void ResultLabelsMustBePresentAndNonBlank(string key)
         {

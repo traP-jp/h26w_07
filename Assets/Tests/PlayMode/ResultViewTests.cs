@@ -11,6 +11,7 @@ using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using VContainer;
@@ -54,6 +55,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 GameUiTextKeys.Score => "今回",
                 CommonUiTextKeys.HighScore => "記録",
                 GameUiTextKeys.ReturnToTitle => "戻る",
+                GameUiTextKeys.NewRecord => "新しい記録",
                 _ => throw new AssertionException(key)
             };
         }
@@ -553,6 +555,224 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
             CheckRect(pot, 0.015f, 0.355f);
             CheckRect(fire, 0.645f, 0.985f);
+        }
+
+        // W68：最高得点を更新したときの演出（札・光る縁・紙吹雪）
+        const string StampPath = "Receipt/NewRecordStamp";
+        const string ScoreGlowPath = "Receipt/Total/ScoreGlow";
+        const string HighScoreGlowPath = "Receipt/HighScoreGlow";
+        const string ConfettiPath = "Confetti";
+
+        float Alpha(string path) => view.transform.Find(path).GetComponent<CanvasGroup>().alpha;
+
+        static Rect WorldBounds(RectTransform rect)
+        {
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            var min = corners[0];
+            var max = corners[0];
+            foreach (var corner in corners)
+            {
+                min = Vector3.Min(min, corner);
+                max = Vector3.Max(max, corner);
+            }
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        }
+
+        static Rect TextBounds(TMP_Text text)
+        {
+            text.ForceMeshUpdate();
+            var bounds = text.textBounds;
+            var a = text.transform.TransformPoint(bounds.min);
+            var b = text.transform.TransformPoint(bounds.max);
+            return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+        }
+
+        [Test, Description("W68-01"), Category("W68")]
+        public void NewRecordPlaysStampGlowAndConfettiThenSettles()
+        {
+            using var scope = Mount(new Handler { Latest = Second() });
+            ((ResultPresenter)scope.Resolve<IInitializable>()).Initialize();
+            float n = ResultMotion.End(5);
+
+            // 予兆：数字が出そろっても、少しの間は何も出ない
+            view.ApplyMotion(n + 0.1f);
+            foreach (var path in new[] { StampPath, ScoreGlowPath, HighScoreGlowPath, ConfettiPath })
+                Assert.That(Alpha(path), Is.Zero, path);
+
+            // 開示と見返り：札が出て、縁が光り、紙吹雪が降り始める
+            view.ApplyMotion(n + ResultRecordMotion.PayoffAt + 0.1f);
+            Assert.That(Alpha(StampPath), Is.EqualTo(1f));
+            Assert.That(Alpha(ScoreGlowPath), Is.GreaterThan(0f));
+            Assert.That(Alpha(HighScoreGlowPath), Is.GreaterThan(0f));
+            Assert.That(Alpha(ConfettiPath), Is.EqualTo(1f));
+
+            view.ApplyMotion(n + ResultRecordMotion.PayoffAt + 1f);
+            Assert.That(view.transform.Find(ConfettiPath).GetComponentsInChildren<Image>().Count(i => i.enabled), Is.GreaterThanOrEqualTo(1));
+
+            // 落ち着き：札と数字が残り、縁と紙吹雪は消える
+            view.ApplyMotion(ResultRecordMotion.End(5));
+            Assert.That(Alpha(StampPath), Is.EqualTo(1f));
+            var stamp = view.transform.Find(StampPath);
+            Assert.That(stamp.localScale.x, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(Mathf.DeltaAngle(stamp.localEulerAngles.z, -4f), Is.Zero.Within(1e-3f));
+            Assert.That(Alpha(ScoreGlowPath), Is.Zero);
+            Assert.That(Alpha(HighScoreGlowPath), Is.Zero);
+            Assert.That(Alpha(ConfettiPath), Is.Zero);
+            Assert.That(stamp.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("新しい記録"));
+            Check("381", "381", "5", "0", "92%");
+            Assert.That(Shown("Score"), Is.EqualTo("381"));
+        }
+
+        [Test, Description("W68-02"), Category("W68")]
+        public void NoNewRecordKeepsTheOldMotionAndHidesThePreviousCelebration()
+        {
+            var handler = new Handler { Latest = First() };
+            using var scope = Mount(handler);
+            var presenter = (ResultPresenter)scope.Resolve<IInitializable>();
+            presenter.Initialize();
+            Assert.That(view.transform.Find(StampPath) == null, Is.True, "更新しなければ演出の物を作らない");
+            Assert.That(view.transform.Find(ConfettiPath) == null, Is.True);
+            view.ApplyMotion(ResultMotion.End(5));
+            Assert.That(MotionFinished(), Is.True, "今までどおりの長さで数字の動きが終わる");
+            Check("166", "200", "2", "1", "55%");
+
+            handler.Latest = Second();
+            presenter.Refresh();
+            view.ApplyMotion(ResultRecordMotion.End(5));
+            Assert.That(Alpha(StampPath), Is.EqualTo(1f));
+
+            // 更新しなかった結果に出し直すと、前の札は残らない
+            handler.Latest = First();
+            presenter.Refresh();
+            Assert.That(Alpha(StampPath), Is.Zero);
+            view.ApplyMotion(ResultRecordMotion.End(5));
+            Assert.That(Alpha(StampPath), Is.Zero);
+
+            handler.Latest = Second();
+            presenter.Refresh();
+            view.ApplyMotion(ResultRecordMotion.End(5));
+            Assert.That(Alpha(StampPath), Is.EqualTo(1f));
+            handler.Latest = null;
+            presenter.Refresh();
+            Assert.That(Alpha(StampPath), Is.Zero);
+            view.ApplyMotion(ResultRecordMotion.End(5));
+            Assert.That(Alpha(StampPath), Is.Zero);
+        }
+
+        [Test, Description("W68-07"), Category("W68")]
+        public void PressingTheScreenJumpsToTheFinalStateOnlyForANewRecord()
+        {
+            var input = new InputTestFixture();
+            input.Setup();
+            try
+            {
+                var mouse = InputSystem.AddDevice<Mouse>();
+
+                using (var scope = Mount(new Handler { Latest = Second() }))
+                {
+                    ((ResultPresenter)scope.Resolve<IInitializable>()).Initialize();
+                    view.Step(0f);
+                    view.Step(0f);
+                    view.Step(0.03f);
+                    Assert.That(Alpha(StampPath), Is.Zero, "押す前は数え上げの途中");
+                    input.Press(mouse.leftButton);
+                    view.Step(0f);
+                    Assert.That(Alpha(StampPath), Is.EqualTo(1f));
+                    Assert.That(view.transform.Find(StampPath).localScale.x, Is.EqualTo(1f).Within(1e-4f));
+                    Assert.That(Alpha(ConfettiPath), Is.Zero);
+                    Assert.That(Alpha(ScoreGlowPath), Is.Zero);
+                    Assert.That(Alpha(HighScoreGlowPath), Is.Zero);
+                    Assert.That(Shown("Score"), Is.EqualTo("381"));
+                    foreach (var name in new[] { "Score", "HighScore", "Success", "Failure", "AverageQuality" })
+                        Assert.That(NumberGroup(name).alpha, Is.EqualTo(1f), name);
+                    input.Release(mouse.leftButton);
+                }
+                Object.DestroyImmediate(view.gameObject);
+
+                // 更新しなかったときは、押しても今までどおりで飛ばない
+                using (var scope = Mount(new Handler { Latest = First() }))
+                {
+                    ((ResultPresenter)scope.Resolve<IInitializable>()).Initialize();
+                    view.Step(0f);
+                    view.Step(0f);
+                    input.Press(mouse.leftButton);
+                    view.Step(0f);
+                    Assert.That(NumberGroup("Score").alpha, Is.Zero, "更新なしの動きは飛ばさない");
+                }
+            }
+            finally
+            {
+                if (view != null) Object.DestroyImmediate(view.gameObject);
+                input.TearDown();
+            }
+        }
+
+        [UnityTest, Description("W68-08"), Category("W68")]
+        public IEnumerator BackButtonReturnsAtOnceDuringTheCelebration()
+        {
+            var handler = new Handler { Latest = Second() };
+            using var scope = Mount(handler);
+            yield return null;
+            view.ApplyMotion(ResultMotion.End(5) + ResultRecordMotion.PayoffAt + 0.5f);
+            ClickBack();
+            Assert.That(handler.Calls, Is.EqualTo(1));
+        }
+
+        [Test, Description("W68-09"), Category("W68")]
+        public void DisablingTheViewEndsTheCelebration()
+        {
+            using var scope = Mount(new Handler { Latest = Second() });
+            ((ResultPresenter)scope.Resolve<IInitializable>()).Initialize();
+            view.ApplyMotion(ResultMotion.End(5) + ResultRecordMotion.PayoffAt + 1f);
+            Assert.That(Alpha(ConfettiPath), Is.EqualTo(1f));
+            view.gameObject.SetActive(false);
+            view.gameObject.SetActive(true);
+            Assert.That(Alpha(ConfettiPath), Is.Zero);
+            Assert.That(Alpha(ScoreGlowPath), Is.Zero);
+            Assert.That(Alpha(HighScoreGlowPath), Is.Zero);
+            Assert.That(Alpha(StampPath), Is.EqualTo(1f));
+            Assert.That(Shown("Score"), Is.EqualTo("381"));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest, Description("W68-10"), Category("W68")]
+        public IEnumerator DestroyingTheViewDuringTheCelebrationLeavesNoGeneratedArt()
+        {
+            int before = GeneratedArt();
+            using (var scope = Mount(new Handler { Latest = Second() }))
+            {
+                yield return null;
+                view.ApplyMotion(ResultMotion.End(5) + ResultRecordMotion.PayoffAt + 1f);
+                Assert.That(GeneratedArt(), Is.GreaterThan(before));
+                Object.Destroy(view.gameObject);
+                yield return null;
+            }
+            yield return null;
+            Assert.That(view == null, Is.True);
+            Assert.That(GeneratedArt(), Is.EqualTo(before), "札・縁・星の Texture2D・Sprite も破棄する");
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest, Description("W68-11"), Category("W68")]
+        public IEnumerator SaveFailureWarningStaysVisibleWithTheStamp()
+        {
+            var display = new ResultDisplay(First().Statistics, new HighScoreUpdate(12, 166, true, true));
+            using var scope = Mount(new Handler { Latest = display });
+            ((ResultPresenter)scope.Resolve<IInitializable>()).Initialize();
+            yield return null;
+            view.ApplyMotion(ResultRecordMotion.End(5));
+            Canvas.ForceUpdateCanvases();
+            Assert.That(Alpha(StampPath), Is.EqualTo(1f), "保存に失敗しても札は出す");
+            var texts = view.GetComponentsInChildren<TMP_Text>();
+            var warning = texts.Single(t => t.name == "SaveWarning");
+            Assert.That(warning.gameObject.activeInHierarchy, Is.True);
+            Assert.That(warning.text, Is.EqualTo("記録の保存に失敗"));
+
+            var stamp = WorldBounds((RectTransform)view.transform.Find(StampPath));
+            Assert.That(stamp.Overlaps(WorldBounds(warning.rectTransform)), Is.False, "警告");
+            Assert.That(stamp.Overlaps(TextBounds(texts.Single(t => t.name == "Title"))), Is.False, "見出しの文字");
+            Assert.That(stamp.Overlaps(WorldBounds(texts.Single(t => t.name == "Score").rectTransform)), Is.False, "得点");
         }
 
         [UnityTest, Description("W23-03")]

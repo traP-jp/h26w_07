@@ -89,6 +89,10 @@ namespace Hackathon26Win07.Result
         Counter[] counters;
         Motion motion;
         float elapsed;
+        // 最高得点を更新したときの演出（W68）。更新ありの Show が初めて来たときに作り、使い回す
+        string newRecordText = string.Empty;
+        bool record;
+        ResultCelebration celebration;
 
         internal Button Back => back;
 
@@ -159,7 +163,7 @@ namespace Hackathon26Win07.Result
         }
 
         internal void ShowLabels(string title, string current, string best, string successes, string failures,
-            string quality, string warning, string returnToTitle)
+            string quality, string warning, string returnToTitle, string newRecord)
         {
             titleLabel.text = title;
             successLabel.text = successes;
@@ -169,6 +173,8 @@ namespace Hackathon26Win07.Result
             scoreLabel.text = current;
             highScoreLabel.text = best;
             backLabel.text = returnToTitle;
+            newRecordText = newRecord;
+            celebration?.SetLabel(newRecord);
         }
 
         internal void Show(ResultDisplay display)
@@ -180,6 +186,7 @@ namespace Hackathon26Win07.Result
             failure.text = stats?.FailureCount.ToString() ?? "--";
             averageQuality.text = display?.AverageQualityText ?? "--%";
             saveWarning.gameObject.SetActive(display?.HighScore.SaveFailed == true);
+            record = display?.HighScore.IsNewRecord == true;
             BeginMotion();
         }
 
@@ -198,9 +205,18 @@ namespace Hackathon26Win07.Result
             elapsed = 0f;
             motion = Motion.Held;
             for (int i = 0; i < counters.Length; i++) Place(i, -1f, false);
+            if (record && celebration == null)
+            {
+                celebration = new ResultCelebration((RectTransform)score.transform.parent, highScoreLabel.rectTransform, highScore.rectTransform,
+                    fireStanding.transform, titleLabel, sprite => Keep(sprite));
+                celebration.SetLabel(newRecordText);
+            }
+            celebration?.Hide();
         }
 
-        void Update()
+        void Update() => Step(Time.unscaledDeltaTime);
+
+        internal void Step(float delta)
         {
             if (motion == Motion.Idle) return;
             if (motion == Motion.Held)
@@ -208,7 +224,14 @@ namespace Hackathon26Win07.Result
                 motion = Motion.Running;
                 return;
             }
-            elapsed += Mathf.Min(Time.unscaledDeltaTime, MaxStep);
+            // 更新したときだけ、画面を押すと最後の状態へ飛ぶ（マウス・タッチ・ペン。キーボードとつまみは今までどおり）
+            var pointer = UnityEngine.InputSystem.Pointer.current;
+            if (record && pointer != null && pointer.press.wasPressedThisFrame)
+            {
+                FinishMotion();
+                return;
+            }
+            elapsed += Mathf.Min(delta, MaxStep);
             ApplyMotion(elapsed);
         }
 
@@ -216,12 +239,15 @@ namespace Hackathon26Win07.Result
         internal void ApplyMotion(float seconds)
         {
             if (counters == null) return;
-            if (seconds >= ResultMotion.End(counters.Length))
+            float numbersEnd = ResultMotion.End(counters.Length);
+            if (seconds >= (record ? ResultRecordMotion.End(counters.Length) : numbersEnd))
             {
                 FinishMotion();
                 return;
             }
-            for (int i = 0; i < counters.Length; i++) Place(i, seconds - i * ResultMotion.Stagger, true);
+            if (seconds >= numbersEnd) SettleCounters();
+            else for (int i = 0; i < counters.Length; i++) Place(i, seconds - i * ResultMotion.Stagger, true);
+            if (record) celebration?.Apply(seconds - numbersEnd);
         }
 
         void Place(int index, float x, bool writeText)
@@ -248,6 +274,12 @@ namespace Hackathon26Win07.Result
         {
             if (motion == Motion.Idle) return;
             motion = Motion.Idle;
+            SettleCounters();
+            if (record) celebration?.Finish();
+        }
+
+        void SettleCounters()
+        {
             foreach (var counter in counters)
             {
                 // 数え上げの途中で止めても、最後は必ず最終の値（text そのまま）の表示に戻す
