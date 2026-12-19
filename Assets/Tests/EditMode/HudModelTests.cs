@@ -269,6 +269,21 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(hud.ShowMixedBug, Is.EqualTo(show));
         }
 
+        // 虫が混入すると客は怒るが、得点があれば納品は成功（仕様書 3・11.2・12.2）。0点の品質は必ず 0
+        [TestCase(ReactionIds.Angry, 0.70f, 1, PotFace.Completed)]
+        [TestCase(ReactionIds.Angry, 0f, 1, PotFace.Normal)]
+        [TestCase(ReactionIds.Success, 0.90f, 0, PotFace.Completed)]
+        [TestCase(null, 0.70f, 1, PotFace.Normal)]
+        public void 鍋側は客が怒っても得点のある納品なら反応の間だけ喜ぶ(string reaction, float quality, int bugs, PotFace expected)
+        {
+            var hud = UseCase().Build(World(pot: Pot(false),
+                order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, bugs: bugs),
+                customer: new CustomerState("c1", reaction, 30, quality)));
+
+            Assert.That(hud.Face, Is.EqualTo(expected));
+            Assert.That(hud.ReactionId, Is.EqualTo(reaction));
+        }
+
         [Test]
         public void W15_02_客の反応中はカードと強調が消える()
         {

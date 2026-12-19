@@ -141,8 +141,10 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             var great = _view.GreatDeliveryPlaying && hud.Face == PotFace.Normal;
             var face = great ? PotFace.Completed : hud.Face;
+            // 反応中の喜ぶ顔は、得点のある納品のときだけ HudUseCase が出す。
+            // 客が怒っていても（虫の混入）、納品の跳ねと星は虫なしの納品と同じに出す
             _view.ShowFace(_images.GetSprite(FaceSlot(face)), hud.Face == PotFace.NearBurnWarning, face,
-                great || hud.ReactionId == ReactionIds.Success);
+                great || (hud.ReactionId != null && hud.Face == PotFace.Completed));
         }
 
         public void Dispose()

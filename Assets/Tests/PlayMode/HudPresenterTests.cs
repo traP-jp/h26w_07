@@ -1417,6 +1417,47 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(text.text, Is.EqualTo("100%"));
         }
 
+        // #359 の指摘（2026-12-20）。虫が混入すると客は怒るが、得点があれば納品は成功（仕様書 3・11.2・12.2）。
+        // 喜ぶ絵だけの検査は、Display が Completed を直接渡すので直す前でも通る。星の検査で見分ける
+        [Test, Category("W16"), Description("W16")]
+        public void W16_虫が混入しても得点のある納品なら反応の間は鍋側が喜び_客は怒ったままで虫の印も出る()
+        {
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            _handler.Events.OnNext(new BugMixedIn(6, 1, default));
+            _handler.HudValue.Value = Display(remainingTicks: 3598, face: PotFace.Completed,
+                reactionId: ReactionIds.Angry, reactionQuality: 0.7f, showMixedBug: true);
+            _handler.Events.OnNext(new DeliverySucceeded(8, 70, 0.7f));
+            _hud.Advance(0.1f);
+
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
+            Assert.That(_hud.FaceImage.rectTransform.anchoredPosition.y, Is.Positive);
+            Assert.That(StarsVisible(), Is.True);
+            // 客の吹き出しは怒りのまま、虫の印も出る
+            Assert.That(_hud.ShownReactionKind, Is.EqualTo(ReactionKind.Angry));
+            AssertArt(_hud.ReactionImage, GameSlotIds.ReactionAngry);
+            var icon = _hud.Reaction.GetComponentsInChildren<Image>().Single(img => img.name == "MixedBug");
+            AssertArt(icon, GameSlotIds.Bug);
+
+            // 同じ反応の再通知では跳ね直さない
+            _hud.Advance(0.4f);
+            _handler.HudValue.Value = Display(remainingTicks: 3596, face: PotFace.Completed,
+                reactionId: ReactionIds.Angry, reactionQuality: 0.7f, showMixedBug: true);
+            _hud.Advance(0.05f);
+            AssertFaceAtRest();
+
+            // 反応が終わるとふだんの絵に戻り、吹き出しと虫の印も消える
+            _handler.HudValue.Value = Display(remainingTicks: 3594);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            Assert.That(_hud.Reaction.activeSelf, Is.False);
+            Assert.That(icon.isActiveAndEnabled, Is.False);
+
+            // 0点の反応では喜ばず、星も出さない
+            _handler.HudValue.Value = Display(remainingTicks: 3592, reactionId: ReactionIds.Angry, reactionQuality: 0f);
+            _hud.Advance(0.1f);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            Assert.That(StarsVisible(), Is.False);
+        }
+
         [Test]
         public void 虫の有無は絵の有無ではなく指定で決まり絵が無くても怒り記号の配置を保つ()
         {
