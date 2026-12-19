@@ -1,7 +1,8 @@
 using System;
-using Hackathon26Win07.Contracts.Common;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Hackathon26Win07.Game.TypeIII
@@ -9,11 +10,14 @@ namespace Hackathon26Win07.Game.TypeIII
     // 一時停止メニューの View（W16）。Game の上に重ねる共有 Prefab（Assets/Prefabs/Game/PauseMenu.prefab）。
     // ボタン3つ（再開・設定を開く・タイトルへ戻る）の押下を PauseMenuPresenter へ渡し、表示の出し入れだけをする。
     // uGUI のボタンは拡大縮小されない時間で動くので、timeScale 0 の間も押せる（architecture.md 8.2）。
+    // 絵（Figma「v2 カプセル統一」の停止メニュー、W74）は、共有の画像ではなく PauseMenuArt が実行時に作る。作った絵はこの View が持ち、
+    // 作り直すとき・破棄するときに消す。
     public sealed class PauseMenuView : MonoBehaviour
     {
         [SerializeField] Canvas canvas;
         // メニューの見た目の根。GameObject 自体は常に有効にしておき、ここだけを出し入れする
         [SerializeField] GameObject panel;
+        // 白い面・枠・右下の影を1枚に描いた絵（Box の最初の子 Frame）。面は箱より影の分だけ右と下へはみ出す
         [SerializeField] Image window;
         [SerializeField] Button resumeButton;
         [SerializeField] Button settingsButton;
@@ -42,25 +46,48 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
-        // 画像は Root が共有しているので、ここでは破棄しない
-        public void ShowArtwork(ISpriteResolver images)
+        // 作った Texture と Sprite の持ち主はこの View。共有の画像（Root が持つスロットの絵）は使わないので、混ざらない
+        readonly List<UnityEngine.Object> _generated = new List<UnityEngine.Object>();
+
+        // パネルの枠とボタン3つの4状態の絵を作って入れる。作り直すときは、前に作った絵を先に消す。
+        // ボタンの絵は影も含めて1枚で、状態の切り替えは uGUI の SpriteSwap に任せる（当たりはボタン本体の透明な面だけ）
+        public void ShowArtwork()
         {
-            window.sprite = images.GetSprite(CommonSlotIds.PanelWindow);
-            var normal = images.GetSprite(CommonSlotIds.TitleButton);
-            var selected = images.GetSprite(CommonSlotIds.TitleButtonSelected);
-            var states = new SpriteState
-            {
-                highlightedSprite = selected,
-                selectedSprite = selected,
-                pressedSprite = images.GetSprite(CommonSlotIds.TitleButtonPressed),
-                disabledSprite = images.GetSprite(CommonSlotIds.TitleButtonDisabled)
-            };
+            ReleaseArtwork();
+            window.type = Image.Type.Sliced;
+            window.sprite = Keep(PauseMenuArt.Panel());
             foreach (var button in new[] { resumeButton, settingsButton, exitButton })
             {
-                button.image.sprite = normal;
-                button.spriteState = states;
+                int height = Mathf.RoundToInt(((RectTransform)button.transform).rect.height);
+                var selected = Keep(PauseMenuArt.Button(height, PauseButtonLook.Selected));
+                button.image.sprite = Keep(PauseMenuArt.Button(height, PauseButtonLook.Normal));
+                button.spriteState = new SpriteState
+                {
+                    highlightedSprite = selected,
+                    selectedSprite = selected,
+                    pressedSprite = Keep(PauseMenuArt.Button(height, PauseButtonLook.Pressed)),
+                    disabledSprite = Keep(PauseMenuArt.Button(height, PauseButtonLook.Disabled))
+                };
             }
         }
+
+        Sprite Keep(Sprite sprite)
+        {
+            _generated.Add(sprite.texture);
+            _generated.Add(sprite);
+            return sprite;
+        }
+
+        void ReleaseArtwork()
+        {
+            foreach (var asset in _generated)
+            {
+                if (asset != null) Destroy(asset);
+            }
+            _generated.Clear();
+        }
+
+        void OnDestroy() => ReleaseArtwork();
 
         public void SetLabels(string resume, string settings, string exit)
         {
@@ -72,10 +99,32 @@ namespace Hackathon26Win07.Game.TypeIII
             _exitLabel.text = exit;
         }
 
+        // 開いたときは再開を選んでおく（キーボード・コントローラの操作の起点）。選ぶだけで、押したことにはしない。
+        // 閉じるときは選びを外す。選んだままにすると、次に開いたときの選び直しが「もう選ばれている」として無視される
         public void SetVisible(bool visible)
         {
-            if (!visible) ResetLabels();
+            bool opening = visible && !panel.activeSelf;
+            if (!visible)
+            {
+                ResetLabels();
+                ClearSelection();
+            }
             panel.SetActive(visible);
+            if (opening) SelectResume();
+        }
+
+        void SelectResume()
+        {
+            if (EventSystem.current == null || !resumeButton.IsActive() || !resumeButton.IsInteractable()) return;
+            resumeButton.Select();
+        }
+
+        void ClearSelection()
+        {
+            var events = EventSystem.current;
+            if (events == null) return;
+            var selected = events.currentSelectedGameObject;
+            if (selected != null && selected.transform.IsChildOf(panel.transform)) events.SetSelectedGameObject(null);
         }
 
         // Button 本体と当たり判定は固定する。ホバー・選択・押下は uGUI の SpriteSwap と同じ状態で描く。
@@ -93,8 +142,13 @@ namespace Hackathon26Win07.Game.TypeIII
             AnimateLabel(exitButton, _exitLabel, delta);
         }
 
+        // 文字の色は #3A22A6（Prefab と同じ）。使えない間は Figma の無効の文字色 #918BB5
+        static readonly Color LabelInk = new Color(0x3A / 255f, 0x22 / 255f, 0xA6 / 255f, 1f);
+        static readonly Color LabelDisabled = new Color(0x91 / 255f, 0x8B / 255f, 0xB5 / 255f, 1f);
+
         static void AnimateLabel(Button button, TMP_Text label, float delta)
         {
+            label.color = button.IsInteractable() ? LabelInk : LabelDisabled;
             if (!button.IsInteractable()) return;
             var image = button.image;
             var shown = image.overrideSprite;
