@@ -98,6 +98,15 @@ namespace Hackathon26Win07.Game.TypeIII
             _content.color = color;
         }
 
+        // 本体の絵の濃さ（残像用）。色は元のまま、透明度だけ alpha にする
+        internal void SetBodyAlpha(float alpha)
+        {
+            EnsureChildren();
+            var color = _renderer.color;
+            color.a = alpha;
+            _renderer.color = color;
+        }
+
         public void HideContent()
         {
             if (_content != null)
