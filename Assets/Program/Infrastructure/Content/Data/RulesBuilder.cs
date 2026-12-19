@@ -94,8 +94,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             foreach (var dish in dishes.Values)
             {
                 long total = dish.Steps.Sum(step => step.RequiredTicks);
-                long display = FirstTick(total, t => (float)t / total > displayGrace);
-                long failure = FirstTick(total, t => (float)t / total >= limit);
+                long display = FirstTick(total, t => Progress(t, total) > displayGrace);
+                long failure = FirstTick(total, t => Progress(t, total) >= limit);
                 if (display >= failure)
                     throw ContentIssue.Invalid("core.overcook.gracePct",
                         $"balance.json: core.overcook.gracePct では {dish.Id} の加熱しすぎの演出が、焦げる前に1 Tick も出ません");
@@ -186,6 +186,10 @@ namespace Hackathon26Win07.Infrastructure.Content
                         $"balance.json: presentation.thermometer に {dish.Id}.{step.Id} の適温帯が収まりません");
             }
         }
+
+        // Core が公開する進捗と同じ float の値。Unity（Mono）は float の計算を高い精度のまま比べることがあるので、
+        // 明示のキャストで float に丸める。丸めないと、115% ちょうどの 207/180 が境目を超えた扱いになる。
+        static float Progress(long ticks, long total) => (float)((float)ticks / total);
 
         // 加熱量（Tick）が増えるほど成り立つ条件が、最初に成り立つ加熱量。
         static long FirstTick(long total, Func<long, bool> reached)
