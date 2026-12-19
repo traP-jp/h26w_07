@@ -24,6 +24,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
         const float NearBurnSmokeThreshold = 0.8f;
         const float WarningOpacity = 0.5f;
+        const float BugWarningOpacity = 0.4f;
         const float DropSeconds = 0.5f;
         const float DropElevation = 3f;
 
@@ -108,7 +109,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test, Description("W13-03")]
         public void W13_03_予告がある状態から購読を始めても予告の地点と種類がすぐにそろう()
         {
-            // 落ちるまで 2 秒ある（DropSeconds より前）ので、予告の絵は氷も油も同じで、落下物もまだない
+            // 落ちるまで 2 秒ある（DropSeconds より前）ので、落下物はまだなく、予告の絵だけが出る。氷は帯、油は円の絵（W54）
             _output.Publish(World(hazards: new[]
             {
                 new HazardState(7, HazardKinds.Ice, new Vec2(3, 2), HazardStates.Warning, Ticks(2f)),
@@ -119,7 +120,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
             var hazards = Board(handler).Hazards;
             Assert.That(hazards.Select(h => h.Id), Is.EqualTo(new[] { 7, 8 }));
-            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.warning", "hazard.warning" }));
+            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.warning.band", "hazard.warning" }));
             Assert.That(hazards.Select(h => h.Item.Opacity), Is.EqualTo(new[] { WarningOpacity, WarningOpacity }));
             Assert.That(hazards.Select(h => h.Falling.HasValue), Is.All.False, "落ちるまで 2 秒あるので、まだ落ちてこない");
             // 初回の通知だけで、予告地点と種類の両方が読み取れる
@@ -231,6 +232,43 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(falling?.Opacity, Is.EqualTo(1f));
         }
 
+        [TestCase(2f)]
+        [TestCase(0.25f)]
+        [TestCase(0f)]
+        [Description("W13-03")]
+        public void W52_虫の予告は薄い虫の絵だけで_斜線も落下中の絵も出さない(float remainingSeconds)
+        {
+            _output.Publish(World(hazards: new[] { BugWarning(5, 6, 3, remainingSeconds) }));
+            using var handler = CreateHandler();
+
+            var hazard = Board(handler).Hazards.Single();
+            Assert.That((hazard.Id, hazard.Kind), Is.EqualTo((5, HazardKinds.Bug)));
+            Assert.That(hazard.Item.SlotId, Is.EqualTo("hazard.bug"));
+            Assert.That(hazard.Item.Opacity, Is.EqualTo(BugWarningOpacity));
+            Assert.That(hazard.Item.Position, Is.EqualTo(new Vec2(6, 3)));
+            Assert.That(hazard.Item.Elevation, Is.Zero);
+            Assert.That(hazard.Item.OverlaySlotId, Is.Null);
+            Assert.That(hazard.Falling, Is.Null);
+        }
+
+        [Test, Description("W13-03")]
+        public void W52_虫の予告と落下の予告が並んでも_それぞれの絵と不透明度になる()
+        {
+            _output.Publish(World(hazards: new[]
+            {
+                BugWarning(1, 2, 2, 0.25f),
+                new HazardState(2, HazardKinds.Ice, new Vec2(6, 3), HazardStates.Warning, Ticks(0.25f)),
+                Bug(3, 9, 1),
+            }));
+            using var handler = CreateHandler();
+
+            var hazards = Board(handler).Hazards;
+            Assert.That(hazards.Select(h => h.Id), Is.EqualTo(new[] { 1, 2, 3 }));
+            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.bug", "hazard.warning.band", "hazard.bug" }));
+            Assert.That(hazards.Select(h => h.Item.Opacity), Is.EqualTo(new[] { BugWarningOpacity, WarningOpacity, 1f }));
+            Assert.That(hazards.Select(h => h.Falling?.SlotId), Is.EqualTo(new[] { null, "hazard.ice", null }));
+        }
+
         [Test]
         public void 鍋と火と受け渡し口は配置と公開状態の位置に置く()
         {
@@ -295,7 +333,8 @@ namespace Hackathon26Win07.Tests.EditMode
 
         static PresentationCatalog Catalog() => Catalog(
             new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF", WarningOpacity,
-                DropSeconds, DropElevation, 0, 0, OvercookGraceFixture.GraceThreshold));
+                DropSeconds, DropElevation, 0, 0, OvercookGraceFixture.GraceThreshold,
+                bugWarningOpacity: BugWarningOpacity));
 
         static PresentationCatalog Catalog(PresentationRules presentation)
         {
@@ -338,6 +377,11 @@ namespace Hackathon26Win07.Tests.EditMode
         static HazardState Bug(int id, float x, float z)
         {
             return new HazardState(id, HazardKinds.Bug, new Vec2(x, z), HazardStates.Moving, 300);
+        }
+
+        static HazardState BugWarning(int id, float x, float z, float remainingSeconds)
+        {
+            return new HazardState(id, HazardKinds.Bug, new Vec2(x, z), HazardStates.Warning, Ticks(remainingSeconds));
         }
 
         // IGameOutput の代役。Events の購読回数を数える

@@ -198,7 +198,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var spawns = new Dictionary<string, Vec2> { [SpawnIds.Pot] = pot, [SpawnIds.Fire] = fire };
             var layout = new LayoutRule(MovableArea, spawns, new[] { new Vec2(0f, 3f), new Vec2(1f, 3f) });
             var other = HitShape.Circle(0.25f);
-            var shapes = new HitShapeSet(HitShape.Circle(0.5f), other, other, other, other);
+            var shapes = new HitShapeSet(HitShape.Circle(0.5f), other, other, other, other, other);
             var input = new BoardInput(pot, fire, new Vector2F(moveX, 0f), new Vector2F(0f, 1f), portIndex);
 
             var result = BoardDispatcher.Step(input, layout, shapes, 0.5f, 0.25f);
@@ -221,7 +221,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var spawns = new Dictionary<string, Vec2> { [SpawnIds.Pot] = pot, [SpawnIds.Fire] = fire };
             var layout = new LayoutRule(MovableArea, spawns, new[] { new Vec2(0f, 3f) });
             var shape = HitShape.Circle(0.5f);
-            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
             var input = new BoardInput(pot, fire, frame.Pot.Move, frame.Fire.Move, null);
 
             var moved = BoardDispatcher.Step(input, layout, shapes, 0.5f, 0.25f);

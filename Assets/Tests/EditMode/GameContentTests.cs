@@ -125,7 +125,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 new Dictionary<string, Vec2> { [SpawnIds.Pot] = center, [SpawnIds.Fire] = center },
                 new[] { center, new Vec2(12, 3) });
             var shape = HitShape.Circle(0.25f);
-            var game = new GameSimulation(rules, new HitShapeSet(shape, shape, shape, shape, shape), layout, 0);
+            var game = new GameSimulation(rules, new HitShapeSet(shape, shape, shape, shape, shape, shape), layout, 0);
             Assert.That(game.Current.Pot.Temperature, Is.EqualTo(25));
             Assert.That(game.Current.Order.Steps[0].Heat, Is.EqualTo(CoreHeat.Mid));
             var pickup = game.Step(new InputFrame(new PotInput(default, true),

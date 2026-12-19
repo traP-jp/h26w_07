@@ -8,7 +8,7 @@ namespace Hackathon26Win07.Infrastructure.Content
 {
     public static class SlotCatalog
     {
-        // UI の飾り用（W48）。visuals.json に無くても既定値で補う。寸法は採用したモックの画像の大きさ。
+        // UI の飾り用（W48）と、氷の帯の予告（W54）。visuals.json に無くても既定値で補う。寸法は採用したモックの画像の大きさ。
         static readonly Dictionary<string, (int Width, int Height)> OptionalSizes =
             new Dictionary<string, (int Width, int Height)>(StringComparer.Ordinal)
             {
@@ -41,6 +41,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 // 口の強調の▼だけの絵（右の納品口用と左の受け取り口用）。強調と同じ大きさで書き出す。
                 [GameSlotIds.PortMarker] = (350, 384),
                 [GameSlotIds.PortMarkerLeft] = (350, 384),
+                // 氷の落ちる範囲（奥行きいっぱいの帯）の予告。
+                [GameSlotIds.WarningBand] = (971, 902),
             };
 
         // グラフィック発注書 4・5章「サイズの目安」。単位は原画のピクセル。

@@ -78,12 +78,15 @@
       "reactionSec": 0.025
     },
     "falling": {
-      "fullDepth": false
+      "iceFullDepth": false,
+      "oilFullDepth": false
     },
     "bug": {
       "spawnIntervalSec": 2,
       "lifetimeSec": 1.5,
-      "speed": 3
+      "speed": 3,
+      "warningSec": 0,
+      "portClearance": 0
     }
   },
   "presentation": {
@@ -104,6 +107,9 @@
       "warningOpacityPct": 65,
       "dropSec": 0.5,
       "dropElevation": 1.5
+    },
+    "bug": {
+      "warningOpacityPct": 50
     }
   }
 }

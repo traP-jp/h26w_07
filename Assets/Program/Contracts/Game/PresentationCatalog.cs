@@ -80,6 +80,8 @@ namespace Hackathon26Win07.Contracts.Game
         // 盤面と HUD で共有する。読み込みは、Core の品質の猶予（GameRules.OvercookGrace、core.overcook.gracePct）と同じ値を入れる。
         // 指定しない契約では 1（完成の 100% を超えたら表示。仕様書 12.2）。
         public float OverheatDisplayThreshold { get; }
+        // 虫の出現の予告で、虫の絵を薄く描く不透明度（0〜1、仕様書 10.1）。落下の予告の WarningOpacity とは別の値。
+        public float BugWarningOpacity { get; }
 
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation)
@@ -94,7 +96,8 @@ namespace Hackathon26Win07.Contracts.Game
 
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation,
-            float thermometerMinTemp, float thermometerMaxTemp, float overheatDisplayThreshold)
+            float thermometerMinTemp, float thermometerMaxTemp, float overheatDisplayThreshold,
+            float bugWarningOpacity = 0.5f)
         {
             GreatThreshold = greatThreshold;
             GoodThreshold = goodThreshold;
@@ -107,6 +110,7 @@ namespace Hackathon26Win07.Contracts.Game
             ThermometerMinTemp = thermometerMinTemp;
             ThermometerMaxTemp = thermometerMaxTemp;
             OverheatDisplayThreshold = overheatDisplayThreshold;
+            BugWarningOpacity = bugWarningOpacity;
         }
     }
 

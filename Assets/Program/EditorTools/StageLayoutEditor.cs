@@ -51,7 +51,8 @@ namespace Hackathon26Win07.EditorTools
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("pot"), new GUIContent("鍋"));
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("fire"), new GUIContent("火"));
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("bugPrefab"), new GUIContent("虫のプレハブ"));
-                EditorGUILayout.PropertyField(serializedObject.FindProperty("fallingPrefab"), new GUIContent("落下物のプレハブ"));
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("icePrefab"), new GUIContent("氷のプレハブ"));
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("oilPrefab"), new GUIContent("油のプレハブ"));
                 serializedObject.ApplyModifiedProperties();
             }
 

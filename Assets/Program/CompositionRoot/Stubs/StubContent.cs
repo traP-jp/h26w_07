@@ -14,7 +14,7 @@ namespace Hackathon26Win07.CompositionRoot
                 new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(6, 3), [SpawnIds.Fire] = new Vec2(10, 3) },
                 new[] { new Vec2(4, 6), new Vec2(12, 6) }));
             builder.RegisterInstance(new HitShapeSet(HitShape.Circle(0.5f), HitShape.Circle(0.5f),
-                HitShape.Circle(0.2f), HitShape.Circle(0.3f), HitShape.Circle(0.6f)));
+                HitShape.Circle(0.2f), HitShape.Circle(0.3f), HitShape.Circle(0.3f), HitShape.Circle(0.6f)));
         }
     }
 }
