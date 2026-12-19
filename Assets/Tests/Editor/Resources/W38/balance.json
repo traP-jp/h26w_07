@@ -78,7 +78,8 @@
       "reactionSec": 0.025
     },
     "falling": {
-      "fullDepth": false
+      "iceFullDepth": false,
+      "oilFullDepth": false
     },
     "bug": {
       "spawnIntervalSec": 2,

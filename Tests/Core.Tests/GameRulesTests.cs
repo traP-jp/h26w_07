@@ -52,20 +52,22 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(graced.OvercookGrace, Is.EqualTo(1.15f));
         }
 
-        [Test, Category("W35")]
-        public void FallingFullDepthDefaultsToFalse()
+        [Test, Category("D05-2")]
+        public void FullDepthOfEachKindDefaultsToFalse()
         {
+            static (bool Ice, bool Oil) FullDepth(GameRules rules) => (rules.IceFullDepth, rules.OilFullDepth);
             var steps = new[] { new StepRule("fry", 120, 120f, 145f) };
             var dishes = new List<DishRule> { new DishRule("fried_rice", 100, 480, steps) };
             var flames = new[] { new FlameStageRule(0f, false), new FlameStageRule(0.75f, true) };
-            Assert.That(new GameRules(120, "normal", 12, 6).FallingFullDepth, Is.False);
-            var withDefault = new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
-                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15f);
-            Assert.That(withDefault.FallingFullDepth, Is.False);
-            var fullDepth = new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+            Assert.That(FullDepth(new GameRules(120, "normal", 12, 6)), Is.EqualTo((false, false)));
+            Assert.That(FullDepth(new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15f)), Is.EqualTo((false, false)));
+            Assert.That(FullDepth(new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
                 flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15f,
-                fallingFullDepth: true);
-            Assert.That(fullDepth.FallingFullDepth, Is.True);
+                iceFullDepth: true)), Is.EqualTo((true, false)));
+            Assert.That(FullDepth(new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15f,
+                oilFullDepth: true)), Is.EqualTo((false, true)));
         }
 
         [TestCase(0.99f)]

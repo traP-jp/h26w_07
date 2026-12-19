@@ -13,7 +13,7 @@ namespace Hackathon26Win07.Game.Core.Tests
         private static readonly Vec2 Start = new Vec2(2, 2);
         private static readonly Vec2 Pot = new Vec2(2, 4);
         private static readonly HitShape Circle = HitShape.Circle(0.5f);
-        private static readonly HitShapeSet Shapes = new HitShapeSet(Circle, Circle, Circle, Circle, Circle);
+        private static readonly HitShapeSet Shapes = new HitShapeSet(Circle, Circle, Circle, Circle, Circle, Circle);
 
         [TestCase(0.8f, true)]
         [TestCase(1f, true)]

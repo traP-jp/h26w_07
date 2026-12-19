@@ -1095,7 +1095,8 @@ MonoBehaviour:
   pot: {fileID: 352465424}
   fire: {fileID: 1688009206}
   bugPrefab: {fileID: 2256327866084233753, guid: e383c21757eb248af9aeabf232350ddd, type: 3}
-  fallingPrefab: {fileID: 6366111825027513217, guid: 986974fced54844ed80b7078ace5e8b8, type: 3}
+  icePrefab: {fileID: 6366111825027513217, guid: 986974fced54844ed80b7078ace5e8b8, type: 3}
+  oilPrefab: {fileID: 1868783031864099518, guid: 0df632a33874439ca88fcdae01788c0b, type: 3}
 --- !u!1 &1859860397
 GameObject:
   m_ObjectHideFlags: 0

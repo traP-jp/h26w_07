@@ -105,7 +105,7 @@ namespace Hackathon26Win07.Game.TypeIII
                     new BoardItem(hazard.Position, GameSlotIds.Bug, opacity: _rules.BugWarningOpacity));
             }
             return new HazardDisplay(hazard.Id, hazard.Kind,
-                new BoardItem(hazard.Position, GameSlotIds.Warning, opacity: _rules.WarningOpacity), Falling(hazard));
+                new BoardItem(hazard.Position, WarningSlotId(hazard.Kind), opacity: _rules.WarningOpacity), Falling(hazard));
         }
 
         // 落ちる前の DropSeconds 秒の間、落下物を DropElevation から 0 まで下げて描く（制作データ管理設計書 12、D07 3章）。
@@ -119,6 +119,17 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             var elevation = _rules.DropElevation * Math.Max(0f, remainingSeconds) / _rules.DropSeconds;
             return new BoardItem(hazard.Position, HazardSlotId(hazard.Kind), elevation: elevation);
+        }
+
+        // 落下の予告の絵は種類ごとの落ちる範囲に合わせる（仕様書 10.2）。氷は奥行きいっぱいの帯、油は円。割り当てはここだけに置く
+        static string WarningSlotId(string kind)
+        {
+            switch (kind)
+            {
+                case HazardKinds.Ice: return GameSlotIds.WarningBand;
+                case HazardKinds.Oil: return GameSlotIds.Warning;
+                default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "落下の予告の絵が決まっていない種類");
+            }
         }
 
         static string HazardSlotId(string kind)

@@ -55,7 +55,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Action<TransitionResult> afterStep = null)
         {
             var shapes = stage.Shapes;
-            var other = item.Kind == HazardKinds.Bug ? shapes.Bug : shapes.Falling;
+            var other = item.Kind == HazardKinds.Bug ? shapes.Bug
+                : item.Kind == HazardKinds.Ice ? shapes.Ice : shapes.Oil;
             var pot = W36StageFixture.Beside(item.Position, other, shapes.Pot, -1, potGap);
             var fire = W36StageFixture.Beside(item.Position, other, shapes.Fire, -1, fireGap);
             trial.MoveTo(pot, afterStep: afterStep);

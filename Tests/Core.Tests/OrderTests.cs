@@ -54,7 +54,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var ports = new[] { new Vec2(1, 2), new Vec2(9, 2) };
             var layout = new LayoutRule(area, new Dictionary<string, Vec2>(), ports);
             var shape = HitShape.Circle(0.5f);
-            var hitShapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var hitShapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
             var board = BoardDispatcher.Step(new BoardInput(ports[0], ports[1], default, default, 1),
                 layout, hitShapes, 0, 0);
             var result = Tick(holding ? Received : OrderProgress.Waiting(0), board.TouchesSpecifiedPort);

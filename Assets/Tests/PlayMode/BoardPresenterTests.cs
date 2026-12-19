@@ -184,7 +184,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         [Test]
         public void 予告は不透明度を下げて描き_落下物は高さの分だけ上に描く()
         {
-            var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.Warning, opacity: 0.5f);
+            var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.WarningBand, opacity: 0.5f);
             var falling = new BoardItem(new Vec2(3, 3), GameSlotIds.Ice, elevation: 1.5f);
 
             _board.Value = Display(hazards: new[] { new HazardDisplay(9, HazardKinds.Ice, warning, falling) });
@@ -193,6 +193,54 @@ namespace Hackathon26Win07.Tests.PlayMode
             var foot = View("hazard.9.falling").transform.position;
             Assert.That(Art(View("hazard.9.falling")).transform.position.y, Is.GreaterThan(foot.y + 1f), "高さ 1.5 の分だけ上");
             Assert.That(SortingOrder("hazard.9.falling"), Is.GreaterThan(SortingOrder("hazard.9")), "高い方が手前");
+        }
+
+        [UnityTest, Description("W14-02")]
+        public IEnumerator W54_氷と油の予告を同時に出すとそれぞれの絵になる()
+        {
+            var ice = new HazardDisplay(1, HazardKinds.Ice, new BoardItem(new Vec2(4, 3), GameSlotIds.WarningBand, opacity: 0.5f));
+            var oil = new HazardDisplay(2, HazardKinds.Oil, new BoardItem(new Vec2(5, 4), GameSlotIds.Warning, opacity: 0.5f));
+            _board.Value = Display(hazards: new[] { ice, oil });
+            yield return null;
+
+            Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.1", "hazard.2" }));
+            var band = View("hazard.1");
+            Assert.That(band.SlotId, Is.EqualTo("hazard.warning.band"));
+            Assert.That(Art(band).sprite, Is.SameAs(_sprites.Get("hazard.warning.band")));
+            Assert.That(View("hazard.2").SlotId, Is.EqualTo("hazard.warning"));
+            Assert.That(Art(View("hazard.2")).sprite, Is.SameAs(_sprites.Get("hazard.warning")));
+
+            _board.Value = Display(hazards: new[] { ice });
+            yield return null;
+            Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.1" }));
+            Assert.That(View("hazard.1"), Is.SameAs(band), "氷の予告は同じ View のまま残る");
+            Assert.That(Art(band).sprite, Is.SameAs(_sprites.Get("hazard.warning.band")));
+        }
+
+        [Test, Description("W14-06")]
+        public void W54_落下中の氷と油の影は種類ごとの判定の輪郭で描く()
+        {
+            _presenter.Dispose();
+            _presenter = new BoardPresenter(_handler, _game, _view, Catalog(fallShadow: true), _sprites,
+                Shapes(ice: HitShape.Ellipse(new Vec2(3, 1)), oil: HitShape.Ellipse(new Vec2(1, 1))));
+            _presenter.Initialize();
+            _board.Value = Display(hazards: new[]
+            {
+                new HazardDisplay(1, HazardKinds.Ice, new BoardItem(new Vec2(4, 3), GameSlotIds.WarningBand),
+                    new BoardItem(new Vec2(4, 3), GameSlotIds.Ice)),
+                new HazardDisplay(2, HazardKinds.Oil, new BoardItem(new Vec2(8, 3), GameSlotIds.Warning),
+                    new BoardItem(new Vec2(8, 3), GameSlotIds.Oil)),
+            });
+
+            var projection = Projection();
+            foreach (var (key, x, halfWidth) in new[] { ("hazard.1.falling", 4f, 1.5f), ("hazard.2.falling", 8f, 0.5f) })
+            {
+                var shadow = Shadow(View(key));
+                Assert.That(shadow.enabled, Is.True, key);
+                var expected = projection.ToWorld(new Vector2(x + halfWidth, 3f)).x
+                    - projection.ToWorld(new Vector2(x - halfWidth, 3f)).x;
+                Assert.That(shadow.bounds.size.x, Is.EqualTo(expected).Within(0.02f), key);
+            }
         }
 
         [UnityTest, Description("W14-02")]
@@ -236,9 +284,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         [Test]
         public void 判定の輪郭を持つスロットでも_影を落とさないスロットには影を描かない()
         {
-            // 落下する氷は shadow=false だが、判定の輪郭（_shapes.Falling）は null ではない。
+            // 落下する氷は shadow=false だが、判定の輪郭（_shapes.Ice）は null ではない。
             // 影を落とすかはスロットの shadow で決まり、輪郭の有無だけでは決まらない
-            var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.Warning);
+            var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.WarningBand);
             var falling = new BoardItem(new Vec2(3, 3), GameSlotIds.Ice, elevation: 1.5f);
 
             _board.Value = Display(hazards: new[] { new HazardDisplay(9, HazardKinds.Ice, warning, falling) });
@@ -713,7 +761,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         static HazardDisplay Bug(int id, float x, float z) => new HazardDisplay(id, HazardKinds.Bug, new BoardItem(new Vec2(x, z), GameSlotIds.Bug));
 
-        static PresentationCatalog Catalog(Vector2F[] corners = null)
+        static PresentationCatalog Catalog(Vector2F[] corners = null, bool fallShadow = false)
         {
             corners = corners ?? new[] { new Vector2F(-8, -4), new Vector2F(8, -4), new Vector2F(5.6f, 0.4f), new Vector2F(-5.6f, 0.4f) };
             var slots = new Dictionary<string, SlotVisual>
@@ -730,8 +778,10 @@ namespace Hackathon26Win07.Tests.PlayMode
                 [GameSlotIds.PortMarker] = Slot(order: 2, pivot: PortPivot, elevation: MarkerElevation, scale: MarkerScale),
                 [GameSlotIds.PortMarkerLeft] = Slot(order: 2, pivot: MirroredPortPivot, elevation: MarkerElevation, scale: MarkerScale),
                 [GameSlotIds.Bug] = Slot(shadow: true),
-                [GameSlotIds.Ice] = Slot(),
+                [GameSlotIds.Ice] = Slot(shadow: fallShadow),
+                [GameSlotIds.Oil] = Slot(shadow: fallShadow),
                 [GameSlotIds.Warning] = Slot(),
+                [GameSlotIds.WarningBand] = Slot(),
                 [IngredientsSlot] = Slot(scale: IngredientsScale, pivot: new Vector2F(0.25f, 0.1f)),
             };
             var empty = new Dictionary<string, string>();
@@ -748,13 +798,14 @@ namespace Hackathon26Win07.Tests.PlayMode
             return new SlotVisual(null, scale, pivot ?? DefaultPivot, order, elevation, shadow, 100, 100);
         }
 
-        static HitShapeSet Shapes(HitShape bug = null)
+        static HitShapeSet Shapes(HitShape bug = null, HitShape ice = null, HitShape oil = null)
         {
             return new HitShapeSet(
                 HitShape.Ellipse(new Vec2(2, 1)),
                 HitShape.Circle(0.4f),
                 bug ?? HitShape.Circle(0.3f),
-                HitShape.Circle(0.5f),
+                ice ?? HitShape.Circle(0.5f),
+                oil ?? HitShape.Circle(0.5f),
                 HitShape.Box(new Vec2(0.6f, 0.6f)));
         }
 

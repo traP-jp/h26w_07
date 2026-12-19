@@ -109,7 +109,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test, Description("W13-03")]
         public void W13_03_予告がある状態から購読を始めても予告の地点と種類がすぐにそろう()
         {
-            // 落ちるまで 2 秒ある（DropSeconds より前）ので、予告の絵は氷も油も同じで、落下物もまだない
+            // 落ちるまで 2 秒ある（DropSeconds より前）ので、落下物はまだなく、予告の絵だけが出る。氷は帯、油は円の絵（W54）
             _output.Publish(World(hazards: new[]
             {
                 new HazardState(7, HazardKinds.Ice, new Vec2(3, 2), HazardStates.Warning, Ticks(2f)),
@@ -120,7 +120,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
             var hazards = Board(handler).Hazards;
             Assert.That(hazards.Select(h => h.Id), Is.EqualTo(new[] { 7, 8 }));
-            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.warning", "hazard.warning" }));
+            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.warning.band", "hazard.warning" }));
             Assert.That(hazards.Select(h => h.Item.Opacity), Is.EqualTo(new[] { WarningOpacity, WarningOpacity }));
             Assert.That(hazards.Select(h => h.Falling.HasValue), Is.All.False, "落ちるまで 2 秒あるので、まだ落ちてこない");
             // 初回の通知だけで、予告地点と種類の両方が読み取れる
@@ -264,7 +264,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
             var hazards = Board(handler).Hazards;
             Assert.That(hazards.Select(h => h.Id), Is.EqualTo(new[] { 1, 2, 3 }));
-            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.bug", "hazard.warning", "hazard.bug" }));
+            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.bug", "hazard.warning.band", "hazard.bug" }));
             Assert.That(hazards.Select(h => h.Item.Opacity), Is.EqualTo(new[] { BugWarningOpacity, WarningOpacity, 1f }));
             Assert.That(hazards.Select(h => h.Falling?.SlotId), Is.EqualTo(new[] { null, "hazard.ice", null }));
         }

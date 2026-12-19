@@ -8,12 +8,13 @@ using NUnit.Framework;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tests
 {
-    // 奥行きいっぱいの帯（仕様書 10.2）。balance.json の core.falling.fullDepth が true なら、
-    // 落ちる地点の奥行きを調理台の中央にそろえ、左右だけを抽選する。省略時は false。
+    // 奥行きいっぱいの帯（仕様書 10.2）。balance.json の core.falling.iceFullDepth・oilFullDepth が true なら、
+    // その種類の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右だけを抽選する。省略時はどちらも false。
     [Category("B06")]
     public sealed class FallingFullDepthTests
     {
-        const string Key = "core.falling.fullDepth";
+        const string IceKey = "core.falling.iceFullDepth";
+        const string OilKey = "core.falling.oilFullDepth";
 
         static string W38Directory => Path.Combine(TestContext.CurrentContext.TestDirectory, "W38");
 
@@ -31,27 +32,34 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         static ContentIssue[] Validate(JObject balance, string directory = null) =>
             ContentValidator.ValidateCatalog(With(balance, directory ?? W38Directory)).ToArray();
 
-        // 試遊の値（#75）。読み込みから Core のルールまで true が届く。
+        // 読み込んだデータと、Core のルールの両方を見る。
+        static (bool Ice, bool Oil) FullDepth(ContentData data)
+        {
+            var read = (data.Balance.Core.Falling.IceFullDepth, data.Balance.Core.Falling.OilFullDepth);
+            var rules = new GameContent(data, "normal").GetRules();
+            Assert.That((rules.IceFullDepth, rules.OilFullDepth), Is.EqualTo(read), "Core のルールに同じ値が届く");
+            return read;
+        }
+
+        // 試遊の値（#75・#312）。氷だけを帯にする。
         [Test, Category("W35-01")]
-        public void ProductionValueIsTrue()
+        public void ProductionCentersOnlyIce()
         {
             var data = ContentData.Read(ContentFiles.ReadFrom(ProductionDirectory));
 
-            Assert.That(data.Balance.Core.Falling.FullDepth, Is.True);
-            Assert.That(new GameContent(data, "normal").GetRules().FallingFullDepth, Is.True);
+            Assert.That(FullDepth(data), Is.EqualTo((true, false)));
+            Assert.That(data.Balance.Core.Difficulty.FallIntervalSec, Is.EqualTo(1.5m));
+            Assert.That(new GameContent(data, "normal").GetRules().Difficulty.FallIntervalTicks, Is.EqualTo(90));
         }
 
-        // 本番の間隔と予告の長さのまま、抽選を必ず当たりにして営業を最後まで進める。
-        // 帯は奥行きを全部ふさぐので、予告から「予告＋落下の動き（dropSec）」が過ぎるまで、次の予告を出さない。
-        [Test, Category("W35")]
-        public void NextBandIsNotWarnedWhileAnotherBandIsShown()
+        // 本番の間隔・予告の長さ・油の割合のまま、抽選を必ず当たりにして営業を最後まで進める（仕様書 10.2）。
+        [Test, Category("W35"), Category("D10-8")]
+        public void SameKindIsNeverWarnedTwiceWhileDifferentKindsMayOverlap()
         {
             var data = ContentData.Read(ContentFiles.ReadFrom(ProductionDirectory));
             data.Balance.Core.Difficulty.EarlyFallChancePct = 100;
             data.Balance.Core.Difficulty.LateFallChancePct = 100;
             var rules = new GameContent(data, "normal").GetRules();
-            long bandTicks = rules.Difficulty.WarningTicks +
-                (long)(data.Balance.Presentation.Falling.DropSec * GameRules.TicksPerSecond);
 
             // 鍋は受け取り口に置いたままにする。納品口には触れないので、皿は制限時間で終わり、次の注文を受け取る。
             float width = rules.BoardWidth, depth = rules.BoardDepth;
@@ -60,28 +68,40 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 new[] { new Vec2(0, 0), new Vec2(width, 0), new Vec2(width, depth), new Vec2(0, depth) },
                 new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(0, 0), [SpawnIds.Fire] = new Vec2(width, 0) },
                 new[] { new Vec2(0, 0), new Vec2(width, depth) });
-            var game = new GameSimulation(rules, new HitShapeSet(small, small, small, small, small), layout, 0);
+            var game = new GameSimulation(rules, new HitShapeSet(small, small, small, small, small, small), layout, 0);
             var input = new InputFrame(new PotInput(default, true), new FireInput(default, 0f, 0));
 
-            long? previous = null; // 同じ皿の前の予告。皿が終わると予告も消えるので、受け取りで忘れる
-            int intervals = 0;
+            // 同じ皿の中の、種類ごとの前の予告。皿が終わると予告も消えるので、受け取りで忘れる
+            var previous = new Dictionary<string, long>();
+            var depths = new Dictionary<string, HashSet<float>>
+                { [HazardKinds.Ice] = new HashSet<float>(), [HazardKinds.Oil] = new HashSet<float>() };
+            int intervals = 0, overlaps = 0;
             while (game.Current.Status == GameStatus.Running)
             {
                 var step = game.Step(input);
                 long tick = step.State.Statistics.PlayedTicks;
-                Assert.That(step.State.Hazards.Count(h =>
-                        h.State == HazardStates.Warning && h.Kind != HazardKinds.Bug), Is.LessThanOrEqualTo(1),
-                    $"{tick} Tick で予告が重なる");
-                if (step.Events.OfType<DishPickedUp>().Any()) previous = null;
-                if (!step.Events.OfType<FallingWarned>().Any()) continue;
-                if (previous is long last)
+                int ice = step.State.Hazards.Count(h => h.Kind == HazardKinds.Ice);
+                int oil = step.State.Hazards.Count(h => h.Kind == HazardKinds.Oil);
+                Assert.That((ice, oil), Is.EqualTo((System.Math.Min(ice, 1), System.Math.Min(oil, 1))),
+                    $"{tick} Tick で同じ種類の予告が重なる");
+                if (ice + oil == 2) overlaps++;
+                if (step.Events.OfType<DishPickedUp>().Any()) previous.Clear();
+                foreach (var warned in step.Events.OfType<FallingWarned>())
                 {
-                    Assert.That(tick - last, Is.GreaterThanOrEqualTo(bandTicks), $"{tick} Tick の予告が早すぎる");
-                    intervals++;
+                    depths[warned.Kind].Add(warned.Position.Z);
+                    if (previous.TryGetValue(warned.Kind, out long last))
+                    {
+                        Assert.That(tick - last, Is.GreaterThan(rules.Difficulty.WarningTicks),
+                            $"{tick} Tick の{warned.Kind}の予告が早すぎる");
+                        intervals++;
+                    }
+                    previous[warned.Kind] = tick;
                 }
-                previous = tick;
             }
             Assert.That(intervals, Is.GreaterThan(10), "続けて落ちる場面を確かめられていない");
+            Assert.That(overlaps, Is.Positive, "違う種類は同時に予告してよい");
+            Assert.That(depths[HazardKinds.Ice], Is.EqualTo(new[] { depth / 2f }), "氷は中央だけ");
+            Assert.That(depths[HazardKinds.Oil].Count, Is.GreaterThan(1), "油の奥行きは抽選のまま");
         }
 
         [Test]
@@ -89,57 +109,63 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         {
             var balance = ReadBalance(W38Directory);
             Assert.That(Validate(balance), Is.Empty);
-
-            var data = ContentData.Read(ContentFiles.ReadFrom(W38Directory));
-            Assert.That(data.Balance.Core.Falling.FullDepth, Is.False);
-            Assert.That(new GameContent(data, "normal").GetRules().FallingFullDepth, Is.False);
+            Assert.That(balance.SelectToken(IceKey)?.Type, Is.EqualTo(JTokenType.Boolean));
+            Assert.That(balance.SelectToken(OilKey)?.Type, Is.EqualTo(JTokenType.Boolean));
+            Assert.That(FullDepth(ContentData.Read(ContentFiles.ReadFrom(W38Directory))), Is.EqualTo((false, false)));
         }
 
-        [TestCase("core.falling", "fullDepth", TestName = "fullDepthを書かなければfalse")]
-        [TestCase("core", "falling", TestName = "fallingごと書かなければfalse")]
-        public void MissingValueDefaultsToFalse(string parent, string key)
+        [TestCase("core.falling", "iceFullDepth", false, true, TestName = "iceFullDepthを書かなければ氷だけfalse")]
+        [TestCase("core.falling", "oilFullDepth", true, false, TestName = "oilFullDepthを書かなければ油だけfalse")]
+        [TestCase("core", "falling", false, false, TestName = "fallingごと書かなければどちらもfalse")]
+        public void MissingValueDefaultsToFalse(string parent, string key, bool ice, bool oil)
         {
             var balance = ReadBalance(W38Directory);
-            balance.SelectToken(Key).Replace(new JValue(true));
+            balance.SelectToken(IceKey).Replace(new JValue(true));
+            balance.SelectToken(OilKey).Replace(new JValue(true));
             ((JObject)balance.SelectToken(parent)).Remove(key);
 
             Assert.That(Validate(balance), Is.Empty);
             var data = ContentData.Read(With(balance, W38Directory));
-            Assert.That(new GameContent(data, "normal").GetRules().FallingFullDepth, Is.False);
+            Assert.That(FullDepth(data), Is.EqualTo((ice, oil)));
             // 整形は省いたキーも既定の値で書き出す。
             var formatted = JObject.Parse(ContentJson.Format(data.Balance));
-            Assert.That(formatted.SelectToken(Key).Type, Is.EqualTo(JTokenType.Boolean));
-            Assert.That((bool)formatted.SelectToken(Key), Is.False);
+            foreach (var (path, value) in new[] { (IceKey, ice), (OilKey, oil) })
+            {
+                Assert.That(formatted.SelectToken(path).Type, Is.EqualTo(JTokenType.Boolean), path);
+                Assert.That((bool)formatted.SelectToken(path), Is.EqualTo(value), path);
+            }
         }
 
-        [Test]
-        public void ExplicitTrueIsRead()
+        [TestCase(IceKey, true, false)]
+        [TestCase(OilKey, false, true)]
+        public void EachValueIsReadSeparately(string key, bool ice, bool oil)
         {
             var balance = ReadBalance(W38Directory);
-            balance.SelectToken(Key).Replace(new JValue(true));
+            balance.SelectToken(key).Replace(new JValue(true));
 
             Assert.That(Validate(balance), Is.Empty);
-            var data = ContentData.Read(With(balance, W38Directory));
-            Assert.That(data.Balance.Core.Falling.FullDepth, Is.True);
-            Assert.That(new GameContent(data, "normal").GetRules().FallingFullDepth, Is.True);
+            Assert.That(FullDepth(ContentData.Read(With(balance, W38Directory))), Is.EqualTo((ice, oil)));
         }
 
         // 真偽だけを通す。文字列・数値を真偽に変換しない。null は「書かない（false）」とは別で、エラーにする。
-        [TestCase("true", TestName = "文字列のtrueは弾く")]
-        [TestCase(1, TestName = "数値の1は弾く")]
-        [TestCase(0, TestName = "数値の0は弾く")]
-        [TestCase(null, TestName = "nullは弾く")]
-        public void WrongTypeIsRejected(object value)
+        [Test]
+        public void WrongTypeIsRejected([Values(IceKey, OilKey)] string key, [Values("true", 1, 0, null)] object value)
         {
             var balance = ReadBalance(W38Directory);
-            balance.SelectToken(Key).Replace(value == null ? JValue.CreateNull() : new JValue(value));
+            balance.SelectToken(key).Replace(value == null ? JValue.CreateNull() : new JValue(value));
 
-            var issues = Validate(balance);
+            AssertSingleError(balance, key);
+        }
 
-            Assert.That(issues, Has.Length.EqualTo(1));
-            Assert.That(issues[0].File, Is.EqualTo(ContentFiles.Balance));
-            Assert.That(issues[0].Severity, Is.EqualTo(ContentSeverity.Error));
-            Assert.That(issues[0].Key, Is.EqualTo(Key));
+        // 種類ごとに分ける前のキー。黙って無視せず、知らないキーとしてエラーにする。
+        [TestCase(true)]
+        [TestCase(false)]
+        public void OldFullDepthKeyIsRejected(bool value)
+        {
+            var balance = ReadBalance(W38Directory);
+            ((JObject)balance.SelectToken("core.falling")).Add("fullDepth", value);
+
+            AssertSingleError(balance, "core.falling.fullDepth");
         }
 
         [TestCase(true, "core.falling", TestName = "fallingがnullなら弾く")]
@@ -152,12 +178,17 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             else
                 ((JObject)balance.SelectToken("core.falling")).Add("depthPct", 1);
 
+            AssertSingleError(balance, expectedKey);
+        }
+
+        static void AssertSingleError(JObject balance, string key)
+        {
             var issues = Validate(balance);
 
             Assert.That(issues, Has.Length.EqualTo(1));
             Assert.That(issues[0].File, Is.EqualTo(ContentFiles.Balance));
             Assert.That(issues[0].Severity, Is.EqualTo(ContentSeverity.Error));
-            Assert.That(issues[0].Key, Is.EqualTo(expectedKey));
+            Assert.That(issues[0].Key, Is.EqualTo(key));
         }
     }
 }
