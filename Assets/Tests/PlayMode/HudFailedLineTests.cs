@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections;
 using System.Linq;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
@@ -9,6 +10,7 @@ using NUnit.Framework;
 using R3;
 using TMPro;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
@@ -67,6 +69,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             _output.SetWorld(FailedWorld(59));
             Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
             Assert.That(SpeechText(), Is.EqualTo(FailedLine));
+
+            // 慌てた顔の表示値が届き続けても、二重に言わない
+            _hud.ShowSpeech(null);
+            _output.SetWorld(FailedWorld(58));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
         }
 
         [TestCase(DishFailureReason.ZeroScore)]
@@ -113,10 +120,117 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
         }
 
+        // ここから客の反応が短いとき（reactionSec が 0 や 1 Tick）。反応 0 Tick では、失敗の Tick の World がもう次の注文になっている
+        [UnityTest]
+        public IEnumerator 反応0Tickでも焦げ_加熱しすぎ_油の失敗の台詞を1回出し_次の注文の通知で消さない(
+            [Values(DishFailureReason.Burn, DishFailureReason.Overcook, DishFailureReason.Oil)] DishFailureReason reason)
+        {
+            _output.SetWorld(NextOrderWorld());
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "事象の前の World では出さない");
+            _output.Publish(new DishFailed(8, "rice", default, reason));
+            AssertFailedLine("失敗の事象の直後");
+
+            // 同じ描画フレームの中で次の Tick まで進む
+            _output.SetWorld(NextOrderWorld());
+            AssertFailedLine("同じ描画フレームの次の注文の通知の後");
+            yield return null;
+            AssertFailedLine("描画した後");
+
+            _output.SetWorld(NextOrderWorld());
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "次の描画フレームの通知で消す");
+        }
+
+        [UnityTest]
+        public IEnumerator 反応0Tickで完成と油の失敗が同じTickなら_完成ではなく失敗の台詞を残す()
+        {
+            _output.SetWorld(NextOrderWorld());
+            _output.Publish(new DishCompleted(8, "rice", default));
+            _output.Publish(new DishFailed(8, "rice", default, DishFailureReason.Oil));
+            AssertFailedLine("失敗の事象の直後");
+
+            _output.SetWorld(NextOrderWorld());
+            yield return null;
+            AssertFailedLine("描画した後");
+
+            _output.SetWorld(NextOrderWorld());
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator 反応1Tickで1描画フレームに複数Tick進んでも_失敗の台詞を描画まで残す()
+        {
+            _output.SetWorld(FailedWorld(1));
+            _output.Publish(new DishFailed(8, "rice", default, DishFailureReason.Burn));
+            AssertFailedLine("失敗の事象の直後");
+
+            // 反応が終わって次の注文になり、その皿を受け取るところまで、同じ描画フレームで進む
+            _output.SetWorld(NextOrderWorld());
+            AssertFailedLine("同じ描画フレームで反応が終わった後");
+            _output.SetWorld(World(Pot(true), Order(0f)));
+            AssertFailedLine("同じ描画フレームで次の皿を受け取った後");
+            yield return null;
+            AssertFailedLine("描画した後");
+
+            _output.SetWorld(World(Pot(true), Order(0f)));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "次の描画フレームの通知で消す");
+        }
+
+        [UnityTest]
+        public IEnumerator 反応0Tickで別の皿が続けて失敗すると_皿ごとに失敗の台詞を出す()
+        {
+            _output.SetWorld(NextOrderWorld());
+            _output.Publish(new DishFailed(8, "rice", default, DishFailureReason.Burn));
+            AssertFailedLine("1皿目");
+            yield return null;
+
+            _output.SetWorld(World(Pot(true), Order(0f)));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "2皿目を作っている間は消えている");
+            yield return null;
+
+            _output.SetWorld(NextOrderWorld());
+            _output.Publish(new DishFailed(20, "rice", default, DishFailureReason.Oil));
+            AssertFailedLine("2皿目");
+            _output.SetWorld(NextOrderWorld());
+            yield return null;
+            AssertFailedLine("2皿目を描画した後");
+
+            _output.SetWorld(NextOrderWorld());
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [TestCase(DishFailureReason.ZeroScore)]
+        [TestCase(DishFailureReason.TimeUp)]
+        public void 反応0Tickでも0点の納品と時間切れでは失敗の台詞を出さない(DishFailureReason reason)
+        {
+            _output.SetWorld(NextOrderWorld());
+            _output.Publish(new DishFailed(8, "rice", default, reason));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            _output.SetWorld(NextOrderWorld());
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void HUDの非表示中に失敗が決まったら_再表示では顔だけを戻し台詞を出さない()
+        {
+            _hud.gameObject.SetActive(false);
+            _output.SetWorld(FailedWorld(60));
+            _output.Publish(new DishFailed(8, "rice", default, DishFailureReason.Burn));
+            _hud.gameObject.SetActive(true);
+            _output.SetWorld(FailedWorld(59));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotPanic);
+        }
+
         HudPresenter CreatePresenter() => new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_output.Events),
             _images, new PauseMenuTexts(), new ReactionSlots(HudPresenterTests.Rules()), HudPresenterTests.Catalog());
 
         string SpeechText() => _hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text;
+
+        void AssertFailedLine(string when)
+        {
+            Assert.That(_hud.SpeechBubble.activeInHierarchy, Is.True, when);
+            Assert.That(SpeechText(), Is.EqualTo(FailedLine), when);
+        }
 
         void AssertArt(Image image, string slotId)
         {
@@ -125,6 +239,10 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         static WorldState FailedWorld(long reactionRemainingTicks) =>
             World(Pot(false), Order(0f), new CustomerState("c1", ReactionIds.Angry, reactionRemainingTicks, 0f));
+
+        // 次の注文が来て、まだ皿を受け取っていない。客の反応はない
+        static WorldState NextOrderWorld() =>
+            World(Pot(false), Order(0f), new CustomerState("c2", null, 0, null));
 
         // 組み立ては Assets/Tests/EditMode/HudModelTests.cs の World・Pot・Order を写したもの
         static WorldState World(PotState pot = default, OrderState order = default, CustomerState customer = default)
