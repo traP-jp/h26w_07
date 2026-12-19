@@ -45,13 +45,14 @@ namespace Hackathon26Win07.Game.Core
             }
             if (choice.Fall is FallingKind kind)
             {
-                var point = BoardDispatcher.ChooseFallPosition(rules, kind, random);
+                var point = BoardDispatcher.ChooseFallPosition(rules, kind, layout, shapes, random);
                 random = point.Next;
                 // 同じ種類は同時に1つまで（仕様書 10.2）。着地する Tick もここではまだ予告中なので落とさない。
+                // 形が移動可能範囲に収まる地点がないときも落とさない。
                 // 乱数の消費を変えないよう、座標を引いた後に調べる。落とさない回は ID も進めない。
-                if (!IsWarned(kind))
+                if (point.Position is Vec2 position && !IsWarned(kind))
                 {
-                    var warning = BoardDispatcher.Warn(++hazardId, kind, point.Position, tick, rule.WarningTicks);
+                    var warning = BoardDispatcher.Warn(++hazardId, kind, position, tick, rule.WarningTicks);
                     warnings.Add(warning);
                     events.Add(new FallingWarned(tick, warning.Id, FallName(kind), warning.Position));
                 }

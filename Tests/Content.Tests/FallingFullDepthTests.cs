@@ -9,7 +9,7 @@ using NUnit.Framework;
 namespace Hackathon26Win07.Infrastructure.Content.Tests
 {
     // 奥行きいっぱいの帯（仕様書 10.2）。balance.json の core.falling.iceFullDepth・oilFullDepth が true なら、
-    // その種類の落ちる地点の奥行きを調理台の中央にそろえ、左右だけを抽選する。省略時はどちらも false。
+    // その種類の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右だけを抽選する。省略時はどちらも false。
     [Category("B06")]
     public sealed class FallingFullDepthTests
     {
