@@ -10,6 +10,7 @@ using NUnit.Framework;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
+using GameUiTextKeys = Hackathon26Win07.Contracts.Game.GameUiTextKeys;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
@@ -47,6 +48,17 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertCovered(fontName, new[] { (path, text) });
         }
 
+        // 開始の合図は数字の書体で出す。上の検査は見出しと本文だけを見るので、文言を変えたときの漏れをここで見つける
+        [TestCase(GameUiTextKeys.SignalReady)]
+        [TestCase(GameUiTextKeys.SignalGo)]
+        public void SignalTextsAreCoveredByNumberFont(string key)
+        {
+            ContentData content = ContentData.Read(ContentFiles.ReadFrom(ContentFiles.ResourcesDirectory));
+            string text = content.Text.Ui[key];
+            Assert.That(text, Is.Not.Empty, key);
+            AssertCovered(HudNumber, new[] { ($"text.json の {key}", text) });
+        }
+
         [TestCase(Heading)]
         [TestCase(Body)]
         public void PrefabTextsAreCovered(string fontName)
@@ -69,6 +81,23 @@ namespace Hackathon26Win07.Tests.EditMode
             // 表示時に文言を設定する Prefab は、保存時の文言がすべて空でもよい。
             Assert.That(texts.Count, Is.GreaterThan(0), "Prefab の文字部品が1件も見つからない");
             AssertCovered(fontName, texts);
+        }
+
+        // 上の検査は見出しと本文だけを見る。保存した文言を、その部品に割り当てた書体（数字を含む）で見る
+        [TestCaseSource(nameof(FontNames))]
+        public void PrefabTextsAreCoveredByAssignedFont(string fontName)
+        {
+            TMP_FontAsset fontAsset = LoadFont(fontName);
+            var texts = new List<(string source, string text)>();
+            foreach (string path in AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/Prefabs" })
+                .Select(AssetDatabase.GUIDToAssetPath))
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                texts.AddRange(prefab.GetComponentsInChildren<TMP_Text>(true)
+                    .Where(x => x.font == fontAsset)
+                    .Select(x => ($"{path} の {x.name}", x.text)));
+            }
+            AssertPrefabTextsCovered(fontName, texts);
         }
 
         [Test]
