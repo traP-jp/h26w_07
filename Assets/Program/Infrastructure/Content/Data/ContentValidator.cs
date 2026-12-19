@@ -134,6 +134,9 @@ namespace Hackathon26Win07.Infrastructure.Content
             Check(data.Bug.WarningOpacityPct > 0 && data.Bug.WarningOpacityPct <= 100, "bug.warningOpacityPct");
             Check(data.StartSignal.ReadySec >= 0 && data.StartSignal.ReadySec <= openingSec, "startSignal.readySec");
             Check(data.StartSignal.GoSec > 0 && data.StartSignal.GoSec <= 5, "startSignal.goSec");
+            var result = data.Result;
+            Check(result.HappyScore >= 0 && result.HappyScore <= 100000, "result.happyScore");
+            Check(result.SadScore >= 0 && result.SadScore <= 100000 && result.SadScore <= result.HappyScore, "result.sadScore");
         }
 
         internal static (Vector2F Anchor, Vector2F[] Points) CheckStage(GameRules rules, StageData stage)

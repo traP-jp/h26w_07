@@ -43,7 +43,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 // 加熱しすぎの演出の境目は、Core の品質の境目（core.overcook.gracePct）と同じ値にする。
                 overheatDisplayThreshold,
                 bugWarningOpacity: data.Bug.WarningOpacityPct / 100f,
-                startReadySeconds: (float)data.StartSignal.ReadySec, startGoSeconds: (float)data.StartSignal.GoSec);
+                startReadySeconds: (float)data.StartSignal.ReadySec, startGoSeconds: (float)data.StartSignal.GoSec,
+                resultHappyScore: data.Result.HappyScore, resultSadScore: data.Result.SadScore);
         }
 
         static StageVisualRule BuildStage(GameRules rules, StageData stage)

@@ -24,7 +24,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             GameSlotIds.LabelTime, GameSlotIds.LabelScore, GameSlotIds.StepRowDone, GameSlotIds.GaugeSmallFrame,
             GameSlotIds.GaugeSmallFillDone, GameSlotIds.KnobLit, GameSlotIds.ThermometerBracket,
             GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft,
-            GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark, GameSlotIds.WarningBand
+            GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark, GameSlotIds.WarningBand,
+            CommonSlotIds.PotStandingHappy, CommonSlotIds.PotStandingSad,
+            CommonSlotIds.FireStandingHappy, CommonSlotIds.FireStandingSad
         };
 
         static readonly string[] DishIds = { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
@@ -39,6 +41,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             id.StartsWith("title.", StringComparison.Ordinal) ? visuals.Title
             : id.StartsWith("field.", StringComparison.Ordinal) ? visuals.Field
             : id.StartsWith("hazard.", StringComparison.Ordinal) ? visuals.Hazard
+            : id.StartsWith("character.", StringComparison.Ordinal) ? visuals.Character
             : visuals.Ui;
 
         static bool RemoveSlot(JObject visuals, string id)
@@ -91,6 +94,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(GameSlotIds.ThermometerLiquid, "ui.thermometer.liquid", 432, 1198)]
         [TestCase(GameSlotIds.ThermometerMark, "ui.thermometer.mark", 432, 1198)]
         [TestCase(GameSlotIds.WarningBand, "hazard.warning.band", 971, 902)]
+        [TestCase(CommonSlotIds.PotStandingHappy, "character.pot.standing.happy", 720, 1060)]
+        [TestCase(CommonSlotIds.PotStandingSad, "character.pot.standing.sad", 720, 1060)]
+        [TestCase(CommonSlotIds.FireStandingHappy, "character.fire.standing.happy", 720, 1060)]
+        [TestCase(CommonSlotIds.FireStandingSad, "character.fire.standing.sad", 720, 1060)]
         public void DefinesTheIdAndDummySize(string constant, string id, int width, int height)
         {
             Assert.That(constant, Is.EqualTo(id));
@@ -109,7 +116,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(read);
             var catalog = new GameContent(data, "normal").Catalog;
             var sizes = SlotCatalog.GetDummySizes(DishIds);
-            Assert.That(catalog.Slots.Count, Is.EqualTo(70));
+            Assert.That(catalog.Slots.Count, Is.EqualTo(74));
             foreach (var id in removed)
             {
                 var slot = catalog.Slots[id];
@@ -204,7 +211,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 // 書式を固定する4件。
                 var paths = new List<string>
                     { "ui['panel.window']", "ui.tape", "title['button.selected']", "hazard['warning.band']" };
-                // 29個すべて。
+                // 33個すべて。
                 paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
                 foreach (var key in paths.Distinct())
                 {

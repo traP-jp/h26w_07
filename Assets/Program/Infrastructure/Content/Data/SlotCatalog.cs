@@ -43,6 +43,11 @@ namespace Hackathon26Win07.Infrastructure.Content
                 [GameSlotIds.PortMarkerLeft] = (350, 384),
                 // 氷の落ちる範囲（奥行きいっぱいの帯）の予告。
                 [GameSlotIds.WarningBand] = (971, 902),
+                // 結果画面の立ち絵の表情（W58）。
+                [CommonSlotIds.PotStandingHappy] = (720, 1060),
+                [CommonSlotIds.PotStandingSad] = (720, 1060),
+                [CommonSlotIds.FireStandingHappy] = (720, 1060),
+                [CommonSlotIds.FireStandingSad] = (720, 1060),
             };
 
         // グラフィック発注書 4・5章「サイズの目安」。単位は原画のピクセル。

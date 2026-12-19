@@ -233,6 +233,10 @@
     "startSignal": {
       "readySec": 1.5,
       "goSec": 0.8
+    },
+    "result": {
+      "happyScore": 1200,
+      "sadScore": 400
     }
   }
 }

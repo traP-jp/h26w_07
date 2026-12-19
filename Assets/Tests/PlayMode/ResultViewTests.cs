@@ -58,8 +58,36 @@ namespace Hackathon26Win07.Tests.PlayMode
             };
         }
 
+        // スロット ID ごとに別の Sprite を作って覚える。名前はスロット ID にして、GeneratedArt の数え方に混ざらないようにする。
+        sealed class Sprites : ISpriteResolver
+        {
+            public readonly Dictionary<string, Sprite> Made = new Dictionary<string, Sprite>();
+
+            public Sprite GetSprite(string slotId)
+            {
+                if (Made.TryGetValue(slotId, out var made)) return made;
+                var texture = new Texture2D(2, 2) { name = slotId };
+                var sprite = Sprite.Create(texture, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f));
+                sprite.name = slotId;
+                return Made[slotId] = sprite;
+            }
+
+            public void DestroyAll()
+            {
+                foreach (var sprite in Made.Values)
+                {
+                    if (sprite == null) continue;
+                    var texture = sprite.texture;
+                    Object.DestroyImmediate(sprite);
+                    Object.DestroyImmediate(texture);
+                }
+                Made.Clear();
+            }
+        }
+
         ResultView view;
         GameObject cameraObject;
+        Sprites sprites;
 
         [SetUp]
         public void SetUp()
@@ -76,6 +104,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             var builder = new ContainerBuilder();
             builder.RegisterInstance<IResultHandler>(handler);
             builder.RegisterInstance<IUiTextReader>(new Texts());
+            sprites ??= new Sprites();
+            builder.RegisterInstance<ISpriteResolver>(sprites);
             builder.RegisterResultView(view);
             return builder.Build();
         }
@@ -86,6 +116,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             if (view != null) Object.Destroy(view.gameObject);
             if (cameraObject != null) Object.Destroy(cameraObject);
             yield return null;
+            sprites?.DestroyAll();
+            sprites = null;
         }
 
         static ResultDisplay First() => new(new GameStatistics(166, 2, 1, 0.55f, 300),
@@ -441,6 +473,99 @@ namespace Hackathon26Win07.Tests.PlayMode
             button.interactable = true;
             button.onClick.Invoke();
             Assert.That(handler.Calls, Is.EqualTo(2));
+        }
+
+        static ResultDisplay Face(ResultFace face) => new(new GameStatistics(166, 2, 1, 0.55f, 300),
+            new HighScoreUpdate(200, 200, false, false), face);
+
+        Image Standing(string name) => view.transform.Find(name).GetComponent<Image>();
+
+        void CheckStandings(string pot, string fire)
+        {
+            Assert.That(Standing("PotStanding").sprite, Is.SameAs(sprites.Made[pot]), "鍋側");
+            Assert.That(Standing("FireStanding").sprite, Is.SameAs(sprites.Made[fire]), "火側");
+        }
+
+        [Test, Description("W23-01")]
+        public void StandingsFollowTheFaceAndReturnToCalmWithoutAResult()
+        {
+            var handler = new Handler { Latest = Face(ResultFace.Happy) };
+            using var scope = Mount(handler);
+            var presenter = (ResultPresenter)scope.Resolve<IInitializable>();
+            presenter.Initialize();
+            CheckStandings(CommonSlotIds.PotStandingHappy, CommonSlotIds.FireStandingHappy);
+
+            handler.Latest = Face(ResultFace.Sad);
+            presenter.Refresh();
+            CheckStandings(CommonSlotIds.PotStandingSad, CommonSlotIds.FireStandingSad);
+
+            handler.Latest = Face(ResultFace.Calm);
+            presenter.Refresh();
+            CheckStandings(CommonSlotIds.PotStanding, CommonSlotIds.FireStanding);
+
+            handler.Latest = Face(ResultFace.Happy);
+            presenter.Refresh();
+            CheckStandings(CommonSlotIds.PotStandingHappy, CommonSlotIds.FireStandingHappy);
+
+            // 結果が無いときは、前の表情を残さずふだんの2枚にする。
+            handler.Latest = null;
+            Assert.DoesNotThrow(presenter.Refresh);
+            CheckStandings(CommonSlotIds.PotStanding, CommonSlotIds.FireStanding);
+        }
+
+        [Test, Description("W23-01")]
+        public void StandingsSitBetweenTheBackgroundAndTheTicket()
+        {
+            var prefab = Resources.Load<ResultView>("ResultView");
+            var root = prefab.transform;
+            int Index(string name) => root.Find(name).GetSiblingIndex();
+            var pot = root.Find("PotStanding");
+            var fire = root.Find("FireStanding");
+            foreach (var standing in new[] { pot, fire })
+            {
+                Assert.That(standing.GetSiblingIndex(), Is.GreaterThan(Index("Awning Line")), standing.name);
+                Assert.That(standing.GetSiblingIndex(), Is.LessThan(Index("Shadow")), standing.name);
+                Assert.That(standing.GetSiblingIndex(), Is.LessThan(Index("Receipt")), standing.name);
+            }
+            Assert.That(pot.GetSiblingIndex(), Is.LessThan(fire.GetSiblingIndex()));
+
+            void CheckRect(Transform standing, float minX, float maxX)
+            {
+                var rect = (RectTransform)standing;
+                Assert.That(rect.anchorMin.x, Is.EqualTo(minX).Within(1e-4f), standing.name);
+                Assert.That(rect.anchorMin.y, Is.EqualTo(-0.03f).Within(1e-4f), standing.name);
+                Assert.That(rect.anchorMax.x, Is.EqualTo(maxX).Within(1e-4f), standing.name);
+                Assert.That(rect.anchorMax.y, Is.EqualTo(0.74f).Within(1e-4f), standing.name);
+                Assert.That(rect.pivot.x, Is.EqualTo(0.5f).Within(1e-4f), standing.name);
+                // 縦横比を保つ余白は pivot に寄るので、下端にそろえるには 0 にする。
+                Assert.That(rect.pivot.y, Is.EqualTo(0f).Within(1e-4f), standing.name);
+                Assert.That(rect.sizeDelta, Is.EqualTo(Vector2.zero), standing.name);
+                Assert.That(rect.anchoredPosition, Is.EqualTo(Vector2.zero), standing.name);
+                var image = standing.GetComponent<Image>();
+                Assert.That(image.preserveAspect, Is.True, standing.name);
+                Assert.That(image.raycastTarget, Is.False, standing.name);
+                Assert.That(image.sprite == null, Is.True, standing.name + " が画像ファイルを直接参照している");
+            }
+            CheckRect(pot, 0.015f, 0.355f);
+            CheckRect(fire, 0.645f, 0.985f);
+        }
+
+        [UnityTest, Description("W23-03")]
+        public IEnumerator DestroyingTheViewKeepsTheSharedStandingArt()
+        {
+            using (var scope = Mount(new Handler { Latest = Face(ResultFace.Happy) }))
+            {
+                scope.Resolve<IInitializable>().Initialize();
+                var shown = new[] { Standing("PotStanding").sprite, Standing("FireStanding").sprite };
+                Object.Destroy(view.gameObject);
+                yield return null;
+                Assert.That(view == null, Is.True);
+                foreach (var sprite in shown)
+                {
+                    Assert.That(sprite != null, Is.True, "共有の Sprite を View と一緒に破棄しない");
+                    Assert.That(sprite.texture != null, Is.True, "共有の Texture2D を View と一緒に破棄しない");
+                }
+            }
         }
     }
 }
