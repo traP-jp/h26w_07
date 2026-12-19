@@ -9,6 +9,19 @@ namespace Hackathon26Win07.Tests.EditMode
 {
     public sealed class AudioPlayerTests
     {
+        [TestCase(AudioIds.OrderArrived, "order_arrived")]
+        [TestCase(AudioIds.DishPickedUp, "dish_picked_up")]
+        [TestCase(AudioIds.StepAdvanced, "step_advanced")]
+        [TestCase(AudioIds.DishCompleted, "dish_completed")]
+        [TestCase(AudioIds.DeliverySucceeded, "delivery_succeeded")]
+        [TestCase(AudioIds.DishFailed, "dish_failed")]
+        public void W46_PlaysTheAssignedKitchenCue(string id, string clipName)
+        {
+            var output = new RecordingOutput();
+            new AudioPlayer(output).PlaySe(id);
+            Assert.That(output.History, Is.EqualTo(new[] { "SE " + clipName }));
+        }
+
         [Test]
         public void W29_01_ResolvesIdsAndStopsOnlyTheBgmChannel()
         {
