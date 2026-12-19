@@ -193,6 +193,8 @@ namespace Hackathon26Win07.Game.Core
         {
             decimal arrival = rules.Difficulty?.ArrivalTicks ?? 1;
             decimal reaction = Math.Min(rules.DurationTicks, rules.CustomerReactionTicks);
+            // 開店前があると、営業の最初の注文は開店した時にはもう届いている（仕様書 12.3）。最初の皿だけ、その分早く受け取れる。
+            decimal early = rules.OpeningTicks > 0 ? arrival - 1 : 0m;
             foreach (var dish in rules.Dishes.Values)
             {
                 decimal heating = dish.Steps[0].RequiredTicks;
@@ -202,7 +204,7 @@ namespace Hackathon26Win07.Game.Core
                 decimal maxPoints = dish.BaseScore * attainable / heating;
                 decimal perTick = maxPoints / (arrival + attainable + reaction) +
                     0.5m / (arrival + 1 + reaction);
-                if (perTick * (rules.DurationTicks + reaction) > int.MaxValue)
+                if (perTick * (rules.DurationTicks + reaction + early) > int.MaxValue)
                     throw new ArgumentOutOfRangeException(nameof(rules), "営業時間と基礎点の組合せが得点の範囲を超えます。");
             }
         }

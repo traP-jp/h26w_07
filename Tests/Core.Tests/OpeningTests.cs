@@ -436,5 +436,72 @@ namespace Hackathon26Win07.Game.Core.Tests
             }
             Assert.That(types, Is.EqualTo(new[] { typeof(ShopOpened) }));
         }
+
+        // 得点の上限の境目だけを見る営業。妨害はなく、鍋は最初から両方の口に触れていて、1 Tick で焼き上がる。
+        static GameSimulation CreateForScore(long opening, int duration, int arrival, int reaction, int baseScore)
+        {
+            var dishes = new[] { new DishRule("rice", baseScore, 8, new[] { new StepRule("fry", 1, 20, 220) }) };
+            var difficulty = new DifficultyRule(new[] { new DishWeight("rice", 1, 1) },
+                0.75f, 0.25f, 2, 0.3f, 0, 0, 0, 0, 0, 0.5f, 3, 2, arrival, new IceRule(0.5f, 5, 30, 5));
+            var flames = new[] { new FlameStageRule(0, false), new FlameStageRule(0.75f, true) };
+            var rules = new GameRules(duration, "none", 10, 10, 1, 1, 20, 220, 5, dishes, flames, 200, 1, 2, 0.25m,
+                reaction, new BugRule(4, 10, 0.2f), difficulty, openingTicks: opening);
+            return new GameSimulation(rules, Shapes(), Layout(1), 0);
+        }
+
+        // 受け取りと納品を毎 Tick 押し続け、営業の最後まで進める。
+        static GameStatistics PlayAtFullSpeed(GameSimulation game)
+        {
+            var press = new InputFrame(new PotInput(default, true), new FireInput(default, 0.5f, 0));
+            while (game.Current.Status == GameStatus.Running) game.Step(press);
+            return game.Current.Statistics;
+        }
+
+        // 営業の長さは、開店前があるときだけ3皿目が最後の Tick に間に合うように選んだ。
+        // 反応 0 の納品は、開店前なしで Tick 9・18、ありで 2・11・20。反応 2 では、なしで 9・20、ありで 2・13・24。
+        // 3皿の合計が int.MaxValue を超えるのは、基礎点 715827883 から。見積もりは丸めの分を含むので、通る最大は 715827881。
+        [TestCase(20, 0)]
+        [TestCase(24, 2)]
+        [Description("W56-27")]
+        public void AScoreOverflowCausedByTheOpeningIsRejectedBeforeTheFirstTick(int duration, int reaction)
+        {
+            const int baseScore = 715827883;
+            var result = PlayAtFullSpeed(CreateForScore(0, duration, 8, reaction, baseScore));
+            Assert.That((result.Score, result.SuccessCount, result.PlayedTicks),
+                Is.EqualTo((1431655766, 2, (long)duration)), "開店前がなければ2皿で終わる");
+
+            foreach (long opening in new[] { 1L, 150L })
+                Assert.Throws<System.ArgumentOutOfRangeException>(
+                    () => CreateForScore(opening, duration, 8, reaction, baseScore), $"開店前 {opening} Tick");
+        }
+
+        [TestCase(20, 0)]
+        [TestCase(24, 2)]
+        [Description("W56-28")]
+        public void AnOpeningWithinTheScoreRangeIsAcceptedAndFinishes(int duration, int reaction)
+        {
+            foreach (long opening in new[] { 1L, 150L })
+            {
+                var result = PlayAtFullSpeed(CreateForScore(opening, duration, 8, reaction, 715827881));
+                Assert.That((result.Score, result.SuccessCount, result.PlayedTicks),
+                    Is.EqualTo((2147483643, 3, (long)duration)), $"開店前 {opening} Tick");
+            }
+        }
+
+        // 到着が1 Tick なら、開店前があっても最初の受け取りは早くならない。見積もりはちょうど int.MaxValue になる。
+        [Test, Description("W56-29")]
+        public void AnOpeningDoesNotNarrowTheScoreRangeWhenTheArrivalTakesOneTick([Values(0, 1)] int opening)
+        {
+            var result = PlayAtFullSpeed(CreateForScore(opening, 4, 1, 0, 1073741823));
+            Assert.That((result.Score, result.SuccessCount), Is.EqualTo((2147483646, 2)));
+        }
+
+        // PR #348 で指摘されたルール。長いので作成の可否だけを見る。最後まで進めるのは W56-27・28 が受け持つ。
+        [Test, Description("W56-30")]
+        public void TheReportedLongServiceIsRejectedOnlyWithAnOpening()
+        {
+            Assert.DoesNotThrow(() => CreateForScore(0, 215940, 8, 0, 89501));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => CreateForScore(1, 215940, 8, 0, 89501));
+        }
     }
 }
