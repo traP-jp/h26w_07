@@ -15,6 +15,7 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var pot = new Vec2(2, 3);
             var sequence = new GameEvent[] {
+                new ShopOpened(0),
                 new OrderArrived(1, "dish.a", 0),
                 new DishPickedUp(1, "dish.a", 0),
                 new FallingWarned(2, 5, "ice", new Vec2(1, 1)),
@@ -37,6 +38,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Assert.That(received, Is.EqualTo(sequence));
             Assert.That(dispatched, Is.EqualTo(new[] {
+                "opened 0",
                 "arrived dish.a 0",
                 "picked dish.a 0",
                 "warned 5 ice 1,1",
@@ -66,11 +68,12 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             switch (e)
             {
+                case ShopOpened o: return $"opened {o.Tick}";
                 case OrderArrived a: return $"arrived {a.DishId} {a.PickupPortIndex}";
                 case DishPickedUp p: return $"picked {p.DishId} {p.PickupPortIndex}";
                 case FallingWarned w: return $"warned {w.HazardId} {w.Kind} {At(w.Position)}";
                 case IceHit i: return $"ice {i.HazardId} fire={i.HitFire} pot={i.HitPot}";
-                case OilHitFire o: return $"oil {o.HazardId} {At(o.Position)}";
+                case OilHitFire h: return $"oil {h.HazardId} {At(h.Position)}";
                 case BugBurned b: return $"burned {b.BugId} {At(b.LogicalPosition)}";
                 case BugMixedIn m: return $"mixed {m.BugId} {At(m.Position)}";
                 case StepAdvanced s: return $"step {s.DishId} {s.StepIndex}";

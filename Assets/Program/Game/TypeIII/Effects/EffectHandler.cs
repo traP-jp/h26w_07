@@ -27,6 +27,10 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly ReactiveProperty<bool> _cookingLoop;
         readonly CompositeDisposable _subscriptions = new CompositeDisposable();
         bool _nearBurn;
+        // 納品時の World では既に次の注文になり得る。直前に鍋が保持していた皿だけを覚える。
+        OrderState _held;
+        // 今の皿に虫が混入したか。納品と同じ Tick の混入は _held に入る前に皿が終わるので、事象から覚える
+        bool _bugMixed;
 
         public EffectHandler(IGameOutput output, EffectUseCase useCase)
         {
@@ -62,6 +66,7 @@ namespace Hackathon26Win07.Game.TypeIII
             // 超えていない状態から超えた状態に移ったときだけ鳴らす。同じ状態の再通知では鳴らさない。
             // 皿がなくなれば超えていない状態に戻るので、次の皿に持ち越さない
             // 前の状態を先に更新してから知らせる。受け手が同期で公開状態を再配信しても二重に鳴らさない
+            if (world.Pot.HasOrder) _held = world.Order;
             var wasNearBurn = _nearBurn;
             _nearBurn = _useCase.IsNearBurn(world);
             if (_nearBurn && !wasNearBurn)
@@ -75,7 +80,15 @@ namespace Hackathon26Win07.Game.TypeIII
         // 同じ Tick の事象もまとめずに、受信順に1件ずつ変える
         void OnEvent(GameEvent gameEvent)
         {
-            foreach (var request in _useCase.Translate(gameEvent))
+            var order = _held;
+            var bugMixed = _bugMixed;
+            if (gameEvent is BugMixedIn) _bugMixed = true;
+            if (gameEvent is DeliverySucceeded or DishFailed)
+            {
+                _held = default;
+                _bugMixed = false;
+            }
+            foreach (var request in _useCase.Translate(gameEvent, order, bugMixed))
             {
                 _effects.OnNext(request);
             }

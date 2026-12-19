@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 3362605299902239906}
   - component: {fileID: 6366111825027513217}
   m_Layer: 0
-  m_Name: Falling
+  m_Name: Ice
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -45,7 +45,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Hackathon26Win07.Game.TypeII::Hackathon26Win07.Game.TypeII.HitShapeAuthoring
   shape:
-    type: 0
+    type: 1
     radius: 0.5
-    size: {x: 1, y: 1}
+    size: {x: 4, y: 5}
     offset: {x: 0, y: 0}

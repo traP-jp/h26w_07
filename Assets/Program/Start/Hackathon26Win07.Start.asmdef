@@ -4,6 +4,7 @@
     "references": [
         "Hackathon26Win07.Contracts.Common",
         "UnityEngine.UI",
+        "Unity.TextMeshPro",
         "Unity.InputSystem",
         "VContainer",
         "UniTask",

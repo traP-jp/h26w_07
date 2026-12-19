@@ -8,6 +8,7 @@ using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Result;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
@@ -57,9 +58,37 @@ namespace Hackathon26Win07.Tests.PlayMode
             };
         }
 
+        // スロット ID ごとに別の Sprite を作って覚える。名前はスロット ID にして、GeneratedArt の数え方に混ざらないようにする。
+        sealed class Sprites : ISpriteResolver
+        {
+            public readonly Dictionary<string, Sprite> Made = new Dictionary<string, Sprite>();
+
+            public Sprite GetSprite(string slotId)
+            {
+                if (Made.TryGetValue(slotId, out var made)) return made;
+                var texture = new Texture2D(2, 2) { name = slotId };
+                var sprite = Sprite.Create(texture, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f));
+                sprite.name = slotId;
+                return Made[slotId] = sprite;
+            }
+
+            public void DestroyAll()
+            {
+                foreach (var sprite in Made.Values)
+                {
+                    if (sprite == null) continue;
+                    var texture = sprite.texture;
+                    Object.DestroyImmediate(sprite);
+                    Object.DestroyImmediate(texture);
+                }
+                Made.Clear();
+            }
+        }
+
         ResultView view;
         GameObject cameraObject;
         GameObject listenerObject;
+        Sprites sprites;
 
         [SetUp]
         public void SetUp()
@@ -79,6 +108,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             var builder = new ContainerBuilder();
             builder.RegisterInstance<IResultHandler>(handler);
             builder.RegisterInstance<IUiTextReader>(new Texts());
+            sprites ??= new Sprites();
+            builder.RegisterInstance<ISpriteResolver>(sprites);
             builder.RegisterResultView(view);
             return builder.Build();
         }
@@ -90,6 +121,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             if (cameraObject != null) Object.Destroy(cameraObject);
             if (listenerObject != null) Object.Destroy(listenerObject);
             yield return null;
+            sprites?.DestroyAll();
+            sprites = null;
         }
 
         static ResultDisplay First() => new(new GameStatistics(166, 2, 1, 0.55f, 300),
@@ -98,7 +131,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         static ResultDisplay Second() => new(new GameStatistics(381, 5, 0, 0.92f, 480),
             new HighScoreUpdate(200, 381, true, false));
 
-        string Value(string name) => view.GetComponentsInChildren<Text>().Single(t => t.name == name).text;
+        string Value(string name) => view.GetComponentsInChildren<TMP_Text>().Single(t => t.name == name).text;
 
         void Check(string score, string best, string success, string failure, string quality, bool warning = false)
         {
@@ -107,13 +140,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Value("Success"), Is.EqualTo(success));
             Assert.That(Value("Failure"), Is.EqualTo(failure));
             Assert.That(Value("AverageQuality"), Is.EqualTo(quality));
-            Assert.That(view.GetComponentsInChildren<Text>().Any(t => t.name == "SaveWarning"), Is.EqualTo(warning));
+            Assert.That(view.GetComponentsInChildren<TMP_Text>().Any(t => t.name == "SaveWarning"), Is.EqualTo(warning));
         }
 
         [Test, Description("W23-01")]
         public void PrefabLeavesCatalogLabelsEmpty()
         {
-            var labels = Resources.Load<ResultView>("ResultView").GetComponentsInChildren<Text>(true);
+            var labels = Resources.Load<ResultView>("ResultView").GetComponentsInChildren<TMP_Text>(true);
             foreach (var name in new[] { "Title", "ScoreLabel", "HighScoreLabel", "SuccessLabel",
                          "FailureLabel", "AverageQualityLabel", "SaveWarning", "BackLabel" })
                 Assert.That(labels.Single(t => t.name == name).text, Is.Empty, name);
@@ -189,6 +222,176 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(b.Calls, Is.EqualTo(1));
                 Assert.That(a.Calls, Is.EqualTo(1));
             }
+        }
+
+        // W55：数字は、表示した次のフレーム以降に数え上がる。text は動きの間も最終の値のままで、画面に出る文字だけが変わる
+        CanvasGroup NumberGroup(string name) =>
+            view.GetComponentsInChildren<TMP_Text>().Single(t => t.name == name).GetComponent<CanvasGroup>();
+
+        // 画面に出る文字（textPreprocessor を通した後）。text とは別
+        string Shown(string name)
+        {
+            var label = view.GetComponentsInChildren<TMP_Text>().Single(t => t.name == name);
+            label.ForceMeshUpdate(false, true);
+            return label.GetParsedText();
+        }
+
+        // 最後の行の動き（はねまで）が終わると、元の大きさ・位置に戻る
+        bool MotionFinished() => NumberGroup("AverageQuality").alpha == 1f &&
+                                 NumberGroup("AverageQuality").transform.localScale == Vector3.one &&
+                                 Shown("AverageQuality") == Value("AverageQuality");
+
+        [UnityTest, Description("W55")]
+        public IEnumerator NumbersCountUpAfterShowAndEndOnTheFinalValues()
+        {
+            using var scope = Mount(new Handler { Latest = First() });
+            Check("166", "200", "2", "1", "55%");
+            Assert.That(Shown("Score"), Is.EqualTo("166"));
+            Assert.That(NumberGroup("Score").alpha, Is.Zero, "表示した直後の数字は隠れている");
+
+            bool counting = false;
+            float deadline = Time.realtimeSinceStartup + 10f;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+                Check("166", "200", "2", "1", "55%");
+                counting |= Shown("Score") != "166" && Shown("AverageQuality") != "55%";
+                if (MotionFinished()) break;
+            }
+            Assert.That(counting, Is.True, "数え上げの途中の値が見えなかった");
+            Assert.That(MotionFinished(), Is.True, "動きが終わらない");
+            // 数え上げが終わるときは、必ず最終の値の表示に戻っている
+            foreach (var (name, final) in new[] { ("Score", "166"), ("HighScore", "200"), ("Success", "2"), ("Failure", "1"), ("AverageQuality", "55%") })
+            {
+                Assert.That(Shown(name), Is.EqualTo(final), name);
+                Assert.That(NumberGroup(name).alpha, Is.EqualTo(1f), name);
+                Assert.That(NumberGroup(name).transform.localScale.x, Is.EqualTo(1f).Within(1e-4f), name);
+            }
+        }
+
+        [UnityTest, Description("W55")]
+        public IEnumerator MissingAverageQualityStaysDashesWhileOtherNumbersCount()
+        {
+            // 注文が無いと平均品質は null で、「--%」のまま数え上げない
+            using var scope = Mount(new Handler
+            {
+                Latest = new ResultDisplay(new GameStatistics(0, 0, 0, null, 30), new HighScoreUpdate(200, 200, false, false))
+            });
+            bool counting = false;
+            float deadline = Time.realtimeSinceStartup + 10f;
+            while (Time.realtimeSinceStartup < deadline && !MotionFinished())
+            {
+                yield return null;
+                Assert.That(Shown("AverageQuality"), Is.EqualTo("--%"));
+                counting |= Shown("HighScore") != "200";
+            }
+            Assert.That(counting, Is.True);
+            Assert.That(MotionFinished(), Is.True);
+            Check("0", "200", "0", "0", "--%");
+            Assert.That(Shown("HighScore"), Is.EqualTo("200"));
+        }
+
+        [UnityTest, Description("W55")]
+        public IEnumerator BackButtonWorksWhileNumbersAreStillCounting()
+        {
+            var handler = new Handler { Latest = First() };
+            using var scope = Mount(handler);
+            yield return null;
+            yield return null;
+            Assert.That(Shown("Score"), Is.Not.EqualTo("166"), "数え上げの途中のはず");
+            ClickBack();
+            Assert.That(handler.Calls, Is.EqualTo(1));
+        }
+
+        [UnityTest, Description("W55")]
+        public IEnumerator RefreshRestartsTheMotionAndEndsOnTheNewValues()
+        {
+            var handler = new Handler { Latest = First() };
+            using var scope = Mount(handler);
+            var presenter = (ResultPresenter)scope.Resolve<IInitializable>();
+            yield return null;
+            yield return null;
+            handler.Latest = Second();
+            presenter.Refresh();
+            Check("381", "381", "5", "0", "92%");
+            Assert.That(NumberGroup("Score").alpha, Is.Zero, "表示し直した直後は、また隠れて動きが始まる");
+            float deadline = Time.realtimeSinceStartup + 10f;
+            while (!MotionFinished() && Time.realtimeSinceStartup < deadline) yield return null;
+            Check("381", "381", "5", "0", "92%");
+            Assert.That(Shown("AverageQuality"), Is.EqualTo("92%"));
+        }
+
+        [UnityTest, Description("W55")]
+        public IEnumerator DestroyingTheViewDuringTheMotionLeavesNoGeneratedArtOrErrors()
+        {
+            int before = GeneratedArt();
+            var handler = new Handler { Latest = First() };
+            using (var scope = Mount(handler))
+            {
+                yield return null;
+                yield return null;
+                Assert.That(GeneratedArt(), Is.GreaterThan(before), "背景や札の絵が作られている");
+                Object.Destroy(view.gameObject);
+                yield return null;
+            }
+            yield return null;
+            Assert.That(view == null, Is.True);
+            Assert.That(GeneratedArt(), Is.EqualTo(before), "作った Texture2D・Sprite を破棄する");
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        static int GeneratedArt() =>
+            Resources.FindObjectsOfTypeAll<Texture2D>().Count(t => t.name == "ResultView Generated") +
+            Resources.FindObjectsOfTypeAll<Sprite>().Count(t => t.name == "ResultView Generated");
+
+        [Test, Description("W55")]
+        public void PrefabKeepsImageFilesOutAndOnlyTheButtonTakesPointerInput()
+        {
+            var prefab = Resources.Load<ResultView>("ResultView");
+            foreach (var image in prefab.GetComponentsInChildren<Image>(true))
+                Assert.That(image.sprite == null, Is.True, image.name + " が画像ファイルを直接参照している");
+            foreach (var image in prefab.GetComponentsInChildren<RawImage>(true))
+                Assert.That(image.texture == null, Is.True, image.name + " が画像ファイルを直接参照している");
+            var targets = prefab.GetComponentsInChildren<Graphic>(true).Where(g => g.raycastTarget).ToArray();
+            Assert.That(targets.Select(g => g.gameObject), Is.EqualTo(new[] { prefab.GetComponentInChildren<Button>(true).gameObject }));
+        }
+
+        [UnityTest, Description("W55")]
+        public IEnumerator ButtonReactsToHoverPressAndFocusByShape()
+        {
+            using var scope = Mount(new Handler { Latest = First() });
+            yield return null;
+            var button = view.GetComponentInChildren<Button>();
+            var go = button.gameObject;
+            var border = button.transform.Find("Border");
+            float rest = border.localPosition.y;
+            PointerEventData Pointer() => new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
+            Assert.That(go.transform.localScale.x, Is.EqualTo(1.055f).Within(1e-4f), "載せると大きくなる");
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+            Assert.That(go.transform.localScale.x, Is.EqualTo(0.96f).Within(1e-4f), "押すと小さくなる");
+            Assert.That(border.localPosition.y, Is.LessThan(rest), "押すと面が下がり、影が見える幅が縮む");
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
+            Assert.That(go.transform.localScale.x, Is.EqualTo(1.055f).Within(1e-4f));
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
+            Assert.That(go.transform.localScale.x, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(border.localPosition.y, Is.EqualTo(rest).Within(1e-3f));
+
+            var ring = button.transform.Find("Ring").gameObject;
+            Assert.That(ring.activeSelf, Is.False);
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.selectHandler);
+            Assert.That(ring.activeSelf, Is.False, "クリックで選ばれたときは枠を出さない");
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.deselectHandler);
+            ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
+            Assert.That(ring.activeSelf, Is.True, "キーボードなどで選んだときは枠（形）を出す");
+            ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.deselectHandler);
+            Assert.That(ring.activeSelf, Is.False);
+
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
+            button.interactable = false;
+            yield return null;
+            Assert.That(go.transform.localScale.x, Is.EqualTo(1f).Within(1e-4f), "押せないボタンは反応しない");
         }
 
         void ClickBack()
@@ -275,6 +478,99 @@ namespace Hackathon26Win07.Tests.PlayMode
             button.interactable = true;
             button.onClick.Invoke();
             Assert.That(handler.Calls, Is.EqualTo(2));
+        }
+
+        static ResultDisplay Face(ResultFace face) => new(new GameStatistics(166, 2, 1, 0.55f, 300),
+            new HighScoreUpdate(200, 200, false, false), face);
+
+        Image Standing(string name) => view.transform.Find(name).GetComponent<Image>();
+
+        void CheckStandings(string pot, string fire)
+        {
+            Assert.That(Standing("PotStanding").sprite, Is.SameAs(sprites.Made[pot]), "鍋側");
+            Assert.That(Standing("FireStanding").sprite, Is.SameAs(sprites.Made[fire]), "火側");
+        }
+
+        [Test, Description("W23-01")]
+        public void StandingsFollowTheFaceAndReturnToCalmWithoutAResult()
+        {
+            var handler = new Handler { Latest = Face(ResultFace.Happy) };
+            using var scope = Mount(handler);
+            var presenter = (ResultPresenter)scope.Resolve<IInitializable>();
+            presenter.Initialize();
+            CheckStandings(CommonSlotIds.PotStandingHappy, CommonSlotIds.FireStandingHappy);
+
+            handler.Latest = Face(ResultFace.Sad);
+            presenter.Refresh();
+            CheckStandings(CommonSlotIds.PotStandingSad, CommonSlotIds.FireStandingSad);
+
+            handler.Latest = Face(ResultFace.Calm);
+            presenter.Refresh();
+            CheckStandings(CommonSlotIds.PotStanding, CommonSlotIds.FireStanding);
+
+            handler.Latest = Face(ResultFace.Happy);
+            presenter.Refresh();
+            CheckStandings(CommonSlotIds.PotStandingHappy, CommonSlotIds.FireStandingHappy);
+
+            // 結果が無いときは、前の表情を残さずふだんの2枚にする。
+            handler.Latest = null;
+            Assert.DoesNotThrow(presenter.Refresh);
+            CheckStandings(CommonSlotIds.PotStanding, CommonSlotIds.FireStanding);
+        }
+
+        [Test, Description("W23-01")]
+        public void StandingsSitBetweenTheBackgroundAndTheTicket()
+        {
+            var prefab = Resources.Load<ResultView>("ResultView");
+            var root = prefab.transform;
+            int Index(string name) => root.Find(name).GetSiblingIndex();
+            var pot = root.Find("PotStanding");
+            var fire = root.Find("FireStanding");
+            foreach (var standing in new[] { pot, fire })
+            {
+                Assert.That(standing.GetSiblingIndex(), Is.GreaterThan(Index("Awning Line")), standing.name);
+                Assert.That(standing.GetSiblingIndex(), Is.LessThan(Index("Shadow")), standing.name);
+                Assert.That(standing.GetSiblingIndex(), Is.LessThan(Index("Receipt")), standing.name);
+            }
+            Assert.That(pot.GetSiblingIndex(), Is.LessThan(fire.GetSiblingIndex()));
+
+            void CheckRect(Transform standing, float minX, float maxX)
+            {
+                var rect = (RectTransform)standing;
+                Assert.That(rect.anchorMin.x, Is.EqualTo(minX).Within(1e-4f), standing.name);
+                Assert.That(rect.anchorMin.y, Is.EqualTo(-0.03f).Within(1e-4f), standing.name);
+                Assert.That(rect.anchorMax.x, Is.EqualTo(maxX).Within(1e-4f), standing.name);
+                Assert.That(rect.anchorMax.y, Is.EqualTo(0.74f).Within(1e-4f), standing.name);
+                Assert.That(rect.pivot.x, Is.EqualTo(0.5f).Within(1e-4f), standing.name);
+                // 縦横比を保つ余白は pivot に寄るので、下端にそろえるには 0 にする。
+                Assert.That(rect.pivot.y, Is.EqualTo(0f).Within(1e-4f), standing.name);
+                Assert.That(rect.sizeDelta, Is.EqualTo(Vector2.zero), standing.name);
+                Assert.That(rect.anchoredPosition, Is.EqualTo(Vector2.zero), standing.name);
+                var image = standing.GetComponent<Image>();
+                Assert.That(image.preserveAspect, Is.True, standing.name);
+                Assert.That(image.raycastTarget, Is.False, standing.name);
+                Assert.That(image.sprite == null, Is.True, standing.name + " が画像ファイルを直接参照している");
+            }
+            CheckRect(pot, 0.015f, 0.355f);
+            CheckRect(fire, 0.645f, 0.985f);
+        }
+
+        [UnityTest, Description("W23-03")]
+        public IEnumerator DestroyingTheViewKeepsTheSharedStandingArt()
+        {
+            using (var scope = Mount(new Handler { Latest = Face(ResultFace.Happy) }))
+            {
+                scope.Resolve<IInitializable>().Initialize();
+                var shown = new[] { Standing("PotStanding").sprite, Standing("FireStanding").sprite };
+                Object.Destroy(view.gameObject);
+                yield return null;
+                Assert.That(view == null, Is.True);
+                foreach (var sprite in shown)
+                {
+                    Assert.That(sprite != null, Is.True, "共有の Sprite を View と一緒に破棄しない");
+                    Assert.That(sprite.texture != null, Is.True, "共有の Texture2D を View と一緒に破棄しない");
+                }
+            }
         }
     }
 }

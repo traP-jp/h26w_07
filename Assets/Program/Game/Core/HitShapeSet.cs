@@ -53,15 +53,18 @@ namespace Hackathon26Win07.Game.Core
         public HitShape Pot { get; }
         public HitShape Fire { get; }
         public HitShape Bug { get; }
-        public HitShape Falling { get; }
+        // 氷・油の落ちる範囲。形は種類ごとに決める（仕様書 10.2）
+        public HitShape Ice { get; }
+        public HitShape Oil { get; }
         public HitShape Port { get; }
 
-        public HitShapeSet(HitShape pot, HitShape fire, HitShape bug, HitShape falling, HitShape port)
+        public HitShapeSet(HitShape pot, HitShape fire, HitShape bug, HitShape ice, HitShape oil, HitShape port)
         {
             Pot = pot ?? throw new ArgumentNullException(nameof(pot));
             Fire = fire ?? throw new ArgumentNullException(nameof(fire));
             Bug = bug ?? throw new ArgumentNullException(nameof(bug));
-            Falling = falling ?? throw new ArgumentNullException(nameof(falling));
+            Ice = ice ?? throw new ArgumentNullException(nameof(ice));
+            Oil = oil ?? throw new ArgumentNullException(nameof(oil));
             Port = port ?? throw new ArgumentNullException(nameof(port));
         }
     }

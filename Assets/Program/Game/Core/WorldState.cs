@@ -175,6 +175,8 @@ namespace Hackathon26Win07.Game.Core
         public GameStatus Status { get; }
         public GameStatistics Statistics { get; }
         public long RemainingTicks { get; }
+        // 開店までの残り Tick。0 なら開店済み（仕様書 12.3）。
+        public long OpeningTicks { get; }
         public PotState Pot { get; }
         public FireState Fire { get; }
         public OrderState Order { get; }
@@ -182,11 +184,13 @@ namespace Hackathon26Win07.Game.Core
         public IReadOnlyList<HazardState> Hazards { get; }
 
         public WorldState(GameStatus status, GameStatistics statistics, long remainingTicks,
-            PotState pot, FireState fire, OrderState order, CustomerState customer, IEnumerable<HazardState> hazards)
+            PotState pot, FireState fire, OrderState order, CustomerState customer, IEnumerable<HazardState> hazards,
+            long openingTicks = 0)
         {
             Status = status;
             Statistics = statistics ?? throw new ArgumentNullException(nameof(statistics));
             RemainingTicks = remainingTicks;
+            OpeningTicks = openingTicks;
             Pot = pot;
             Fire = fire;
             Order = order;

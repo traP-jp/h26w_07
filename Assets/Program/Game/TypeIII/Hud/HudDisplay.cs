@@ -4,12 +4,14 @@ using Hackathon26Win07.Game.Core;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
-    // メニューカードの料理の状態。最終工程の 100% 到達で完成、100% を超えたら加熱しすぎ（仕様書 12.2）。
+    // メニューカードの料理の状態。最終工程の 100% 到達で完成、猶予の境目（balance.json の
+    // core.overcook.gracePct、既定は 100%）を超えたら加熱しすぎ（仕様書 6.4・12.2）。境目ちょうどは完成のまま。
     public enum DishCookState { Cooking, Completed, Overheated }
 
     // 鍋側キャラの表情の状態。焦げ警告（慌てる）→完成（喜ぶ）→通常 の優先順で1つに決める（#123）。
+    // Burnt は鍋が空になった焦げ・加熱しすぎ・油の失敗の反応中だけで、警告・完成とは同時に起きない。
     // 台詞と音の1回だけの発火はここでは扱わない（W17）。
-    public enum PotFace { Normal, Completed, NearBurnWarning }
+    public enum PotFace { Normal, Completed, NearBurnWarning, Burnt }
 
     // メニューカードの工程1行分。
     public readonly struct StepRowDisplay
@@ -89,13 +91,19 @@ namespace Hackathon26Win07.Game.TypeIII
         // 客の反応。反応なしは null（ReactionIds）
         public string ReactionId { get; }
         public float? ReactionQuality { get; }
+        public bool ShowMixedBug { get; }
+        public long ReactionRemainingTicks { get; }
+
+        // 開店前か（Core の OpeningTicks が残っている間）。最初の注文をベルトで運ばない判定に使う（仕様書 12.3）
+        public bool BeforeOpening { get; }
 
         public HudDisplay(long remainingTicks, int score,
             float temperature, float thermometerMinTemperature, float thermometerMaxTemperature,
             bool hasTargetBand, float targetMinTemperature, float targetMaxTemperature, PotFace face,
             float setPower, float effectivePower, bool fireWeakened, int flameStage, float burnMark,
             MenuCardDisplay card, bool portsHighlighted, int pickupPortIndex, int deliveryPortIndex,
-            string reactionId, float? reactionQuality)
+            string reactionId, float? reactionQuality, bool showMixedBug = false, long reactionRemainingTicks = 0,
+            bool beforeOpening = false)
         {
             RemainingTicks = remainingTicks;
             Score = score;
@@ -117,6 +125,9 @@ namespace Hackathon26Win07.Game.TypeIII
             DeliveryPortIndex = deliveryPortIndex;
             ReactionId = reactionId;
             ReactionQuality = reactionQuality;
+            ShowMixedBug = showMixedBug;
+            ReactionRemainingTicks = reactionRemainingTicks;
+            BeforeOpening = beforeOpening;
         }
     }
 }

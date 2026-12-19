@@ -430,13 +430,42 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(ports[i].SlotId, Is.EqualTo(GameSlotIds.Port));
                 Assert.That(Art(ports[i]).sprite.name, Is.EqualTo(GameSlotIds.Port));
                 AssertAt(ports[i], EditorStage.Current(out _).ToWorld(layout.Ports[i]));
-                AssertDistortion(ports[i], Sample.Distortion(layout.Ports[i]));
+                AssertDistortion(ports[i], Sample.Distortion(GameSlotIds.Port, layout.Ports[i]));
             }
 
             var before = ports.Select(p => (Vector2)p.transform.position).ToList();
             layout.transform.position = new Vector3(100f, 100f, 0f);
             EditorPreview.UpdatePlacements();
             for (int i = 0; i < ports.Count; i++) AssertAt(ports[i], before[i]);
+        }
+
+        [Test]
+        public void 口を左手前から右奥に動かすと接地点を保って反転と倍率が切り替わる()
+        {
+            var layout = PlaceLayout();
+            EditorPreview.Refresh();
+            var port = EditorPreview.PortsOf(layout)[0];
+
+            float MoveAndCheck(Vector2 logical, float direction)
+            {
+                StageLayoutEditor.Move(layout, StageLayoutEditor.Point.Port, 0, logical);
+                EditorPreview.UpdatePlacements();
+                AssertAt(port, Sample.ToWorld(logical));
+                AssertDistortion(port, Sample.Distortion(GameSlotIds.Port, logical));
+
+                var art = Art(port).transform;
+                var right = art.TransformVector(Vector3.right);
+                var up = art.TransformVector(Vector3.up);
+                Assert.That(up.y, Is.GreaterThan(0f));
+                Assert.That(right.x, Is.EqualTo(direction * up.y).Within(Tolerance));
+                Assert.That(right.y, Is.EqualTo(0f).Within(Tolerance));
+                Assert.That(up.x, Is.EqualTo(0f).Within(Tolerance));
+                return up.y;
+            }
+
+            var near = MoveAndCheck(new Vector2(1f, 1f), -1f);
+            var far = MoveAndCheck(new Vector2(11f, 5f), 1f);
+            Assert.That(far, Is.LessThan(near));
         }
 
         [Test, Description("B14-11")]
@@ -1352,6 +1381,49 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertDistortion(pot, Sample.Distortion(new Vector2(1f, 5f)));
             AssertShadow(pot, 0.5f, pot.transform.position);
             Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
+        }
+
+        // W64：歪みの強さ（stage.distortionPct）の未保存の編集も、実行時と同じ歪みで表示に効く。影と足元は変わらない
+        [Test, Description("B14-07")]
+        public void 未保存の歪みの強さの編集が実行時と同じ歪みで表示に反映される()
+        {
+            var logical = new Vector2(1f, 5f);
+            var pot = Place(GameSlotIds.Pot, logical);
+            EditorPreview.Refresh();
+            var position = pot.transform.position;
+            AssertDistortion(pot, Sample.Distortion(logical));
+
+            ContentStore.Edit(data => data.Visuals.Stage.DistortionPct = 50f);
+            EditorPreview.Refresh();
+
+            var half = new StageProjection(new Vector2(12f, 6f), new Vector2(0f, 0f), new Vector2(16f, 0f),
+                new Vector2(13.6f, 3.6f), new Vector2(2.4f, 3.6f), new Vector2(6f, 3f), 0.5f);
+            var expected = half.Distortion(logical);
+            Assert.That(expected, Is.Not.EqualTo(Sample.Distortion(logical)), "前提: 強さを変えると歪みが変わる");
+            AssertDistortion(pot, expected);
+            AssertDistortion(pot, EditorStage.Current(out _).Distortion(logical));
+            AssertDistortion(pot, new StageProjection(new GameContent(ContentStore.Current, "normal").Catalog.Stage).Distortion(logical));
+            Assert.That(pot.transform.position, Is.EqualTo(position), "足元は変えない");
+            AssertShadow(pot, 0.5f, pot.transform.position);
+            Assert.That(ContentStore.AnyDirty, Is.True, "保存はしない");
+        }
+
+        // W64：氷と油の予告の絵は落ちる範囲を示すので、強さを下げても実行時と同じく計算どおり（100%）の歪みのまま
+        [Test, Description("B14-07")]
+        [TestCase(GameSlotIds.Warning, 1f, 5f)]
+        [TestCase(GameSlotIds.WarningBand, 11f, 3f)]
+        public void 歪みの強さを下げても氷と油の予告の絵は計算どおりの歪みのまま(string slotId, float x, float z)
+        {
+            var logical = new Vector2(x, z);
+            var view = Place(slotId, logical);
+            EditorPreview.Refresh();
+            AssertDistortion(view, Sample.Distortion(logical));
+
+            ContentStore.Edit(data => data.Visuals.Stage.DistortionPct = 50f);
+            EditorPreview.Refresh();
+
+            AssertDistortion(view, Sample.Distortion(logical));
+            Assert.That(EditorStage.Current(out _).DistortionStrength, Is.EqualTo(0.5f), "前提: 強さの編集が効いている");
         }
 
         [Test, Description("B14-22")]

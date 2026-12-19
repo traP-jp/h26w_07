@@ -27,11 +27,23 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 倍率と pivot を既定から変えたスロット（食材）。ほかのテストでは使わない
         static readonly string IngredientsSlot = GameSlotIds.DishIngredients("fried_rice");
 
+        // ▼のスロットの倍率と高さ。倍率は本番と同じ値で、かけ忘れや高さの足し忘れを見分けられるよう 1 と 0 を避ける
+        const float MarkerScale = 0.8f;
+        const float MarkerElevation = 0.2f;
+
         static readonly Vec2 PotAt = new Vec2(4, 2);
         static readonly Vec2 FireAt = new Vec2(6, 3);
+        static readonly Vector2F DefaultPivot = new Vector2F(0.5f, 0f);
+
+        // 左右対称でない接地点。反転の軸が画像の中心か接地点かを区別できる
+        static readonly Vector2F PortPivot = new Vector2F(0.3f, 0.1f);
+
+        // 左の口用の▼の絵は初めから左向きに描いてあるので、接地点も左右が逆になる
+        static readonly Vector2F MirroredPortPivot = new Vector2F(0.7f, 0.1f);
 
         ReactiveProperty<BoardDisplay> _board;
         StubHandler _handler;
+        StubStatus _game;
         StubSprites _sprites;
         BoardView _view;
         BoardPresenter _presenter;
@@ -41,9 +53,10 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             _board = new ReactiveProperty<BoardDisplay>(Display());
             _handler = new StubHandler(_board);
+            _game = new StubStatus();
             _sprites = new StubSprites();
             _view = new GameObject("BoardView").AddComponent<BoardView>();
-            _presenter = new BoardPresenter(_handler, _view, Catalog(), _sprites, Shapes());
+            _presenter = new BoardPresenter(_handler, _game, _view, Catalog(), _sprites, Shapes());
             _presenter.Initialize();
         }
 
@@ -53,6 +66,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _presenter.Dispose();
             Object.Destroy(_view.gameObject);
             _sprites.Dispose();
+            _game.Dispose();
             _board.Dispose();
         }
 
@@ -170,7 +184,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         [Test]
         public void 予告は不透明度を下げて描き_落下物は高さの分だけ上に描く()
         {
-            var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.Warning, opacity: 0.5f);
+            var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.WarningBand, opacity: 0.5f);
             var falling = new BoardItem(new Vec2(3, 3), GameSlotIds.Ice, elevation: 1.5f);
 
             _board.Value = Display(hazards: new[] { new HazardDisplay(9, HazardKinds.Ice, warning, falling) });
@@ -179,6 +193,72 @@ namespace Hackathon26Win07.Tests.PlayMode
             var foot = View("hazard.9.falling").transform.position;
             Assert.That(Art(View("hazard.9.falling")).transform.position.y, Is.GreaterThan(foot.y + 1f), "高さ 1.5 の分だけ上");
             Assert.That(SortingOrder("hazard.9.falling"), Is.GreaterThan(SortingOrder("hazard.9")), "高い方が手前");
+        }
+
+        [UnityTest, Description("W14-02")]
+        public IEnumerator W54_氷と油の予告を同時に出すとそれぞれの絵になる()
+        {
+            var ice = new HazardDisplay(1, HazardKinds.Ice, new BoardItem(new Vec2(4, 3), GameSlotIds.WarningBand, opacity: 0.5f));
+            var oil = new HazardDisplay(2, HazardKinds.Oil, new BoardItem(new Vec2(5, 4), GameSlotIds.Warning, opacity: 0.5f));
+            _board.Value = Display(hazards: new[] { ice, oil });
+            yield return null;
+
+            Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.1", "hazard.2" }));
+            var band = View("hazard.1");
+            Assert.That(band.SlotId, Is.EqualTo("hazard.warning.band"));
+            Assert.That(Art(band).sprite, Is.SameAs(_sprites.Get("hazard.warning.band")));
+            Assert.That(View("hazard.2").SlotId, Is.EqualTo("hazard.warning"));
+            Assert.That(Art(View("hazard.2")).sprite, Is.SameAs(_sprites.Get("hazard.warning")));
+
+            _board.Value = Display(hazards: new[] { ice });
+            yield return null;
+            Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.1" }));
+            Assert.That(View("hazard.1"), Is.SameAs(band), "氷の予告は同じ View のまま残る");
+            Assert.That(Art(band).sprite, Is.SameAs(_sprites.Get("hazard.warning.band")));
+        }
+
+        [Test, Description("W14-06")]
+        public void W54_落下中の氷と油の影は種類ごとの判定の輪郭で描く()
+        {
+            _presenter.Dispose();
+            _presenter = new BoardPresenter(_handler, _game, _view, Catalog(fallShadow: true), _sprites,
+                Shapes(ice: HitShape.Ellipse(new Vec2(3, 1)), oil: HitShape.Ellipse(new Vec2(1, 1))));
+            _presenter.Initialize();
+            _board.Value = Display(hazards: new[]
+            {
+                new HazardDisplay(1, HazardKinds.Ice, new BoardItem(new Vec2(4, 3), GameSlotIds.WarningBand),
+                    new BoardItem(new Vec2(4, 3), GameSlotIds.Ice)),
+                new HazardDisplay(2, HazardKinds.Oil, new BoardItem(new Vec2(8, 3), GameSlotIds.Warning),
+                    new BoardItem(new Vec2(8, 3), GameSlotIds.Oil)),
+            });
+
+            var projection = Projection();
+            foreach (var (key, x, halfWidth) in new[] { ("hazard.1.falling", 4f, 1.5f), ("hazard.2.falling", 8f, 0.5f) })
+            {
+                var shadow = Shadow(View(key));
+                Assert.That(shadow.enabled, Is.True, key);
+                var expected = projection.ToWorld(new Vector2(x + halfWidth, 3f)).x
+                    - projection.ToWorld(new Vector2(x - halfWidth, 3f)).x;
+                Assert.That(shadow.bounds.size.x, Is.EqualTo(expected).Within(0.02f), key);
+            }
+        }
+
+        [UnityTest, Description("W14-02")]
+        public IEnumerator W52_虫は予告から出現まで同じViewで_出現すると不透明に戻る()
+        {
+            _board.Value = Display(hazards: new[]
+            {
+                new HazardDisplay(5, HazardKinds.Bug, new BoardItem(new Vec2(3, 3), GameSlotIds.Bug, opacity: 0.5f)),
+            });
+            yield return null;
+            var view = View("hazard.5");
+            Assert.That(Art(view).color.a, Is.EqualTo(0.5f).Within(Tolerance));
+
+            _board.Value = Display(hazards: new[] { Bug(5, 3, 3) });
+            yield return null;
+            Assert.That(View("hazard.5"), Is.SameAs(view));
+            Assert.That(Art(view).color.a, Is.EqualTo(1f).Within(Tolerance));
+            Assert.That(HazardKeys(), Is.EquivalentTo(new[] { "hazard.5" }));
         }
 
         [Test]
@@ -204,9 +284,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         [Test]
         public void 判定の輪郭を持つスロットでも_影を落とさないスロットには影を描かない()
         {
-            // 落下する氷は shadow=false だが、判定の輪郭（_shapes.Falling）は null ではない。
+            // 落下する氷は shadow=false だが、判定の輪郭（_shapes.Ice）は null ではない。
             // 影を落とすかはスロットの shadow で決まり、輪郭の有無だけでは決まらない
-            var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.Warning);
+            var warning = new BoardItem(new Vec2(3, 3), GameSlotIds.WarningBand);
             var falling = new BoardItem(new Vec2(3, 3), GameSlotIds.Ice, elevation: 1.5f);
 
             _board.Value = Display(hazards: new[] { new HazardDisplay(9, HazardKinds.Ice, warning, falling) });
@@ -315,7 +395,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
-        public void 指定口の強調は強調する口にだけ重ねる()
+        public void 指定口にも光る線を生成しない()
         {
             var ports = new[]
             {
@@ -325,8 +405,289 @@ namespace Hackathon26Win07.Tests.PlayMode
             _board.Value = Display(ports: ports);
 
             Assert.That(_presenter.Keys.Where(k => k.StartsWith("port.", StringComparison.Ordinal) && k.EndsWith(".highlight", StringComparison.Ordinal)),
-                Is.EquivalentTo(new[] { "port.1.highlight", "port.2.highlight" }));
+                Is.Empty);
+            Assert.That(_sprites.Requested, Does.Not.Contain(GameSlotIds.PortHighlight));
             Assert.That(View("port.0").SlotId, Is.EqualTo("field.port"));
+        }
+
+        [Test, Description("W48")]
+        public void 指定口の矢印は指定口にだけ出て_左の口と右の口で別の絵を使う()
+        {
+            var ports = new[]
+            {
+                new PortDisplay(new Vec2(0, 5), false), new PortDisplay(new Vec2(0, 1), true),
+                new PortDisplay(new Vec2(12, 5), true), new PortDisplay(new Vec2(12, 1), false),
+            };
+            _board.Value = Display(ports: ports);
+
+            Assert.That(Markers(), Is.EquivalentTo(new[] { "port.1.marker", "port.2.marker" }));
+            Assert.That(View("port.1.marker").SlotId, Is.EqualTo("field.port_marker_left"), "左の受け取り口");
+            Assert.That(View("port.2.marker").SlotId, Is.EqualTo("field.port_marker"), "右の納品口");
+            Assert.That(Art(View("port.1.marker")).sprite, Is.SameAs(_sprites.Get("field.port_marker_left")));
+            Assert.That(Art(View("port.2.marker")).sprite, Is.SameAs(_sprites.Get("field.port_marker")));
+            Assert.That(Art(View("port.2.marker")).sortingOrder, Is.GreaterThan(Art(View("port.2")).sortingOrder),
+                "▼は箱の手前");
+
+            // 指定が移れば、元の口の▼は消え、新しい口に出る
+            _board.Value = Display(ports: new[]
+            {
+                new PortDisplay(new Vec2(0, 5), true), new PortDisplay(new Vec2(0, 1), false),
+                new PortDisplay(new Vec2(12, 5), false), new PortDisplay(new Vec2(12, 1), false),
+            });
+            Assert.That(Markers(), Is.EquivalentTo(new[] { "port.0.marker" }));
+
+            _board.Value = Display(ports: ports.Select(port => new PortDisplay(port.Position, false)));
+            Assert.That(Markers(), Is.Empty, "指定が無ければ▼は出ない");
+        }
+
+        // KURABE.md 5章のパンチ（28.8px 上・1.28倍 → 0.126秒で 9.6px 下・横0.92縦1.04 → 0.324秒で元）。
+        // 軸（▼の枠の下の中央）は、拡大しても動かず、上下にだけ動く。箱は動かない
+        [TestCase(false)]
+        [TestCase(true)]
+        [Description("W48")]
+        public void 矢印は始まり_0_126秒_0_324秒で軸を動かさずに拡大し_上下に動く(bool left)
+        {
+            var at = left ? new Vec2(0, 3) : new Vec2(12, 3);
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+
+            AssertMarker(at, left, 28.8f, 1.28f, 1.28f, "始まり");
+            AssertArt("port.0", at, PortPivot, mirrored: left, upright: true);
+
+            _presenter.Advance(0.126f);
+            AssertMarker(at, left, -9.6f, 0.92f, 1.04f, "0.126 秒");
+            AssertArt("port.0", at, PortPivot, mirrored: left, upright: true);
+
+            _presenter.Advance(0.198f);
+            AssertMarker(at, left, 0f, 1f, 1f, "0.324 秒");
+            AssertArt("port.0", at, PortPivot, mirrored: left, upright: true);
+        }
+
+        // 営業中は鍋などが動くたびに一覧が届く。そのたびに動きが始まりへ戻ると、▼が跳ねた姿勢で固まって見える
+        [Test, Description("W48")]
+        public void 矢印の動きは_同じ口を指定したまま盤面の一覧が届いても始まりに戻らない()
+        {
+            var at = new Vec2(12, 3);
+            var ports = new[] { new PortDisplay(at, true) };
+            _board.Value = Display(ports: ports);
+            _presenter.Advance(0.126f);
+
+            for (var i = 1; i <= 3; i++)
+            {
+                _board.Value = Display(ports: ports, fire: new Vec2(FireAt.X + i, FireAt.Z));
+                AssertMarker(at, false, -9.6f, 0.92f, 1.04f, $"{i} 回目の一覧の後");
+            }
+        }
+
+        [Test]
+        public void 完成時に静止中の納品先はすぐ跳ねて再通知で繰り返さない()
+        {
+            var at = new Vec2(12, 3);
+            var ready = new[] { new PortDisplay(at, true, completedDish: true) };
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            _presenter.Advance(0.5f);
+            AssertMarker(at, false, 0f, 1f, 1f, "調理中");
+            _board.Value = Display(ports: ready);
+            AssertMarker(at, false, 28.8f, 1.28f, 1.28f, "完成");
+            _presenter.Advance(0.5f);
+            _board.Value = Display(ports: ready);
+            AssertMarker(at, false, 0f, 1f, 1f, "完成後");
+        }
+
+        [Test]
+        public void 納品先が跳ねている途中で完成しても姿勢が飛ばない()
+        {
+            var at = new Vec2(12, 3);
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            _presenter.Advance(0.126f);
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true, completedDish: true) });
+            AssertMarker(at, false, -9.6f, 0.92f, 1.04f, "途中で完成");
+        }
+
+        // 仕様書9章: 完成した瞬間に、納品口の▼を一度だけ跳ねさせる。納品せずに待っても、周期でくり返さない。
+        // 完成したときの▼が、止まっている・跳ね始め・沈んだ後のどこにあっても、完成後の沈み込みは1回にする
+        [TestCase(0.5f, TestName = "完成後の納品先は一度だけ跳ねる_静止中に完成")]
+        [TestCase(0.06f, TestName = "完成後の納品先は一度だけ跳ねる_跳ね始めに完成")]
+        [TestCase(0.2f, TestName = "完成後の納品先は一度だけ跳ねる_沈んだ後に完成")]
+        public void 完成後の納品先は一度だけ跳ねる(float before)
+        {
+            const float step = 0.01f;
+            var at = new Vec2(12, 3);
+            var ready = new[] { new PortDisplay(at, true, completedDish: true) };
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            _presenter.Advance(before);
+            _board.Value = Display(ports: ready);
+
+            // 元の位置より下にいる間を1回の沈み込みと数える
+            var rest = RestAxisY(at);
+            var dips = 0;
+            var below = AxisY() < rest - 0.01f;
+            for (var elapsed = 0f; elapsed < PortMarkerMotion.Period; elapsed += step)
+            {
+                _presenter.Advance(step);
+                _board.Value = Display(ports: ready); // 営業中は同じ状態が何度も届く
+                var now = AxisY() < rest - 0.01f;
+                if (now && !below) dips++;
+                below = now;
+            }
+            Assert.That(dips, Is.EqualTo(1), "完成後の沈み込み");
+
+            for (var elapsed = 0f; elapsed < 2.5f * PortMarkerMotion.Period; elapsed += step)
+            {
+                _presenter.Advance(step);
+                _board.Value = Display(ports: ready);
+                AssertMarker(at, false, 0f, 1f, 1f, $"1周期を過ぎてさらに {elapsed} 秒");
+            }
+
+            // 次の皿の▼は、また周期で跳ねる
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            var moved = false;
+            for (var elapsed = 0f; elapsed < PortMarkerMotion.Period; elapsed += step)
+            {
+                _presenter.Advance(step);
+                moved |= Mathf.Abs(AxisY() - rest) > 0.01f;
+            }
+            Assert.That(moved, Is.True, "完成前の▼は周期で動く");
+        }
+
+        static readonly Vector2 RightMarkerAxis = new Vector2(218f / 350f - 0.5f, 0.5f - 156f / 384f);
+
+        float AxisY() => Art(View("port.0.marker")).transform.TransformPoint(RightMarkerAxis).y;
+
+        // 止まっている▼の、拡大の軸の高さ（右の口）
+        float RestAxisY(Vec2 at)
+        {
+            var logical = new Vector2(at.X, at.Z);
+            var depth = Projection().Distortion(GameSlotIds.PortMarker, logical).M11;
+            return Projection().ToWorld(logical).y
+                + depth * (MarkerScale * (RightMarkerAxis.y + 0.5f - PortPivot.Y) + MarkerElevation);
+        }
+
+        // 製品の一時停止は Core の状態（Paused）で表され、timeScale は 1 のまま
+        [UnityTest, Description("W48")]
+        public IEnumerator 矢印の動きは一時停止中は進まず_再開すると続きから進む()
+        {
+            var at = new Vec2(12, 3);
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            var timeScale = Time.timeScale;
+            try
+            {
+                Time.timeScale = 1f;
+                _presenter.Advance(0.126f); // 最も沈んだ姿勢で止める
+                _game.Value = GameStatus.Paused;
+                for (var waited = 0f; waited < 0.3f; waited += Time.deltaTime)
+                {
+                    yield return null;
+                    _presenter.Tick();
+                    AssertMarker(at, false, -9.6f, 0.92f, 1.04f, "一時停止中");
+                }
+
+                _game.Value = GameStatus.Running;
+                for (var elapsed = 0.126f; elapsed < 0.324f;)
+                {
+                    yield return null;
+                    _presenter.Tick();
+                    elapsed += Time.deltaTime;
+                    var pose = PortMarkerMotion.Evaluate(elapsed);
+                    AssertMarker(at, false, pose.LiftPx, pose.ScaleX, pose.ScaleY, $"再開して {elapsed} 秒");
+                }
+
+                // 拡大縮小される時間で数えるので、営業中でも timeScale 0 の間は進まない
+                _presenter.Rebuild(); // 始まりの姿勢に戻す
+                Time.timeScale = 0f;
+                for (var i = 0; i < 5; i++)
+                {
+                    yield return null;
+                    _presenter.Tick();
+                }
+                AssertMarker(at, false, 28.8f, 1.28f, 1.28f, "timeScale 0");
+            }
+            finally
+            {
+                Time.timeScale = timeScale;
+            }
+        }
+
+        // port.0 の▼（100×100 px、1ユニット四方の絵）が、元の位置から lift px 上で、軸を中心に横 scaleX・縦 scaleY 倍になっていること
+        void AssertMarker(Vec2 at, bool left, float lift, float scaleX, float scaleY, string label)
+        {
+            // 左の絵は軸が (132, 156)、右の絵は (218, 156)（350×384 px の絵の左上から）
+            var axis = new Vector2((left ? 132f : 218f) / 350f, 1f - 156f / 384f);
+            var pivot = left ? MirroredPortPivot : PortPivot;
+            var logical = new Vector2(at.X, at.Z);
+            var depth = Projection().Distortion(left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker, logical).M11;
+            var art = Art(View("port.0.marker")).transform;
+
+            // 軸の位置 = 足元 + 奥行きの拡大 ×（スロットの倍率 ×（接地点から軸までのずれ + 上へのずれ）+ 高さ）
+            var expectedAxis = Projection().ToWorld(logical)
+                + depth * (MarkerScale * (axis - new Vector2(pivot.X, pivot.Y) + new Vector2(0f, lift / 100f))
+                    + new Vector2(0f, MarkerElevation));
+            var actualAxis = art.TransformPoint(axis - new Vector2(0.5f, 0.5f)); // 取り込みの接地点は中央
+            Assert.That(Vector2.Distance(actualAxis, expectedAxis), Is.LessThan(1e-3f), $"{label} の軸の位置");
+
+            // 傾かず、裏返らず、横と縦の大きさだけが変わる
+            Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
+            Assert.That(right.x, Is.EqualTo(depth * MarkerScale * scaleX).Within(1e-3f), $"{label} の横の大きさ");
+            Assert.That(up.y, Is.EqualTo(depth * MarkerScale * scaleY).Within(1e-3f), $"{label} の縦の大きさ");
+            Assert.That(right.y, Is.EqualTo(0f).Within(1e-4f), $"{label} 横軸は水平");
+            Assert.That(up.x, Is.EqualTo(0f).Within(1e-4f), $"{label} 縦軸は垂直");
+        }
+
+        [Test, Description("W48")]
+        public void 左の受け取り口の箱だけが接地点を軸に左右反転する()
+        {
+            var positions = new[]
+            {
+                new Vec2(0, 5), new Vec2(0, 3), new Vec2(0, 1), new Vec2(12, 5), new Vec2(12, 3), new Vec2(12, 1)
+            };
+            var fire = new Vec2(3, 3); // 既定の位置は盤面の中央で、左半分に入らない
+            _board.Value = Display(ports: positions.Select(position => new PortDisplay(position, true)),
+                hazards: new[] { Bug(1, 0.5f, 3) }, fire: fire);
+
+            _presenter.Advance(0.5f); // ▼のパンチが終わった元の姿勢にする
+            for (var i = 0; i < positions.Length; i++)
+            {
+                AssertArt($"port.{i}", positions[i], PortPivot, mirrored: i < 3, upright: true);
+                // ▼だけの絵は、左の口にも左向きの別の絵を使うので、裏返さない
+                AssertArt($"port.{i}.marker", positions[i], i < 3 ? MirroredPortPivot : PortPivot, mirrored: false,
+                    elevation: MarkerElevation, upright: true, slotScale: MarkerScale);
+            }
+            // 鍋・火・虫は、左半分にあっても反転せず、今までどおり位置に応じて歪む
+            AssertArt("pot", PotAt, DefaultPivot, mirrored: false, elevation: 0.5f);
+            AssertArt("fire", fire, DefaultPivot, mirrored: false);
+            AssertArt("hazard.1", new Vec2(0.5f, 3), DefaultPivot, mirrored: false);
+        }
+
+        // 100×100 px（1×1 ユニット）の絵の接地点と四隅が、足元を基準に「裏返し → 歪み M」をかけた位置にあること。
+        // 接地点は中央から外してあるので、画像の中心を軸に反転したときは足元からずれて落ちる。
+        // upright の絵（受け渡し口の箱と▼）は、傾きもせん断もかけず、左右の大きさの比だけを縦横同じにかける
+        void AssertArt(string key, Vec2 at, Vector2F pivot, bool mirrored, float elevation = 0f, bool upright = false,
+            float slotScale = 1f)
+        {
+            var projection = Projection();
+            var logical = new Vector2(at.X, at.Z);
+            var foot = projection.ToWorld(logical);
+            var distortion = projection.Distortion(logical);
+            if (upright)
+            {
+                // 作画の基準位置での 1 ユニットの幅との比（画面上の長さ）
+                var width = (projection.ToWorld(logical + Vector2.right) - foot).magnitude;
+                var anchor = projection.ToWorld(projection.ArtAnchor);
+                var anchorWidth = (projection.ToWorld(projection.ArtAnchor + Vector2.right) - anchor).magnitude;
+                var scale = width / anchorWidth;
+                distortion = new Linear2(scale, 0f, 0f, scale);
+            }
+            var art = Art(View(key)).transform;
+            Assert.That(Vector2.Distance(View(key).transform.position, foot), Is.LessThan(Tolerance), key + " の足元");
+            foreach (var point in new[]
+            {
+                new Vector2(pivot.X, pivot.Y), Vector2.zero, Vector2.right, Vector2.one, Vector2.up
+            })
+            {
+                var fromPivot = new Vector2(point.x - pivot.X, point.y - pivot.Y) * slotScale + new Vector2(0f, elevation);
+                var expected = foot + distortion.Apply(new Vector2(mirrored ? -fromPivot.x : fromPivot.x, fromPivot.y));
+                var actual = art.TransformPoint(point - new Vector2(0.5f, 0.5f)); // 取り込みの接地点は中央
+                Assert.That(Vector2.Distance(actual, expected), Is.LessThan(1e-3f), $"{key} の絵の {point}");
+            }
         }
 
         [UnityTest]
@@ -372,6 +733,40 @@ namespace Hackathon26Win07.Tests.PlayMode
                 $"足元から画像までの位置が M × ずれ と合う。期待 {expected}、実際 {actual}");
         }
 
+        // W64：stage.distortionPct は画像の歪みだけを変える。足元・影の位置と大きさと濃さ（12.3・12.5）は変えない
+        [Test]
+        public void W64_歪みの強さは絵だけに効き影と足元は変わらない()
+        {
+            var logical = new Vector2(1f, 5f);
+            _board.Value = Display(hazards: new[] { Bug(1, logical.x, logical.y) });
+            var fullFoot = Snapshot("hazard.1");
+            var fullPot = Snapshot("pot");
+            var fullCenter = (Vector2)Art(View("hazard.1")).transform.position;
+
+            _presenter.Dispose();
+            Object.Destroy(_view.gameObject);
+            _view = new GameObject("BoardView").AddComponent<BoardView>();
+            var catalog = Catalog(distortionStrength: 0.5f);
+            _presenter = new BoardPresenter(_handler, _game, _view, catalog, _sprites, Shapes());
+            _presenter.Initialize();
+
+            Assert.That(Snapshot("hazard.1"), Is.EqualTo(fullFoot), "虫の足元と影");
+            Assert.That(Snapshot("pot"), Is.EqualTo(fullPot), "鍋の足元と影");
+            // 虫の絵の中心は、足元から接地点 (0.5, 0) と中心 (0.5, 0.5) の差 (0, 0.5) だけ、強さ 0.5 の歪みで動いた所にある
+            var half = new StageProjection(catalog.Stage);
+            var foot = (Vector2)View("hazard.1").transform.position;
+            var expected = foot + half.Distortion(logical).Apply(new Vector2(0f, 0.5f));
+            var center = (Vector2)Art(View("hazard.1")).transform.position;
+            Assert.That(Vector2.Distance(center, expected), Is.LessThan(Tolerance));
+            Assert.That(Vector2.Distance(center, fullCenter), Is.GreaterThan(0.01f), "強さ 1 のときから絵だけが動く");
+        }
+
+        (Vector3 Foot, Bounds Shadow, float Alpha) Snapshot(string key)
+        {
+            var view = View(key);
+            return (view.transform.position, Shadow(view).bounds, Shadow(view).color.a);
+        }
+
         [UnityTest]
         public IEnumerator 地平線の手前でも投影結果が非有限なら影を消す()
         {
@@ -406,7 +801,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _board.Value = Display(hazards: new[] { Bug(1, 6, 3) });
             _view = new GameObject("BoardView").AddComponent<BoardView>();
             var catalog = Catalog(corners);
-            _presenter = new BoardPresenter(_handler, _view, catalog, _sprites, Shapes(bug: bug));
+            _presenter = new BoardPresenter(_handler, _game, _view, catalog, _sprites, Shapes(bug: bug));
             _presenter.Initialize();
             return new StageProjection(catalog.Stage);
         }
@@ -416,6 +811,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_presenter.TryGetView(key, out var view), Is.True, key);
             return view;
         }
+
+        IEnumerable<string> Markers() => _presenter.Keys.Where(k => k.EndsWith(".marker", StringComparison.Ordinal));
 
         IEnumerable<string> HazardKeys() => _presenter.Keys.Where(k => k.StartsWith("hazard.", StringComparison.Ordinal));
 
@@ -460,12 +857,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             bool chilled = false,
             BoardItem? ingredients = null,
             IEnumerable<PortDisplay> ports = null,
-            IEnumerable<HazardDisplay> hazards = null)
+            IEnumerable<HazardDisplay> hazards = null,
+            Vec2? fire = null)
         {
             return new BoardDisplay(
                 new BoardItem(PotAt, GameSlotIds.Pot),
                 dish,
-                new BoardItem(FireAt, GameSlotIds.Fire(1), chilled ? GameSlotIds.Chill : null),
+                new BoardItem(fire ?? FireAt, GameSlotIds.Fire(1), chilled ? GameSlotIds.Chill : null),
                 chilled,
                 ingredients,
                 ports ?? Array.Empty<PortDisplay>(),
@@ -479,7 +877,8 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         static HazardDisplay Bug(int id, float x, float z) => new HazardDisplay(id, HazardKinds.Bug, new BoardItem(new Vec2(x, z), GameSlotIds.Bug));
 
-        static PresentationCatalog Catalog(Vector2F[] corners = null)
+        static PresentationCatalog Catalog(Vector2F[] corners = null, bool fallShadow = false,
+            float distortionStrength = 1f)
         {
             corners = corners ?? new[] { new Vector2F(-8, -4), new Vector2F(8, -4), new Vector2F(5.6f, 0.4f), new Vector2F(-5.6f, 0.4f) };
             var slots = new Dictionary<string, SlotVisual>
@@ -491,33 +890,40 @@ namespace Hackathon26Win07.Tests.PlayMode
                 ["dish.fried_rice.cooking"] = Slot(),
                 ["dish.fried_rice.done"] = Slot(),
                 ["dish.mapo_tofu.cooking"] = Slot(),
-                [GameSlotIds.Port] = Slot(),
-                [GameSlotIds.PortHighlight] = Slot(order: 1),
+                [GameSlotIds.Port] = Slot(pivot: PortPivot),
+                [GameSlotIds.PortHighlight] = Slot(order: 1, pivot: PortPivot),
+                [GameSlotIds.PortMarker] = Slot(order: 2, pivot: PortPivot, elevation: MarkerElevation, scale: MarkerScale),
+                [GameSlotIds.PortMarkerLeft] = Slot(order: 2, pivot: MirroredPortPivot, elevation: MarkerElevation, scale: MarkerScale),
                 [GameSlotIds.Bug] = Slot(shadow: true),
-                [GameSlotIds.Ice] = Slot(),
+                [GameSlotIds.Ice] = Slot(shadow: fallShadow),
+                [GameSlotIds.Oil] = Slot(shadow: fallShadow),
                 [GameSlotIds.Warning] = Slot(),
+                [GameSlotIds.WarningBand] = Slot(),
                 [IngredientsSlot] = Slot(scale: IngredientsScale, pivot: new Vector2F(0.25f, 0.1f)),
             };
             var empty = new Dictionary<string, string>();
             return new PresentationCatalog(
                 new StageVisualRule(new GameRules(1, "none", 12, 6), corners[0], corners[1],
-                    corners[2], corners[3], new Vec2(6, 3), ShadowOpacity, ShadowFadeElevation),
+                    corners[2], corners[3], new Vec2(6, 3), ShadowOpacity, ShadowFadeElevation,
+                    distortionStrength),
                 new PresentationRules(0.9f, 0.7f, 0.8f, ChillFlameScale, "#0080FF", 0.5f, 0.5f, 3f),
                 slots, empty, empty, new Dictionary<string, IReadOnlyList<string>>());
         }
 
-        static SlotVisual Slot(bool shadow = false, float elevation = 0f, int order = 0, float scale = 1f, Vector2F? pivot = null)
+        static SlotVisual Slot(bool shadow = false, float elevation = 0f, int order = 0, Vector2F? pivot = null,
+            float scale = 1f)
         {
-            return new SlotVisual(null, scale, pivot ?? new Vector2F(0.5f, 0f), order, elevation, shadow, 100, 100);
+            return new SlotVisual(null, scale, pivot ?? DefaultPivot, order, elevation, shadow, 100, 100);
         }
 
-        static HitShapeSet Shapes(HitShape bug = null)
+        static HitShapeSet Shapes(HitShape bug = null, HitShape ice = null, HitShape oil = null)
         {
             return new HitShapeSet(
                 HitShape.Ellipse(new Vec2(2, 1)),
                 HitShape.Circle(0.4f),
                 bug ?? HitShape.Circle(0.3f),
-                HitShape.Circle(0.5f),
+                ice ?? HitShape.Circle(0.5f),
+                oil ?? HitShape.Circle(0.5f),
                 HitShape.Box(new Vec2(0.6f, 0.6f)));
         }
 
@@ -526,6 +932,21 @@ namespace Hackathon26Win07.Tests.PlayMode
             public StubHandler(ReactiveProperty<BoardDisplay> board) => Board = board;
 
             public ReadOnlyReactiveProperty<BoardDisplay> Board { get; }
+        }
+
+        // 営業の状態の代役。最初は営業中
+        sealed class StubStatus : IGameStatusReader, IDisposable
+        {
+            readonly ReactiveProperty<GameStatus> _status = new ReactiveProperty<GameStatus>(GameStatus.Running);
+
+            public GameStatus Value
+            {
+                set => _status.Value = value;
+            }
+
+            public ReadOnlyReactiveProperty<GameStatus> Status => _status;
+
+            public void Dispose() => _status.Dispose();
         }
 
         // ISpriteResolver の代役。スロットごとに1枚作って使い回し、要求されたスロットを記録する

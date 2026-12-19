@@ -10,7 +10,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
     public sealed class DisplayCatalogTests
     {
         static readonly string[] DishIds =
-            { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
+            { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
 
         ContentData data;
 
@@ -27,8 +27,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var names = data.Text.Names;
             string[] steps =
             {
-                "fried_rice.fry", "keema_curry.bloom", "keema_curry.simmer",
-                "kimchi_fried_rice.fry", "kimchi_fried_rice.sear", "mapo_tofu.simmer",
+                "fried_rice.fry", "ketchup_rice.fry", "ketchup_rice.coat",
+                "pancake.cook", "pancake.brown", "mapo_tofu.simmer",
                 "mapo_tofu.finish", "hamburg_steak.sear", "hamburg_steak.steam"
             };
             Assert.That(names.Keys, Is.EquivalentTo(DishIds.Concat(steps)));
@@ -105,12 +105,18 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 "ui.high_score_save_failed"
             };
             foreach (var key in keys) CheckText(key, data.Text.Ui[key]);
-            foreach (var key in new[] { "line.pot.done", "line.pot.burn_warning" })
+            foreach (var key in new[] { "line.pot.done", "line.pot.burn_warning", "line.pot.failed" })
             {
                 var lines = data.Text.Lines[key];
                 Assert.That(lines, Is.Not.Empty, key);
                 foreach (var line in lines) CheckText(key, line);
             }
+        }
+
+        [Test]
+        public void PotFailedLinesAreTheTwoSpecifiedLines()
+        {
+            Assert.That(data.Text.Lines["line.pot.failed"], Is.EqualTo(new[] { "ああ〜っ！", "しまった…" }));
         }
 
         static void CheckText(string key, string value)

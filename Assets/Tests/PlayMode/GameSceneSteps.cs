@@ -45,8 +45,38 @@ namespace Hackathon26Win07.Tests.PlayMode
             float deadline = Time.realtimeSinceStartup + 10;
             while (Scenes().Any(scene => !scene.isLoaded) && Time.realtimeSinceStartup < deadline) yield return null;
             SceneManager.SetActiveScene(SceneManager.CreateScene($"GameSceneSteps.Empty-{Guid.NewGuid():N}"));
-            foreach (var scene in Scenes().Where(s => s.isLoaded && (s.name is "Start" or "Game" or "Result")).ToArray())
+            var closing = Scenes().Where(s => s.isLoaded && (s.name is "Start" or "Game" or "Result")).ToArray();
+            PlaceTestListener(closing);
+            foreach (var scene in closing)
                 yield return SceneManager.UnloadSceneAsync(scene);
+        }
+
+        // 空のシーンには AudioListener が無く、次のテストがシーンを読み込むまでに音が鳴っていると、
+        // Unity が不在のログを出して後のテストのログ検査（W30-02 など）を落とす。その間だけ試験用のものを置く。
+        // 閉じるシーンのものは先に無効にし、同じフレームで入れ替える。不在にも2つにもならない
+        static void PlaceTestListener(Scene[] closing)
+        {
+            AudioListener[] Active() => Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None)
+                .Where(listener => listener.isActiveAndEnabled).ToArray();
+
+            var active = Active();
+            if (active.Any(listener => !closing.Contains(listener.gameObject.scene))) return;
+            foreach (var listener in active) listener.enabled = false;
+            // アクティブな空のシーンに作られるので、Single の読み込みでは空のシーンと一緒に消える
+            var testListener = new GameObject("GameSceneSteps.Listener", typeof(AudioListener)).GetComponent<AudioListener>();
+            SceneManager.sceneLoaded += RemoveTestListener;
+
+            // Additive では空のシーンが残るので、ほかの有効なリスナーができたら消す
+            void RemoveTestListener(Scene scene, LoadSceneMode mode)
+            {
+                if (testListener != null)
+                {
+                    if (!Active().Any(listener => listener != testListener)) return;
+                    testListener.enabled = false; // Destroy はフレームの終わりまで効かない
+                    Object.Destroy(testListener.gameObject);
+                }
+                SceneManager.sceneLoaded -= RemoveTestListener;
+            }
         }
 
         internal static IEnumerator WaitUntil(Func<bool> condition, string message)
@@ -66,6 +96,27 @@ namespace Hackathon26Win07.Tests.PlayMode
             return scope != null && scope.Container != null &&
                    scope.Container.Resolve<IGameOutput>().World.CurrentValue.Statistics.PlayedTicks >= 1;
         }, "Game シーンの営業が始まりません。");
+
+        // 開店前（W56、仕様書 12.3）を実 Driver で終わらせる。営業は1 Tick も進めない。開店済みなら何もしない。
+        // Driver は Scope を作った次のフレームから動くので、作ったら1フレーム待ってから呼ぶ
+        internal static void OpenShop(IObjectResolver game)
+        {
+            var driver = game.Resolve<FixedTickDriver>();
+            OpenShop(() => game.Resolve<IGameOutput>().World.CurrentValue,
+                () => driver.Advance(1d / GameRules.TicksPerSecond));
+        }
+
+        // 配信を省いて Core を直接進めるテスト用
+        internal static void OpenShop(GameSimulation simulation) =>
+            OpenShop(() => simulation.Current, () => simulation.Step(default));
+
+        static void OpenShop(Func<WorldState> world, Action tick)
+        {
+            long played = world().Statistics.PlayedTicks;
+            for (long left = world().OpeningTicks; left > 0; left--) tick();
+            Assert.That(world().OpeningTicks, Is.Zero, "開店しません。");
+            Assert.That(world().Statistics.PlayedTicks, Is.EqualTo(played), "開店前に営業が進みました。");
+        }
 
         internal static IEnumerator OpenPauseMenu(IObjectResolver game)
         {
@@ -140,6 +191,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 writer.SetPotMove(default);
             }
 
+            OpenShop(game);
             bool completed = false;
             using var events = output.Events.Subscribe(e => completed |= e is DishCompleted);
 

@@ -9,7 +9,8 @@
         "UniTask",
         "UnityEngine.UI",
         "Unity.InputSystem",
-        "R3.Unity"
+        "R3.Unity",
+        "Unity.TextMeshPro"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

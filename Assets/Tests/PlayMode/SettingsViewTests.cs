@@ -11,6 +11,7 @@ using Hackathon26Win07.Infrastructure.Content;
 using Hackathon26Win07.Settings;
 using NUnit.Framework;
 using R3;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -161,8 +162,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         T Find<T>(string name) where T : Component =>
             view.GetComponentsInChildren<T>().Single(item => item.name == name);
 
-        string Label(string name) => Find<Text>(name).text;
-        string Caption(string name) => Find<Button>(name).GetComponentInChildren<Text>().text;
+        string Label(string name) => Find<TMP_Text>(name).text;
+        string Caption(string name) => Find<Button>(name).GetComponentInChildren<TMP_Text>().text;
 
         void Click(string name)
         {
@@ -215,7 +216,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Click("Close");
             Assert.That(view.GetComponentsInChildren<Button>(), Is.Empty);
             handler.Open();
-            Assert.That(view.GetComponentsInChildren<Text>().Any(t => t.name == "Error"), Is.False);
+            Assert.That(view.GetComponentsInChildren<TMP_Text>().Any(t => t.name == "Error"), Is.False);
         }
 
         [UnityTest, Description("W25-03")]
@@ -300,6 +301,91 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Click("Close");
             }
             Assert.That(handler.Changes, Is.Empty);
+        }
+
+        // W55：画面の形は画像ファイルを使わず実行時に作り、押せる部分は決まったところだけにする
+        [Test, Description("W55")]
+        public void PrefabKeepsImageFilesOutAndOnlyControlsTakePointerInput()
+        {
+            var prefab = Resources.Load<GameObject>("SettingsView");
+            foreach (var image in prefab.GetComponentsInChildren<Image>(true))
+                Assert.That(image.sprite == null, Is.True, image.name + " が画像ファイルを直接参照している");
+            foreach (var image in prefab.GetComponentsInChildren<RawImage>(true))
+                Assert.That(image.texture == null, Is.True, image.name + " が画像ファイルを直接参照している");
+            var targets = prefab.GetComponentsInChildren<Graphic>(true).Where(g => g.raycastTarget).Select(g => g.name);
+            Assert.That(targets, Is.EquivalentTo(new[] { "Overlay", "Bgm", "Se", "Wheel", "Reset", "Close", "Cancel", "Confirm" }));
+        }
+
+        static int GeneratedArt() =>
+            Resources.FindObjectsOfTypeAll<Texture2D>().Count(t => t.name == "SettingsView Generated") +
+            Resources.FindObjectsOfTypeAll<Sprite>().Count(t => t.name == "SettingsView Generated");
+
+        [UnityTest, Description("W55")]
+        public IEnumerator GeneratedArtIsDestroyedWithTheView()
+        {
+            int before = GeneratedArt();
+            var second = Object.Instantiate(Resources.Load<GameObject>("SettingsView"));
+            Assert.That(GeneratedArt(), Is.GreaterThan(before), "窓・ボタン・スライダーの絵が作られている");
+            Object.Destroy(second);
+            yield return null;
+            yield return null;
+            Assert.That(GeneratedArt(), Is.EqualTo(before), "作った Texture2D・Sprite を破棄する");
+        }
+
+        [Test, Description("W55")]
+        public void SliderFillFollowsTheValue()
+        {
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            scope.Resolve<SettingsPresenter>().Initialize();
+            handler.Open();
+            Find<Slider>("Se").value = 0.25f;
+            var fill = (RectTransform)Find<Slider>("Se").fillRect;
+            Assert.That(fill.anchorMax.x, Is.EqualTo(0.25f).Within(1e-4f));
+            Assert.That(Find<Slider>("Wheel").maxValue, Is.EqualTo(2f));
+        }
+
+        [Test, Description("W55")]
+        public void ButtonsReactToHoverPressAndFocusByShape()
+        {
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            scope.Resolve<SettingsPresenter>().Initialize();
+            handler.Open();
+            var button = Find<Button>("Close");
+            var go = button.gameObject;
+            var border = button.transform.Find("Border");
+            float rest = border.localPosition.y;
+            PointerEventData Pointer() => new PointerEventData(null) { button = PointerEventData.InputButton.Left };
+
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
+            Assert.That(go.transform.localScale.x, Is.EqualTo(1.055f).Within(1e-4f), "載せると大きくなる");
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+            Assert.That(go.transform.localScale.x, Is.EqualTo(0.96f).Within(1e-4f), "押すと小さくなる");
+            Assert.That(border.localPosition.y, Is.LessThan(rest), "押すと面が下がり、影が見える幅が縮む");
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
+            Assert.That(go.transform.localScale.x, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(border.localPosition.y, Is.EqualTo(rest).Within(1e-3f));
+
+            var ring = button.transform.Find("Ring").gameObject;
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.selectHandler);
+            Assert.That(ring.activeSelf, Is.False, "クリックで選ばれたときは枠を出さない");
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.deselectHandler);
+            ExecuteEvents.Execute(go, new BaseEventData(null), ExecuteEvents.selectHandler);
+            Assert.That(ring.activeSelf, Is.True, "キーボードなどで選んだときは枠（形）を出す");
+            ExecuteEvents.Execute(go, new BaseEventData(null), ExecuteEvents.deselectHandler);
+            Assert.That(ring.activeSelf, Is.False);
+
+            // スライダーのつまみも、載せると大きくなり、キーボードで選ぶと枠が出る
+            var slider = Find<Slider>("Bgm");
+            var handle = slider.handleRect;
+            ExecuteEvents.Execute(slider.gameObject, Pointer(), ExecuteEvents.pointerEnterHandler);
+            Assert.That(handle.localScale.x, Is.GreaterThan(1f));
+            ExecuteEvents.Execute(slider.gameObject, Pointer(), ExecuteEvents.pointerExitHandler);
+            Assert.That(handle.localScale.x, Is.EqualTo(1f).Within(1e-4f));
+            ExecuteEvents.Execute(slider.gameObject, new BaseEventData(null), ExecuteEvents.selectHandler);
+            Assert.That(handle.Find("Ring").gameObject.activeSelf, Is.True);
         }
 
         static LifetimeScope CreateRoot(Storage storage)

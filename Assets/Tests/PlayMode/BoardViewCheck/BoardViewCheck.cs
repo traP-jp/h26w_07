@@ -73,6 +73,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 HitShape.Circle(0.6f),
                 HitShape.Ellipse(new Vec2(0.6f, 0.4f)),
                 HitShape.Circle(0.5f),
+                HitShape.Circle(0.5f),
                 HitShape.Circle(0.6f));
         }
 

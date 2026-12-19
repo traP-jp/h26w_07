@@ -126,7 +126,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(score.Get(), Is.EqualTo(result.HighScore.Current));
 
             var resultView = Object.FindFirstObjectByType<ResultView>();
-            var labels = resultView.GetComponentsInChildren<UnityEngine.UI.Text>();
+            var labels = resultView.GetComponentsInChildren<TMPro.TMP_Text>();
             string Value(string name)
             {
                 var label = System.Array.Find(labels, text => text.name == name);

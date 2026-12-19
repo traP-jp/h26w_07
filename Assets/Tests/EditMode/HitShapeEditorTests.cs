@@ -55,17 +55,19 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test, Description("W40-01")]
-        public void ReloadsTwoSceneShapesAndTwoPrefabsWithoutUsingImageScale()
+        public void ReloadsTwoSceneShapesAndThreePrefabsWithoutUsingImageScale()
         {
             var pot = Place("pot", HitShapeType.Circle);
             var fire = Place("fire", HitShapeType.Box);
             var bug = Place("bug", HitShapeType.Ellipse);
-            var falling = Place("falling", HitShapeType.Box);
+            var ice = Place("ice", HitShapeType.Box);
+            var oil = Place("oil", HitShapeType.Ellipse);
             HitShapeAuthoringEditor.Move(pot, Grip.Center, new Vector2(-0.124f, 0.228f));
             HitShapeAuthoringEditor.Move(pot, Grip.Width, new Vector2(0.63f, 0.23f));
             HitShapeAuthoringEditor.Move(fire, Grip.Width, new Vector2(0.75f, 3));
             HitShapeAuthoringEditor.Move(bug, Grip.Depth, new Vector2(5, 0.355f));
-            HitShapeAuthoringEditor.Move(falling, Grip.Center, new Vector2(0.25f, -1));
+            HitShapeAuthoringEditor.Move(ice, Grip.Center, new Vector2(0.25f, -1));
+            HitShapeAuthoringEditor.Move(oil, Grip.Center, new Vector2(-0.5f, 0.75f));
             var image = new GameObject("image", typeof(SpriteRenderer));
             SceneManager.MoveGameObjectToScene(image, scene);
             image.transform.SetParent(pot.transform);
@@ -74,11 +76,14 @@ namespace Hackathon26Win07.Tests.EditMode
             pot.transform.position = new Vector3(6, 2, 0);
 
             string bugPath = $"{folder}/bug.prefab";
-            string fallingPath = $"{folder}/falling.prefab";
+            string icePath = $"{folder}/ice.prefab";
+            string oilPath = $"{folder}/oil.prefab";
             Assert.That(PrefabUtility.SaveAsPrefabAsset(bug.gameObject, bugPath), Is.Not.Null);
-            Assert.That(PrefabUtility.SaveAsPrefabAsset(falling.gameObject, fallingPath), Is.Not.Null);
+            Assert.That(PrefabUtility.SaveAsPrefabAsset(ice.gameObject, icePath), Is.Not.Null);
+            Assert.That(PrefabUtility.SaveAsPrefabAsset(oil.gameObject, oilPath), Is.Not.Null);
             Object.DestroyImmediate(bug.gameObject);
-            Object.DestroyImmediate(falling.gameObject);
+            Object.DestroyImmediate(ice.gameObject);
+            Object.DestroyImmediate(oil.gameObject);
 
             string scenePath = $"{folder}/shapes.unity";
             Assert.That(EditorSceneManager.SaveScene(scene, scenePath), Is.True);
@@ -95,19 +100,22 @@ namespace Hackathon26Win07.Tests.EditMode
             HitShape ReadPrefab(string path) =>
                 AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponent<HitShapeAuthoring>().ToShape();
             var set = new HitShapeSet(ReadScene("pot"), ReadScene("fire"), ReadPrefab(bugPath),
-                ReadPrefab(fallingPath), HitShape.Circle(0.25f));
+                ReadPrefab(icePath), ReadPrefab(oilPath), HitShape.Circle(0.25f));
             Assert.That(set.Pot.Radius, Is.EqualTo(0.75f));
             Assert.That(set.Pot.Offset, Is.EqualTo(new Vec2(-0.12f, 0.23f)));
             Assert.That(set.Fire.Size, Is.EqualTo(new Vec2(1.5f, 2)));
             Assert.That(set.Bug.Type, Is.EqualTo(HitShapeType.Ellipse));
             Assert.That(set.Bug.Size, Is.EqualTo(new Vec2(1, 0.71f)));
-            Assert.That(set.Falling.Offset, Is.EqualTo(new Vec2(0.25f, -1)));
+            Assert.That(set.Ice.Type, Is.EqualTo(HitShapeType.Box));
+            Assert.That(set.Ice.Offset, Is.EqualTo(new Vec2(0.25f, -1)));
+            Assert.That(set.Oil.Type, Is.EqualTo(HitShapeType.Ellipse));
+            Assert.That(set.Oil.Offset, Is.EqualTo(new Vec2(-0.5f, 0.75f)));
         }
 
         [TestCase("pot", HitShapeType.Circle, false)]
         [TestCase("fire", HitShapeType.Box, false)]
         [TestCase("bug", HitShapeType.Ellipse, true)]
-        [TestCase("falling", HitShapeType.Box, true)]
+        [TestCase("ice", HitShapeType.Box, true)]
         [Description("W40-03 ハンドル移動の逆投影、判定輪郭と Undo の補助検査")]
         public void ProjectedGripEditsMatchTheOutlineAndUndo(string name, HitShapeType type, bool prefab)
         {

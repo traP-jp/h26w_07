@@ -54,7 +54,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var ports = new[] { new Vec2(1, 2), new Vec2(9, 2) };
             var layout = new LayoutRule(area, new Dictionary<string, Vec2>(), ports);
             var shape = HitShape.Circle(0.5f);
-            var hitShapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var hitShapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
             var board = BoardDispatcher.Step(new BoardInput(ports[0], ports[1], default, default, 1),
                 layout, hitShapes, 0, 0);
             var result = Tick(holding ? Received : OrderProgress.Waiting(0), board.TouchesSpecifiedPort);
@@ -100,6 +100,85 @@ namespace Hackathon26Win07.Game.Core.Tests
             var result = OrderDispatcher.Step(new OrderInput(Received, default, true, true, update),
                 2, 100, 100, 0.25m, 2);
             Assert.That(result.Completed.Value.Quality, Is.EqualTo(1m));
+        }
+
+        // 猶予の境目 1.15（115%）。基礎点100・必要100Tick なので、品質1%が1点。
+        [TestCase(100, 100)]
+        [TestCase(115, 100)]
+        [TestCase(116, 99)]
+        [TestCase(124, 91)]
+        [Category("C03-08")]
+        public void QualityDoesNotDropUntilTheGraceBoundaryThenDropsByTheExcess(long ticks, int score)
+        {
+            var dish = Scoring.Deliver(100, ticks, 100, 0, 0, 1.15m);
+            Assert.That(dish.Score, Is.EqualTo(score));
+            Assert.That(dish.Quality, Is.EqualTo(score / 100m));
+        }
+
+        // 既定（1.0）では、100% を超えた分だけ下がる。省略した呼び出しとも同じ。
+        [TestCase(100, 100)]
+        [TestCase(101, 99)]
+        [TestCase(115, 85)]
+        [TestCase(116, 84)]
+        [Category("C03-08")]
+        public void DefaultGraceKeepsTheDropFromTheCompletion(long ticks, int score)
+        {
+            Assert.That(Scoring.Deliver(100, ticks, 100, 0, 0, 1m).Score, Is.EqualTo(score));
+            Assert.That(Scoring.Deliver(100, ticks, 100, 0, 0).Score, Is.EqualTo(score));
+        }
+
+        // 猶予が小数の % でも、境目の判定と減点の両方を、読み込んだ小数のまま計算する。
+        // パンケーキ（基礎点180・必要240Tick）・猶予114.99998%: 境目は 275.999952 Tick。
+        // 276 は 0.000048 Tick、278 は 2.000048 Tick 超える（180 × 237.999952 / 240 = 178.499964 → 178点）。
+        // 猶予を float で持つと 1.15 に丸まり、276 は満点、278 は 178.5 → 179点になる。
+        [TestCase(275, 0, 180)]
+        [TestCase(276, 0.000048, 180)]
+        [TestCase(278, 2.000048, 178)]
+        [Category("C03-08")]
+        public void AFractionalGraceIsNotRoundedInTheBoundaryNorTheDeduction(long ticks, decimal excess, int score)
+        {
+            var dish = Scoring.Deliver(180, ticks, 240, 0, 0, 1.1499998m);
+
+            Assert.That(dish.Score, Is.EqualTo(score));
+            Assert.That(dish.Quality, Is.EqualTo((240m - excess) / 240m));
+        }
+
+        // 必要947Tick・猶予137.17%の境目は 1298.9999 Tick。1299 Tick 目は 0.0001 Tick だけ超える。
+        // float の比では境目と同じ値になるので、判定だけ float にしても落ちる。
+        [Test, Category("C03-08")]
+        public void TheGraceBoundaryIsJudgedWithTheExactFraction()
+        {
+            Assert.That(Scoring.Deliver(100000, 1298, 947, 0, 0, 1.3717m).Quality, Is.EqualTo(1m));
+            Assert.That(Scoring.Deliver(100000, 1299, 947, 0, 0, 1.3717m).Quality, Is.EqualTo(946.9999m / 947m));
+        }
+
+        [TestCase(99, 99)]
+        [TestCase(50, 50)]
+        [Category("C03-08")]
+        public void GraceDoesNotChangeTheEarlyDeliveryDrop(long ticks, int score)
+        {
+            Assert.That(Scoring.Deliver(100, ticks, 100, 0, 0, 1.15m).Score, Is.EqualTo(score));
+        }
+
+        [Test, Category("C03-08")]
+        public void GraceDoesNotChangeTheBugPenaltyAndOnlyTheExcessIsAdded()
+        {
+            // 虫1匹で25%減、境目の外で5Tick分（5%）減。
+            Assert.That(Scoring.Deliver(100, 115, 100, 1, 0.25m, 1.15m).Score, Is.EqualTo(75));
+            Assert.That(Scoring.Deliver(100, 120, 100, 1, 0.25m, 1.15m).Score, Is.EqualTo(70));
+        }
+
+        [Test, Category("C03-08")]
+        public void DispatcherPassesTheGraceToTheDeliveryScore()
+        {
+            var update = new DishUpdate(115, 0, 0, DishFailure.None);
+            var within = OrderDispatcher.Step(new OrderInput(Received, default, true, true, update),
+                2, 100, 100, 0.25m, 2, 1.15m);
+            Assert.That(within.Completed.Value.Quality, Is.EqualTo(1m));
+            update = new DishUpdate(116, 0, 0, DishFailure.None);
+            var over = OrderDispatcher.Step(new OrderInput(Received, default, true, true, update),
+                2, 100, 100, 0.25m, 2, 1.15m);
+            Assert.That(over.Completed.Value.Quality, Is.EqualTo(0.99m));
         }
 
         [TestCase(824, 82)]

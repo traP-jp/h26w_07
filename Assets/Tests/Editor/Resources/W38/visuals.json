@@ -23,6 +23,7 @@
       6,
       3
     ],
+    "distortionPct": 100,
     "shadowOpacity": 0.35,
     "shadowFadeElevation": 3
   },
@@ -83,6 +84,28 @@
       "shadow": false
     },
     "port_highlight": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "port_marker": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "port_marker_left": {
       "image": null,
       "scale": 1,
       "pivot": [
@@ -243,6 +266,17 @@
       "order": 0,
       "elevation": 0,
       "shadow": false
+    },
+    "warning.band": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
     }
   },
   "effect": {
@@ -292,6 +326,28 @@
       "elevation": 0,
       "shadow": false
     },
+    "fire.standing.happy": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "fire.standing.sad": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "pot.calm": {
       "image": null,
       "scale": 1,
@@ -326,6 +382,28 @@
       "shadow": false
     },
     "pot.standing": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "pot.standing.happy": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "pot.standing.sad": {
       "image": null,
       "scale": 1,
       "pivot": [
@@ -461,6 +539,28 @@
       "elevation": 0,
       "shadow": false
     },
+    "gauge_small.fill_done": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "gauge_small.frame": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "heat_icon.high": {
       "image": null,
       "scale": 1,
@@ -517,6 +617,39 @@
       "shadow": false
     },
     "knob.grip_side": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "knob.lit": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "label.score": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "label.time": {
       "image": null,
       "scale": 1,
       "pivot": [
@@ -604,6 +737,17 @@
       "elevation": 0,
       "shadow": false
     },
+    "step_row.done": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "tape": {
       "image": null,
       "scale": 1,
@@ -616,6 +760,39 @@
       "shadow": false
     },
     "thermometer": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "thermometer.bracket": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "thermometer.liquid": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "thermometer.mark": {
       "image": null,
       "scale": 1,
       "pivot": [
