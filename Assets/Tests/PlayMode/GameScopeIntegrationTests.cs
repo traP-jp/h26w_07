@@ -271,8 +271,18 @@ namespace Hackathon26Win07.Tests.PlayMode
                 // 注文到着・受取・完成などの音が配置済みでも、納品成功音だけを数える。
                 int DeliverySoundCount() => audio.Played.Count(clip => clip == sound);
                 Assert.That(DeliverySoundCount(), Is.Zero);
+                var order = World().Order;
+                var destination = Get<LayoutRule>().Ports[order.DeliveryPortIndex];
                 Keys(Key.LeftShift);
                 Assert.That(World().Pot.HasOrder, Is.False);
+                // 公開状態が先に空鍋へ切り替わっても、直前の皿が指定した箱まで届く。
+                var flight = Get<BoardView>().GetComponentsInChildren<EntityView>()
+                    .Single(e => e.name == "Effect.DeliverySucceeded");
+                Assert.That(flight.SlotId, Is.EqualTo(GameSlotIds.DishDone(order.DishId)));
+                Get<EffectView>().Advance(0.25f);
+                var projection = new StageProjection(Get<PresentationCatalog>().Stage);
+                var target = projection.ToWorld(new Vector2(destination.X, destination.Z));
+                Assert.That(Vector2.Distance(flight.transform.position, target), Is.LessThan(0.001f));
                 int score = World().Statistics.Score;
                 Assert.That(score, Is.Positive);
                 Keys();
@@ -281,6 +291,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(World().Statistics.SuccessCount, Is.EqualTo(1));
                 Assert.That(delivered, Is.EqualTo(1));
                 Assert.That(scores, Is.EqualTo(new[] { 0, score }));
+                Assert.That(hud.ScoreText.text, Is.EqualTo("0"), "納品イベント直後は加点前の値で始める");
+                hud.Advance(0.156f);
                 Assert.That(hud.ScoreText.text, Is.EqualTo(score.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                 Assert.That(DeliverySoundCount(), Is.EqualTo(1));
                 Assert.That(Get<IHudHandler>().Hud.CurrentValue.Score, Is.EqualTo(score));
@@ -337,19 +349,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(world.CurrentValue.Order.PickupPortIndex, Is.Zero);
             var projection = new StageProjection(Get<PresentationCatalog>().Stage);
             var expected = projection.ToWorld(new Vector2(0, 4));
-            Assert.That(Get<BoardPresenter>().TryGetView("port.0.highlight", out var mark), Is.True);
-            Assert.That(Vector2.Distance(mark.transform.position, expected), Is.LessThan(0.0001f));
-            Assert.That(Get<BoardPresenter>().TryGetView("ingredients", out var ingredients), Is.True);
+            var board = Get<BoardPresenter>();
+            Assert.That(board.TryGetView("port.0", out var box), Is.True);
+            Assert.That(Vector2.Distance(box.transform.position, expected), Is.LessThan(0.0001f));
+            Assert.That(board.TryGetView("port.0.marker", out _), Is.True);
+            Assert.That(board.TryGetView("port.0.highlight", out _), Is.False);
+            Assert.That(board.TryGetView("ingredients", out var ingredients), Is.True);
             Assert.That(Vector2.Distance(ingredients.transform.position, expected), Is.LessThan(0.0001f));
-            static SpriteRenderer Art(EntityView view) =>
-                view.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}").GetComponent<SpriteRenderer>();
-            var foodLayer = SortingLayer.GetLayerValueFromID(Art(ingredients).sortingLayerID);
-            foreach (var highlight in Get<BoardView>().GetComponentsInChildren<EntityView>()
-                         .Where(view => view.SlotId == GameSlotIds.PortHighlight))
-            {
-                Assert.That(SortingLayer.GetLayerValueFromID(Art(highlight).sortingLayerID),
-                    Is.LessThan(foodLayer), $"{highlight.name} が到着した食材を覆っています");
-            }
+            string delivery = $"port.{world.CurrentValue.Order.DeliveryPortIndex}.marker";
+            Assert.That(board.TryGetView(delivery, out var arrow), Is.True);
 
             Assert.That(world.CurrentValue.Pot.Position, Is.EqualTo(new Vec2(0.5f, 5)));
             if (moveToNewPort)
@@ -362,6 +370,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             writer.PressInteract();
             driver.Advance(period);
             Assert.That(world.CurrentValue.Pot.HasOrder, Is.EqualTo(moveToNewPort));
+            Assert.That(board.TryGetView("port.0.marker", out _), Is.EqualTo(!moveToNewPort));
+            Assert.That(board.TryGetView(delivery, out var remaining), Is.True);
+            Assert.That(remaining, Is.SameAs(arrow));
         }
 
         static byte[] ReadSample(string file) =>

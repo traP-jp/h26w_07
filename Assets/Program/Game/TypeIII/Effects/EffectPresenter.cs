@@ -15,6 +15,9 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             builder.Register<EffectView>(Lifetime.Scoped);
             builder.RegisterEntryPoint<EffectPresenter>(Lifetime.Scoped).AsSelf();
+            // 食材が届く前に、左のベルトで運んでくる動き（納品後に右のベルトで運ぶ動きは EffectView が出す）
+            builder.Register<BeltView>(Lifetime.Scoped);
+            builder.RegisterEntryPoint<BeltPresenter>(Lifetime.Scoped).AsSelf();
         }
     }
 
@@ -66,15 +69,19 @@ namespace Hackathon26Win07.Game.TypeIII
             if (request.Kind is EffectKind.NearBurnWarning or EffectKind.FallingWarned) return;
 
             // 既に消えた虫や空になった鍋は探さない。地点がない要求だけ発生時の盤面から補う。
-            var position = request.Position ?? (request.PortIndex is int port
-                ? board.Board.CurrentValue.Ports[port].Position
-                : board.Board.CurrentValue.Pot.Position);
-            view.Play(request, position);
+            var display = board.Board.CurrentValue;
+            if (request.PortIndex is int port)
+            {
+                if (port < 0 || port >= display.Ports.Count) return;
+                view.Play(request, display.Ports[port].Position, display.Pot.Position);
+                return;
+            }
+            view.Play(request, request.Position ?? display.Pot.Position);
         }
 
         public void Tick()
         {
-            if (!disposed && game.Status.CurrentValue != GameStatus.Paused) view.Advance(Time.deltaTime);
+            if (!disposed && game.Status.CurrentValue != GameStatus.Paused) view.Advance(Time.deltaTime, board.Board.CurrentValue.Pot.Position);
         }
 
         public void Dispose() => Stop();

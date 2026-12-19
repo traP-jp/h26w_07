@@ -30,11 +30,11 @@ namespace Hackathon26Win07.Tests.EditMode
         static EffectUseCase UseCase() => new EffectUseCase(Catalog());
 
         static WorldState World(bool hasOrder = false, string dishId = null, float progress = 0f,
-            float burnRatio = 0f, bool heating = false, GameStatus status = GameStatus.Running)
+            float burnRatio = 0f, bool heating = false, GameStatus status = GameStatus.Running, int deliveryPort = 1)
         {
             var order = dishId == null
                 ? default
-                : new OrderState(dishId, "fry", progress, 120f, 160f, 1800, 0, 1,
+                : new OrderState(dishId, "fry", progress, 120f, 160f, 1800, 0, deliveryPort,
                     true, 0m, 0, burnRatio, 0, new[] { new StepState("fry", HeatLevel.High, progress) }, heating);
             return new WorldState(status, new GameStatistics(0, 0, 0, null, 0), 6000,
                 new PotState(new Vec2(6, 3), hasOrder, 140f), new FireState(new Vec2(10, 3), 0.8f, 0.8f, 3, false),
@@ -42,9 +42,9 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         static WorldState Cooking(float progress = 0.5f, float burnRatio = 0f, bool heating = true,
-            GameStatus status = GameStatus.Running, string dishId = "fried_rice")
+            GameStatus status = GameStatus.Running, string dishId = "fried_rice", int deliveryPort = 1)
         {
-            return World(true, dishId, progress, burnRatio, heating, status);
+            return World(true, dishId, progress, burnRatio, heating, status, deliveryPort);
         }
 
         [Test]
@@ -257,6 +257,21 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Assert.That(received.Count, Is.EqualTo(2));
             Assert.That(received.Select(r => r.TargetId), Is.EqualTo(new int?[] { 7, 7 }));
+        }
+
+        [Test]
+        public void 反応が0Tickで注文が交代しても直前の料理と納品口を一度だけ使う()
+        {
+            // 旧注文と新注文で納品口を変え、料理IDだけでなく納品口も直前の注文から取ることを確かめる
+            using var output = new FakeGameOutput(Cooking(dishId: "fried_rice", deliveryPort: 3));
+            using var handler = new EffectHandler(output, UseCase());
+            var received = new List<EffectRequest>();
+            using var subscription = handler.Effects.Subscribe(received.Add);
+            output.WorldProperty.Value = World(dishId: "mapo_tofu", deliveryPort: 5);
+            output.Publish(new DeliverySucceeded(100, 850, 0.92f));
+            output.Republish();
+            Assert.That(received.Single().DishId, Is.EqualTo("fried_rice"));
+            Assert.That(received.Single().PortIndex, Is.EqualTo(3));
         }
 
         [Test]
@@ -531,6 +546,53 @@ namespace Hackathon26Win07.Tests.EditMode
             }
 
             Assert.That(loop, Is.EqualTo(new[] { true, false, true, false, true, false }));
+        }
+
+        // C02-05・C02-06。サウンド発注書の「調理」: 適温と、仕様書 6.2 の許容幅の中で調理が進んでいる間だけ鳴らす。
+        // Heating を手で作らず、本物の Core が公開した状態を流す。鍋は 120℃で、適温からは外れている。
+        // 低温側（下限 125℃）は半分の速さなので、加熱済み Tick が増えない端数だけの Tick でも途切れないことを見る
+        [TestCase(125f, 180f, 8)]
+        [TestCase(20f, 115f, 4)]
+        public void 調理ループは適温の外でも許容幅の中で調理が進む間は完成まで途切れず鳴らす(float min, float max, int ticks)
+        {
+            var simulation = ToleranceSimulation(min, max, new CookingToleranceRule(10f, 0.5m, 10f));
+            using var output = new FakeGameOutput(simulation.Current);
+            using var handler = new EffectHandler(output, UseCase());
+            var loop = new List<bool>();
+            using (handler.CookingLoop.Subscribe(loop.Add))
+            {
+                output.PublishState(simulation.Step(new InputFrame(new PotInput(default, true),
+                    new FireInput(default, 0.5f, 0))).State);
+                Assert.That(output.WorldProperty.Value.Pot.HasOrder, Is.True);
+                Assert.That(handler.CookingLoop.CurrentValue, Is.False, "受取の Tick はまだ加熱しない");
+                for (int i = 1; i <= ticks; i++)
+                {
+                    output.PublishState(simulation.Step(default).State);
+                    var world = output.WorldProperty.Value;
+                    Assert.That(world.Pot.Temperature < min || world.Pot.Temperature > max, Is.True, "適温の外で確かめる");
+                    Assert.That(world.Order.Progress >= 1f, Is.EqualTo(i == ticks), $"{i} Tick 目の進捗");
+                    Assert.That(handler.CookingLoop.CurrentValue, Is.EqualTo(i < ticks), $"{i} Tick 目");
+                }
+            }
+
+            Assert.That(loop, Is.EqualTo(new[] { false, true, false }));
+        }
+
+        // 1工程4 Tick の料理。どの口にも届く鍋と火を重ねて置き、火力 0.5 で鍋が 120℃になる。妨害は出ない
+        static GameSimulation ToleranceSimulation(float min, float max, CookingToleranceRule tolerance)
+        {
+            var difficulty = new DifficultyRule(new[] { new DishWeight("rice", 1, 1) }, 0.75f, 0.25f, 2, 0.3f,
+                0, 0, 0, 0, 0, 1, 200, 1, 1, new IceRule(0.5f, 5, 30, 5));
+            var dish = new DishRule("rice", 100, 100, new[] { new StepRule("fry", 4, min, max) });
+            var stages = new[] { new FlameStageRule(0, false), new FlameStageRule(0.25f, false),
+                new FlameStageRule(0.5f, false), new FlameStageRule(0.75f, true) };
+            var rules = new GameRules(100, "normal", 10, 10, 1, 1, 20, 220, 5, new[] { dish }, stages, 200, 1, 2,
+                0.25m, 2, new BugRule(200, 25, 1), difficulty, 1m, tolerance);
+            var small = HitShape.Circle(0.25f);
+            return new GameSimulation(rules, new HitShapeSet(small, small, small, small, small, HitShape.Circle(6)),
+                new LayoutRule(new[] { new Vec2(0, 0), new Vec2(10, 0), new Vec2(10, 10), new Vec2(0, 10) },
+                    new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(5, 5), [SpawnIds.Fire] = new Vec2(5, 5) },
+                    new[] { new Vec2(0, 5), new Vec2(10, 5) }), seed: 0);
         }
 
         [Test]

@@ -59,13 +59,13 @@ namespace Hackathon26Win07.Tests.EditMode
 
         static OrderState Order(string dishId, int stepIndex, float[] stepProgress, float progress = 0f,
             float min = 120f, float max = 160f, long remainingTicks = 1800, bool arrived = true,
-            float burnRatio = 0f, bool heating = false)
+            float burnRatio = 0f, bool heating = false, int bugs = 0)
         {
             var stepIds = new[] { "fry", "finish" };
             var heats = new[] { HeatLevel.High, HeatLevel.Mid };
             var steps = stepProgress.Select((p, i) => new StepState(stepIds[i], heats[i], p)).ToArray();
             return new OrderState(dishId, stepIds[stepIndex], progress, min, max, remainingTicks, 0, 1,
-                arrived, 0m, 0, burnRatio, stepIndex, steps, heating);
+                arrived, 0m, bugs, burnRatio, stepIndex, steps, heating);
         }
 
         [Test]
@@ -237,6 +237,20 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(pickedUp.PortsHighlighted, Is.True);
             Assert.That(pickedUp.Card.DishRemainingTicks, Is.EqualTo(1800));
             Assert.That(pickedUp.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 0f, 0f }));
+        }
+
+        [TestCase(ReactionIds.Angry, 0.70f, 1, true)]
+        [TestCase(ReactionIds.Angry, 0.40f, 2, true)]
+        [TestCase(ReactionIds.Angry, 0f, 1, false)]
+        [TestCase(ReactionIds.Angry, 0.70f, 0, false)]
+        [TestCase(ReactionIds.Success, 0.70f, 0, false)]
+        [TestCase(null, 0.70f, 1, false)]
+        public void 品質が残っても虫の混入で怒られたときだけ理由を添える(string reaction, float quality, int bugs, bool show)
+        {
+            var hud = UseCase().Build(World(pot: Pot(false),
+                order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, bugs: bugs),
+                customer: new CustomerState("c1", reaction, 30, quality)));
+            Assert.That(hud.ShowMixedBug, Is.EqualTo(show));
         }
 
         [Test]

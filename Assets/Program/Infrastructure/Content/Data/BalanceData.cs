@@ -27,6 +27,12 @@ namespace Hackathon26Win07.Infrastructure.Content
         public FlameStageData[] FlameStages { get; set; }
         public BurnData Burn { get; set; }
         public OvercookData Overcook { get; set; }
+
+        // 適温から少し外れたときの調理（仕様書 6.2）。書かなければ許容幅なし（どれも0）。
+        // 書かないデータは format でも書き足さないので、整形の検査に合う。
+        [JsonProperty(Required = Required.DisallowNull, NullValueHandling = NullValueHandling.Ignore)]
+        public CookingData Cooking { get; set; }
+
         public QualityData Quality { get; set; }
         public CustomerData Customer { get; set; }
         // 書かなければ false（今までどおり）。core.falling ごと省いてもよい。null はエラー。
@@ -201,6 +207,24 @@ namespace Hackathon26Win07.Infrastructure.Content
         [Description("品質を下げない進捗率の上限（%）。猶予の境目で、加熱しすぎの演出もこの値を超えてから出す。完成が100")]
         [JsonProperty(Required = Required.DisallowNull)]
         public decimal GracePct { get; set; } = 100;
+    }
+
+    // 中の3つは書かなければ0（RulesBuilder で範囲を検証し、% を比に直す）。
+    // 一部だけ書いたときは format が0を書き出すので、validate の整形の検査に合わせるには3つとも書く。
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class CookingData
+    {
+        [Description("適温の下限より下でも調理が進む幅（℃）。省略時は0")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public float LowToleranceTemp { get; set; }
+
+        [Description("低温の許容幅の中で進む速さ（通常に対する%）。省略時は0")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public decimal LowSpeedPct { get; set; }
+
+        [Description("適温の上限より上でも調理が進む幅（℃、焦げポイントはたまる）。省略時は0")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public float HighToleranceTemp { get; set; }
     }
 
     [JsonObject(ItemRequired = Required.Always)]
