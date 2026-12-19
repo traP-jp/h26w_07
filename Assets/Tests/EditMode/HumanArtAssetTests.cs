@@ -8,12 +8,14 @@ using UnityEngine;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
-    // W48：班の制作担当が描いた絵の割り当てと、ハンバーグ・チャーハン・麻婆豆腐の切り出し。
+    // W48：班の制作担当が描いた絵の割り当てと、ハンバーグ・チャーハン・ケチャップライス・パンケーキ・麻婆豆腐の切り出し。
     public sealed class HumanArtAssetTests
     {
         const string ArtDirectory = ContentFiles.ResourcesDirectory + "/art/";
         const string Hamburg = "dish.hamburg_steak.";
         const string FriedRice = "dish.fried_rice.";
+        const string KetchupRice = "dish.ketchup_rice.";
+        const string Pancake = "dish.pancake.";
         const string MapoTofu = "dish.mapo_tofu.";
 
         [Description("W37-01")]
@@ -30,6 +32,14 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(FriedRice + "cooking", "dish/dish_fried_rice_cooking.png", 650, 363)]
         [TestCase(FriedRice + "done", "dish/dish_fried_rice_done.png", 650, 363)]
         [TestCase(FriedRice + "burnt", "dish/dish_fried_rice_burnt.png", 650, 363)]
+        [TestCase(KetchupRice + "ingredients", "dish/dish_ketchup_rice_ingredients.png", 650, 363)]
+        [TestCase(KetchupRice + "cooking", "dish/dish_ketchup_rice_cooking.png", 650, 363)]
+        [TestCase(KetchupRice + "done", "dish/dish_ketchup_rice_done.png", 650, 363)]
+        [TestCase(KetchupRice + "burnt", "dish/dish_ketchup_rice_burnt.png", 650, 363)]
+        [TestCase(Pancake + "ingredients", "dish/dish_pancake_ingredients.png", 650, 363)]
+        [TestCase(Pancake + "cooking", "dish/dish_pancake_cooking.png", 650, 363)]
+        [TestCase(Pancake + "done", "dish/dish_pancake_done.png", 650, 363)]
+        [TestCase(Pancake + "burnt", "dish/dish_pancake_burnt.png", 650, 363)]
         [TestCase(MapoTofu + "ingredients", "dish/dish_mapo_tofu_ingredients.png", 650, 363)]
         [TestCase(MapoTofu + "cooking", "dish/dish_mapo_tofu_cooking.png", 650, 363)]
         [TestCase(MapoTofu + "done", "dish/dish_mapo_tofu_done.png", 650, 363)]
@@ -74,10 +84,12 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         // 原画は鍋ごと描いてあるが、割り当てるのは鍋と違う画素だけを残した絵。鍋が入っていると、演出で鍋が二重に見える。
-        // 範囲（左上が原点）と画素の数は、原画との差を測った値。麻婆豆腐は、鍋の縁の線と少し違う画素が下に数十個残る
+        // 範囲（左上が原点）と画素の数は、原画との差を測った値。麻婆豆腐は、鍋の縁の線と少し違う画素が下に数十個残る。パンケーキの焦げは上のバターが無く、画素が約1,100少ない
         [Description("W37-02")]
         [TestCase("hamburg", 18000, 18500, 161, 370, 71, 179)]
         [TestCase("fried_rice", 23700, 23760, 122, 429, 74, 179)]
+        [TestCase("ketchup_rice", 23700, 23730, 122, 428, 74, 179)]
+        [TestCase("pancake", 28270, 29390, 131, 416, 44, 179)]
         [TestCase("mapo_tofu", 32300, 32350, 97, 437, 51, 205)]
         public void W48_料理の3枚は料理だけで_鍋に重ねる範囲が同じ(string dish, int minPixels, int maxPixels,
             int minX, int maxX, int minY, int maxY)
