@@ -75,6 +75,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Check("ui", v.Ui);
             Check("title", v.Title);
             foreach (var dish in v.Dish) Check($"dish.{dish.Key}", dish.Value);
+            if (v.Dish.Plate != null) Check("dish", new OrdinalMap<SlotData> { [DishSlots.PlateKey] = v.Dish.Plate });
             Assert.That(seen, Is.EquivalentTo(sizes.Keys));
         }
 

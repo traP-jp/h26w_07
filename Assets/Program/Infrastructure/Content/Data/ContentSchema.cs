@@ -97,7 +97,12 @@ namespace Hackathon26Win07.Infrastructure.Content
                 case JsonArrayContract list:
                     return new JObject { ["type"] = "array", ["items"] = Shape(list.CollectionItemType) };
                 case JsonDictionaryContract map:
-                    return new JObject { ["type"] = "object", ["additionalProperties"] = Shape(map.DictionaryValueType) };
+                    var shape = new JObject { ["type"] = "object" };
+                    // dish の直下の plate は、全料理共通の皿のスロット1つ（料理の2段とは別）。
+                    if (type == typeof(DishSlots))
+                        shape["properties"] = new JObject { [DishSlots.PlateKey] = Shape(typeof(SlotData)) };
+                    shape["additionalProperties"] = Shape(map.DictionaryValueType);
+                    return shape;
                 case JsonObjectContract obj:
                     if (types.TryGetValue(type.Name, out var known) && known != type)
                         throw new NotSupportedException($"Schema の型名が重複しています: {known.FullName}, {type.FullName}");

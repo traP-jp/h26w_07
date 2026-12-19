@@ -8,7 +8,7 @@ namespace Hackathon26Win07.Infrastructure.Content
 {
     public static class SlotCatalog
     {
-        // UI の飾り用（W48）と、氷の帯の予告（W54）。visuals.json に無くても既定値で補う。寸法は採用したモックの画像の大きさ。
+        // UI の飾り用（W48）と、氷の帯の予告（W54）、納品の皿（W69）。visuals.json に無くても既定値で補う。寸法は採用したモックの画像の大きさ。
         static readonly Dictionary<string, (int Width, int Height)> OptionalSizes =
             new Dictionary<string, (int Width, int Height)>(StringComparer.Ordinal)
             {
@@ -48,6 +48,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 [CommonSlotIds.PotStandingSad] = (720, 1060),
                 [CommonSlotIds.FireStandingHappy] = (720, 1060),
                 [CommonSlotIds.FireStandingSad] = (720, 1060),
+                // 納品した料理を載せる、全料理共通の皿（W69）。visuals.json では dish の直下の plate。
+                [GameSlotIds.DishPlate] = (700, 260),
             };
 
         // グラフィック発注書 4・5章「サイズの目安」。単位は原画のピクセル。
@@ -119,6 +121,7 @@ namespace Hackathon26Win07.Infrastructure.Content
 
         // 公開スロット ID は変えず、検証結果だけを visuals.json 内のパスにする。
         // dish.<料理ID>.<状態> は実際に3階層。それ以外は最初のドット以降が辞書の1キー。
+        // dish.plate（全料理共通の皿）は dish の直下の1キーで、このまま返す。
         internal static string SlotPath(string id)
         {
             int dot = id.IndexOf('.');
@@ -184,6 +187,9 @@ namespace Hackathon26Win07.Infrastructure.Content
 
             foreach (var group in Groups(data))
                 Add(group.Category, group.Slots);
+            // 皿は料理ごとの2段ではなく dish の直下の1つ。省略なら下の既定値の処理で補う。
+            if (data.Dish.Plate != null)
+                Add("dish", new OrdinalMap<SlotData> { [DishSlots.PlateKey] = data.Dish.Plate });
             foreach (var dish in data.Dish)
             {
                 if (!dishes.Contains(dish.Key) || dish.Value == null)

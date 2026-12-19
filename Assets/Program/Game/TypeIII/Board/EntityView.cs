@@ -9,6 +9,8 @@ namespace Hackathon26Win07.Game.TypeIII
     //   __visual   歪み M の外側（回転 φ と拡大 (sx, sy)）
     //     __art    回転 θ と倍率 scale。SpriteRenderer を持つ
     //       __content  鍋の中の料理。鍋と同じ範囲に重ね、重なり順は鍋の1つ手前
+    //     __plate  料理の下に敷く皿（納品の演出だけ。ShowPlate を呼んだときだけ作る）。
+    //              __art と同じ式（ずれ v・回転 θ・倍率）を皿自身の値で当て、重なり順は鍋と同じ
     //   __shadow   影（Field の Layer）。歪みはかけない
     [SelectionBase]
     public sealed class EntityView : MonoBehaviour
@@ -16,6 +18,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public const string VisualName = "__visual";
         public const string ArtName = "__art";
         public const string ContentName = "__content";
+        public const string PlateName = "__plate";
         public const string ShadowName = "__shadow";
 
         [SerializeField] string slotId;
@@ -25,10 +28,12 @@ namespace Hackathon26Win07.Game.TypeIII
         Transform _art;
         SpriteRenderer _renderer;
         SpriteRenderer _content;
+        SpriteRenderer _plate;
         SpriteRenderer _shadow;
 
         Linear2 _distortion = Linear2.Identity;
         EntityVisual _visualValue;
+        EntityVisual _plateValue;
         bool _hasVisual;
         float _stretch;
 
@@ -91,11 +96,35 @@ namespace Hackathon26Win07.Game.TypeIII
             AlignContent();
         }
 
+        // 料理の下に皿を敷く。Show の後に呼ぶ。本体の絵が透明な、納品の演出だけで使う。
+        // 皿は料理の1つ後ろ（鍋の絵と同じ番号）に重ね、料理と同じ透明度で動く。
+        internal void ShowPlate(EntityVisual plate)
+        {
+            EnsureChildren();
+            if (_plate == null)
+            {
+                _plate = AddRenderer(FindOrCreateChild(_visual, PlateName).gameObject);
+                _plate.sortingOrder = _renderer.sortingOrder;
+                var color = _plate.color;
+                color.a = _content.color.a;
+                _plate.color = color;
+            }
+            _plateValue = plate;
+            _plate.sprite = plate.Sprite;
+            _plate.enabled = plate.Sprite != null;
+            _plate.sortingLayerName = plate.SortingLayer;
+            if (_hasVisual) ApplyTransforms();
+        }
+
         internal void SetContentAlpha(float alpha)
         {
             var color = _content.color;
             color.a = alpha;
             _content.color = color;
+            if (_plate == null) return;
+            color = _plate.color;
+            color.a = alpha;
+            _plate.color = color;
         }
 
         // 本体の絵の濃さ（残像用）。色は元のまま、透明度だけ alpha にする
@@ -131,6 +160,7 @@ namespace Hackathon26Win07.Game.TypeIII
             EnsureChildren();
             _renderer.sortingOrder = order;
             _content.sortingOrder = order + 1;
+            if (_plate != null) _plate.sortingOrder = order;
         }
 
         // 影を足元の近くに描く。localCenter と size は、投影した判定の輪郭を囲む四角から求めた値（12.5）
@@ -162,9 +192,21 @@ namespace Hackathon26Win07.Game.TypeIII
         // こうすると v と画像の両方に M = Rφ × S × Rθ がかかる
         void ApplyTransforms()
         {
-            var visual = _visualValue;
             var decomposition = _distortion.Decompose();
 
+            _visual.localRotation = Quaternion.Euler(0f, 0f, decomposition.Phi * Mathf.Rad2Deg);
+            _visual.localScale = new Vector3(decomposition.ScaleX * (1f - 0.6f * _stretch),
+                decomposition.ScaleY * (1f + _stretch), 1f);
+
+            PlaceArt(_art, _visualValue, decomposition);
+            // 皿は __art の子ではなく __visual の子。鍋の倍率や接地点を掛けず、皿自身のスロットの値で置く。
+            if (_plate != null) PlaceArt(_plate.transform, _plateValue, decomposition);
+            AlignContent();
+        }
+
+        // 位置は Rθ × v、回転は θ、拡大は scale。__art と皿で同じ式を使う
+        static void PlaceArt(Transform target, EntityVisual visual, Linear2.Decomposition decomposition)
+        {
             var offset = Vector2.zero;
             var sprite = visual.Sprite;
             if (sprite != null)
@@ -173,14 +215,9 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             offset += Vector2.up * visual.Elevation;
 
-            _visual.localRotation = Quaternion.Euler(0f, 0f, decomposition.Phi * Mathf.Rad2Deg);
-            _visual.localScale = new Vector3(decomposition.ScaleX * (1f - 0.6f * _stretch),
-                decomposition.ScaleY * (1f + _stretch), 1f);
-
-            _art.localPosition = Linear2.Rotation(decomposition.Theta).Apply(offset);
-            _art.localRotation = Quaternion.Euler(0f, 0f, decomposition.Theta * Mathf.Rad2Deg);
-            _art.localScale = new Vector3(visual.Scale, visual.Scale, 1f);
-            AlignContent();
+            target.localPosition = Linear2.Rotation(decomposition.Theta).Apply(offset);
+            target.localRotation = Quaternion.Euler(0f, 0f, decomposition.Theta * Mathf.Rad2Deg);
+            target.localScale = new Vector3(visual.Scale, visual.Scale, 1f);
         }
 
         // 付随する絵にも、鍋と同じ M = Rφ × S × Rθ を適用する。鍋固有の倍率・接地点は引き継がない。

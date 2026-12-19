@@ -58,6 +58,8 @@ namespace Hackathon26Win07.Contracts.Game
         public const string ThermometerBracket = "ui.thermometer.bracket";
         public const string ThermometerLiquid = "ui.thermometer.liquid";
         public const string ThermometerMark = "ui.thermometer.mark";
+        // 納品した料理を載せる、全料理共通の皿（W69）。
+        public const string DishPlate = "dish.plate";
 
         public static string Fire(int stage) => "kitchen.fire." + stage.ToString(CultureInfo.InvariantCulture);
         public static string DishIngredients(string dishId) => $"dish.{dishId}.ingredients";

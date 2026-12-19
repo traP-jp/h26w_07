@@ -981,6 +981,145 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.StepAdvanced }));
         }
 
+        // W69: 納品した料理を皿（dish.plate）に載せて見せる（仕様書 12.2）。
+        SpriteRenderer[] Plates() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Where(r => r.name == EntityView.PlateName).ToArray();
+
+        [Test, Category("W69"), Description("W69-05")]
+        public void W69_05_納品した料理の後ろに皿が出て箱へ飛び込む間いっしょに動く()
+        {
+            Deliver(ReactionKind.Good);
+            foreach (float seconds in new[] { 0f, 0.15f })
+            {
+                presenter.Advance(seconds);
+                var food = Active.Single(entity => entity.name == "Effect.DeliverySucceeded");
+                var root = food.transform.Find(EntityView.VisualName);
+                var art = root.Find(EntityView.ArtName);
+                var plate = root.Find(EntityView.PlateName);
+                Assert.That(plate, Is.Not.Null, seconds + " 秒の皿");
+                var plateRenderer = plate.GetComponent<SpriteRenderer>();
+                var contentRenderer = art.Find(EntityView.ContentName).GetComponent<SpriteRenderer>();
+                Assert.That(plateRenderer.enabled, Is.True, seconds + " 秒の皿");
+                Assert.That(plateRenderer.sortingLayerName, Is.EqualTo(contentRenderer.sortingLayerName));
+                Assert.That(plateRenderer.sortingOrder, Is.LessThan(contentRenderer.sortingOrder), "料理より後ろ");
+                Assert.That(Quaternion.Angle(plate.localRotation, art.localRotation), Is.LessThan(0.01f),
+                    seconds + " 秒でも料理と同じ歪みの回転");
+            }
+        }
+
+        [Test, Category("W69"), Description("W69-06")]
+        public void W69_06_受け取りと失敗と炎上では皿を出さない()
+        {
+            const string id = "hamburg_steak";
+            var shape = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
+            source.SetBoard(new BoardDisplay(new BoardItem(Point, GameSlotIds.Pot),
+                new BoardItem(Point, GameSlotIds.DishDone(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
+                false, null, new[] { new PortDisplay(new Vec2(0, 1), true) }, Array.Empty<HazardDisplay>()));
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(board.GetComponentsInChildren<SpriteRenderer>()
+                .Any(r => r.name == EntityView.ContentName && r.enabled), Is.True, "鍋の中に料理がある");
+            Assert.That(Plates(), Is.Empty, "盤面の鍋の中身には皿を付けない");
+
+            source.Requests.OnNext(new EffectRequest(EffectKind.DishPickedUp, 1, null, null, null, id, 0));
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.DishIngredients(id)), Is.True);
+            Assert.That(Plates(), Is.Empty, "受け取り");
+            foreach (var reason in new[]
+                { DishFailureReason.Burn, DishFailureReason.Oil, DishFailureReason.Overcook, DishFailureReason.TimeUp })
+            {
+                view.Clear();
+                Publish(new DishFailed(1, id, Point, reason));
+                Assert.That(Active.Any(entity => entity.name.StartsWith("Effect.", StringComparison.Ordinal)), Is.True,
+                    reason.ToString());
+                Assert.That(Plates(), Is.Empty, "失敗 " + reason);
+            }
+            view.Clear();
+            Publish(new OilHitFire(1, 3, Point));
+            Assert.That(Active.Any(entity => entity.name == "Effect.OilHitFire"), Is.True);
+            Assert.That(Plates(), Is.Empty, "炎上");
+
+            // 皿を探す検査が空振りしていないことを、納品で確かめる
+            view.Clear();
+            Deliver(ReactionKind.Good);
+            Assert.That(Plates().Where(plate => plate.enabled), Has.Length.EqualTo(1), "納品には皿が出る");
+        }
+
+        enum PlateSetup { NoImage, MissingFile, Omitted }
+
+        // 本物の ISpriteResolver（PresentationService）で皿の絵を解決する Scope。catalog の皿の指定を setup で変える
+        LifetimeScope PlateScope(PlateSetup setup, string image, out EffectView plateView)
+        {
+            var data = ContentData.Read(file => Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes);
+            switch (setup)
+            {
+                case PlateSetup.NoImage: data.Visuals.Dish.Plate.Image = image; break;
+                case PlateSetup.MissingFile: data.Visuals.Dish.Plate.Image = "dish/w69_missing.png"; break;
+                default: data.Visuals.Dish.Plate = null; break;
+            }
+            var catalog = new GameContent(data, "normal").Catalog;
+            var scope = LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance(catalog);
+                builder.RegisterPresentationServices();
+            });
+            plateView = new EffectView(board, catalog, scope.Container.Resolve<ISpriteResolver>());
+            return scope;
+        }
+
+        static readonly Vec2 PlatePort = new Vec2(12, 3);
+
+        EffectRequest PlateDelivery() => new EffectRequest(EffectKind.DeliverySucceeded, 2, null, null,
+            AudioIds.DeliverySucceeded, "hamburg_steak", 1);
+
+        Sprite PlateSprite() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Single(r => r.name == EntityView.PlateName && r.enabled).sprite;
+
+        [UnityTest, Category("W69"), Description("W69-09")]
+        public IEnumerator W69_09_皿の絵が無くても白い楕円が出て使い回され最後に捨てられる([Values] PlateSetup setup)
+        {
+            var scope = PlateScope(setup, null, out var plateView);
+            Sprite first;
+            Texture2D texture;
+            try
+            {
+                plateView.Play(PlateDelivery(), PlatePort, Point);
+                first = PlateSprite();
+                texture = first.texture;
+                Assert.That(first.name, Is.EqualTo(GameSlotIds.DishPlate));
+                Assert.That(texture.GetPixel(0, 0).a, Is.EqualTo(0f), "四隅は透明");
+                Assert.That(texture.GetPixel(texture.width - 1, texture.height - 1).a, Is.EqualTo(0f), "四隅は透明");
+                Assert.That(texture.GetPixel(texture.width / 2, texture.height / 2), Is.EqualTo(Color.white), "中央は不透明の白");
+
+                plateView.Play(PlateDelivery(), PlatePort, Point);
+                Assert.That(PlateSprite(), Is.SameAs(first), "次の納品でも同じ絵を使い回す");
+            }
+            finally
+            {
+                plateView.Clear();
+                scope.Dispose();
+            }
+            yield return null;
+            Assert.That(first == null, Is.True, "Scope を破棄すると絵が消える");
+            Assert.That(texture == null, Is.True, "画像も消える");
+        }
+
+        [Test, Category("W69"), Description("W69-10")]
+        public void W69_10_皿に画像を割り当てるとその画像が出る()
+        {
+            var scope = PlateScope(PlateSetup.NoImage, "w41_shared.png", out var plateView);
+            try
+            {
+                plateView.Play(PlateDelivery(), PlatePort, Point);
+                Assert.That(PlateSprite(), Is.SameAs(Resources.Load<Sprite>("art/w41_shared")));
+            }
+            finally
+            {
+                plateView.Clear();
+                scope.Dispose();
+            }
+        }
+
         [Test, Category("W65"), Description("W65-04")]
         public void 同じTickで完成と納品の両方を順に再生する()
         {
