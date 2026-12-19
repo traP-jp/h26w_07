@@ -23,6 +23,7 @@
       6,
       3
     ],
+    "distortionPct": 100,
     "shadowOpacity": 0.35,
     "shadowFadeElevation": 3
   },

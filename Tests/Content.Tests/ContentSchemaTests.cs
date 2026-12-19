@@ -121,6 +121,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(ContentFiles.Balance, "core.dishes[0].baseScore", 0, 100000, 1)]
         [TestCase(ContentFiles.Balance, "presentation.nearBurnSmokePct", 0, 100, 0.0001)]
         [TestCase(ContentFiles.Visuals, "stage.shadowOpacity", 0, 1, 0.0001)]
+        [TestCase(ContentFiles.Visuals, "stage.distortionPct", 0, 100, 0.0001)]
         [TestCase(ContentFiles.Visuals, "title.logo.order", -1000, 1000, 1)]
         [TestCase(ContentFiles.Visuals, "title.logo.elevation", -10, 10, 0.0001)]
         [TestCase(ContentFiles.Visuals, "title.logo.pivot[0]", 0, 1, 0.0001)]

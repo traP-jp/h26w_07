@@ -23,6 +23,7 @@
       6,
       3
     ],
+    "distortionPct": 50,
     "shadowOpacity": 0.35,
     "shadowFadeElevation": 3
   },
@@ -398,7 +399,7 @@
       "scale": 0.66,
       "pivot": [
         0.4154,
-        0.5455
+        0.47
       ],
       "order": 0,
       "elevation": 0.2,

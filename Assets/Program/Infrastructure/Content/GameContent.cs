@@ -51,7 +51,8 @@ namespace Hackathon26Win07.Infrastructure.Content
         {
             var (anchor, points) = ContentValidator.CheckStage(rules, stage);
             return new StageVisualRule(rules, points[0], points[1], points[2], points[3],
-                new Vec2(anchor.X, anchor.Y), stage.ShadowOpacity, stage.ShadowFadeElevation);
+                new Vec2(anchor.X, anchor.Y), stage.ShadowOpacity, stage.ShadowFadeElevation,
+                distortionStrength: stage.DistortionPct / 100f);
         }
 
         static Dictionary<string, SlotVisual> BuildSlots(GameRules rules, VisualsData data)
