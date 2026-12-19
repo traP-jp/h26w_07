@@ -403,9 +403,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(outline.Max(point => point.x) - outline.Min(point => point.x), Is.EqualTo(width).Within(5).Percent, "幅");
             Assert.That(outline.Max(point => point.y) - outline.Min(point => point.y), Is.EqualTo(height).Within(5).Percent, "高さ");
             Assert.That(shape.Type, Is.EqualTo(type), "形の種類");
-            // 円の絵は中心を接地点にする。投影した楕円の中心は遠近でわずかに（高さの約 2%）ずれるので、接地点は帯だけで確かめる
-            if (type != HitShapeType.Box) return;
-            // 奥行きいっぱいの帯（core.falling.iceFullDepth）の絵は、帯を作画の基準位置で投影した台形で、接地点が足元に来る
+            // 投影した形の足元は、遠近で絵の中心より少し上に来る。絵の接地点も同じ比率の所に置く
             float minX = outline.Min(point => point.x), minY = outline.Min(point => point.y);
             float outlineWidth = outline.Max(point => point.x) - minX, outlineHeight = outline.Max(point => point.y) - minY;
             Assert.That((foot.x - minX) / outlineWidth, Is.EqualTo(warning.Pivot.X).Within(0.01f), "接地点の左右");
@@ -472,7 +470,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
             var problems = new List<string>();
             var counts = new Dictionary<string, int> { [HazardKinds.Ice] = 0, [HazardKinds.Oil] = 0 };
-            for (int seed = 0; seed < 30; seed++)
+            for (int seed = 0; seed < 60; seed++)
             {
                 var warned = Play(seed);
                 if (seed < 3)
@@ -551,7 +549,7 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         // 油は奥行きも抽選のままなので、落ちる地点の左右と奥行きの端でも確かめる。描き方は上の帯と同じ。
-        // 絵の円は中心を接地点にするが、投影した楕円の中心は遠近で数 px ずれるので、許容差を 10 px にする
+        // 人が描いた円の縁は投影した楕円と少し違うので、許容差を 4 px にする
         [Test]
         public void W54_円の予告の絵はどこに落ちても判定の楕円の投影に重なる()
         {
@@ -561,7 +559,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var projection = new StageProjection(catalog.Stage);
             var outline = Only<StageLayout>().ToShapeSet().Oil.Outline();
             var pivot = new Vector2(warning.Pivot.X * art.Width, warning.Pivot.Y * art.Height);
-            const float margin = 10f;
+            const float margin = 4f;
 
             var misses = new List<string>();
             foreach (var x in new[] { 2.4575f, 6f, 9.5425f })
@@ -574,7 +572,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 {
                     var world = projection.ToWorld(logical + new Vector2(point.X, point.Z));
                     var edge = (undraw.Apply(world - foot) - Vector2.up * warning.Elevation) * 100f / warning.Scale + pivot;
-                    var inward = (pivot - edge).normalized;
+                    var inward = (new Vector2(art.Width, art.Height) / 2f - edge).normalized;
                     Vector2 inside = edge + inward * margin, outside = edge - inward * margin;
                     if (!art.IsOpaque(Mathf.FloorToInt(inside.x), Mathf.FloorToInt(inside.y)))
                         misses.Add($"({x}, {z}) の内側 {inside} が透明");
