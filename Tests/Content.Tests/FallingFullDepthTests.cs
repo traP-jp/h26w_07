@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Hackathon26Win07.Game.Core;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -37,6 +39,48 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 
             Assert.That(data.Balance.Core.Falling.FullDepth, Is.True);
             Assert.That(new GameContent(data, "normal").GetRules().FallingFullDepth, Is.True);
+        }
+
+        // 本番の間隔と予告の長さのまま、抽選を必ず当たりにして営業を最後まで進める。
+        // 帯は奥行きを全部ふさぐので、予告から「予告＋落下の動き（dropSec）」が過ぎるまで、次の予告を出さない。
+        [Test, Category("W35")]
+        public void NextBandIsNotWarnedWhileAnotherBandIsShown()
+        {
+            var data = ContentData.Read(ContentFiles.ReadFrom(ProductionDirectory));
+            data.Balance.Core.Difficulty.EarlyFallChancePct = 100;
+            data.Balance.Core.Difficulty.LateFallChancePct = 100;
+            var rules = new GameContent(data, "normal").GetRules();
+            long bandTicks = rules.Difficulty.WarningTicks +
+                (long)(data.Balance.Presentation.Falling.DropSec * GameRules.TicksPerSecond);
+
+            // 鍋は受け取り口に置いたままにする。納品口には触れないので、皿は制限時間で終わり、次の注文を受け取る。
+            float width = rules.BoardWidth, depth = rules.BoardDepth;
+            var small = HitShape.Circle(0.1f);
+            var layout = new LayoutRule(
+                new[] { new Vec2(0, 0), new Vec2(width, 0), new Vec2(width, depth), new Vec2(0, depth) },
+                new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(0, 0), [SpawnIds.Fire] = new Vec2(width, 0) },
+                new[] { new Vec2(0, 0), new Vec2(width, depth) });
+            var game = new GameSimulation(rules, new HitShapeSet(small, small, small, small, small), layout, 0);
+            var input = new InputFrame(new PotInput(default, true), new FireInput(default, 0f, 0));
+
+            long? previous = null; // 同じ皿の前の予告。皿が終わると予告も消えるので、受け取りで忘れる
+            int intervals = 0;
+            while (game.Current.Status == GameStatus.Running)
+            {
+                var step = game.Step(input);
+                long tick = step.State.Statistics.PlayedTicks;
+                Assert.That(step.State.Hazards.Count(h => h.State == HazardStates.Warning), Is.LessThanOrEqualTo(1),
+                    $"{tick} Tick で予告が重なる");
+                if (step.Events.OfType<DishPickedUp>().Any()) previous = null;
+                if (!step.Events.OfType<FallingWarned>().Any()) continue;
+                if (previous is long last)
+                {
+                    Assert.That(tick - last, Is.GreaterThanOrEqualTo(bandTicks), $"{tick} Tick の予告が早すぎる");
+                    intervals++;
+                }
+                previous = tick;
+            }
+            Assert.That(intervals, Is.GreaterThan(10), "続けて落ちる場面を確かめられていない");
         }
 
         [Test]
