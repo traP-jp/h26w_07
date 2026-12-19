@@ -2,11 +2,45 @@ using UnityEngine;
 
 namespace Hackathon26Win07.Start
 {
+    // ボタンの状態（Selectable の状態に当てる）。SPEC の「通常・選択中（Focus）・押下（Pressed）・無効（Disabled）」。
+    internal enum CapsuleState { Normal, Focus, Pressed, Disabled }
+
+    // カプセルの見た目の値。長さは Canvas の単位。
+    internal readonly struct CapsuleLook
+    {
+        internal readonly Color32 From, To, Border, ShadowColor;
+        internal readonly int BorderWidth, Shadow;
+        // 縞の白の濃さ（0〜1）。
+        internal readonly float Stripes;
+
+        internal CapsuleLook(Color32 from, Color32 to, Color32 border, int borderWidth, Color32 shadowColor, int shadow, float stripes)
+        {
+            From = from;
+            To = to;
+            Border = border;
+            BorderWidth = borderWidth;
+            ShadowColor = shadowColor;
+            Shadow = shadow;
+            Stripes = stripes;
+        }
+    }
+
     // タイトルの背景と札の飾り。画像ファイルは使わず、単純な図形・模様を実行時に作る。
     // 作った Texture2D・Sprite は呼び出し側（StartView）が破棄する。
     internal static class TitleArt
     {
         const string AssetName = "StartView Generated";
+
+        // Figma（1920×1080）から Canvas（3840×2160）への倍率。
+        const int Unit = 2;
+        // 縞は 26° 傾けた、幅 24・54 おき（横の間隔）の白。
+        const float StripeDegrees = 26f;
+        const float StripeWidth = 24f * Unit;
+        const float StripePitch = 54f * Unit;
+        // 外形の中心を、縞の左の縁から 14.5（Figma の値）進んだ所に置く（開始・設定のどちらの縞の並びにも合う）。
+        const float StripePhase = 14.5f * Unit;
+        // 影の余白。いちばん深い影（選択中の 10）の分。
+        internal const int CapsuleShadowRoom = 10 * Unit;
 
         // linear-gradient(120deg, #8C89D6 0%, #8C89D6 30%, #FFB9A6 75%, #FFB9A6 100%) を 1280×720 の箱に敷いたもの。
         internal static Texture2D Gradient()
@@ -108,17 +142,113 @@ namespace Hackathon26Win07.Start
             return sprite;
         }
 
-        static Texture2D Build(int width, int height, Color32[] pixels, TextureWrapMode wrap)
+        // Figma「v2 カプセル統一」のボタンの絵（SPEC の「色と形の決まり」）。押せるものは両端が丸いカプセル。
+        // 値は Figma（1920×1080）の2倍（Canvas の基準は 3840×2160）。呼び出し側の大きさ（width・height）も Canvas の単位で渡す。
+        // 横のグラデーションと斜めの縞は 9 分割で伸ばすと崩れるので、大きさごとに実際の大きさで作る。
+        // 絵は、外形（枠を含む）の下に影の分の余白（CapsuleShadowRoom）を足した大きさ。外形は上に寄せて置く。
+        internal static Sprite Capsule(int width, int height, CapsuleState state)
         {
-            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false, false)
+            var look = Look(state);
+            int total = height + CapsuleShadowRoom;
+            float radius = height * 0.5f;
+            float cos = Mathf.Cos(StripeDegrees * Mathf.Deg2Rad), sin = Mathf.Sin(StripeDegrees * Mathf.Deg2Rad);
+            // 縞は外形の中心を基準に並べる。外形の中心では、縞の左の縁から StripePhase だけ進んだ所に当たる。
+            float centerX = width * 0.5f, centerY = height * 0.5f;
+            float pitch = StripePitch * cos;
+            var bleed = Rgb(look.Border);
+            var pixels = new Color32[width * total];
+            for (int top = 0; top < total; top++)
+            {
+                float py = top + 0.5f;
+                for (int x = 0; x < width; x++)
+                {
+                    float px = x + 0.5f;
+                    float r = bleed.r, g = bleed.g, b = bleed.b, a = 0f;
+                    float body = Distance(px, py, width, radius);
+                    if (look.Shadow > 0)
+                        Over(ref r, ref g, ref b, ref a, Rgb(look.ShadowColor), Coverage(Distance(px, py - look.Shadow, width, radius)));
+                    Over(ref r, ref g, ref b, ref a, Rgb(look.Border), Coverage(body));
+                    float inner = Coverage(body + look.BorderWidth);
+                    if (inner > 0f)
+                    {
+                        var fill = Color.Lerp(Rgb(look.From), Rgb(look.To), Mathf.Clamp01(px / width));
+                        if (look.Stripes > 0f)
+                        {
+                            float s = cos * (px - centerX) + sin * (py - centerY) + StripePhase;
+                            float m = s - pitch * Mathf.Floor(s / pitch);
+                            float inside = m < StripeWidth ? Mathf.Min(m, StripeWidth - m) : -Mathf.Min(m - StripeWidth, pitch - m);
+                            float white = look.Stripes * Coverage(-inside);
+                            fill = Color.Lerp(fill, Color.white, white);
+                        }
+                        Over(ref r, ref g, ref b, ref a, fill, inner);
+                    }
+                    pixels[(total - 1 - top) * width + x] = new Color32(Byte(r), Byte(g), Byte(b), Byte(a));
+                }
+            }
+            var texture = Build(width, total, pixels, TextureWrapMode.Clamp, true);
+            var sprite = Sprite.Create(texture, new Rect(0, 0, width, total), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+            sprite.name = AssetName;
+            return sprite;
+        }
+
+        internal static CapsuleLook Look(CapsuleState state)
+        {
+            var ink = new Color32(0x3A, 0x22, 0xA6, 255);
+            switch (state)
+            {
+                case CapsuleState.Focus:
+                    return new CapsuleLook(new Color32(0xFF, 0xD8, 0xAA, 255), new Color32(0xFF, 0xA8, 0xBF, 255),
+                        new Color32(0x00, 0x9D, 0xAB, 255), 7 * Unit, ink, 10 * Unit, 0.28f);
+                case CapsuleState.Pressed:
+                    return new CapsuleLook(new Color32(0xF0, 0xB5, 0x7D, 255), new Color32(0xE8, 0x82, 0x9C, 255),
+                        ink, 6 * Unit, ink, 2 * Unit, 0.14f);
+                case CapsuleState.Disabled:
+                    return new CapsuleLook(new Color32(0xEA, 0xE7, 0xF4, 255), new Color32(0xEA, 0xE7, 0xF4, 255),
+                        new Color32(0xA1, 0x9B, 0xC4, 255), 5 * Unit, ink, 0, 0f);
+                default:
+                    return new CapsuleLook(new Color32(0xFF, 0xCA, 0x96, 255), new Color32(0xF9, 0x9B, 0xB3, 255),
+                        ink, 6 * Unit, ink, 8 * Unit, 0.22f);
+            }
+        }
+
+        // 横長のカプセル（左右の端が半円）までの符号付きの距離。中は負。
+        static float Distance(float px, float py, float width, float radius)
+        {
+            float dx = px - Mathf.Clamp(px, radius, width - radius), dy = py - radius;
+            return Mathf.Sqrt(dx * dx + dy * dy) - radius;
+        }
+
+        // 距離（画素）から、縁の1画素ぶんの滑らかな覆い。
+        static float Coverage(float distance) => Mathf.Clamp01(0.5f - distance);
+
+        static Color Rgb(Color32 color) => new Color(color.r / 255f, color.g / 255f, color.b / 255f, 1f);
+
+        static byte Byte(float value) => (byte)Mathf.RoundToInt(Mathf.Clamp01(value) * 255f);
+
+        // 通常の重ね合わせ（ストレートアルファ）。下が透明のときは、上の色だけが残る。
+        static void Over(ref float r, ref float g, ref float b, ref float a, Color source, float alpha)
+        {
+            float outAlpha = alpha + a * (1f - alpha);
+            if (outAlpha <= 0f) return;
+            float keep = a * (1f - alpha);
+            r = (source.r * alpha + r * keep) / outAlpha;
+            g = (source.g * alpha + g * keep) / outAlpha;
+            b = (source.b * alpha + b * keep) / outAlpha;
+            a = outAlpha;
+        }
+
+        static Texture2D Build(int width, int height, Color32[] pixels, TextureWrapMode wrap, bool detailed = false)
+        {
+            // detailed: 画面が小さいときに縞や枠がちらつかないよう縮小用の画像を持ち、試験で画素を読めるよう読み取りも許す。
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, detailed, false)
             {
                 name = AssetName,
                 wrapMode = wrap,
-                filterMode = FilterMode.Bilinear,
+                filterMode = detailed ? FilterMode.Trilinear : FilterMode.Bilinear,
                 hideFlags = HideFlags.HideAndDontSave
             };
             texture.SetPixels32(pixels);
-            texture.Apply(false, true);
+            texture.Apply(detailed, !detailed);
             return texture;
         }
     }
