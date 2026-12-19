@@ -43,10 +43,13 @@ namespace Hackathon26Win07.Game.TypeIII
         public bool HitFire { get; }
         public bool HitPot { get; }
         public DishFailureReason? FailureReason { get; }
+        // 納品した時点の客の反応の段。星の数を決める。納品成功以外は null
+        public ReactionKind? Reaction { get; }
 
         public EffectRequest(EffectKind kind, long? tick, int? targetId, Vec2? position, string seId,
             string dishId = null, int? portIndex = null, int? stepIndex = null, string hazardKind = null,
-            bool hitFire = false, bool hitPot = false, DishFailureReason? failureReason = null)
+            bool hitFire = false, bool hitPot = false, DishFailureReason? failureReason = null,
+            ReactionKind? reaction = null)
         {
             Kind = kind;
             Tick = tick;
@@ -60,6 +63,7 @@ namespace Hackathon26Win07.Game.TypeIII
             HitFire = hitFire;
             HitPot = hitPot;
             FailureReason = failureReason;
+            Reaction = reaction;
         }
     }
 }

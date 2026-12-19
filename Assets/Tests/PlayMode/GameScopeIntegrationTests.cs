@@ -279,7 +279,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var flight = Get<BoardView>().GetComponentsInChildren<EntityView>()
                     .Single(e => e.name == "Effect.DeliverySucceeded");
                 Assert.That(flight.SlotId, Is.EqualTo(GameSlotIds.DishDone(order.DishId)));
-                Get<EffectView>().Advance(0.25f);
+                Assert.That(DeliverySoundCount(), Is.Zero, "納品音は料理が箱に着くまで鳴らさない");
+                Get<EffectPresenter>().Advance(DeliveryTiming.LandingSeconds);
                 var projection = new StageProjection(Get<PresentationCatalog>().Stage);
                 var target = projection.ToWorld(new Vector2(destination.X, destination.Z));
                 Assert.That(Vector2.Distance(flight.transform.position, target), Is.LessThan(0.001f));
@@ -292,7 +293,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(delivered, Is.EqualTo(1));
                 Assert.That(scores, Is.EqualTo(new[] { 0, score }));
                 Assert.That(hud.ScoreText.text, Is.EqualTo("0"), "納品イベント直後は加点前の値で始める");
-                hud.Advance(0.156f);
+                hud.Advance(DeliveryTiming.LandingSeconds + 0.156f);
                 Assert.That(hud.ScoreText.text, Is.EqualTo(score.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                 Assert.That(DeliverySoundCount(), Is.EqualTo(1));
                 Assert.That(Get<IHudHandler>().Hud.CurrentValue.Score, Is.EqualTo(score));
