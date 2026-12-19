@@ -1196,9 +1196,15 @@ namespace Hackathon26Win07.Tests.PlayMode
     {
         sealed class SpeechOutput : IGameOutput
         {
-            public SpeechOutput(Observable<GameEvent> events) => Events = events;
+            public SpeechOutput(Observable<GameEvent> events, ReadOnlyReactiveProperty<WorldState> world)
+            {
+                Events = events;
+                World = world;
+            }
+
             public Observable<GameEvent> Events { get; }
-            public ReadOnlyReactiveProperty<WorldState> World => throw new NotSupportedException();
+            // 開始の合図（W56）が購読する
+            public ReadOnlyReactiveProperty<WorldState> World { get; }
             public ReadOnlyReactiveProperty<GameStatus> Status => throw new NotSupportedException();
         }
 
@@ -1275,12 +1281,16 @@ namespace Hackathon26Win07.Tests.PlayMode
             _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
             handler.MenuOpenValue.Value = true;
+            // 開店済みで営業中の状態
+            var world = new ReactiveProperty<WorldState>(new WorldState(GameStatus.Running,
+                new GameStatistics(0, 0, 0, null, 0), 1, default, default, default, default, Array.Empty<HazardState>()));
+            _disposables.Add(world);
             _scopeObject = LifetimeScope.Create(builder =>
             {
                 builder.RegisterInstance<IHudHandler>(handler);
                 builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
                 builder.RegisterInstance<ISpriteResolver>(images);
-                builder.RegisterInstance<IGameOutput>(new SpeechOutput(handler.Events));
+                builder.RegisterInstance<IGameOutput>(new SpeechOutput(handler.Events, world));
                 builder.RegisterInstance(Catalog());
                 builder.RegisterHudView();
             }).gameObject;

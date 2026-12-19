@@ -208,6 +208,8 @@ namespace Hackathon26Win07.Tests.EditMode
             // このテストが落ちたら、EffectKind と EffectUseCase の対応表に足し、OneOfEachEvent にも足す
             var inCore = typeof(GameEvent).Assembly.GetTypes()
                 .Where(t => !t.IsAbstract && typeof(GameEvent).IsAssignableFrom(t))
+                // 開店は盤面の演出にせず、開始の合図（StartSignalPresenter）が受け取る。音は決まるまで鳴らさない（W56、仕様書 12.3）
+                .Where(t => t != typeof(ShopOpened))
                 .Select(t => t.Name).OrderBy(n => n).ToArray();
             var mapped = OneOfEachEvent().Select(e => e.GetType().Name).OrderBy(n => n).ToArray();
             Assert.That(mapped, Is.EqualTo(inCore));
@@ -216,6 +218,7 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 Assert.That(useCase.Translate(gameEvent), Is.Not.Empty, gameEvent.GetType().Name + " が対応表にない");
             }
+            Assert.That(useCase.Translate(new ShopOpened(0)), Is.Empty);
         }
 
         [Test]

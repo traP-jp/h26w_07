@@ -20,6 +20,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             GameUiTextKeys.ReturnToTitle => "タイトルへ戻る",
             GameUiTextKeys.TimeLeft => "残り時間",
             GameUiTextKeys.Score => "得点",
+            GameUiTextKeys.SignalReady => "Ready?",
+            GameUiTextKeys.SignalGo => "GO!",
             _ => throw new System.ArgumentException(key)
         };
     }

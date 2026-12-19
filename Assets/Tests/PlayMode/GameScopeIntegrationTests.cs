@@ -516,6 +516,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W33_02_05_停止中の設定保存と入力の破棄を実経路で確認する()
         {
             Build();
+            yield return null;
+            GameSceneSteps.OpenShop(scope.Container);
             var output = Get<IGameOutput>();
             var control = Get<IGameControl>();
             var driver = Get<FixedTickDriver>();
@@ -593,6 +595,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var writer = Get<IInputSessionWriter>();
                 const double period = 1d / GameRules.TicksPerSecond;
                 WorldState World() => output.World.CurrentValue;
+                GameSceneSteps.OpenShop(scope.Container);
 
                 // 抽選された受取口まで Session と実際の Core を使って鍋を移動する。
                 for (int i = 0; i < 300 && !World().Order.Arrived; i++) driver.Advance(period);
@@ -657,6 +660,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W33_05_設定を開く直前の再開要求は閉じても復活しない()
         {
             Build();
+            yield return null;
+            GameSceneSteps.OpenShop(scope.Container);
             var driver = Get<FixedTickDriver>();
             var output = Get<IGameOutput>();
             var screen = Get<ISettingsScreen>();
@@ -704,6 +709,63 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(output.World.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(ticks + 1));
         }
 
+        [UnityTest, Category("W56"), Description("W56-15")]
+        public IEnumerator W56_実ScopeでShopOpenedのTickにGOが出て_開店前の再開は最初からやり直す()
+        {
+            var sample = ContentData.Read(ReadSample);
+            sample.Balance.Core.Opening.Sec = 0.5m;
+            sample.Balance.Presentation.StartSignal.ReadySec = 0.5m;
+            Build(new GameContent(sample, "normal"));
+            yield return null;
+
+            var driver = Get<FixedTickDriver>();
+            var output = Get<IGameOutput>();
+            var signal = Get<StartSignalView>();
+            WorldState World() => output.World.CurrentValue;
+            void Tick(int count = 1)
+            {
+                for (int i = 0; i < count; i++) driver.Advance(1d / GameRules.TicksPerSecond);
+            }
+            (bool Ready, bool Go) Shown() =>
+                (signal.ReadyText.gameObject.activeInHierarchy, signal.GoText.gameObject.activeInHierarchy);
+            int opened = 0;
+            using var events = output.Events.Subscribe(e => opened += e is ShopOpened ? 1 : 0);
+
+            Assert.That(World().OpeningTicks, Is.EqualTo(30));
+            Assert.That(Shown(), Is.EqualTo((true, false)));
+            Assert.That(signal.ReadyText.text, Is.EqualTo("Ready?"));
+            Tick(20);
+            signal.Advance(0.3f);
+            Assert.That(World().OpeningTicks, Is.EqualTo(10));
+            Assert.That(signal.ReadyText.transform.localScale.x, Is.EqualTo(1f).Within(0.001f));
+
+            driver.Request(ControlRequest.Pause);
+            driver.Advance(0);
+            Assert.That(World().Status, Is.EqualTo(GameStatus.Paused));
+            Assert.That(World().OpeningTicks, Is.EqualTo(10));
+            menu.ResumeButton.onClick.Invoke();
+            driver.Advance(0);
+            Assert.That(World().Status, Is.EqualTo(GameStatus.Running));
+            Assert.That(World().OpeningTicks, Is.EqualTo(30), "開店前は最初からやり直す");
+            Assert.That(Shown(), Is.EqualTo((true, false)));
+            Assert.That(signal.ReadyText.transform.localScale.x, Is.EqualTo(0.8f).Within(0.001f), "Ready? を出し直す");
+
+            Tick(29);
+            Assert.That(Shown(), Is.EqualTo((true, false)));
+            Assert.That(opened, Is.Zero);
+            Tick();
+            Assert.That(opened, Is.EqualTo(1));
+            Assert.That(Shown(), Is.EqualTo((false, true)));
+            Assert.That(signal.GoText.text, Is.EqualTo("GO!"));
+            Assert.That(World().Statistics.PlayedTicks, Is.Zero);
+            Assert.That(World().Order.Arrived, Is.False);
+
+            Tick();
+            Assert.That(World().Statistics.PlayedTicks, Is.EqualTo(1));
+            Assert.That(World().Order.Arrived, Is.True, "最初の注文は GO! の次の Tick から届く");
+            Assert.That(opened, Is.EqualTo(1));
+        }
+
         [UnityTest]
         public IEnumerator W33_ResultRetryUsesInteractWithoutRecordingTwice()
         {
@@ -745,6 +807,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(writer.Writes, Is.GreaterThan(before));
                 Assert.That(root.ResultScenes, Is.Zero);
                 var simulation = Get<GameSimulation>();
+                GameSceneSteps.OpenShop(simulation);
                 for (long left = simulation.Current.RemainingTicks; left > 1; --left) simulation.Step(default);
                 var driver = Get<FixedTickDriver>();
                 driver.Advance(1d / GameRules.TicksPerSecond);
@@ -984,6 +1047,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 遅着分だけ別の Core で作る。現在の営業を終わらせる前に旧 ID で送る。
             var simulation = Get<GameSimulation>();
             var late = new GameSimulation(Get<IGameRulesProvider>().GetRules(), Get<HitShapeSet>(), Get<LayoutRule>(), 42);
+            GameSceneSteps.OpenShop(late);
             var outcome = late.Step(default);
             for (long i = late.Current.RemainingTicks; i > 0 && outcome.Result == null; --i)
                 outcome = late.Step(default);
@@ -993,6 +1057,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(root.Records + root.ResultScenes, Is.Zero);
 
             // 中間の描画だけ省略し、終了 Tick は Driver → GameOutput → W21 を通す。
+            GameSceneSteps.OpenShop(simulation);
             for (long i = simulation.Current.RemainingTicks; i > 1; --i) simulation.Step(default);
             var driver = Get<FixedTickDriver>();
             for (int i = 0; i < 10 && simulation.Current.Status != GameStatus.Finished; ++i)

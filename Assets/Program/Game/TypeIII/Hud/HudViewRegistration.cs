@@ -18,6 +18,9 @@ namespace Hackathon26Win07.Game.TypeIII
             builder.Register(resolver => new PotSpeechSource(resolver.Resolve<IGameOutput>().Events,
                 resolver.Resolve<PresentationCatalog>().Lines), Lifetime.Scoped);
             RegisterViews(builder);
+            // 開始の合図（W56）は営業の状態と事象（IGameOutput）で動く。代役で HUD だけを組む下の登録には入れない
+            builder.RegisterComponentInHierarchy<StartSignalView>();
+            builder.RegisterEntryPoint<StartSignalPresenter>().AsSelf();
         }
 
         public static void RegisterHudView(this IContainerBuilder builder, PotSpeechSource speech)
