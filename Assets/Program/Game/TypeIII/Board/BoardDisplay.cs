@@ -34,10 +34,10 @@ namespace Hackathon26Win07.Game.TypeIII
         // 鍋に重ねる料理。鍋が空なら null。加熱しすぎ・焦げ間近なら煙を重ねる
         public BoardItem? Dish { get; }
 
-        // 炎の段階の絵。弱体中は弱体の絵を重ねる
+        // 炎の段階の絵。弱体中は青い炎の絵。その絵が無ければ、弱体の絵を重ねる
         public BoardItem Fire { get; }
 
-        // 火が弱体中か。View は PresentationRules の縮小と色を炎に当てる。鍋だけの冷却では false
+        // 火が弱体中か。View は PresentationRules の縮小を炎に当てる（色は弱体の絵を重ねるときだけ）。鍋だけの冷却では false
         public bool FireChilled { get; }
 
         // ベルトで届き、まだ受け取っていない食材。受け取り口の位置に置く。なければ null

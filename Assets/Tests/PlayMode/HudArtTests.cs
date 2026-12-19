@@ -114,7 +114,6 @@ namespace Hackathon26Win07.Tests.PlayMode
         [TestCase(GameSlotIds.Check, Small + "/Check")]
         [TestCase(GameSlotIds.Star, Small + "/Check/Star")]
         [TestCase(GameSlotIds.PanelCustomer, "CustomerPanel")]
-        [TestCase(GameSlotIds.CustomerBody, "CustomerPanel/CustomerBody")]
         [TestCase(GameSlotIds.Balloon, "CustomerPanel/Reaction/Balloon")]
         public void W48_HUDの絵はスロットごとに決まった場所へ入る(string slotId, string path)
         {

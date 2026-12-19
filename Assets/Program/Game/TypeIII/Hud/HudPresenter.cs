@@ -214,6 +214,7 @@ namespace Hackathon26Win07.Game.TypeIII
             if (hud.ReactionId == null)
             {
                 _view.HideReaction();
+                ApplyCustomer(hud, null);
             }
             else
             {
@@ -225,8 +226,18 @@ namespace Hackathon26Win07.Game.TypeIII
                     hud.ShowMixedBug ? _images.GetSprite(GameSlotIds.Bug) : null,
                     hud.ReactionRemainingTicks,
                     ReactionKinds.FromSlot(reactionSlot));
+                ApplyCustomer(hud, ReactionKinds.FromSlot(reactionSlot));
             }
             if (restoring) _view.SettleMotion();
+        }
+
+        // 納品の着地を待つ間は View がふだんの顔を出すので、ふだんと今の段の2枚を渡す。
+        // 営業終了などで客がいなくなっても、最後の客は残す
+        void ApplyCustomer(HudDisplay hud, ReactionKind? reaction)
+        {
+            if (hud.CustomerId == null) return;
+            _view.ShowCustomer(_images.GetSprite(CustomerFaces.SlotFor(hud.CustomerId, null)),
+                _images.GetSprite(CustomerFaces.SlotFor(hud.CustomerId, reaction)));
         }
 
         void ApplyThermometer(HudDisplay hud)

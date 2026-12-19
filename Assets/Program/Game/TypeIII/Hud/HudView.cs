@@ -170,7 +170,6 @@ namespace Hackathon26Win07.Game.TypeIII
             speechBubbleImage.sprite = images.GetSprite(GameSlotIds.BalloonWide);
             cardImage.sprite = images.GetSprite(GameSlotIds.MenuCard);
             customerPanelImage.sprite = images.GetSprite(GameSlotIds.PanelCustomer);
-            customerBodyImage.sprite = images.GetSprite(GameSlotIds.CustomerBody);
             balloonImage.sprite = images.GetSprite(GameSlotIds.Balloon);
             var star = images.GetSprite(GameSlotIds.Star);
             _faceMotion.SetStar(star);
@@ -314,6 +313,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _reactionTime = -DeliveryTiming.ReactionStart;
                 PositionReaction();
+                ApplyCustomerFace();
             }
             if (!card.activeSelf && _incoming != null && _incoming.gameObject.activeSelf)
             {
@@ -334,6 +334,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _reactionTime = 0f;
                 PositionReaction();
+                ApplyCustomerFace();
             }
             if (_cardTime < 0f)
             {
@@ -475,6 +476,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _reactionTime += delta;
                 PositionReaction();
+                ApplyCustomerFace();
             }
             if (_cardTime < EnterDuration) AdvanceCardChange(delta);
             if (!card.activeInHierarchy) return;
@@ -843,6 +845,7 @@ namespace Hackathon26Win07.Game.TypeIII
             // 終わりぎわの端数でキラキラが残らないよう、終わりを少し過ぎた時刻にそろえる
             _reactionTime = ReactionTotalSeconds() + 1f;
             PositionReaction();
+            ApplyCustomerFace();
             if (card.activeSelf) return;
             StartCardChange(EnterDuration);
         }
@@ -986,6 +989,26 @@ namespace Hackathon26Win07.Game.TypeIII
             reaction.SetActive(false);
             HideSparkles();
             RestReaction();
+            ApplyCustomerFace();
+        }
+
+        Sprite _customerCalm;
+        Sprite _customerFace;
+
+        // 客の上半身（仕様書 12.1）。営業中ずっと出す。calm はふだんの顔、face は今の反応の段の顔（反応なしなら calm と同じ）
+        public void ShowCustomer(Sprite calm, Sprite face)
+        {
+            _customerCalm = calm;
+            _customerFace = face;
+            customerBodyImage.enabled = true;
+            ApplyCustomerFace();
+        }
+
+        // 納品の着地を待つ間はふだんの顔のままにし、吹き出しと同時に顔を変える（仕様書 12.2）。失敗は待ちが無いのですぐ変わる
+        void ApplyCustomerFace()
+        {
+            if (_customerCalm == null) return;
+            customerBodyImage.sprite = reaction.activeSelf && _reactionTime < 0f ? _customerCalm : _customerFace;
         }
 
         static void SetVertical(RectTransform rect, float min, float max)
