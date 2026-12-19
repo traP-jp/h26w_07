@@ -88,6 +88,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         ResultView view;
+        Camera measure;
+        RenderTexture screen;
         GameObject cameraObject;
         GameObject listenerObject;
         Sprites sprites;
@@ -120,6 +122,18 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator TearDown()
         {
             if (view != null) Object.Destroy(view.gameObject);
+            if (measure != null)
+            {
+                measure.targetTexture = null;
+                Object.Destroy(measure.gameObject);
+            }
+            if (screen != null)
+            {
+                screen.Release();
+                Object.Destroy(screen);
+            }
+            measure = null;
+            screen = null;
             if (cameraObject != null) Object.Destroy(cameraObject);
             if (listenerObject != null) Object.Destroy(listenerObject);
             yield return null;
@@ -376,15 +390,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 var style = CapsuleArt.StyleOf(state);
                 Assert.That(feedback.State, Is.EqualTo(state), what);
-                Assert.That(border.color, Is.EqualTo(style.Border), what + " の枠の色");
+                AssertColor(border.color, style.Border, what + " の枠の色");
                 Assert.That(stripes.color.a, Is.EqualTo(style.StripeAlpha).Within(1e-4f), what + " の縞の濃さ");
                 Assert.That(stripes.enabled, Is.EqualTo(style.StripeAlpha > 0f), what + " の縞");
                 Assert.That(shadow.gameObject.GetComponent<Image>().enabled, Is.EqualTo(style.ShadowOffset > 0), what + " の影");
                 Assert.That(shadow.anchoredPosition, Is.EqualTo(new Vector2(0f, -style.ShadowOffset)), what + " の影は真下");
-                Assert.That(label.color, Is.EqualTo(style.Label), what + " の文字の色");
+                AssertColor(label.color, style.Label, what + " の文字の色");
                 var tint = button.transform.Find("Face").GetComponent<GradientTint>();
-                Assert.That(tint.StartColor, Is.EqualTo(style.FaceStart), what + " の面（左）");
-                Assert.That(tint.EndColor, Is.EqualTo(style.FaceEnd), what + " の面（右）");
+                AssertColor(tint.StartColor, style.FaceStart, what + " の面（左）");
+                AssertColor(tint.EndColor, style.FaceEnd, what + " の面（右）");
             }
 
             Expect(CapsuleState.Normal, "通常");
@@ -826,26 +840,56 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(actual.yMax, Is.EqualTo(expected.yMax).Within(Tolerance), what + " の上");
         }
 
-        static Transform Part(string path) => Resources.Load<ResultView>("ResultView").transform.Find(path);
-
-        static Rect PartRect(string path)
+        // 色は Prefab の小数と Color32 から変えた値が 1/255 未満ずれるので、成分ごとに 1/255 より小さい許容で比べる
+        static void AssertColor(Color actual, Color expected, string what)
         {
-            var root = Resources.Load<ResultView>("ResultView").transform;
-            var part = root.Find(path);
-            Assert.That(part, Is.Not.Null, path);
-            return InView(root, part);
+            Assert.That(actual.r, Is.EqualTo(expected.r).Within(0.003f), what + " の赤");
+            Assert.That(actual.g, Is.EqualTo(expected.g).Within(0.003f), what + " の緑");
+            Assert.That(actual.b, Is.EqualTo(expected.b).Within(0.003f), what + " の青");
+            Assert.That(actual.a, Is.EqualTo(expected.a).Within(0.003f), what + " の不透明度");
         }
 
-        [Test, Description("W75-01"), Category("W75")]
-        public void TopAndBottomBandsAreCheckeredWithInkLines()
+        // 生成していない Prefab の部品。色・書体・角の半径の確認だけに使う（大きさ・位置は ShowAt4K の後に PartRect で測る）
+        static Transform Part(string path) => Resources.Load<ResultView>("ResultView").transform.Find(path);
+
+        // 描画しないカメラ（3840×2160 の RenderTexture 付き）に置いて、画面の実際の配置にする。
+        // -nographics では描画先付きのカメラで描くと Unity が落ちるため、カメラは必ず enabled = false
+        IEnumerator ShowAt4K()
         {
+            if (view == null) view = Object.Instantiate(Resources.Load<ResultView>("ResultView"));
+            screen = new RenderTexture(3840, 2160, 0);
+            measure = new GameObject("Result Measure Camera", typeof(Camera)).GetComponent<Camera>();
+            measure.enabled = false;
+            measure.targetTexture = screen;
+            view.GetComponent<GraphicRaycaster>().enabled = false;
+            view.GetComponent<Canvas>().worldCamera = measure;
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            var rect = ((RectTransform)view.transform).rect;
+            Assert.That(rect.width, Is.EqualTo(3840f).Within(0.5f), "画面の幅");
+            Assert.That(rect.height, Is.EqualTo(2160f).Within(0.5f), "画面の高さ");
+        }
+
+        // ShowAt4K で置いた画面の中での部品の矩形
+        Rect PartRect(string path)
+        {
+            Assert.That(view, Is.Not.Null, "ShowAt4K を先に呼ぶ");
+            var part = view.transform.Find(path);
+            Assert.That(part, Is.Not.Null, path);
+            return InView(view.transform, part);
+        }
+
+        [UnityTest, Description("W75-01"), Category("W75")]
+        public IEnumerator TopAndBottomBandsAreCheckeredWithInkLines()
+        {
+            yield return ShowAt4K();
             // 高さ 64 の市松（1マス 76.8）と、その下の線 6.4。下の帯は y982.8 の線から
             Assert.That(PartRect("Awning").height, Is.EqualTo(128f).Within(0.01f));
             Assert.That(PartRect("Awning Line").height, Is.EqualTo(12.8f).Within(0.01f));
             Assert.That(PartRect("Checker").height, Is.EqualTo(184f).Within(0.01f));
             Assert.That(PartRect("Checker Line").height, Is.EqualTo(10.8f).Within(0.01f));
             foreach (var line in new[] { "Awning Line", "Checker Line" })
-                Assert.That(Part(line).GetComponent<Image>().color, Is.EqualTo(Ink), line);
+                AssertColor(Part(line).GetComponent<Image>().color, Ink, line);
 
             var awning = ResultArt.AwningPixels();
             var checker = ResultArt.CheckerPixels();
@@ -857,9 +901,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(checker[0], Is.EqualTo(new Color32(0xFF, 0xDE, 0xD6, 255)));
         }
 
-        [Test, Description("W75-02"), Category("W75")]
-        public void PaperHasAShadowPlateAndAnInnerBorder()
+        [UnityTest, Description("W75-02"), Category("W75")]
+        public IEnumerator PaperHasAShadowPlateAndAnInnerBorder()
         {
+            yield return ShowAt4K();
             var prefab = Resources.Load<ResultView>("ResultView");
             // 用紙の外形は 960×948（枠は外形を変えずに内側へ 6.2）、影の板は同じ大きさを右下へ 10.5
             AssertRect(PartRect("Receipt"), Figma(480f, 78f, 1440f, 1026f), "用紙");
@@ -868,18 +913,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             var shadow = Part("Shadow").GetComponent<Image>();
             var receipt = Part("Receipt").GetComponent<Image>();
             var face = Part("Receipt/Face").GetComponent<Image>();
-            Assert.That(shadow.color, Is.EqualTo(Ink));
-            Assert.That(receipt.color, Is.EqualTo(Ink), "枠は #39239E");
-            Assert.That(face.color, Is.EqualTo((Color)new Color32(0xFF, 0xFD, 0xFA, 255)), "紙は #FFFDFA");
+            AssertColor(shadow.color, Ink, "影の板");
+            AssertColor(receipt.color, Ink, "枠は #39239E");
+            AssertColor(face.color, new Color32(0xFF, 0xFD, 0xFA, 255), "紙は #FFFDFA");
             Assert.That(prefab.RadiusOf(shadow), Is.EqualTo(54));
             Assert.That(prefab.RadiusOf(receipt), Is.EqualTo(54), "外形の角丸は 27");
             Assert.That(prefab.RadiusOf(face), Is.EqualTo(42), "枠の内側の角丸は 27 - 6.2 = 20.8");
             Assert.That(Part("Receipt/Stripe") == null, Is.True, "札の上端の縞はやめた");
         }
 
-        [Test, Description("W75-03"), Category("W75")]
-        public void ClipSitsOnTheTopEdgeOfThePaper()
+        [UnityTest, Description("W75-03"), Category("W75")]
+        public IEnumerator ClipSitsOnTheTopEdgeOfThePaper()
         {
+            yield return ShowAt4K();
             var prefab = Resources.Load<ResultView>("ResultView");
             var root = prefab.transform;
             var clip = root.Find("Clip");
@@ -892,41 +938,44 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(prefab.RadiusOf(Part("Clip/BoardBorder").GetComponent<Image>()), Is.EqualTo(32));
             Assert.That(prefab.RadiusOf(Part("Clip/BoardFace").GetComponent<Image>()), Is.EqualTo(21));
             var tint = Part("Clip/BoardFace").GetComponent<GradientTint>();
-            Assert.That(tint.StartColor, Is.EqualTo((Color)new Color32(0xFF, 0xEC, 0xAF, 255)));
-            Assert.That(tint.EndColor, Is.EqualTo((Color)new Color32(0xFF, 0xD0, 0x56, 255)));
-            Assert.That(Part("Clip/RingFill").GetComponent<Image>().color, Is.EqualTo((Color)new Color32(0xFF, 0xD0, 0x56, 255)));
-            foreach (var rivet in new[] { "Clip/RivetLeft", "Clip/RivetRight" })
-                Assert.That(PartRect(rivet).size, Is.EqualTo(new Vector2(12f, 12f)), rivet);
+            AssertColor(tint.StartColor, new Color32(0xFF, 0xEC, 0xAF, 255), "金具の面（上）");
+            AssertColor(tint.EndColor, new Color32(0xFF, 0xD0, 0x56, 255), "金具の面（下）");
+            AssertColor(Part("Clip/RingFill").GetComponent<Image>().color, new Color32(0xFF, 0xD0, 0x56, 255), "輪の色");
+            // 留め具は dump の半径 6 の円（中心 (880,92) と (1040,92)）。Canvas では 2 倍の 24×24
+            AssertRect(PartRect("Clip/RivetLeft"), Figma(874f, 86f, 886f, 98f), "左の留め具");
+            AssertRect(PartRect("Clip/RivetRight"), Figma(1034f, 86f, 1046f, 98f), "右の留め具");
         }
 
-        [Test, Description("W75-04"), Category("W75")]
-        public void HeadingIsPopFontWithTwoPinkDottedLines()
+        [UnityTest, Description("W75-04"), Category("W75")]
+        public IEnumerator HeadingIsPopFontWithTwoPinkDottedLines()
         {
+            yield return ShowAt4K();
             var title = Part("Receipt/Title").GetComponent<TMP_Text>();
             Assert.That(title.font.name, Is.EqualTo("Pop SDF"));
-            Assert.That(title.color, Is.EqualTo(Ink));
-            var lines = Resources.Load<ResultView>("ResultView").transform.Find("Receipt").Cast<Transform>().Where(t => t.name == "HeadingRule").ToArray();
+            AssertColor(title.color, Ink, "見出しの色");
+            var lines = view.transform.Find("Receipt").Cast<Transform>().Where(t => t.name == "HeadingRule").ToArray();
             Assert.That(lines, Has.Length.EqualTo(2));
             // 太さ 3、線 10・間 8、色 #F27D9A（y222.5 と 232.5 の中心）
-            AssertRect(InView(Part("Receipt").parent, lines[0]), Figma(553.3f, 221f, 1366.7f, 224f), "1本目の点線");
-            AssertRect(InView(Part("Receipt").parent, lines[1]), Figma(553.3f, 231f, 1366.7f, 234f), "2本目の点線");
+            AssertRect(InView(view.transform, lines[0]), Figma(553.3f, 221f, 1366.7f, 224f), "1本目の点線");
+            AssertRect(InView(view.transform, lines[1]), Figma(553.3f, 231f, 1366.7f, 234f), "2本目の点線");
             foreach (var line in lines)
-                Assert.That(line.GetComponent<RawImage>().color, Is.EqualTo((Color)new Color32(0xF2, 0x7D, 0x9A, 255)));
+                AssertColor(line.GetComponent<RawImage>().color, new Color32(0xF2, 0x7D, 0x9A, 255), "点線の色");
         }
 
-        [Test, Description("W75-05"), Category("W75")]
-        public void ScoreBoxIsADiagonalGoldRoundedRectangle()
+        [UnityTest, Description("W75-05"), Category("W75")]
+        public IEnumerator ScoreBoxIsADiagonalGoldRoundedRectangle()
         {
+            yield return ShowAt4K();
             var prefab = Resources.Load<ResultView>("ResultView");
             // 角丸四角（押せないもの）。外形 813.4×168、枠は外形を変えずに内側へ 4.8
             AssertRect(PartRect("Receipt/Total"), Figma(553.3f, 254f, 1366.7f, 422f), "得点の枠");
             AssertRect(PartRect("Receipt/Total/Face"), Figma(558.1f, 258.8f, 1361.9f, 417.2f), "得点の枠の面");
-            Assert.That(Part("Receipt/Total").GetComponent<Image>().color, Is.EqualTo(Ink));
+            AssertColor(Part("Receipt/Total").GetComponent<Image>().color, Ink, "得点の枠の色");
             Assert.That(prefab.RadiusOf(Part("Receipt/Total").GetComponent<Image>()), Is.EqualTo(50));
             Assert.That(prefab.RadiusOf(Part("Receipt/Total/Face").GetComponent<Image>()), Is.EqualTo(40));
             var tint = Part("Receipt/Total/Face").GetComponent<GradientTint>();
-            Assert.That(tint.StartColor, Is.EqualTo((Color)new Color32(0xFF, 0xEC, 0xAF, 255)));
-            Assert.That(tint.EndColor, Is.EqualTo((Color)new Color32(0xFF, 0xD0, 0x56, 255)));
+            AssertColor(tint.StartColor, new Color32(0xFF, 0xEC, 0xAF, 255), "得点の枠の面（上）");
+            AssertColor(tint.EndColor, new Color32(0xFF, 0xD0, 0x56, 255), "得点の枠の面（下）");
             var label = Part("Receipt/Total/ScoreLabel").GetComponent<TMP_Text>();
             var score = Part("Receipt/Total/Score").GetComponent<TMP_Text>();
             Assert.That(label.font.name, Is.EqualTo("Pop SDF"));
@@ -936,9 +985,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(PartRect("Receipt/Total/ScoreLabel").xMin, Is.LessThan(PartRect("Receipt/Total/Score").xMin));
         }
 
-        [Test, Description("W75-06"), Category("W75")]
-        public void FourRowsRunDownInOrderWithPopLabelsAndRightAlignedNumbers()
+        [UnityTest, Description("W75-06"), Category("W75")]
+        public IEnumerator FourRowsRunDownInOrderWithPopLabelsAndRightAlignedNumbers()
         {
+            yield return ShowAt4K();
             var order = new[] { ("HighScoreLabel", "HighScore"), ("SuccessLabel", "Success"), ("FailureLabel", "Failure"), ("AverageQualityLabel", "AverageQuality") };
             float previous = float.MaxValue;
             foreach (var (labelName, valueName) in order)
@@ -956,20 +1006,23 @@ namespace Hackathon26Win07.Tests.PlayMode
                 previous = row.yMin;
             }
             // 行の間は 98 おき（y530・628・726・824）の薄紫の点線（太さ 4、線 8・間 8）
-            var rules = Resources.Load<ResultView>("ResultView").transform.Find("Receipt").Cast<Transform>().Where(t => t.name == "Rule").ToArray();
+            var rules = view.transform.Find("Receipt").Cast<Transform>().Where(t => t.name == "Rule").ToArray();
             Assert.That(rules, Has.Length.EqualTo(4));
             for (int i = 0; i < rules.Length; i++)
             {
-                AssertRect(InView(Part("Receipt").parent, rules[i]), Figma(553.3f, 528f + 98f * i, 1366.7f, 532f + 98f * i), "行の点線 " + i);
-                Assert.That(rules[i].GetComponent<RawImage>().color, Is.EqualTo((Color)new Color32(0xE6, 0xDA, 0xF0, 255)));
+                AssertRect(InView(view.transform, rules[i]), Figma(553.3f, 528f + 98f * i, 1366.7f, 532f + 98f * i), "行の点線 " + i);
+                AssertColor(rules[i].GetComponent<RawImage>().color, new Color32(0xE6, 0xDA, 0xF0, 255), "行の点線の色 " + i);
             }
         }
 
-        [Test, Description("W75-07"), Category("W75")]
-        public void ReturnButtonIsANormalCapsule()
+        [UnityTest, Description("W75-07"), Category("W75")]
+        public IEnumerator ReturnButtonIsANormalCapsule()
         {
+            yield return ShowAt4K();
             AssertRect(PartRect("Receipt/ReturnToTitle"), Figma(661.5f, 860f, 1258.5f, 966f), "タイトルへ戻る");
-            Assert.That(PartRect("Receipt/ReturnToTitle").size, Is.EqualTo(new Vector2(CapsuleArt.Width, CapsuleArt.Height)), "絵の大きさと同じ");
+            var buttonSize = PartRect("Receipt/ReturnToTitle").size;
+            Assert.That(buttonSize.x, Is.EqualTo(CapsuleArt.Width).Within(0.01f), "絵の大きさと同じ（幅）");
+            Assert.That(buttonSize.y, Is.EqualTo(CapsuleArt.Height).Within(0.01f), "絵の大きさと同じ（高さ）");
             Assert.That(CapsuleArt.Radius * 2, Is.EqualTo(CapsuleArt.Height), "角の半径は高さの半分");
             var label = Part("Receipt/ReturnToTitle/BackLabel").GetComponent<TMP_Text>();
             Assert.That(label.font.name, Is.EqualTo("Pop SDF"));
@@ -978,25 +1031,25 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             // 状態ごとの値（components）：通常・選択中・押下・無効
             var normal = CapsuleArt.StyleOf(CapsuleState.Normal);
-            Assert.That(normal.FaceStart, Is.EqualTo((Color)new Color32(0xFF, 0xCA, 0x96, 255)));
-            Assert.That(normal.FaceEnd, Is.EqualTo((Color)new Color32(0xF9, 0x9B, 0xB3, 255)));
-            Assert.That((normal.Border, normal.BorderWidth, normal.ShadowOffset, normal.StripeAlpha),
-                Is.EqualTo(((Color)new Color32(0x3A, 0x22, 0xA6, 255), 12, 16, 0.22f)));
+            AssertColor(normal.FaceStart, new Color32(0xFF, 0xCA, 0x96, 255), "通常の面（左）");
+            AssertColor(normal.FaceEnd, new Color32(0xF9, 0x9B, 0xB3, 255), "通常の面（右）");
+            AssertColor(normal.Border, new Color32(0x3A, 0x22, 0xA6, 255), "通常の枠");
+            Assert.That((normal.BorderWidth, normal.ShadowOffset, normal.StripeAlpha), Is.EqualTo((12, 16, 0.22f)));
             var focus = CapsuleArt.StyleOf(CapsuleState.Focus);
-            Assert.That(focus.FaceStart, Is.EqualTo((Color)new Color32(0xFF, 0xD8, 0xAA, 255)));
-            Assert.That(focus.FaceEnd, Is.EqualTo((Color)new Color32(0xFF, 0xA8, 0xBF, 255)));
-            Assert.That((focus.Border, focus.BorderWidth, focus.ShadowOffset, focus.StripeAlpha),
-                Is.EqualTo(((Color)new Color32(0x00, 0x9D, 0xAB, 255), 14, 20, 0.28f)));
+            AssertColor(focus.FaceStart, new Color32(0xFF, 0xD8, 0xAA, 255), "選択中の面（左）");
+            AssertColor(focus.FaceEnd, new Color32(0xFF, 0xA8, 0xBF, 255), "選択中の面（右）");
+            AssertColor(focus.Border, new Color32(0x00, 0x9D, 0xAB, 255), "選択中の枠");
+            Assert.That((focus.BorderWidth, focus.ShadowOffset, focus.StripeAlpha), Is.EqualTo((14, 20, 0.28f)));
             var pressed = CapsuleArt.StyleOf(CapsuleState.Pressed);
-            Assert.That(pressed.FaceStart, Is.EqualTo((Color)new Color32(0xF0, 0xB5, 0x7D, 255)));
-            Assert.That(pressed.FaceEnd, Is.EqualTo((Color)new Color32(0xE8, 0x82, 0x9C, 255)));
-            Assert.That((pressed.Border, pressed.BorderWidth, pressed.ShadowOffset, pressed.StripeAlpha),
-                Is.EqualTo(((Color)new Color32(0x3A, 0x22, 0xA6, 255), 12, 4, 0.14f)));
+            AssertColor(pressed.FaceStart, new Color32(0xF0, 0xB5, 0x7D, 255), "押下の面（左）");
+            AssertColor(pressed.FaceEnd, new Color32(0xE8, 0x82, 0x9C, 255), "押下の面（右）");
+            AssertColor(pressed.Border, new Color32(0x3A, 0x22, 0xA6, 255), "押下の枠");
+            Assert.That((pressed.BorderWidth, pressed.ShadowOffset, pressed.StripeAlpha), Is.EqualTo((12, 4, 0.14f)));
             var disabled = CapsuleArt.StyleOf(CapsuleState.Disabled);
-            Assert.That(disabled.FaceStart, Is.EqualTo((Color)new Color32(0xEA, 0xE7, 0xF4, 255)));
-            Assert.That(disabled.FaceEnd, Is.EqualTo(disabled.FaceStart), "無効は単色");
-            Assert.That((disabled.Border, disabled.BorderWidth, disabled.ShadowOffset, disabled.StripeAlpha),
-                Is.EqualTo(((Color)new Color32(0xA1, 0x9B, 0xC4, 255), 10, 0, 0f)), "無効は影も縞もない");
+            AssertColor(disabled.FaceStart, new Color32(0xEA, 0xE7, 0xF4, 255), "無効の面（左）");
+            AssertColor(disabled.FaceEnd, disabled.FaceStart, "無効は単色");
+            AssertColor(disabled.Border, new Color32(0xA1, 0x9B, 0xC4, 255), "無効の枠");
+            Assert.That((disabled.BorderWidth, disabled.ShadowOffset, disabled.StripeAlpha), Is.EqualTo((10, 0, 0f)), "無効は影も縞もない");
         }
 
         [Test, Description("W75-08"), Category("W75")]
@@ -1024,11 +1077,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(AlphaAt(upper, row + 40), Is.EqualTo(1f).Within(0.02f), "上へ 40 進むと縞は右へずれる");
         }
 
-        [Test, Description("W75-09"), Category("W75")]
-        public void NewRecordGlowsFollowTheScoreBoxAndTheHighScoreRow()
+        [UnityTest, Description("W75-09"), Category("W75")]
+        public IEnumerator NewRecordGlowsFollowTheScoreBoxAndTheHighScoreRow()
         {
             using var scope = Mount(new Handler { Latest = Second() });
             ((ResultPresenter)scope.Resolve<IInitializable>()).Initialize();
+            yield return ShowAt4K();
             view.ApplyMotion(ResultMotion.End(5) + ResultRecordMotion.PayoffAt + 0.1f);
             Canvas.ForceUpdateCanvases();
             var root = view.transform;

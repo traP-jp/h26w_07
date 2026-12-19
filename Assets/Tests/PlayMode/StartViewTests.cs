@@ -250,7 +250,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(label.font.name, Is.EqualTo("Pop SDF"), label.name);
                 // 文字にふち・影は付けない（Font Asset の既定のマテリアルのまま）。
                 Assert.That(label.fontSharedMaterial, Is.SameAs(label.font.material), label.name);
-                Assert.That(label.color, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), label.name);
+                Assert.That((Color32)label.color, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), label.name);
             }
             // 数字は字間を広めに取る。
             Assert.That(labels.Single(label => label.name == "Score").characterSpacing, Is.Positive);
