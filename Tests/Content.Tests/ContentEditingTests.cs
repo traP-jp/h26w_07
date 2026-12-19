@@ -135,7 +135,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             edit.Save();
             var ids = data.Balance.Core.Dishes.Select(d => d.Id).ToArray();
             var slots = SlotCatalog.GetSlots(ids, ReadValid().Visuals);
-            Assert.That(slots.Keys, Is.EquivalentTo(SlotCatalog.GetDummySizes(ids).Keys));
+            Assert.That(slots.Keys, Is.EquivalentTo(SlotCatalog.GetDummySizes(ids, data.Visuals.Customers).Keys));
             foreach (var (id, entry) in slots)
             {
                 var slot = entry.Data;

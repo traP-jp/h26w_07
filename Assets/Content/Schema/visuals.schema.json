@@ -54,6 +54,13 @@
         "$ref": "#/definitions/SlotData"
       }
     },
+    "customers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "客の見た目の一覧（客 ID）。並べた客は customer に calm・happy・meh・angry の4枚が要る"
+    },
     "customer": {
       "type": "object",
       "additionalProperties": {

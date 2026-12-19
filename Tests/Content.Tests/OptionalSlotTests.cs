@@ -133,7 +133,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(read);
             var catalog = new GameContent(data, "normal").Catalog;
             var sizes = SlotCatalog.GetDummySizes(DishIds);
-            Assert.That(catalog.Slots.Count, Is.EqualTo(75));
+            Assert.That(catalog.Slots.Count, Is.EqualTo(79));
             foreach (var id in removed)
             {
                 var slot = catalog.Slots[id];
