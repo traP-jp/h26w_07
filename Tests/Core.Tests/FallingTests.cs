@@ -47,25 +47,35 @@ namespace Hackathon26Win07.Game.Core.Tests
             HitShape.Box(new Vec2(1f, 1.5f), new Vec2(0.25f, -0.5f)), HitShape.Circle(0.5f, new Vec2(-0.5f, 0.25f))
         };
 
-        // 点が反時計回りの凸多角形の外へ出た距離。中なら 0 以下
-        private static double Outside(System.Collections.Generic.IReadOnlyList<Vec2> area, double x, double z)
+        // Areas（行）と FallShapes（列）の組で、落ちる地点の Z の手前の端と奥の端。手で計算した値。
+        // 三角形の手前の端は、45度の2辺にはさまれた角に形が収まる所（例: 半径 0.75 の円なら 0.75×√2）。
+        private static readonly (double Front, double Back)[][] DepthRanges =
         {
+            new[] { (1.655, 4.345), (1.25, 4.75), (1.0, 5.0), (1.75, 5.25), (0.75, 4.75) },
+            new[] { (1.655, 4.345), (1.25, 4.75), (1.0, 5.0), (1.75, 5.25), (0.75, 4.75) },
+            new[] { (2.273, 4.845), (1.061, 5.25), (1.5, 5.5), (1.75, 5.75), (0.457, 5.25) },
+            new[] { (1.155, 4.845), (0.75, 5.25), (0.5, 5.5), (1.25, 5.75), (0.25, 5.25) }
+        };
+
+        // 反時計回りの凸多角形の辺 i の外へ、at に置いた形の輪郭が出た距離。内側なら負で、辺に接すれば 0
+        private static double OutsideEdge(LayoutRule layout, int i, HitShape shape, Vec2 at)
+        {
+            var area = layout.MovableArea;
+            var a = area[i];
+            var b = area[(i + 1) % area.Count];
+            double dx = (double)b.X - a.X, dz = (double)b.Z - a.Z, length = System.Math.Sqrt(dx * dx + dz * dz);
             double worst = double.NegativeInfinity;
-            for (int i = 0; i < area.Count; ++i)
-            {
-                var a = area[i];
-                var b = area[(i + 1) % area.Count];
-                double dx = (double)b.X - a.X, dz = (double)b.Z - a.Z;
-                worst = System.Math.Max(worst, (dz * (x - a.X) - dx * (z - a.Z)) / System.Math.Sqrt(dx * dx + dz * dz));
-            }
+            foreach (var point in shape.Outline())
+                worst = System.Math.Max(worst,
+                    (dz * ((double)at.X + point.X - a.X) - dx * ((double)at.Z + point.Z - a.Z)) / length);
             return worst;
         }
 
         private static double Outside(LayoutRule layout, HitShape shape, Vec2 at)
         {
             double worst = double.NegativeInfinity;
-            foreach (var point in shape.Outline())
-                worst = System.Math.Max(worst, Outside(layout.MovableArea, (double)at.X + point.X, (double)at.Z + point.Z));
+            for (int i = 0; i < layout.MovableArea.Count; ++i)
+                worst = System.Math.Max(worst, OutsideEdge(layout, i, shape, at));
             return worst;
         }
 
@@ -79,18 +89,34 @@ namespace Hackathon26Win07.Game.Core.Tests
             var falling = FallShapes[shape];
             var shapes = oil ? Falls(Circle, falling) : Falls(falling, Circle);
             var kind = oil ? FallingKind.Oil : FallingKind.Ice;
-            double nearest = double.NegativeInfinity;
+            // どれか1辺に届くだけでは足りないので、辺ごとに一番近づいた値を残す
+            var nearest = new double[Areas[area].Length];
+            System.Array.Fill(nearest, double.NegativeInfinity);
+            double front = double.MaxValue, back = double.MinValue;
             for (ulong seed = 0; seed < 3000; ++seed)
             {
                 var random = new RandomState(seed);
                 var fall = BoardDispatcher.ChooseFallPosition(rules, kind, layout, shapes, random);
                 Assert.That(fall.Position.HasValue, Is.True, $"Seed {seed}");
-                double outside = Outside(layout, falling, fall.Position.Value);
-                Assert.That(outside, Is.LessThan(0.00001), $"Seed {seed}");
-                nearest = System.Math.Max(nearest, outside);
+                var at = fall.Position.Value;
+                for (int i = 0; i < nearest.Length; ++i)
+                {
+                    double outside = OutsideEdge(layout, i, falling, at);
+                    Assert.That(outside, Is.LessThan(0.00001), $"Seed {seed}、辺 {i}");
+                    nearest[i] = System.Math.Max(nearest[i], outside);
+                }
+                front = System.Math.Min(front, at.Z);
+                back = System.Math.Max(back, at.Z);
                 Assert.That(fall.Next.State, Is.EqualTo(BoardDispatcher.ChoosePosition(rules, random).Next.State));
             }
-            Assert.That(nearest, Is.GreaterThan(-0.02), "範囲の端まで落ちる（必要以上に狭めない）");
+            Assert.Multiple(() =>
+            {
+                for (int i = 0; i < nearest.Length; ++i)
+                    Assert.That(nearest[i], Is.GreaterThan(-0.02), $"辺 {i} の際まで落ちる（必要以上に狭めない）");
+                // いつも同じ奥行きに落ちても、三角形ではすべての辺に届いてしまう。奥行きの両端も確かめる
+                Assert.That(front, Is.EqualTo(DepthRanges[area][shape].Front).Within(0.02), "手前の端まで落ちる");
+                Assert.That(back, Is.EqualTo(DepthRanges[area][shape].Back).Within(0.02), "奥の端まで落ちる");
+            });
         }
 
         [Test, Category("C07-08")]
