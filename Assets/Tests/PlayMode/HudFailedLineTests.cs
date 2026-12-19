@@ -22,6 +22,7 @@ namespace Hackathon26Win07.Tests.PlayMode
     {
         const string FailedLine = "ああ〜っ！";
         const string WarningLine = "焦げそう！";
+        const string DoneLine = "できた！";
 
         FakeGameOutput _output;
         HudHandler _handler;
@@ -177,6 +178,54 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W16_04_反応0Tickで完成と同じTickに0点の納品か時間切れで失敗すると_完成の台詞も失敗の台詞も残さない(
+            [Values(DishFailureReason.ZeroScore, DishFailureReason.TimeUp)] DishFailureReason reason)
+        {
+            _output.SetWorld(NextOrderWorld());
+            _output.Publish(new DishCompleted(8, "rice", default));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True, "失敗が届くまでは出ている");
+            Assert.That(SpeechText(), Is.EqualTo(DoneLine));
+
+            _output.Publish(new DishFailed(8, "rice", default, reason));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "失敗の事象の直後");
+            _output.SetWorld(NextOrderWorld());
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "同じ描画フレームの次の注文の通知の後");
+            yield return null;
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "描画した後");
+        }
+
+        [UnityTest]
+        public IEnumerator W16_04_焦げ警告の台詞が出ている間に焦げ_加熱しすぎ_油の失敗の事象が届くと_失敗の台詞に替えて描画まで残す(
+            [Values(DishFailureReason.Burn, DishFailureReason.Overcook, DishFailureReason.Oil)] DishFailureReason reason)
+        {
+            ShowWarningLine();
+            _output.Publish(new DishFailed(8, "rice", default, reason));
+            AssertFailedLine("失敗の事象の直後");
+
+            _output.SetWorld(NextOrderWorld());
+            AssertFailedLine("同じ描画フレームの次の注文の通知の後");
+            yield return null;
+            AssertFailedLine("描画した後");
+
+            _output.SetWorld(NextOrderWorld());
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "次の描画フレームの通知で消す");
+        }
+
+        [TestCase(DishFailureReason.ZeroScore)]
+        [TestCase(DishFailureReason.TimeUp)]
+        public void W16_04_焦げ警告の台詞が出ている間に0点の納品と時間切れの事象が届いても_警告の台詞に触らない(
+            DishFailureReason reason)
+        {
+            ShowWarningLine();
+            _output.Publish(new DishFailed(8, "rice", default, reason));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(SpeechText(), Is.EqualTo(WarningLine));
+
+            _output.SetWorld(FailedWorld(60));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "次の公開状態で、今までどおり消える");
+        }
+
+        [UnityTest]
         public IEnumerator 反応1Tickで1描画フレームに複数Tick進んでも_失敗の台詞を描画まで残す()
         {
             _output.SetWorld(FailedWorld(1));
@@ -243,6 +292,15 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         HudPresenter CreatePresenter() => new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_output.Events),
             _images, new PauseMenuTexts(), new ReactionSlots(HudPresenterTests.Rules()), HudPresenterTests.Catalog());
+
+        // 焦げ警告の境目（Rules() の 0.8）をまたいで、警告の台詞を出す
+        void ShowWarningLine()
+        {
+            _output.SetWorld(World(Pot(true), Order(0.5f)));
+            _output.SetWorld(World(Pot(true), Order(0.9f)));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(SpeechText(), Is.EqualTo(WarningLine));
+        }
 
         string SpeechText() => _hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text;
 
