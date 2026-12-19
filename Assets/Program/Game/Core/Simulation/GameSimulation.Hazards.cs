@@ -39,7 +39,7 @@ namespace Hackathon26Win07.Game.Core
             }
             if (choice.Fall is FallingKind kind)
             {
-                var point = BoardDispatcher.ChoosePosition(rules, random);
+                var point = BoardDispatcher.ChooseFallPosition(rules, random);
                 random = point.Next;
                 var warning = BoardDispatcher.Warn(++hazardId, kind, point.Position, tick, rule.WarningTicks);
                 warnings.Add(warning);

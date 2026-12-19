@@ -145,10 +145,13 @@
     "customer": {
       "reactionSec": 1
     },
+    "falling": {
+      "fullDepth": true
+    },
     "bug": {
       "spawnIntervalSec": 2,
       "lifetimeSec": 6,
-      "speed": 2.25
+      "speed": 3
     },
     "difficulty": {
       "dishes": {
@@ -177,13 +180,13 @@
       "qualityWeightPct": 25,
       "failureThreshold": 2,
       "failurePenaltyPct": 30,
-      "earlyBugChancePct": 10,
-      "lateBugChancePct": 35,
-      "earlyFallChancePct": 5,
-      "lateFallChancePct": 25,
+      "earlyBugChancePct": 15,
+      "lateBugChancePct": 60,
+      "earlyFallChancePct": 7.5,
+      "lateFallChancePct": 50,
       "oilChancePct": 25,
       "bugTrackingPct": 25,
-      "fallIntervalSec": 3,
+      "fallIntervalSec": 2.5,
       "warningSec": 2,
       "arrivalSec": 0.5,
       "ice": {

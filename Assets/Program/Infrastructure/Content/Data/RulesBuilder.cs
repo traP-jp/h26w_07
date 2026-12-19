@@ -121,7 +121,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                     Ticks(core.Bug.LifetimeSec, 600, "bug.lifetimeSec"),
                     InRange(core.Bug.Speed, 0, 100, "bug.speed") / GameRules.TicksPerSecond),
                 core.Difficulty == null ? null : BuildDifficulty(core.Difficulty),
-                grace);
+                grace,
+                fallingFullDepth: core.Falling.FullDepth);
 
             DifficultyRule BuildDifficulty(DifficultyData data)
             {

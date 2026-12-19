@@ -14,7 +14,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             float potRadius = 0.25f, float fireRadius = 0.25f, float bugRadius = 0.25f,
             float fireX = 5, int seed = 0, bool twoSteps = false, int baseScore = 100,
             bool separatePorts = false, bool twoDishes = false, StepRule[] recipe = null,
-            float overcookGrace = 1f)
+            float overcookGrace = 1f, bool fallingFullDepth = false)
         {
             var weights = new List<DishWeight> { new DishWeight("rice", 1, 1) };
             if (twoDishes) weights.Add(new DishWeight("curry", 1, 1));
@@ -28,7 +28,8 @@ namespace Hackathon26Win07.Game.Core.Tests
             var stages = new[] { new FlameStageRule(0, false), new FlameStageRule(0.25f, false),
                 new FlameStageRule(0.5f, false), new FlameStageRule(0.75f, true) };
             var rules = new GameRules(duration, "normal", 10, 10, 1, 1, 20, 220, 5, dishes,
-                stages, burnLimit, 1, overcook, 0.25m, reaction, new BugRule(bugInterval, 25, 1), difficulty, overcookGrace);
+                stages, burnLimit, 1, overcook, 0.25m, reaction, new BugRule(bugInterval, 25, 1), difficulty, overcookGrace,
+                fallingFullDepth);
             var shapes = new HitShapeSet(HitShape.Circle(potRadius), HitShape.Circle(fireRadius),
                 HitShape.Circle(bugRadius), HitShape.Circle(0.1f), HitShape.Circle(separatePorts ? 0.25f : 6));
             var layout = new LayoutRule(
@@ -671,6 +672,63 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(warning.Kind, Is.EqualTo("ice"));
             Assert.That(warning.Position.X, Is.EqualTo(1.738676f).Within(0.00001f));
             Assert.That(warning.Position.Z, Is.EqualTo(7.71547f).Within(0.00001f));
+        }
+
+        [Test, Category("C07-08")]
+        public void FullDepthKeepsTheHazardDrawSequenceAndCentersTheDepth()
+        {
+            // 抽選の列は上と同じ。奥行きいっぱいの帯では、引いた奥行き（7.71547）を捨てて中央の5にそろえる。
+            var game = Create(bug: 0.9f, fall: 0.15f, oil: 0.25f, warning: 4, fallingFullDepth: true);
+            Tick(game, true);
+            var warning = Tick(game).State.Hazards.Single();
+            Assert.That(warning.Kind, Is.EqualTo("ice"));
+            Assert.That(warning.Position.X, Is.EqualTo(1.738676f).Within(0.00001f));
+            Assert.That(warning.Position.Z, Is.EqualTo(5f));
+        }
+
+        [Test, Category("C07-08")]
+        public void FullDepthChangesOnlyTheDepthOfFallsOverManyTicks()
+        {
+            // 火力0なので虫は焼けず、氷の命中の差が虫の数に響かない。乱数の消費が同じなら、虫と落下の列は奥行きを除いて一致する。
+            var off = Create(duration: 40, required: 50, limit: 50, bug: 1, fall: 1, oil: 0, fallInterval: 1,
+                bugInterval: 3, warning: 4, potRadius: 0.01f, fireRadius: 0.01f, bugRadius: 0.01f);
+            var on = Create(duration: 40, required: 50, limit: 50, bug: 1, fall: 1, oil: 0, fallInterval: 1,
+                bugInterval: 3, warning: 4, potRadius: 0.01f, fireRadius: 0.01f, bugRadius: 0.01f,
+                fallingFullDepth: true);
+            Tick(off, true, 0f);
+            Tick(on, true, 0f);
+            int falls = 0, bugs = 0;
+            for (int i = 0; i < 30; ++i)
+            {
+                var offStep = Tick(off, power: 0f);
+                var onStep = Tick(on, power: 0f);
+                var offHazards = offStep.State.Hazards.OrderBy(h => h.Id).ToArray();
+                var onHazards = onStep.State.Hazards.OrderBy(h => h.Id).ToArray();
+                Assert.That(onHazards.Length, Is.EqualTo(offHazards.Length), $"{i}回目");
+                for (int j = 0; j < offHazards.Length; ++j)
+                {
+                    var expected = offHazards[j];
+                    var actual = onHazards[j];
+                    Assert.That(actual.Id, Is.EqualTo(expected.Id), $"{i}回目");
+                    Assert.That(actual.Kind, Is.EqualTo(expected.Kind), $"{i}回目");
+                    Assert.That(actual.Position.X, Is.EqualTo(expected.Position.X), $"{i}回目");
+                    if (expected.Kind == "bug")
+                    {
+                        Assert.That(actual.Position.Z, Is.EqualTo(expected.Position.Z), $"{i}回目");
+                        ++bugs;
+                    }
+                    else
+                    {
+                        Assert.That(actual.Kind, Is.EqualTo("ice"), $"{i}回目");
+                        Assert.That(actual.Position.Z, Is.EqualTo(5f), $"{i}回目");
+                        ++falls;
+                    }
+                }
+                Assert.That(onStep.Events.OfType<FallingWarned>().Count(),
+                    Is.EqualTo(offStep.Events.OfType<FallingWarned>().Count()), $"{i}回目");
+            }
+            Assert.That(falls, Is.GreaterThan(0));
+            Assert.That(bugs, Is.GreaterThan(0));
         }
 
         [Test, Category("C07-09")]

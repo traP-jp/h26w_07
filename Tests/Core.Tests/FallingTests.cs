@@ -1,6 +1,7 @@
 using Hackathon26Win07.Game.Core.Board;
 using Hackathon26Win07.Game.Core.Cooking;
 using Hackathon26Win07.Game.Core.Order;
+using Hackathon26Win07.Game.Core.Random;
 using NUnit.Framework;
 
 namespace Hackathon26Win07.Game.Core.Tests
@@ -12,6 +13,55 @@ namespace Hackathon26Win07.Game.Core.Tests
         private static readonly HitShape Circle = HitShape.Circle(0.5f);
         private static readonly HitShapeSet Shapes = new HitShapeSet(Circle, Circle, Circle, Circle, Circle);
         private static readonly IceRule Ice = new IceRule(0.5f, 2, 30, 3);
+
+        private static GameRules Board(float width, float depth, bool fullDepth = false) =>
+            new GameRules(120, "normal", width, depth, 0, 0, 0, 0, 0,
+                System.Array.Empty<DishRule>(), System.Array.Empty<FlameStageRule>(), 0, 0, 0, 0, 0, default,
+                fallingFullDepth: fullDepth);
+
+        [TestCase(0UL, 12f, 6f)]
+        [TestCase(1UL, 10f, 7f)]
+        [TestCase(12345UL, 1f, 1f)]
+        [Category("W35")]
+        public void FullDepthKeepsTheSameDrawsAndOnlyCentersTheDepth(ulong seed, float width, float depth)
+        {
+            // 奥行きいっぱいの帯でも左右・奥行きの2回を引き、奥行きの値だけを捨てる。
+            var off = Board(width, depth);
+            var on = Board(width, depth, true);
+            Assert.That(on.FallingFullDepth, Is.True);
+            float center = depth == 7f ? 3.5f : depth == 6f ? 3f : 0.5f;
+            var offRandom = new RandomState(seed);
+            var onRandom = new RandomState(seed);
+            for (int i = 0; i < 200; ++i)
+            {
+                var expected = BoardDispatcher.ChoosePosition(off, offRandom);
+                var actual = BoardDispatcher.ChooseFallPosition(on, onRandom);
+                Assert.That(actual.Position.X, Is.EqualTo(expected.Position.X), $"{i}回目");
+                Assert.That(actual.Position.X, Is.GreaterThanOrEqualTo(0f).And.LessThan(width), $"{i}回目");
+                Assert.That(actual.Position.Z, Is.EqualTo(center), $"{i}回目");
+                Assert.That(actual.Next.State, Is.EqualTo(expected.Next.State), $"{i}回目");
+                offRandom = expected.Next;
+                onRandom = actual.Next;
+            }
+        }
+
+        [Test, Category("W35")]
+        public void FullDepthOffReturnsExactlyTheChosenPosition()
+        {
+            var rules = Board(12f, 6f);
+            Assert.That(rules.FallingFullDepth, Is.False);
+            var fallRandom = new RandomState(42);
+            var chosenRandom = new RandomState(42);
+            for (int i = 0; i < 200; ++i)
+            {
+                var fall = BoardDispatcher.ChooseFallPosition(rules, fallRandom);
+                var chosen = BoardDispatcher.ChoosePosition(rules, chosenRandom);
+                Assert.That(fall.Position, Is.EqualTo(chosen.Position), $"{i}回目");
+                Assert.That(fall.Next.State, Is.EqualTo(chosen.Next.State), $"{i}回目");
+                fallRandom = fall.Next;
+                chosenRandom = chosen.Next;
+            }
+        }
 
         [TestCase(0)]
         [TestCase(-1)]

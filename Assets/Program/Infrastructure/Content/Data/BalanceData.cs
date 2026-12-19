@@ -29,6 +29,9 @@ namespace Hackathon26Win07.Infrastructure.Content
         public OvercookData Overcook { get; set; }
         public QualityData Quality { get; set; }
         public CustomerData Customer { get; set; }
+        // 書かなければ false（今までどおり）。core.falling ごと省いてもよい。null はエラー。
+        [JsonProperty(Required = Required.DisallowNull)]
+        public CoreFallingData Falling { get; set; } = new CoreFallingData();
         public BugData Bug { get; set; }
 
         // W38 の単品見本では省略できる。指定時は抽選と妨害の調整値を一式で読む。
@@ -212,6 +215,16 @@ namespace Hackathon26Win07.Infrastructure.Content
     {
         [Description("客の反応時間（秒）")]
         public decimal ReactionSec { get; set; }
+    }
+
+    // 型名は CoreFallingData にする（presentation の FallingData と同じ名前にすると Schema の生成で重複になる）。
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class CoreFallingData
+    {
+        // 書かなければ false。製品データは ContentTool の format で書き出されるので明示する。
+        [Description("落ちる地点の奥行きを調理台の中央にそろえ、左右の位置だけを抽選するか。判定形状を奥行きいっぱいの帯にするときに true")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public bool FullDepth { get; set; }
     }
 
     [JsonObject(ItemRequired = Required.Always)]
