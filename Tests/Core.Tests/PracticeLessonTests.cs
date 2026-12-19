@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using NUnit.Framework;
+
+namespace Hackathon26Win07.Game.Core.Tests
+{
+    public sealed class PracticeLessonTests
+    {
+        GameSimulation game;
+        PracticeLesson Lesson => game.Lesson;
+
+        [SetUp]
+        public void Setup()
+        {
+            const string dish = "hamburg_steak";
+            var stages = new[] { new FlameStageRule(0,false), new FlameStageRule(.25f,false),
+                new FlameStageRule(.5f,false), new FlameStageRule(.75f,true) };
+            var difficulty = new DifficultyRule(new[]{ new DishWeight(dish,1,1) },
+                .75f,.25f,2,.3f,.6f,.9f,.5f,.9f,.25f,.25f,10,5,2,new IceRule(.5f,4,15,6));
+            var recipe = new DishRule(dish,100,70,new[] { new StepRule("sear",10,150,195),
+                new StepRule("steam",15,60,100) });
+            var rules = new GameRules(10800,"normal",12,6,.5f,.5f,25,225,4,new[]{recipe},stages,
+                10,.5f,1.8f,.1m,3,new BugRule(8,14,.2f,warningTicks:3),difficulty);
+            var c = HitShape.Circle(.5f);
+            var shapes = new HitShapeSet(c,c,HitShape.Circle(.2f),HitShape.Box(new Vec2(1,5)),c,HitShape.Circle(.25f));
+            var layout = new LayoutRule(new[]{new Vec2(.5f,.5f),new Vec2(11.5f,.5f),new Vec2(11.5f,5.5f),new Vec2(.5f,5.5f)},
+                new Dictionary<string, Vec2>{{SpawnIds.Pot,new Vec2(5,3)},{SpawnIds.Fire,new Vec2(7,3)}},
+                new[]{new Vec2(0,5),new Vec2(0,3),new Vec2(0,1),new Vec2(12,5),new Vec2(12,3),new Vec2(12,1)});
+            game = new GameSimulation(rules,shapes,layout,1);
+            string Read(string name) => File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, name+".json"));
+            using var json = JsonDocument.Parse(Read("scenario"));
+            var steps = JsonSerializer.Deserialize<PracticeStep[]>(json.RootElement.GetProperty("steps").GetRawText(),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            game.BeginPractice(new PracticeLesson(steps, JsonSerializer.Deserialize<Dictionary<string,string>>(Read("lines.ja"))));
+        }
+
+        void Tick(float pot=0, float fire=0, float? power=null, bool press=false)
+        {
+            var change = game.PracticeTick(new InputFrame(new PotInput(new Vector2F(pot,0),press),
+                new FireInput(new Vector2F(fire,0),power,0)),true);
+            if (change?.Result != null) Assert.Fail("Practice submitted a result");
+        }
+
+        void ToAction(int number)
+        {
+            for(int i=0;i<1200 && Lesson.Phase != PracticePhase.Action;i++) Tick();
+            Assert.That(Lesson.Number, Is.EqualTo(number));
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Action));
+        }
+
+        [Test]
+        public void DialogueAutoAdvancePauseAndNoInput()
+        {
+            int duration = Lesson.Line("intro").Length*3 + 90;
+            for (int i=1;i<duration;i++) game.PracticeTick(default,false);
+            Assert.That(Lesson.Number, Is.EqualTo(1));
+            game.Apply(ControlRequest.Pause);
+            for(int i=0;i<120;i++) Tick(1);
+            Assert.That(Lesson.Clock, Is.EqualTo(duration-1));
+            game.Apply(ControlRequest.Resume);
+            Tick();
+            Assert.That(Lesson.Number, Is.EqualTo(2));
+            Lesson.Next(); Lesson.Next(); Tick();
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Dialogue));
+            Lesson.Next(); Tick();
+            for(int i=1;i<=11000;i++)
+            {
+                Tick(fire:1,press:true);
+                if (i==599 || i==600 || i==1199 || i==1200 || i==1799 || i==1800)
+                    Assert.That(Lesson.Assistance, Is.EqualTo(i/600));
+            }
+            Assert.That(game.Current.Fire.Position.X,Is.EqualTo(7));
+            Assert.That(game.Current.Status,Is.EqualTo(GameStatus.Running));
+            Tick(1);
+            Assert.That(Lesson.TotalTicks,Is.Zero);
+            for(int i=0;i<53;i++) Tick(1,1);
+            Assert.That(Lesson.Phase,Is.EqualTo(PracticePhase.Praise));
+            Tick();
+            Assert.That(Lesson.Number,Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ReconnectBurnRecoveryOddHalfAndRetry()
+        {
+            ToAction(2); Tick(-1);
+            ToAction(3); Tick(fire:-1);
+            ToAction(4); Tick(power:1); Tick(power:1); Tick(); Tick(power:.5f);
+            Assert.That(Lesson.Phase,Is.EqualTo(PracticePhase.Action));
+            Tick(power:.4f);
+            ToAction(7); Tick(press:true);
+            Assert.That(game.Current.Pot.HasOrder,Is.False);
+            for(int i=0;i<8;i++) Tick(-1);
+            Tick(press:true);
+            ToAction(8);
+            for(int i=0;i<12;i++) Tick(fire:-1,power:0);
+            for(int i=0;i<100;i++) Tick(power:1,press:true);
+            Assert.That(game.Current.Order.BurnPoints, Is.EqualTo(10));
+            for(int i=0;i<10;i++) Tick(power:.7f);
+            Assert.That(game.Current.Order.BurnPoints, Is.EqualTo(5));
+            ToAction(9);
+            for(int i=0;i<7;i++) Tick(power:.3f);
+            Assert.That(Lesson.Phase,Is.EqualTo(PracticePhase.Action));
+            Tick(power:.3f);
+            Assert.That(Lesson.Phase,Is.EqualTo(PracticePhase.Praise));
+            ToAction(10);
+            for(int i=0;i<6000;i++) Tick(press:true);
+            Assert.That(Lesson.Number,Is.EqualTo(10));
+            Assert.That(Lesson.TotalTicks, Is.GreaterThan(600));
+            Assert.That(game.Current.Pot.HasOrder,Is.True);
+            Assert.That(game.Current.Order.BurnPoints, Is.EqualTo(1));
+            Assert.That(game.Current.Order.Progress,Is.EqualTo(.70f).Within(.0001));
+        }
+    }
+}

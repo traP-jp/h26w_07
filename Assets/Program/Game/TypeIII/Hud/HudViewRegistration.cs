@@ -21,6 +21,7 @@ namespace Hackathon26Win07.Game.TypeIII
             builder.Register(resolver => HeatingSource.FromWorld(resolver.Resolve<IGameOutput>().World), Lifetime.Scoped);
             RegisterViews(builder);
             // 開始の合図（W56）は営業の状態と事象（IGameOutput）で動く。代役で HUD だけを組む下の登録には入れない
+            builder.RegisterEntryPoint<PracticePresenter>();
             builder.RegisterComponentInHierarchy<StartSignalView>();
             builder.RegisterEntryPoint<StartSignalPresenter>().AsSelf();
         }

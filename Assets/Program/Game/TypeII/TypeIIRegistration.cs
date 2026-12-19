@@ -19,9 +19,18 @@ namespace Hackathon26Win07.Game.TypeII
                 builder.Register(resolver => resolver.Resolve<StageLayout>().ToShapeSet(), Lifetime.Scoped);
             }
 
-            builder.Register(resolver => new GameSimulation(
-                resolver.Resolve<IGameRulesProvider>().GetRules(),
-                resolver.Resolve<HitShapeSet>(), resolver.Resolve<LayoutRule>(), seed), Lifetime.Scoped);
+            builder.Register(resolver =>
+            {
+                var simulation = new GameSimulation(resolver.Resolve<IGameRulesProvider>().GetRules(),
+                    resolver.Resolve<HitShapeSet>(), resolver.Resolve<LayoutRule>(), seed);
+                if (resolver.TryResolve<Hackathon26Win07.Contracts.Common.PracticeRequest>(out var request)
+                    && request.Pending)
+                {
+                    request.Pending = false;
+                    simulation.BeginPractice(PracticeData.Load());
+                }
+                return simulation;
+            }, Lifetime.Scoped);
             builder.RegisterGameOutput(sessionId);
             builder.RegisterEntryPoint<FixedTickDriver>(Lifetime.Scoped).AsSelf();
         }

@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "dish": "hamburg_steak",
+  "pickupRow": "middle",
+  "deliveryRow": "front",
+  "timing": {
+    "ticksPerCharacter": 3,
+    "holdTicks": 90,
+    "goodTicks": 54,
+    "retryTicks": 60
+  },
+  "thresholds": {
+    "distance": 0.5,
+    "power": 0.1
+  },
+  "dialOverride": {
+    "power_wheel": "power_dial",
+    "wheel_hint": "dial_hint",
+    "help_wheel": "help_dial"
+  },
+  "buttons": {
+    "play": "play",
+    "back": "back",
+    "next": "next",
+    "practice": "practice",
+    "error": "error"
+  },
+  "steps": [
+    {
+      "id": "S01",
+      "pages": [
+        "intro"
+      ],
+      "focus": [
+        "pot",
+        "fire"
+      ]
+    },
+    {
+      "id": "S02",
+      "pages": [
+        "pot"
+      ],
+      "focus": [
+        "pot"
+      ],
+      "action": {
+        "condition": "potMoved",
+        "hint": "pot_hint",
+        "controls": [
+          "pot"
+        ],
+        "good": "pot"
+      }
+    },
+    {
+      "id": "S03",
+      "pages": [
+        "fire"
+      ],
+      "focus": [
+        "fire"
+      ],
+      "action": {
+        "condition": "fireMoved",
+        "hint": "fire_hint",
+        "controls": [
+          "fire"
+        ],
+        "good": "fire"
+      }
+    },
+    {
+      "id": "S04",
+      "pages": [
+        "power_wheel"
+      ],
+      "focus": [
+        "power",
+        "fire"
+      ],
+      "action": {
+        "condition": "powerChanged",
+        "hint": "wheel_hint",
+        "controls": [
+          "power"
+        ],
+        "good": "fire"
+      }
+    },
+    {
+      "id": "S05",
+      "pages": [
+        "temperature",
+        "band"
+      ],
+      "focus": [
+        "pot",
+        "fire",
+        "thermometer"
+      ]
+    },
+    {
+      "id": "S06",
+      "pages": [
+        "order"
+      ],
+      "focus": [
+        "recipe"
+      ]
+    },
+    {
+      "id": "S07",
+      "pages": [
+        "pickup"
+      ],
+      "focus": [
+        "pot",
+        "pickup"
+      ],
+      "action": {
+        "condition": "pickedUp",
+        "hint": "pickup_hint",
+        "controls": [
+          "pot",
+          "interact"
+        ],
+        "good": "pickup"
+      }
+    },
+    {
+      "id": "S08",
+      "pages": [
+        "sear",
+        "burn"
+      ],
+      "focus": [
+        "pot",
+        "fire",
+        "thermometer"
+      ],
+      "action": {
+        "condition": "stepAdvanced",
+        "hint": "sear_hint",
+        "controls": [
+          "pot",
+          "fire",
+          "power"
+        ],
+        "good": "pot"
+      }
+    },
+    {
+      "id": "S09",
+      "pages": [
+        "steam"
+      ],
+      "focus": [
+        "recipe",
+        "thermometer"
+      ],
+      "action": {
+        "condition": "secondStepHalf",
+        "hint": "steam_hint",
+        "controls": [
+          "pot",
+          "fire",
+          "power"
+        ],
+        "good": "pot"
+      }
+    },
+    {
+      "id": "S10",
+      "pages": [
+        "bug"
+      ],
+      "focus": [
+        "fire",
+        "power"
+      ],
+      "action": {
+        "condition": "burned",
+        "hint": "bug_hint",
+        "controls": [
+          "fire",
+          "power"
+        ],
+        "good": "burnPoint",
+        "retry": "bug_retry"
+      }
+    },
+    {
+      "id": "S11",
+      "pages": [
+        "ice"
+      ],
+      "focus": [
+        "pot",
+        "fire"
+      ],
+      "action": {
+        "condition": "avoided",
+        "hint": "ice_hint",
+        "controls": [
+          "pot",
+          "fire"
+        ],
+        "good": "impactPoint",
+        "retry": "ice_retry"
+      }
+    },
+    {
+      "id": "S12",
+      "pages": [
+        "oil"
+      ],
+      "focus": [
+        "fire"
+      ],
+      "action": {
+        "condition": "oilAvoided",
+        "hint": "oil_hint",
+        "controls": [
+          "fire"
+        ],
+        "good": "impactPoint",
+        "retry": "oil_retry"
+      }
+    },
+    {
+      "id": "S13",
+      "pages": [
+        "resume"
+      ],
+      "focus": [
+        "recipe",
+        "thermometer"
+      ],
+      "action": {
+        "condition": "completed",
+        "hint": "resume_hint",
+        "controls": [
+          "pot",
+          "fire",
+          "power"
+        ],
+        "good": "pot"
+      }
+    },
+    {
+      "id": "S14",
+      "pages": [
+        "deliver"
+      ],
+      "focus": [
+        "pot",
+        "delivery"
+      ],
+      "action": {
+        "condition": "delivered",
+        "hint": "deliver_hint",
+        "controls": [
+          "pot",
+          "interact"
+        ],
+        "good": "delivery"
+      }
+    },
+    {
+      "id": "S15",
+      "pages": [
+        "finish"
+      ],
+      "focus": [
+        "none"
+      ]
+    }
+  ],
+  "assistance": {
+    "ringTicks": 600,
+    "captionTicks": 1200,
+    "repeatTicks": 1800,
+    "captions": {
+      "potStill": "help_pot",
+      "wrongPort": "help_port",
+      "held": "help_press",
+      "lowPower": "help_low",
+      "tooFar": "help_far",
+      "highPower": "help_wheel",
+      "bug": "help_bug",
+      "ice": "help_ice",
+      "oil": "help_oil"
+    }
+  }
+}

@@ -75,7 +75,9 @@ namespace Hackathon26Win07.CompositionRoot
 
         async UniTask ReturnToStartAsync()
         {
-            var result = await navigator.GoToStartAsync(CancellationToken.None);
+            var result = driver.StartAfterPractice
+                ? await navigator.GoToGameAsync(CancellationToken.None)
+                : await navigator.GoToStartAsync(CancellationToken.None);
             if (result == SceneTransitionResult.Success || !exiting) return;
             exiting = false;
             menu.ShowExit(canRetry: true);

@@ -1,0 +1,217 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Hackathon26Win07.CompositionRoot;
+using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.TypeII;
+using Hackathon26Win07.Game.TypeIII;
+using Hackathon26Win07.Start;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using VContainer;
+
+namespace Hackathon26Win07.Tests.PlayMode
+{
+    public sealed class TutorialFlowTests
+    {
+        static void Shot(string name)
+        {
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-practiceShots") >= 0)
+            {
+                string file = System.IO.Path.GetFullPath("v5-" + name + ".png");
+                if (System.IO.File.Exists(file)) return;
+                Canvas.ForceUpdateCanvases();
+                var cam = Camera.main;
+                var rt = RenderTexture.GetTemporary(Screen.width * 2, Screen.height * 2, 24);
+                var old = cam.targetTexture;
+                var active = RenderTexture.active;
+                var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+                try
+                {
+                    cam.targetTexture = rt;
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    tex.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
+                    tex.Apply();
+                    System.IO.File.WriteAllBytes(file,tex.EncodeToPNG());
+                }
+                finally
+                {
+                    cam.targetTexture = old;
+                    RenderTexture.active = active;
+                    RenderTexture.ReleaseTemporary(rt);
+                    Object.Destroy(tex);
+                }
+            }
+        }
+
+        static Vector2F Go(Vec2 at, float x, float z)
+        {
+            float Sign(float d) => Mathf.Abs(d) < .11f ? 0 : Mathf.Sign(d);
+            return new Vector2F(Sign(x-at.X), Sign(z-at.Z));
+        }
+
+        static void Click(string name)
+        {
+            var target = Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b => b.name == name);
+            Assert.That(target.IsInteractable(), Is.True);
+            target.onClick.Invoke();
+        }
+
+        static IEnumerator WaitFor(string scene)
+        {
+            for (int i = 0; i < 900 && SceneManager.GetActiveScene().name != scene; i++) yield return null;
+            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(scene));
+            for (int i = 0; i < 8; i++) yield return null;
+        }
+
+        [UnityTest, Timeout(180000)]
+        public IEnumerator PlayBothRoles()
+        {
+            int previous = Time.captureFramerate;
+            Time.captureFramerate = 60;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("Start");
+                yield return WaitFor("Start");
+                yield return new WaitForSecondsRealtime(2.5f);
+                Canvas.ForceUpdateCanvases();
+                var view = Object.FindFirstObjectByType<StartView>();
+                var buttons = view.GetComponentsInChildren<Button>();
+                RectTransform Item(string key) => (RectTransform)buttons.Single(b => b.name == key).transform;
+                Assert.That(Item("Practice").GetComponentInChildren<TMPro.TMP_Text>().text, Is.EqualTo("ちゅーとりある"));
+                Assert.That(Item("Practice").position.y, Is.EqualTo(Item("Settings").position.y).Within(.05f));
+                Assert.That(Item("Practice").position.x, Is.GreaterThan(Item("Settings").position.x));
+                Assert.That(Item("Play").position.y, Is.LessThan(Item("Settings").position.y));
+                foreach (string key in new [] { "Play", "Settings", "Practice" })
+                {
+                    var item = Item(key);
+                    var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
+                    {
+                        position = RectTransformUtility.WorldToScreenPoint(Camera.main, item.TransformPoint(item.rect.center))
+                    };
+                    var hits = new List<UnityEngine.EventSystems.RaycastResult>();
+                    UnityEngine.EventSystems.EventSystem.current.RaycastAll(pointer, hits);
+                    Assert.That(hits.Count, Is.GreaterThan(0), key);
+                    Assert.That(hits[0].gameObject.GetComponentInParent<Button>().transform, Is.EqualTo(item), key);
+                }
+                Shot("title");
+                yield return null;
+                Click("Practice");
+                yield return WaitFor("Game");
+                var scope = Object.FindFirstObjectByType<GameLifetimeScope>();
+                var driver = scope.Container.Resolve<FixedTickDriver>();
+                var sim = scope.Container.Resolve<GameSimulation>();
+                Assert.That(sim.Lesson, Is.Not.Null);
+                driver.Request(ControlRequest.Pause);
+                yield return null;
+                yield return null;
+                var stopped = sim.Lesson.Clock;
+                yield return null;
+                Assert.That(sim.Lesson.Clock, Is.EqualTo(stopped));
+                driver.Request(ControlRequest.Resume);
+                yield return null;
+                yield return null;
+                Assert.That(sim.Current.Status, Is.EqualTo(GameStatus.Running));
+                driver.Request(ControlRequest.Pause);
+                yield return null;
+                yield return null;
+                driver.Exit();
+                yield return WaitFor("Start");
+                Click("Practice");
+                yield return WaitFor("Game");
+                scope = Object.FindFirstObjectByType<GameLifetimeScope>();
+                sim = scope.Container.Resolve<GameSimulation>();
+                driver = scope.Container.Resolve<FixedTickDriver>();
+                var lesson = sim.Lesson;
+                var practice = (IPracticeOutput)scope.Container.Resolve<IGameOutput>();
+                Assert.That(lesson.Number, Is.EqualTo(1));
+                var writer = scope.Container.Resolve<IInputSessionWriter>();
+                var success = new HashSet<int>();
+                var retries = new HashSet<int>();
+                var seen = new HashSet<string>();
+                var hud = Object.FindFirstObjectByType<HudView>();
+                for (int frame=0; frame<7800 && lesson.Phase != PracticePhase.Finished; frame++)
+                {
+                    int n = lesson.Number;
+                    var state = sim.Current;
+                    var pot = state.Pot.Position;
+                    var fire = state.Fire.Position;
+                    string tag = n + "-" + lesson.Phase;
+                    if (seen.Add(tag)) Debug.Log("TutorialTrace " + tag + " " + state.Order.Progress);
+                    if (lesson.Phase == PracticePhase.Dialogue && lesson.Clock >= 78)
+                    {
+                        if (n == 1 || n == 7 || n == 8 || n == 9) Shot(tag);
+                        practice.RequestNext();
+                    }
+                    if (lesson.Phase == PracticePhase.Praise && success.Add(n))
+                    {
+                        if (n == 9) Assert.That(state.Order.Progress, Is.EqualTo(.75f).Within(.001));
+                        if (n == 13) Assert.That(state.Order.Progress, Is.EqualTo(1));
+                    }
+                    if (lesson.Phase == PracticePhase.Praise && lesson.Clock >= 20 && (n==7 || n==10)) Shot(tag);
+                    if (lesson.Phase == PracticePhase.Retry && retries.Add(n)) Shot(tag);
+                    var p = default(Vector2F);
+                    var f = default(Vector2F);
+                    float? power = null;
+                    if (lesson.Phase == PracticePhase.Action)
+                    {
+                        Assert.That(hud.transform.Find("CustomerPanel").gameObject.activeInHierarchy, Is.False);
+                        switch (n)
+                        {
+                            case 2: p = new Vector2F(-1,0); break;
+                            case 3: f = new Vector2F(-1,0); break;
+                            case 4: writer.AddPowerDelta(.05f); break;
+                            case 7: p = Go(pot,.5f,3); if (pot.X < .7f) writer.PressInteract(); break;
+                            case 8: case 9: case 13:
+                                f = Go(fire,pot.X,pot.Z);
+                                power = n == 8 ? .7f : .27f;
+                                break;
+                            case 10:
+                                if (state.Hazards.Count == 1 && retries.Contains(10))
+                                {
+                                    var bug = state.Hazards[0].Position;
+                                    f = Go(fire,bug.X,bug.Z);
+                                    power = 1;
+                                }
+                                break;
+                            case 11: case 12:
+                                if (lesson.ActionTicks >= 35) Shot(tag);
+                                if (!retries.Contains(n)) break;
+                                p = Go(pot,10,3);
+                                f = Go(fire,n == 11 ? 9 : 2,3);
+                                break;
+                            case 14: p = Go(pot,11.5f,1); if (pot.X>11.3f) writer.PressInteract(); break;
+                        }
+                        if (n >= 10 && n <= 12) Assert.That(state.Order.Progress, Is.EqualTo(.75f).Within(.001));
+                    }
+                    writer.SetPotMove(p);
+                    writer.SetFireMove(f);
+                    writer.SetPowerTarget(power);
+                    driver.Advance(1d/60);
+                    yield return null;
+                }
+                Assert.That(lesson.Phase, Is.EqualTo(PracticePhase.Finished), lesson.Number.ToString());
+                Assert.That(success.Count, Is.EqualTo(11));
+                Assert.That(retries.Count, Is.EqualTo(3));
+                Assert.That(sim.Current.Statistics.Score, Is.Zero);
+                Assert.That(sim.Current.Order.DishId, Is.Null);
+                yield return null;
+                Shot("complete");
+                yield return null;
+                Click("play");
+                for (int i=0; i<900 && scope != null; i++) yield return null;
+                yield return WaitFor("Game");
+                var game = Object.FindFirstObjectByType<GameLifetimeScope>().Container.Resolve<GameSimulation>();
+                Assert.That(game.Lesson, Is.Null);
+                Assert.That(game.Current.OpeningTicks, Is.GreaterThan(0));
+                Debug.Log("TutorialTrace PASS 11 successes + 3 retries + pause/exit + fresh business");
+            }
+            finally { Time.captureFramerate = previous; }
+        }
+    }
+}
