@@ -93,14 +93,24 @@ namespace Hackathon26Win07.Game.TypeIII
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotDone));
             }
 
-            // 失敗の台詞は事象ごとに1回出す。反応が 0 Tick だと表情は Burnt にならないので、表情の変化では決めない。
-            // 同じ Tick に完成していたら、後から届く失敗の台詞に替える
-            if (gameEvent is DishFailed failed &&
-                failed.Reason is DishFailureReason.Burn or DishFailureReason.Overcook or DishFailureReason.Oil)
+            // 失敗の事象では、理由を問わず完成の台詞を残さない。反応が 0 Tick だと、公開状態はすぐ次の注文になり、
+            // 失敗の反応も Burnt の表情も届かないので、表情や反応の変化ではなく事象で決める（仕様書 11.1）。
+            if (gameEvent is DishFailed failed)
             {
-                _completionFrame = null;
-                _failedFrame = Time.frameCount;
-                _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotFailed));
+                if (failed.Reason is DishFailureReason.Burn or DishFailureReason.Overcook or DishFailureReason.Oil)
+                {
+                    // 事象ごとに1回出す。完成と焦げ警告の台詞より優先する
+                    _completionFrame = null;
+                    _failedFrame = Time.frameCount;
+                    _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotFailed));
+                }
+                else if (_completionFrame.HasValue)
+                {
+                    // 0点の納品と時間切れでは失敗の台詞を出さない。
+                    // _completionFrame は完成の台詞が出ている間だけ値を持つので、焦げ警告の台詞は消さない
+                    _completionFrame = null;
+                    _view.ShowSpeech(null);
+                }
             }
         }
 

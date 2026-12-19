@@ -14,7 +14,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             float potRadius = 0.25f, float fireRadius = 0.25f, float bugRadius = 0.25f,
             float fireX = 5, int seed = 0, bool twoSteps = false, int baseScore = 100,
             bool separatePorts = false, bool twoDishes = false, StepRule[] recipe = null,
-            float overcookGrace = 1f)
+            decimal overcookGrace = 1m)
         {
             var weights = new List<DishWeight> { new DishWeight("rice", 1, 1) };
             if (twoDishes) weights.Add(new DishWeight("curry", 1, 1));
@@ -414,11 +414,11 @@ namespace Hackathon26Win07.Game.Core.Tests
         }
 
         // 必要80Tick・猶予1.1（88Tick）。納品Tickの加熱量が88なら満点、89なら1Tick分だけ下がる。
-        [TestCase(1.1f, 87, 100, 1f)]
-        [TestCase(1.1f, 88, 99, 0.9875f)]
-        [TestCase(1f, 87, 90, 0.9f)]
+        [TestCase(1.1, 87, 100, 1f)]
+        [TestCase(1.1, 88, 99, 0.9875f)]
+        [TestCase(1, 87, 90, 0.9f)]
         [Category("C03-08")]
-        public void DeliveryQualityUsesTheRulesGrace(float grace, int waitTicks, int score, float quality)
+        public void DeliveryQualityUsesTheRulesGrace(decimal grace, int waitTicks, int score, float quality)
         {
             var game = Create(101, 100, 80, overcook: 2f, overcookGrace: grace);
             Tick(game, true, 0.5f);
@@ -437,7 +437,7 @@ namespace Hackathon26Win07.Game.Core.Tests
         [Category("C03-08")]
         public void QualityDropsOnTheSameTickWhereTheDisplayedProgressExceedsTheGrace(int required)
         {
-            const float grace = 1.15f;
+            const decimal grace = 1.15m;
             int boundary = (int)(required * grace);
             bool sawWithin = false, sawOver = false;
             for (int wait = boundary - 3; wait <= boundary + 3; wait++)
@@ -455,12 +455,40 @@ namespace Hackathon26Win07.Game.Core.Tests
                 var progress = Tick(watching).State.Order.Progress;
                 var delivery = end.Events.OfType<DeliverySucceeded>().Single();
 
-                bool displayedAsOverheated = progress > grace;
+                bool displayedAsOverheated = progress > (float)grace;
                 Assert.That(delivery.Quality < 1f, Is.EqualTo(displayedAsOverheated), $"{wait} Tick 待った納品");
                 sawWithin |= !displayedAsOverheated;
                 sawOver |= displayedAsOverheated;
             }
             Assert.That((sawWithin, sawOver), Is.EqualTo((true, true)));
+        }
+
+        // 小数の猶予（114.99998%）。キムチ炒飯（必要240Tick・基礎点180）を、表示が加熱しすぎになる最初の Tick（276）と
+        // その2Tick後（278）に納品する。表示が出ている間の納品は品質が1未満で、得点は元の値で計算した点になる。
+        [TestCase(275, false, 180)]
+        [TestCase(276, true, 180)]
+        [TestCase(278, true, 178)]
+        [Category("C03-08")]
+        public void AFractionalGraceKeepsTheDisplayAndTheScoreTogether(int heated, bool overheated, int score)
+        {
+            const decimal grace = 1.1499998m;
+            var delivering = Create(2000, 2000, 240, overcook: 1.5f, baseScore: 180, overcookGrace: grace);
+            var watching = Create(2000, 2000, 240, overcook: 1.5f, baseScore: 180, overcookGrace: grace);
+            Tick(delivering, true, 0.5f);
+            Tick(watching, true, 0.5f);
+            for (int i = 1; i < heated; i++)
+            {
+                Tick(delivering);
+                Tick(watching);
+            }
+
+            var delivery = Tick(delivering, true, 0.5f).Events.OfType<DeliverySucceeded>().Single();
+            var progress = Tick(watching).State.Order.Progress;
+
+            Assert.That(progress, Is.EqualTo(heated / 240f));
+            Assert.That(progress > (float)grace, Is.EqualTo(overheated));
+            Assert.That(delivery.Quality < 1f, Is.EqualTo(overheated));
+            Assert.That(delivery.Score, Is.EqualTo(score));
         }
 
         [Test, Category("END-05")]
