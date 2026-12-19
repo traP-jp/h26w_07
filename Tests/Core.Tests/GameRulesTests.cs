@@ -82,5 +82,20 @@ namespace Hackathon26Win07.Game.Core.Tests
                 0.1f, 0.05f, 20, 250, 4, dishes, flames, 90, 0.5f, 1.5f, 0.75m, 2,
                 new BugRule(120, 90, 0.05f), null, grace));
         }
+
+        [Test, Category("W52")]
+        public void BugRuleDefaultsAndRejectsInvalidValues()
+        {
+            var rule = new BugRule(120, 90, 0.05f);
+            Assert.That((rule.WarningTicks, rule.PortClearance), Is.EqualTo((0L, 0f)));
+            var full = new BugRule(120, 90, 0.05f, warningTicks: 60, portClearance: 1.5f);
+            Assert.That((full.SpawnIntervalTicks, full.LifetimeTicks, full.SpeedPerTick), Is.EqualTo((120L, 90L, 0.05f)));
+            Assert.That((full.WarningTicks, full.PortClearance), Is.EqualTo((60L, 1.5f)));
+
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new BugRule(120, 90, 0.05f, warningTicks: -1));
+            foreach (float clearance in new[] { -0.1f, float.NaN, float.PositiveInfinity })
+                Assert.Throws<System.ArgumentOutOfRangeException>(
+                    () => new BugRule(120, 90, 0.05f, portClearance: clearance), $"{clearance}");
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Hackathon26Win07.Game.Core.Random;
 
 namespace Hackathon26Win07.Game.Core.Board
@@ -37,6 +38,9 @@ namespace Hackathon26Win07.Game.Core.Board
 
     internal static partial class BoardDispatcher
     {
+        // 虫の地点を引く回数の上限。避ける場所が広すぎても止まるようにする。
+        const int BugPositionAttempts = 16;
+
         public static (Vec2 Position, RandomState Next) ChoosePosition(GameRules rules, RandomState random)
         {
             var (x, afterX) = random.Draw();
@@ -52,11 +56,39 @@ namespace Hackathon26Win07.Game.Core.Board
             return (new Vec2(point.Position.X, rules.BoardDepth / 2f), point.Next);
         }
 
+        // 虫が出現する地点。左右すべての受け渡し口から PortClearance 以内（ちょうどを含む）なら左右・奥行きの組を引き直す。
+        // 上限まで引いても決まらなければ null を返し、その回は虫を出さない。
+        public static (Vec2? Position, RandomState Next) ChooseBugPosition(GameRules rules,
+            IReadOnlyList<Vec2> ports, RandomState random)
+        {
+            for (int i = 0; i < BugPositionAttempts; ++i)
+            {
+                var point = ChoosePosition(rules, random);
+                if (!IsNearPort(point.Position, ports, rules.Bug.PortClearance)) return point;
+                random = point.Next;
+            }
+            return (null, random);
+        }
+
+        static bool IsNearPort(Vec2 position, IReadOnlyList<Vec2> ports, float clearance)
+        {
+            if (clearance <= 0f) return false;
+            for (int i = 0; i < ports.Count; ++i)
+            {
+                double dx = (double)position.X - ports[i].X;
+                double dz = (double)position.Z - ports[i].Z;
+                if (dx * dx + dz * dz <= (double)clearance * clearance) return true;
+            }
+            return false;
+        }
+
         public static FallingWarning Warn(int id, FallingKind kind, Vec2 position, long tick, long delay)
             => HazardMotion.Schedule(id, kind, position, tick, delay);
 
+        // 抽選した Tick に作る。寿命は予告が終わって出現した時から数える。
         public static BugState? SpawnBug(int id, Vec2 position, long tick, long? lastSpawn, BugRule rule)
-            => HazardMotion.TrySpawnBug(id, position, tick, lastSpawn, rule.SpawnIntervalTicks, rule.LifetimeTicks);
+            => HazardMotion.TrySpawnBug(id, position, tick, lastSpawn, rule.SpawnIntervalTicks,
+                checked(rule.WarningTicks + rule.LifetimeTicks));
 
         public static BoardResult Step(BoardInput input, LayoutRule layout, HitShapeSet hitShapes,
             float potDistancePerTick, float fireDistancePerTick)

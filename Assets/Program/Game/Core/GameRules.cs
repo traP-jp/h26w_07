@@ -97,12 +97,22 @@ namespace Hackathon26Win07.Game.Core
         public long SpawnIntervalTicks { get; }
         public long LifetimeTicks { get; }
         public float SpeedPerTick { get; }
+        // 出現する前に地点を予告する Tick 数（仕様書 10.1）。0 なら予告せず、抽選した Tick に出現する。
+        public long WarningTicks { get; }
+        // 出現する地点から外す、受け渡し口のまわりの距離（ユニット。ちょうどを含む）。0 なら避けない。
+        public float PortClearance { get; }
 
-        public BugRule(long spawnIntervalTicks, long lifetimeTicks, float speedPerTick)
+        public BugRule(long spawnIntervalTicks, long lifetimeTicks, float speedPerTick,
+            long warningTicks = 0, float portClearance = 0f)
         {
+            if (warningTicks < 0) throw new ArgumentOutOfRangeException(nameof(warningTicks));
+            if (!(portClearance >= 0f) || float.IsInfinity(portClearance))
+                throw new ArgumentOutOfRangeException(nameof(portClearance));
             SpawnIntervalTicks = spawnIntervalTicks;
             LifetimeTicks = lifetimeTicks;
             SpeedPerTick = speedPerTick;
+            WarningTicks = warningTicks;
+            PortClearance = portClearance;
         }
     }
 }
