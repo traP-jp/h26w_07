@@ -2,6 +2,8 @@
 
 設計書・仕様書の正本は [fken57/h26w_07_docs_with_ai](https://github.com/fken57/h26w_07_docs_with_ai) にある。この `docs/` には、その写しを置く。
 
+> **暫定（2026-12-18〜）**：fken57 の不在中は、moppu599 が正本を決め、[moppu599/h26w_07_docs_with_ai の main](https://github.com/moppu599/h26w_07_docs_with_ai) を暫定の正本とする。この写しもそこから取る。fken57 の復帰後、暫定の正本の変更は本家へまとめて反映する。
+
 ## 写しのファイル
 
 写しの中身は書き換えない。直したいときは、正本のリポジトリに Issue か PR を出し、取り込まれたらここへコピーし直す。
@@ -19,7 +21,7 @@
 | [design/](design/) | `design/` | 各 Design の契約・判断理由・確認項目。承認状況は各文書と対応する Issue で確認する |
 | [extension-ideas.md](extension-ideas.md) | `26冬ハッカソン07班 拡張案（検討用）.md` | 拡張案（検討用）。採用・優先順位・対象バージョンは未定 |
 
-- コピー元は [正本の 068e369](https://github.com/fken57/h26w_07_docs_with_ai/tree/068e3696464ec9841d53d6c25ad0bdf7d7607639)（2026-12-17、正本の [PR #38](https://github.com/fken57/h26w_07_docs_with_ai/pull/38) 統合後）。
+- コピー元は [暫定の正本の d700117](https://github.com/moppu599/h26w_07_docs_with_ai/tree/d70011721c30e876b53d9b1f35313ce3cb80b405)（2026-12-19。本家の 068e369 に、正本 PR #39・#40・#41・#42・#43・#44・#45 を取り込んだ 54f7cf7 と、その後に moppu599 が決めた変更を含む）。
 - 写しの本文には正本のファイル名が残る。日本語名のリンクを開くときは、上の対応表かコピー元を使う。`design/` 内のファイル名は正本と同じ。
 - 文書どうしが食い違うときは、AI も人も独断で決めず、影響を受ける担当者に確認する（team-development.md 冒頭・9）。
 

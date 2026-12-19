@@ -100,6 +100,7 @@ Assets/
 - アセンブリ名は `Hackathon26Win07.` + 上表の名前です（例: `Hackathon26Win07.Game.TypeII`）。
 - Type I・II・III・Session は互いに参照しません。Start・Result・Settings も互いに参照しません。
 - 外部のライブラリ（VContainer、R3、UniTask、DOTween）は、`Game.Core` 以外で必要に応じて参照します。
+- 文字の表示に使う `Unity.TextMeshPro` は、画面を持つアセンブリ（`Game.TypeIII`・`Start`・`Settings`・`Result`）が参照してよい（W47 の共通フォント。v0.9 後の凍結の例外として 2026-12-19 に moppu599 が承認。#253・#299 など）。
 - asmdef の参照だけでは、同一アセンブリ内の型やメソッドへのアクセスは制限できません。Core の状態変更権限は、C# のアクセス修飾子とインターフェースで制限します（architecture.md 3.2, 5.3）。
 
 ```mermaid
