@@ -80,6 +80,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             var menu = view.GetComponentsInChildren<RectTransform>(true).Single(item => item.name == "Menu");
             var before = view.GetComponentsInChildren<Button>().Select(button => button.image.canvasRenderer.GetColor()).ToList();
+            var faces = view.GetComponentsInChildren<Button>().Select(button => button.image.overrideSprite).ToList();
             Click("Settings");
             Assert.That(handler.OpenCalls, Is.EqualTo(1));
             for (int i = 0; i < 3; i++)
@@ -89,8 +90,10 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var buttons = view.GetComponentsInChildren<Button>();
                 Assert.That(buttons, Has.Length.EqualTo(2));
                 Assert.That(Score(), Is.EqualTo("850"));
-                // 押せない状態でも、ボタンは灰色の半透明にならない。
+                // 押せない状態でも、ボタンは灰色の半透明にならず、無効の絵（Disabled）にも替わらない。
                 Assert.That(buttons.Select(button => button.image.canvasRenderer.GetColor()), Is.EqualTo(before));
+                Assert.That(buttons.Select(button => button.image.overrideSprite), Is.EqualTo(faces));
+                Assert.That(buttons.Select(button => button.image.overrideSprite == button.spriteState.disabledSprite), Is.All.False);
             }
         }
 
@@ -224,7 +227,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(artwork, Does.Contain(content.Art["title.logo"]));
             Assert.That(artwork, Does.Contain(content.Art["character.pot.standing"]));
             Assert.That(artwork, Does.Contain(content.Art["character.fire.standing"]));
-            Assert.That(artwork.Count(sprite => sprite == content.Art["title.button"]), Is.EqualTo(2));
+            // v2: ボタンは実行時に作るカプセル。TitleButton のスロットの絵は、タイトルでは使わない。
+            Assert.That(artwork, Does.Not.Contain(content.Art["title.button"]));
             Assert.That(labels, Has.Count.EqualTo(4));
             Assert.That(labels, Does.Contain("ハイスコア"));
             Assert.That(labels, Does.Contain("開始"));
@@ -237,12 +241,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var handler = new Handler(850);
             using var scope = Mount(handler);
             yield return null;
-            // W47: 文字は TMP の共通フォント（Static の Font Asset）で出す。UI.Text と元の otf・ttf は使わない。
+            // v2: ボタンの文字・「最高得点」・その数字は、すべて共通フォント Pop SDF（W72）。UI.Text と元の otf・ttf は使わない。
             Assert.That(view.GetComponentsInChildren<Text>(true), Is.Empty);
             var labels = view.GetComponentsInChildren<TMP_Text>(true);
             Assert.That(labels, Has.Length.EqualTo(4));
             foreach (var label in labels)
-                Assert.That(label.font.name, Is.EqualTo(label.name == "Score" ? "HudNumber SDF" : "Heading SDF"), label.name);
+            {
+                Assert.That(label.font.name, Is.EqualTo("Pop SDF"), label.name);
+                // 文字にふち・影は付けない（Font Asset の既定のマテリアルのまま）。
+                Assert.That(label.fontSharedMaterial, Is.SameAs(label.font.material), label.name);
+                Assert.That(label.color, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), label.name);
+            }
+            // 数字は字間を広めに取る。
+            Assert.That(labels.Single(label => label.name == "Score").characterSpacing, Is.Positive);
         }
 
         [UnityTest]
@@ -300,7 +311,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator W20_04_ButtonGlyphsStayAboveTheDummySlotId()
+        public IEnumerator ButtonGlyphsStayInsideTheCapsule()
         {
             using var handler = new Handler(850);
             using var scope = Mount(handler);
@@ -340,7 +351,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                         foreach (var vertex in mesh.vertices)
                         {
                             var point = button.transform.InverseTransformPoint(label.rectTransform.TransformPoint(vertex));
-                            Assert.That((point.y - rect.yMin) / rect.height, Is.InRange(0.22f, 1f), $"{button.name} {size.x}x{size.y}");
+                            // 文字はカプセルの外形の中（両端の丸みの外へは出ない範囲）に収まる。
+                            Assert.That((point.y - rect.yMin) / rect.height, Is.InRange(0f, 1f), $"{button.name} {size.x}x{size.y}");
+                            Assert.That((point.x - rect.xMin) / rect.width, Is.InRange(0.06f, 0.94f), $"{button.name} {size.x}x{size.y}");
                         }
                     }
                 }
@@ -360,7 +373,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator W20_04_ReturningToTitleUsesTheSharedSpritesAndConfiguredText()
         {
-            // ロゴと火は割当済み、鍋とボタンはサービスが作ったダミーを受け取る。
+            // ロゴと火は割当済み、鍋はサービスが作ったダミーを受け取る（ボタンは実行時に作るカプセルで、スロットの絵は使わない）。
             content.Labels[CommonUiTextKeys.Start] = "調理開始";
             content.Labels[CommonUiTextKeys.Settings] = "環境設定";
             content.Labels[CommonUiTextKeys.HighScore] = "最高記録";
@@ -373,8 +386,6 @@ namespace Hackathon26Win07.Tests.PlayMode
                     CheckImage("Logo", CommonSlotIds.TitleLogo);
                     CheckImage("Pot", CommonSlotIds.PotStanding);
                     CheckImage("Fire", CommonSlotIds.FireStanding);
-                    CheckImage("Play", CommonSlotIds.TitleButton);
-                    CheckImage("Settings", CommonSlotIds.TitleButton);
                     Assert.That(Score(), Is.EqualTo((850 + visit).ToString()));
                     Assert.That(view.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "High Score").text,
                         Is.EqualTo("最高記録"));
@@ -419,14 +430,243 @@ namespace Hackathon26Win07.Tests.PlayMode
                     var label = button.GetComponentInChildren<TMP_Text>();
                     Assert.That(label.font != null, Is.True, button.name);
                     Assert.That(label.text, Is.EqualTo(button.name == "Play" ? "開始" : "設定"));
-                    // 未納ボタンの下部には共通サービスがスロットIDを描く。
-                    Assert.That(label.rectTransform.anchorMin.y, Is.GreaterThanOrEqualTo(0.22f));
+                    // 文字の枠はカプセルの外形の中に収まる。
+                    Assert.That(label.rectTransform.anchorMin.y, Is.GreaterThanOrEqualTo(0f));
+                    Assert.That(label.rectTransform.anchorMax.y, Is.LessThanOrEqualTo(1f));
                 }
             }
             finally
             {
                 Object.Destroy(parent);
             }
+        }
+
+        // ---- Figma「v2 カプセル統一」のタイトル（SPEC・dump は 1920×1080、Canvas はその2倍）----
+
+        const float Figma = 2f;
+        static readonly Color32 Ink = new Color32(0x3A, 0x22, 0xA6, 255);
+
+        RectTransform Part(string name) => view.GetComponentsInChildren<RectTransform>(true).Single(item => item.name == name);
+
+        // 左上が原点・下向きが正の Figma の座標での、中心（左上に固定した部品だけ）。
+        Vector2 FigmaCenter(string name)
+        {
+            var rect = Part(name);
+            Assert.That(rect.anchorMin, Is.EqualTo(new Vector2(0f, 1f)), name);
+            return new Vector2(rect.anchoredPosition.x / Figma, -rect.anchoredPosition.y / Figma);
+        }
+
+        static void AssertNear(Vector2 actual, float x, float y, string name) =>
+            Assert.That(Vector2.Distance(actual, new Vector2(x, y)), Is.LessThan(0.6f), $"{name}: {actual}");
+
+        [UnityTest]
+        public IEnumerator TitleLayoutFollowsTheFigmaV2Frame()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+
+            // ロゴの札 (89,151) 810×270（-3° 傾けた後の中心）、最高得点の札 (151,512) 602×99、設定 (151,652) 216×92、開始 (151,811) 602×156。
+            AssertNear(FigmaCenter("LogoSlide"), 500.5f, 265f, "LogoSlide");
+            Assert.That(Part("LogoSlide").sizeDelta, Is.EqualTo(new Vector2(810f, 270f) * Figma));
+            Assert.That(Part("LogoTilt").localEulerAngles.z, Is.EqualTo(3f).Within(0.01f), "-3°（左が低く右が高い向き）");
+            AssertNear(FigmaCenter("ScorePanel"), 452f, 561.5f, "ScorePanel");
+            Assert.That(Part("ScorePanel").sizeDelta, Is.EqualTo(new Vector2(602f, 99f) * Figma));
+            AssertNear(FigmaCenter("SettingsPop"), 259f, 698f, "SettingsPop");
+            Assert.That(Part("Settings").sizeDelta, Is.EqualTo(new Vector2(216f, 92f) * Figma));
+            AssertNear(FigmaCenter("PlayPop"), 452f, 889f, "PlayPop");
+            Assert.That(Part("Play").sizeDelta, Is.EqualTo(new Vector2(602f, 156f) * Figma));
+
+            // キャラ2人は dump の位置（右下に固定。火 (1185,96) 850.5×990、鍋 (834,144) 789×960）。
+            Assert.That(Part("FireDash").anchoredPosition, Is.EqualTo(new Vector2(-619.5f, -12f)));
+            Assert.That(Part("FireDash").sizeDelta, Is.EqualTo(new Vector2(1701f, 1980f)));
+            Assert.That(Part("PotDash").anchoredPosition, Is.EqualTo(new Vector2(-1383f, -48f)));
+            Assert.That(Part("PotDash").sizeDelta, Is.EqualTo(new Vector2(1578f, 1920f)));
+
+            // 「ちゅーとりある」(403,654) 350×92 の場所は空けてある（ボタンは作らない）。設定の右端 367 より右。
+            var settings = Part("SettingsPop");
+            Assert.That(settings.anchoredPosition.x + settings.sizeDelta.x * 0.5f, Is.LessThanOrEqualTo(403f * Figma));
+            Assert.That(view.GetComponentsInChildren<Button>(), Has.Length.EqualTo(2));
+        }
+
+        [UnityTest]
+        public IEnumerator CardsHaveTheFigmaCornersBordersAndShadows()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            Image Card(string name) => Part(name).GetComponent<Image>();
+            static int Corner(Image image) => Mathf.RoundToInt(image.sprite.border.x);
+
+            // ロゴの札: 角丸 42・枠 7.5・右下に 13.5 の影。
+            Assert.That(Corner(Card("LogoShadow")), Is.EqualTo(84));
+            Assert.That(Corner(Card("LogoBorder")), Is.EqualTo(84));
+            Assert.That(Part("LogoShadow").anchoredPosition, Is.EqualTo(new Vector2(13.5f, -13.5f) * Figma));
+            Assert.That(Part("LogoFill").sizeDelta, Is.EqualTo(new Vector2(-15f, -15f) * Figma), "枠は外形を変えずに内側へ");
+            Assert.That(Corner(Card("LogoFill")), Is.EqualTo(69));
+            Assert.That(Card("LogoFill").color, Is.EqualTo(Color.white));
+
+            // 最高得点の札（押せない）: 角丸 18・面 #FFDB62・枠 6・右下に 7.5 の影。
+            Assert.That(Corner(Card("PanelShadow")), Is.EqualTo(36));
+            Assert.That(Corner(Card("PanelBorder")), Is.EqualTo(36));
+            Assert.That(Part("PanelShadow").anchoredPosition, Is.EqualTo(new Vector2(7.5f, -7.5f) * Figma));
+            Assert.That(Part("PanelFill").sizeDelta, Is.EqualTo(new Vector2(-12f, -12f) * Figma), "枠は外形を変えずに内側へ");
+            Assert.That(Corner(Card("PanelFill")), Is.EqualTo(24));
+            Assert.That((Color32)Card("PanelFill").color, Is.EqualTo(new Color32(0xFF, 0xDB, 0x62, 255)));
+            Assert.That((Color32)Card("PanelBorder").color, Is.EqualTo(Ink));
+            Assert.That((Color32)Card("PanelShadow").color, Is.EqualTo(Ink));
+
+            // 押せるのはボタンの外形だけ。札・影・縞・文字・ボタンの絵は当たり判定を持たない。
+            var hits = view.GetComponentsInChildren<Graphic>(true).Where(graphic => graphic.raycastTarget).Select(graphic => graphic.name);
+            Assert.That(hits, Is.EquivalentTo(new[] { "Play", "Settings" }));
+        }
+
+        [UnityTest]
+        public IEnumerator CapsuleButtonsAreDrawnAtTheirSizeInEveryState()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            foreach (var button in view.GetComponentsInChildren<Button>())
+            {
+                var rect = (RectTransform)button.transform;
+                int w = Mathf.RoundToInt(rect.sizeDelta.x), h = Mathf.RoundToInt(rect.sizeDelta.y);
+                var face = (Image)button.targetGraphic;
+                Assert.That(button.transition, Is.EqualTo(Selectable.Transition.SpriteSwap), button.name);
+                Assert.That(face.raycastTarget, Is.False, button.name);
+                // 絵は外形の下に影の余白（Figma の 10）を足した大きさで、Face がその分だけ下へはみ出す。
+                Assert.That(face.rectTransform.offsetMin, Is.EqualTo(new Vector2(0f, -10f * Figma)), button.name);
+                Assert.That(face.rectTransform.offsetMax, Is.EqualTo(Vector2.zero), button.name);
+
+                var state = button.spriteState;
+                var normal = face.sprite;
+                Assert.That(new[] { normal, state.selectedSprite, state.pressedSprite, state.disabledSprite }, Is.All.Not.Null, button.name);
+                Assert.That(state.highlightedSprite, Is.SameAs(state.selectedSprite), "ポインターを乗せたときも選択中の見た目にそろえる");
+
+                // 通常: 枠 #3A22A6 6、影は真下に 8。
+                AssertCapsule(normal.texture, w, h, Ink, 6 * 2, 8 * 2, button.name + " Normal");
+                // 選択中（Focus）: 枠 #009DAB 7、影 10。
+                AssertCapsule(state.selectedSprite.texture, w, h, new Color32(0x00, 0x9D, 0xAB, 255), 7 * 2, 10 * 2, button.name + " Focus");
+                // 押下（Pressed）: 枠 #3A22A6 6、影 2。
+                AssertCapsule(state.pressedSprite.texture, w, h, Ink, 6 * 2, 2 * 2, button.name + " Pressed");
+                // 無効（Disabled）: 枠 #A19BC4 5、影なし、縞なし。
+                AssertCapsule(state.disabledSprite.texture, w, h, new Color32(0xA1, 0x9B, 0xC4, 255), 5 * 2, 0, button.name + " Disabled");
+
+                Assert.That(StripeEdges(state.disabledSprite.texture, w, h), Is.Zero, button.name + " Disabled の面は一色");
+                foreach (var texture in new[] { normal.texture, state.selectedSprite.texture, state.pressedSprite.texture })
+                    Assert.That(StripeEdges(texture, w, h), Is.GreaterThanOrEqualTo(4), button.name + " 縞");
+
+                // 横のグラデーション: 左のほうが明るい橙、右のほうが濃い桃（縞の周期の平均で比べる）。
+                Assert.That(MeanGreen(normal.texture, h, 20), Is.GreaterThan(MeanGreen(normal.texture, h, w - 20 - 108) + 0.06f), button.name);
+            }
+        }
+
+        // 絵は (w, h + 20)。上から h 行が外形、その下が影の余白。row は上からの行。
+        static Color32 Pixel(Texture2D texture, int x, int row) => texture.GetPixel(x, texture.height - 1 - row);
+
+        static bool Near(Color32 a, Color32 b, int tolerance = 3) =>
+            Mathf.Abs(a.r - b.r) <= tolerance && Mathf.Abs(a.g - b.g) <= tolerance && Mathf.Abs(a.b - b.b) <= tolerance;
+
+        static void AssertCapsule(Texture2D texture, int w, int h, Color32 border, int borderWidth, int shadow, string label)
+        {
+            Assert.That(new Vector2Int(texture.width, texture.height), Is.EqualTo(new Vector2Int(w, h + 10 * 2)), label);
+            Assert.That(texture.isReadable, Is.True, label);
+            int middle = h / 2;
+            // 角の半径は高さ÷2: 左端は真ん中の行だけが埋まり、左上の隅は透明。
+            Assert.That(Pixel(texture, 0, middle).a, Is.EqualTo(255), label + " 左端");
+            Assert.That(Pixel(texture, 0, h / 4).a, Is.LessThan(8), label + " 左上の隅");
+            Assert.That(Pixel(texture, w / 2, 0).a, Is.EqualTo(255), label + " 上端");
+            Assert.That(Pixel(texture, w - 1, h - h / 4).a, Is.LessThan(8), label + " 右下の隅");
+            // 枠は外形を変えずに内側へ描く（左端の真ん中の行で、枠の色が borderWidth 画素続く）。
+            int run = 0;
+            while (run < w / 2 && Near(Pixel(texture, run, middle), border)) run++;
+            Assert.That(run, Is.InRange(borderWidth - 1, borderWidth + 1), label + " 枠の太さ");
+            // 影は外形の真下だけ（横にはずれない）。真ん中の列で、外形の下に shadow 画素。
+            int below = 0;
+            while (h + below < texture.height && Pixel(texture, w / 2, h + below).a > 200) below++;
+            Assert.That(below, Is.InRange(shadow - 1, shadow + 1), label + " 影");
+            if (shadow > 0) Assert.That(Near(Pixel(texture, w / 2, h + shadow / 2), Ink), Is.True, label + " 影の色");
+        }
+
+        // 外形の真ん中の行を、枠の内側（左右 16 画素の内）で左から右へ見て、白い縞の縁（急な色の変わり目）の数。
+        // 横のグラデーションだけなら 1 画素あたり緑が 1 も動かないので、3 以上の段差を縞の縁と数える。
+        static int StripeEdges(Texture2D texture, int w, int h)
+        {
+            int edges = 0, previous = Pixel(texture, 16, h / 2).g;
+            for (int x = 17; x < w - 16; x++)
+            {
+                int green = Pixel(texture, x, h / 2).g;
+                if (Mathf.Abs(green - previous) >= 3) edges++;
+                previous = green;
+            }
+            return edges;
+        }
+
+        // 縞の周期（Canvas で 108 画素）の平均の緑。0〜1。
+        static float MeanGreen(Texture2D texture, int h, int from)
+        {
+            float sum = 0f;
+            for (int x = from; x < from + 108; x++) sum += Pixel(texture, x, h / 2).g / 255f;
+            return sum / 108f;
+        }
+
+        [UnityTest]
+        public IEnumerator ButtonFaceFollowsTheSelectableState()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            var button = Find("Settings");
+            var face = (Image)button.targetGraphic;
+            var state = button.spriteState;
+            var events = EventSystem.current;
+            Assert.That(face.overrideSprite == null || face.overrideSprite == face.sprite, Is.True, "通常");
+
+            events.SetSelectedGameObject(button.gameObject);
+            Assert.That(face.overrideSprite, Is.SameAs(state.selectedSprite), "選択中");
+            var pointer = new PointerEventData(events) { button = PointerEventData.InputButton.Left };
+            ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerDownHandler);
+            Assert.That(face.overrideSprite, Is.SameAs(state.pressedSprite), "押下");
+            ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerUpHandler);
+            events.SetSelectedGameObject(null);
+            Assert.That(face.overrideSprite == null || face.overrideSprite == face.sprite, Is.True, "選択が外れたら通常に戻る");
+
+            button.interactable = false;
+            Assert.That(face.overrideSprite, Is.SameAs(state.disabledSprite), "無効");
+            button.interactable = true;
+            Assert.That(face.overrideSprite == null || face.overrideSprite == face.sprite, Is.True, "有効に戻ったら通常");
+        }
+
+        [UnityTest]
+        public IEnumerator ClosingTheSettingsRestoresTheFaceOfTheCurrentState()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            var button = Find("Settings");
+            var face = (Image)button.targetGraphic;
+            var selected = button.spriteState.selectedSprite;
+
+            EventSystem.current.SetSelectedGameObject(button.gameObject);
+            Assert.That(face.overrideSprite, Is.SameAs(selected));
+            Click("Settings");
+            // 重ねている間は、見た目を変えない（無効の絵にもならない）。
+            Assert.That(face.overrideSprite, Is.SameAs(selected));
+            Assert.That(Find("Play").transition, Is.EqualTo(Selectable.Transition.None));
+
+            handler.Score.ForceNotify();
+            yield return null;
+            // 閉じた後は SpriteSwap に戻り、そのときの状態（フォーカスは外れている）の絵になる。
+            Assert.That(button.transition, Is.EqualTo(Selectable.Transition.SpriteSwap));
+            Assert.That(Find("Play").transition, Is.EqualTo(Selectable.Transition.SpriteSwap));
+            Assert.That(face.overrideSprite == null || face.overrideSprite == face.sprite, Is.True);
+            Assert.That(face.overrideSprite, Is.Not.SameAs(selected));
+
+            // 戻った後も、選ぶ・押す・無効の絵が付く。
+            EventSystem.current.SetSelectedGameObject(button.gameObject);
+            Assert.That(face.overrideSprite, Is.SameAs(selected));
+            Find("Play").interactable = false;
+            Assert.That(((Image)Find("Play").targetGraphic).overrideSprite, Is.SameAs(Find("Play").spriteState.disabledSprite));
         }
 
         IObjectResolver Mount(IStartHandler handler, Transform parent = null)

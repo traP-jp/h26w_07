@@ -16,7 +16,7 @@ namespace Hackathon26Win07.Start
 {
     public sealed class StartView : MonoBehaviour
     {
-        // 色と形はモック案F。Canvas の単位はモックの px の3倍。
+        // 色と形は Figma「v2 カプセル統一」（1920×1080）。Canvas の単位はその2倍。
         static readonly Color Ink = new Color32(0x3A, 0x22, 0xA6, 255);
         // 1 フレームで進める時間の上限（秒）。
         const float MaxStep = 0.05f;
@@ -38,9 +38,8 @@ namespace Hackathon26Win07.Start
         [SerializeField] Button settings;
 
         [Header("文字")]
-        // W47 の共通フォント（Static の Font Asset。見出しは Heading SDF、数字は HudNumber SDF）。元の ttf・otf は参照しない。
-        [SerializeField] TMP_FontAsset headingFont;
-        [SerializeField] TMP_FontAsset numberFont;
+        // ボタンの文字・「最高得点」・その数字は、共通フォント Pop SDF（Mochiy Pop One、W72）。元の ttf は参照しない。
+        [SerializeField] TMP_FontAsset popFont;
 
         [Header("背景と飾り")]
         [SerializeField] RawImage gradient;
@@ -91,7 +90,7 @@ namespace Hackathon26Win07.Start
         {
             // Scene の Scope が先に初期化したボタン文言にも同じ書体を使う。割り当てがなければ TMP の既定（Body SDF）のまま。
             foreach (var label in GetComponentsInChildren<TMP_Text>(true))
-                UseFont(label, label == score ? numberFont : headingFont);
+                UseFont(label, popFont);
         }
 
         static void UseFont(TMP_Text label, TMP_FontAsset asset)
@@ -130,6 +129,39 @@ namespace Hackathon26Win07.Start
             }
             foreach (var streak in streaks)
                 streak.raycastTarget = false;
+
+            DrawCapsule(play);
+            DrawCapsule(settings);
+        }
+
+        // ボタンの絵。大きさは Button の RectTransform（外形、Canvas の単位）で、状態ごとの絵を実際の大きさで作って Selectable に渡す。
+        // 絵は外形の下に影の余白を足した大きさなので、絵を映す Face だけが余白の分だけ下へはみ出す。当たり判定は外形の Button だけが持つ。
+        void DrawCapsule(Button button)
+        {
+            var size = ((RectTransform)button.transform).sizeDelta;
+            int width = Mathf.RoundToInt(size.x), height = Mathf.RoundToInt(size.y);
+            var face = (Image)button.targetGraphic;
+            var rect = face.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(0f, -TitleArt.CapsuleShadowRoom);
+            rect.offsetMax = Vector2.zero;
+            face.type = Image.Type.Simple;
+            face.preserveAspect = false;
+            face.raycastTarget = false;
+            face.color = Color.white;
+            face.sprite = Keep(TitleArt.Capsule(width, height, CapsuleState.Normal));
+
+            // 選ぶ（ポインターを乗せる・フォーカス）は選択中の見た目にそろえる。別の光や枠は足さない。
+            var focus = Keep(TitleArt.Capsule(width, height, CapsuleState.Focus));
+            button.spriteState = new SpriteState
+            {
+                highlightedSprite = focus,
+                selectedSprite = focus,
+                pressedSprite = Keep(TitleArt.Capsule(width, height, CapsuleState.Pressed)),
+                disabledSprite = Keep(TitleArt.Capsule(width, height, CapsuleState.Disabled))
+            };
+            button.transition = Selectable.Transition.SpriteSwap;
         }
 
         // Awake の時点では親の大きさが決まっていないことがある。ここで使う面は中央固定の大きさなので sizeDelta で足りる。
@@ -229,13 +261,13 @@ namespace Hackathon26Win07.Start
             stripes.uvRect = rect;
         }
 
+        // button（TitleButton のスロット）は受け取るだけで使わない。v2 のボタンは実行時に作るカプセル（DrawCapsule）。
+        // 受け渡しの形（StartPresenter が渡すもの）は変えない。
         internal void ShowArtwork(Sprite title, Sprite potStanding, Sprite fireStanding, Sprite button)
         {
             SetArtwork(logo, title);
             SetArtwork(pot, potStanding);
             SetArtwork(fire, fireStanding);
-            SetArtwork(play.image, button);
-            SetArtwork(settings.image, button);
         }
 
         static void SetArtwork(Image image, Sprite sprite)
@@ -249,20 +281,20 @@ namespace Hackathon26Win07.Start
         internal void ShowLabels(string highScore, string start, string openSettings)
         {
             highScoreLabel.text = highScore;
-            Caption(play.transform, start, 120);
-            Caption(settings.transform, openSettings, 72);
+            Caption(play.transform, start, 128);
+            Caption(settings.transform, openSettings, 64);
         }
 
         void Caption(Transform parent, string value, int maxSize)
         {
             var label = new GameObject("Caption", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
             label.transform.SetParent(parent, false);
-            // 絵の枠の中（下の影と、未納画像に描くスロットIDを避けた上側 78%）に収める。
-            label.rectTransform.anchorMin = new Vector2(0.04f, 0.26f);
-            label.rectTransform.anchorMax = new Vector2(0.94f, 0.90f);
+            // カプセルの外形の真ん中に置く（両端の丸みを避けて左右に少し余白を取る）。
+            label.rectTransform.anchorMin = new Vector2(0.06f, 0f);
+            label.rectTransform.anchorMax = new Vector2(0.94f, 1f);
             label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
             // Scope が View の Awake より先に呼ぶことがあるので、書体は直に渡す。
-            UseFont(label, headingFont);
+            UseFont(label, popFont);
             label.fontStyle = FontStyles.Normal;
             label.alignment = TextAlignmentOptions.Center;
             label.textWrappingMode = TextWrappingModes.NoWrap;
@@ -279,7 +311,8 @@ namespace Hackathon26Win07.Start
         internal void ShowScore(int value) => score.text = value.ToString();
 
         // 設定を上に重ねている間、開始・設定ボタンの操作だけを止める。見た目は変えない。
-        // 無効の色が付かないよう、止めるときは transition を先に None にし、戻すときは interactable を先に戻す。
+        // 無効の絵に替わらないよう、止めるときは transition を先に None にし、戻すときは interactable を先に戻す。
+        // 戻すときに transition を SpriteSwap に戻すと、そのときの状態（通常・選択中など）の絵が当たる。
         internal void SetCoveredBySettings(bool covered)
         {
             if (covered)
@@ -290,7 +323,7 @@ namespace Hackathon26Win07.Start
             else
             {
                 play.interactable = settings.interactable = true;
-                play.transition = settings.transition = Selectable.Transition.ColorTint;
+                play.transition = settings.transition = Selectable.Transition.SpriteSwap;
             }
         }
 
