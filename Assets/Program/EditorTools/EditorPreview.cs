@@ -393,7 +393,7 @@ namespace Hackathon26Win07.EditorTools
             bool onBoard = layer != SortingLayers.Field && layer != SortingLayers.UI &&
                 float.IsFinite(logical.x) && float.IsFinite(logical.y) && projection.CanProject(logical);
 
-            view.SetDistortion(onBoard && !prefab ? projection.Distortion(logical) : Linear2.Identity);
+            view.SetDistortion(onBoard && !prefab ? projection.Distortion(shown.SlotId, logical) : Linear2.Identity);
             view.SetSortingOrder(SortingLayers.OrderFor(layer, onBoard ? logical.y : 0f, slot.Elevation, slot.Order));
             var hitShape = onBoard && slot.Shadow ? shape?.ToShape() : null;
             if (hitShape?.FindProblem() != null) hitShape = null;

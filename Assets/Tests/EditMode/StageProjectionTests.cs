@@ -445,13 +445,44 @@ namespace Hackathon26Win07.Tests.EditMode
                     Assert.That(halved.M10, Is.EqualTo(m.M10 / 2f).Within(MatrixTolerance), $"M10 {point}");
                     Assert.That(halved.M11 - 1f, Is.EqualTo((m.M11 - 1f) / 2f).Within(MatrixTolerance), $"M11 {point}");
 
-                    // 鍋・氷と油の予告も、口以外の絵として同じ M' になる（予告だけを特別扱いしない）
-                    foreach (var slotId in new[] { GameSlotIds.Pot, GameSlotIds.Warning, GameSlotIds.WarningBand })
+                    // 口と予告のほかの絵は、どれも同じ M' になる（落下中の氷と油・虫・煙・炎・料理も含む）
+                    foreach (var slotId in new[]
+                             {
+                                 GameSlotIds.Pot, GameSlotIds.Bug, GameSlotIds.Ice, GameSlotIds.Oil,
+                                 GameSlotIds.Smoke, GameSlotIds.Fire(0), GameSlotIds.DishDone("fried_rice")
+                             })
                     {
                         AssertSame(halved, half.Distortion(slotId, point), $"{slotId} {point}");
                     }
                 }
             }
+        }
+
+        // 氷と油の予告は落ちる範囲を示す絵なので、強さによらず M = J(p) × J(artAnchor)⁻¹ で歪める（判定の投影と重ねる）
+        [Test]
+        public void W64_氷と油の予告の絵は歪みの強さによらず計算どおりに歪む()
+        {
+            foreach (var strength in new[] { 0f, 0.5f, 1f })
+            {
+                foreach (var projection in new[] { TrapezoidWith(strength), AsymmetricWith(strength) })
+                {
+                    var anchorInverse = projection.Jacobian(Center).Inverse();
+                    foreach (var point in DistortionPoints)
+                    {
+                        var expected = projection.Jacobian(point) * anchorInverse;
+                        foreach (var slotId in new[] { GameSlotIds.Warning, GameSlotIds.WarningBand })
+                        {
+                            AssertSame(expected, projection.Distortion(slotId, point), $"{slotId} 強さ{strength} {point}");
+                        }
+                    }
+                }
+            }
+
+            // 前提：強さ 0.5 の台形の (0.5, 0.5) では、M と M' が見分けられるほど違う
+            var half = TrapezoidWith(0.5f);
+            var corner = new Vector2(0.5f, 0.5f);
+            Assert.That(Mathf.Abs(half.Distortion(GameSlotIds.Warning, corner).M01 - half.Distortion(corner).M01),
+                Is.GreaterThan(0.01f));
         }
 
         [Test]

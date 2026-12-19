@@ -1408,6 +1408,24 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(ContentStore.AnyDirty, Is.True, "保存はしない");
         }
 
+        // W64：氷と油の予告の絵は落ちる範囲を示すので、強さを下げても実行時と同じく計算どおり（100%）の歪みのまま
+        [Test, Description("B14-07")]
+        [TestCase(GameSlotIds.Warning, 1f, 5f)]
+        [TestCase(GameSlotIds.WarningBand, 11f, 3f)]
+        public void 歪みの強さを下げても氷と油の予告の絵は計算どおりの歪みのまま(string slotId, float x, float z)
+        {
+            var logical = new Vector2(x, z);
+            var view = Place(slotId, logical);
+            EditorPreview.Refresh();
+            AssertDistortion(view, Sample.Distortion(logical));
+
+            ContentStore.Edit(data => data.Visuals.Stage.DistortionPct = 50f);
+            EditorPreview.Refresh();
+
+            AssertDistortion(view, Sample.Distortion(logical));
+            Assert.That(EditorStage.Current(out _).DistortionStrength, Is.EqualTo(0.5f), "前提: 強さの編集が効いている");
+        }
+
         [Test, Description("B14-22")]
         public void 判定形状を変えると影が付いてくる()
         {

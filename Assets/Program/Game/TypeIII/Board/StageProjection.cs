@@ -156,7 +156,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // 画像と判定の輪郭を描いた前提の位置（論理座標）
         public Vector2 ArtAnchor { get; }
 
-        // 画像の歪み（12.2）の強さ k（0〜1）。1 で計算どおり、0.5 で半分、0 で歪めない
+        // 画像の歪み（12.2）の強さ k（0〜1）。1 で計算どおり、0.5 で半分、0 で歪めない。口の絵と、氷と油の予告の絵には効かない
         public float DistortionStrength { get; }
 
         // 論理座標 → ワールド座標
@@ -227,10 +227,13 @@ namespace Hackathon26Win07.Game.TypeIII
         // 歪めるのは画像だけで、投影・逆投影・判定の輪郭・影（12.3・12.5）は k によらない
         public Linear2 Distortion(Vector2 logical)
         {
-            var m = Jacobian(logical) * _anchorJacobianInverse;
+            var m = FullDistortion(logical);
             var k = DistortionStrength;
             return new Linear2(1f - k + k * m.M00, k * m.M01, k * m.M10, 1f - k + k * m.M11);
         }
+
+        // 強さ k をかける前の歪み M = J(p) × J(artAnchor)⁻¹（12.2）
+        Linear2 FullDistortion(Vector2 logical) => Jacobian(logical) * _anchorJacobianInverse;
 
         // スロット slotId の絵を位置 logical に置くときの歪み。盤面に絵を描くところは、これを使う。
         //
@@ -240,9 +243,15 @@ namespace Hackathon26Win07.Game.TypeIII
         // 拡大率は、作画の基準位置と置いた位置での、右へ1ユニットの画面上の長さの比（左右方向の大きさの変化）。
         // 箱と強調は1種類で右の納品口の向きに描いてある（D07 5章）。左半分に置いた口では、接地点を軸に横だけ裏返す。
         // ▼だけの絵は、左の受け取り口用に初めから左向きの別の絵を描いてあるので、裏返さない。
-        // 口以外の絵は、位置の歪み M'（12.2、強さ k をかけたもの）をそのままかける
+        //
+        // 氷と油の予告（warning・warning.band）は落ちる範囲を示す絵なので、判定の投影（12.3）と重なるように、強さ k をかけない M をかける。
+        // そのほかの絵は、強さ k をかけた M'（12.2）をかける。
         public Linear2 Distortion(string slotId, Vector2 logical)
         {
+            if (slotId == GameSlotIds.Warning || slotId == GameSlotIds.WarningBand)
+            {
+                return FullDistortion(logical);
+            }
             var mirroredArt = slotId == GameSlotIds.Port || slotId == GameSlotIds.PortHighlight;
             if (!mirroredArt && slotId != GameSlotIds.PortMarker && slotId != GameSlotIds.PortMarkerLeft)
             {
