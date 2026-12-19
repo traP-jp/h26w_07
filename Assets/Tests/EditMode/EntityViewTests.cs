@@ -144,6 +144,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase("dish.fried_rice.cooking", SortingLayers.Entity)]
         [TestCase("kitchen.fire.3", SortingLayers.Entity)]
         [TestCase("hazard.warning", SortingLayers.Entity)]
+        [TestCase("hazard.warning.band", SortingLayers.Entity)]
         [TestCase("effect.smoke", SortingLayers.Effect)]
         [TestCase("character.pot.calm", SortingLayers.UI)]
         [TestCase("ui.thermometer", SortingLayers.UI)]
