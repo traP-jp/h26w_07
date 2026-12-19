@@ -287,8 +287,17 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(ghost.transform.position, Is.EqualTo(before), "一時停止中は残像も動かない");
 
             source.State.Value = GameStatus.Running;
-            yield return null;
-            presenter.Tick();
+            // 残像は、本体が残像の間隔より先へ進むまで道すじの始点に留まる。短いフレームでは1フレームで動かないので、
+            // 動くまで待つ。上限はフレーム数でなくゲーム内の経過時間で付け、フレームの長さに左右されないようにする
+            const float limit = 0.1f;
+            for (var waited = 0f;
+                waited < limit && ghost != null && ghost.gameObject.activeSelf && ghost.transform.position == before;
+                waited += Time.deltaTime)
+            {
+                yield return null;
+                presenter.Tick();
+            }
+            Assert.That(ghost != null && ghost.gameObject.activeSelf, Is.True, "動くのを待つ間に残像が消えていない");
             Assert.That(ghost.transform.position, Is.Not.EqualTo(before), "再開すると続きから動く");
         }
 
