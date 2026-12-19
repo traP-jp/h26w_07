@@ -216,6 +216,29 @@ namespace Hackathon26Win07.Game.TypeIII
             return Jacobian(logical) * _anchorJacobianInverse;
         }
 
+        // スロット slotId の絵を位置 logical に置くときの歪み。盤面に絵を描くところは、これを使う。
+        //
+        // 受け渡し口の箱と強調（port・port_highlight）と、強調の▼だけの絵（port_marker・port_marker_left）は、
+        // 人間の絵が最初から斜めの立体として描いてあるので、位置の歪み（傾き・せん断）をかけない。
+        // 奥ほど小さくなる拡大率だけを、縦横同じ値でかける。
+        // 拡大率は、作画の基準位置と置いた位置での、右へ1ユニットの画面上の長さの比（左右方向の大きさの変化）。
+        // 箱と強調は1種類で右の納品口の向きに描いてある（D07 5章）。左半分に置いた口では、接地点を軸に横だけ裏返す。
+        // ▼だけの絵は、左の受け取り口用に初めから左向きの別の絵を描いてあるので、裏返さない。
+        // 口以外の絵は、位置の歪み M（12.2）をそのままかける
+        public Linear2 Distortion(string slotId, Vector2 logical)
+        {
+            var mirroredArt = slotId == GameSlotIds.Port || slotId == GameSlotIds.PortHighlight;
+            if (!mirroredArt && slotId != GameSlotIds.PortMarker && slotId != GameSlotIds.PortMarkerLeft)
+            {
+                return Distortion(logical);
+            }
+            var scale = Jacobian(logical).Column0Length / Jacobian(ArtAnchor).Column0Length;
+            return Linear2.Scale(mirroredArt && IsLeftHalf(logical) ? -scale : scale, scale);
+        }
+
+        // 論理座標 logical が調理台の左半分にあるか。左半分の口が受け取り口、右半分が納品口（D06）。口の絵の左右はこれで決める
+        public bool IsLeftHalf(Vector2 logical) => logical.x < Board.x / 2f;
+
         void Project(double x, double z, out double worldX, out double worldY)
         {
             var u = x / _width;

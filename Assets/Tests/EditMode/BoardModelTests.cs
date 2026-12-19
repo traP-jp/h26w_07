@@ -83,13 +83,19 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Board(handler).Ingredients, Is.Null);
             Assert.That(Board(handler).Dish?.SlotId, Is.EqualTo("dish.fried_rice.cooking"));
             Assert.That(Board(handler).Dish?.Position, Is.EqualTo(PotAt));
-            Assert.That(HighlightedPorts(handler), Is.EqualTo(new[] { 1, 3 }));
+            Assert.That(HighlightedPorts(handler), Is.EqualTo(new[] { 3 }));
+
+            Assert.That(Board(handler).Ports.Any(port => port.CompletedDish), Is.False);
 
             // 完成（100%）と、加熱しすぎ（100% 超）はどちらも完成の絵
             _output.Publish(World(order: Order("fried_rice", 1f, pickup: 1, delivery: 3), potHasOrder: true));
             Assert.That(Board(handler).Dish?.SlotId, Is.EqualTo("dish.fried_rice.done"));
+            Assert.That(Board(handler).Ports.Count(port => port.CompletedDish), Is.EqualTo(1));
+            Assert.That(Board(handler).Ports[3].CompletedDish, Is.True);
             _output.Publish(World(order: Order("fried_rice", 1.2f, pickup: 1, delivery: 3), potHasOrder: true));
             Assert.That(Board(handler).Dish?.SlotId, Is.EqualTo("dish.fried_rice.done"));
+            Assert.That(Board(handler).Ports.Count(port => port.CompletedDish), Is.EqualTo(1));
+            Assert.That(Board(handler).Ports[3].CompletedDish, Is.True);
 
             // 納品して客が反応している：鍋は空、強調なし。次の注文が決まっていても反応中は出さない
             _output.Publish(World(
@@ -97,6 +103,10 @@ namespace Hackathon26Win07.Tests.EditMode
                 customer: new CustomerState("customer", ReactionIds.Success, 60)));
             Assert.That(Board(handler).Dish, Is.Null);
             Assert.That(Board(handler).Ingredients, Is.Null);
+            Assert.That(HighlightedPorts(handler), Is.Empty);
+
+            // 次の食材が届くまでは矢印を戻さない。
+            _output.Publish(World(order: Order("mapo_tofu", 0f, pickup: 0, delivery: 5, arrived: false)));
             Assert.That(HighlightedPorts(handler), Is.Empty);
 
             // 次の注文：指定口が新しい注文に追従する
@@ -161,6 +171,10 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [TestCase(0.5f, 0.2f, false, TestName = "W13_05_通常では煙を出さない")]
+        [TestCase(OvercookGraceFixture.OneTickBeforeGrace, 0.2f, false, TestName = "W13_05_加熱しすぎの境目の1Tick前では煙を出さない")]
+        [TestCase(OvercookGraceFixture.AtGrace, 0.2f, false, TestName = "W13_05_加熱しすぎの境目ちょうどでは煙を出さない")]
+        [TestCase(OvercookGraceFixture.OneTickAfterGrace, 0.2f, true, TestName = "W13_05_加熱しすぎの境目の次のTickでは煙を出す")]
+        [TestCase(1.05f, 0.85f, true, TestName = "W13_05_焦げ間近なら加熱しすぎの境目の手前でも煙を出す")]
         [TestCase(1.2f, 0.2f, true, TestName = "W13_05_加熱しすぎでは料理に煙を出す")]
         [TestCase(0.5f, 0.85f, true, TestName = "W13_05_焦げ間近では料理に煙を出す")]
         [TestCase(0.5f, NearBurnSmokeThreshold, false, TestName = "W13_05_焦げの割合がしきい値ちょうどでは煙を出さない")]
@@ -170,6 +184,20 @@ namespace Hackathon26Win07.Tests.EditMode
             using var handler = CreateHandler();
 
             _output.Publish(World(order: Order("fried_rice", progress, 1, 3, burnRatio: burnRatio), potHasOrder: true));
+
+            Assert.That(Board(handler).Dish?.OverlaySlotId, Is.EqualTo(smoking ? "effect.smoke" : null));
+        }
+
+        // gracePct を書かない読み込み（既定の 100）では、仕様書どおり 100% を超えたら煙を出す
+        [TestCase(1f, false, TestName = "W13_05_既定ではちょうど100パーセントで煙を出さない")]
+        [TestCase(1.001f, true, TestName = "W13_05_既定では100パーセントを超えたら煙を出す")]
+        public void W13_05_gracePctを書かない読み込みでは100パーセントを超えたら煙を出す(float progress, bool smoking)
+        {
+            var catalog = Catalog(new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF",
+                WarningOpacity, DropSeconds, DropElevation, 0, 0, OvercookGraceFixture.ThresholdFromGracePct(null)));
+            using var handler = new BoardHandler(_output, new BoardUseCase(Layout(), catalog));
+
+            _output.Publish(World(order: Order("fried_rice", progress, 1, 3, burnRatio: 0.2f), potHasOrder: true));
 
             Assert.That(Board(handler).Dish?.OverlaySlotId, Is.EqualTo(smoking ? "effect.smoke" : null));
         }
@@ -224,7 +252,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(board.Fire.Position, Is.EqualTo(FireAt));
             Assert.That(board.Ports.Select(p => p.Position), Is.EqualTo(Ports));
             Assert.That(board.Ports.Select(p => p.SlotId).Distinct(), Is.EqualTo(new[] { "field.port" }));
-            Assert.That(board.Ports.Select(p => p.HighlightSlotId).Distinct(), Is.EqualTo(new string[] { null }));
+            Assert.That(board.Ports.Any(p => p.IsHighlighted), Is.False);
         }
 
         [Test]
@@ -275,13 +303,16 @@ namespace Hackathon26Win07.Tests.EditMode
                 Ports);
         }
 
-        static PresentationCatalog Catalog()
+        static PresentationCatalog Catalog() => Catalog(
+            new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF", WarningOpacity,
+                DropSeconds, DropElevation, 0, 0, OvercookGraceFixture.GraceThreshold));
+
+        static PresentationCatalog Catalog(PresentationRules presentation)
         {
             return new PresentationCatalog(
                 new StageVisualRule(new GameRules(1, "none", 12, 6), new Vector2F(-6, -3), new Vector2F(6, -3),
                     new Vector2F(4, 2), new Vector2F(-4, 2), new Vec2(6, 3), 0.35f, 3),
-                new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF", WarningOpacity,
-                    DropSeconds, DropElevation),
+                presentation,
                 new Dictionary<string, SlotVisual>(),
                 new Dictionary<string, string>(),
                 new Dictionary<string, string>(),

@@ -36,7 +36,7 @@ namespace Hackathon26Win07.Game.TypeIII
                     world.Fire.Chilled ? GameSlotIds.Chill : null),
                 world.Fire.Chilled,
                 Ingredients(world.Pot, order, activeOrder),
-                Ports(order, activeOrder),
+                Ports(order, activeOrder, world.Pot.HasOrder),
                 Hazards(world.Hazards));
         }
 
@@ -52,10 +52,10 @@ namespace Hackathon26Win07.Game.TypeIII
             return new BoardItem(pot.Position, slotId, IsSmoking(order) ? GameSlotIds.Smoke : null);
         }
 
-        // 加熱しすぎ（最終工程の 100% 超）か、焦げ間近（焦げの割合がしきい値を超えた）なら煙を出す（W13-05、#123）
+        // 加熱しすぎ（全体の進捗が境目を超えた。HUD と同じ値）か、焦げ間近（焦げの割合がしきい値を超えた）なら煙を出す（W13-05、#123）
         bool IsSmoking(OrderState order)
         {
-            return order.Progress > 1f || order.BurnRatio > _rules.NearBurnSmokeThreshold;
+            return order.Progress > _rules.OverheatDisplayThreshold || order.BurnRatio > _rules.NearBurnSmokeThreshold;
         }
 
         // 食材は、届いていて鍋が空の間だけ、受け取り口に鍋とは別の絵で置く（D03、D07）
@@ -68,16 +68,18 @@ namespace Hackathon26Win07.Game.TypeIII
             return new BoardItem(_layout.Ports[order.PickupPortIndex], GameSlotIds.DishIngredients(order.DishId));
         }
 
-        // 食材が届いてから客の反応が始まるまで、受け取り口と納品口の両方を強調する（仕様書 12.1 の表）
-        IEnumerable<PortDisplay> Ports(OrderState order, bool activeOrder)
+        // 食材到着で両方の▼を出し、受け取り後は納品先だけを案内する。
+        IEnumerable<PortDisplay> Ports(OrderState order, bool activeOrder, bool hasOrder)
         {
             var ports = _layout.Ports;
             var highlight = activeOrder && order.Arrived;
             var result = new PortDisplay[ports.Count];
             for (var i = 0; i < ports.Count; i++)
             {
-                result[i] = new PortDisplay(ports[i],
-                    highlight && (i == order.PickupPortIndex || i == order.DeliveryPortIndex));
+                bool delivery = highlight && i == order.DeliveryPortIndex;
+                bool pickup = highlight && !hasOrder && i == order.PickupPortIndex;
+                result[i] = new PortDisplay(ports[i], pickup || delivery,
+                    completedDish: delivery && hasOrder && order.Progress >= 1f);
             }
             return result;
         }

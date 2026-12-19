@@ -1,83 +1,108 @@
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
     // メニューカードの工程1行分の View（W16）。HudView が行の型から作る。
-    // 値は Presenter が決めたものを表示するだけにする。
+    // 今の工程は大きい行、終わった工程とまだの工程は小さい行で出す（W48）。値は Presenter が決めたものを表示するだけにする。
     public sealed class StepRowView : MonoBehaviour
     {
-        [SerializeField] Text nameText;
-        [SerializeField] Image heatImage;
-        // 進捗バーの塗り。anchorMax.x を 0〜1 にして長さを出す
-        [SerializeField] RectTransform fill;
-        // 振動させるバー全体（塗りと枠）
-        [SerializeField] RectTransform bar;
-        [SerializeField] GameObject highlight;
-        [SerializeField] GameObject glow;
-        [SerializeField] GameObject smoke;
-        [SerializeField] float shakeAmplitude = 12f;
-        [SerializeField] float shakeFrequency = 40f;
+        [SerializeField] LayoutElement element;
+        [SerializeField] StepRowLayout large;
+        [SerializeField] StepRowLayout small;
+        [SerializeField] Image largeBackground;
+        [SerializeField] Image largeGlow;
+        [SerializeField] Image largeSmoke;
+        [SerializeField] Image smallBackground;
+        [SerializeField] Image smallGlow;
+        [SerializeField] Image smallSmoke;
+        [SerializeField] Image checkImage;
+        [SerializeField] Image starImage;
 
-        Vector2 _barPosition;
-        bool _originCaptured;
-        bool _shaking;
-        float _shakeTime;
+        // 今出している形。Show を呼ぶ前は大きい行
+        StepRowLayout _shown;
+        StepRowLayout Shown => _shown != null ? _shown : large;
 
-        internal bool ShakePaused { get; set; }
+        public TMP_Text NameText => Shown.NameText;
+        public Image HeatImage => Shown.HeatImage;
+        public RectTransform Fill => Shown.Gauge.Fill;
+        public RectTransform Bar => Shown.Bar;
+        public GameObject Highlight => large.gameObject;
+        public GameObject Glow => Shown.Glow;
+        public GameObject Smoke => Shown.Smoke;
+        public GameObject Check => small.Check;
+        public bool IsShaking => Shown.IsShaking;
+        public GaugeView Gauge => Shown.Gauge;
 
-        public Text NameText => nameText;
-        public Image HeatImage => heatImage;
-        public RectTransform Fill => fill;
-        public RectTransform Bar => bar;
-        public GameObject Highlight => highlight;
-        public GameObject Glow => glow;
-        public GameObject Smoke => smoke;
-        public bool IsShaking => _shaking;
+        // しまを流してよい行か。今の工程で、バーがまだ100%に達していないときだけ（完了した行と最後まで届いた行は流さない）
+        bool _flowable;
 
-        // バーの元の位置は、最初に触る前に一度だけ記録する。
-        // 親が非表示の間に作られた行では Awake が呼ばれないので、Awake では記録しない
-        void CaptureOrigin()
+        public void Show(string stepName, Sprite heat, float bar01, bool current)
         {
-            if (!_originCaptured)
-            {
-                _barPosition = bar.anchoredPosition;
-                _originCaptured = true;
-            }
+            _flowable = current && bar01 < 1f;
+            var next = current ? large : small;
+            var other = current ? small : large;
+            // 隠すほうに古い光・振動・煙を残さない
+            other.SetCookEffects(false, false, false);
+            other.gameObject.SetActive(false);
+            next.gameObject.SetActive(true);
+            _shown = next;
+            element.minHeight = next.MinHeight;
+            element.preferredHeight = next.PreferredHeight;
+            next.Show(stepName, heat, bar01);
+            small.Check.SetActive(!current && bar01 >= 1f);
         }
 
-        public void Show(string stepName, Color heat, float bar01, bool current)
+        public void SetCookEffects(bool glowing, bool shaking, bool smoking) =>
+            Shown.SetCookEffects(glowing || (Shown == small && _sweeping), shaking, smoking);
+
+        internal void AdvanceShake(float deltaTime) => Shown.AdvanceShake(deltaTime);
+
+        // 加熱が進んでいる間だけ、今の工程のバーのしまを右へ流す。止まっても位置は保つ
+        internal void AdvanceFlow(float deltaTime, bool heating)
         {
-            CaptureOrigin();
-            nameText.text = stepName;
-            heatImage.color = heat;
-            // bar01 は Presenter の Position01 を通した値。Clamp01 は範囲外の念のための守りで、NaN は通すので、ここでは NaN を守らない
-            fill.anchorMax = new Vector2(Mathf.Clamp01(bar01), fill.anchorMax.y);
-            highlight.SetActive(current);
+            if (heating && _flowable && Shown == large) large.Gauge.Flow(deltaTime);
         }
 
-        // 完成の光、加熱しすぎの振動と煙（仕様書 12.2）
-        public void SetCookEffects(bool glowing, bool shaking, bool smoking)
+        bool _sweeping;
+
+        // 完了した小さい行の枠を左から光らせる。完成・加熱しすぎの表示とは別の行。
+        internal void ShowStepSweep(float progress)
         {
-            CaptureOrigin();
-            glow.SetActive(glowing);
-            smoke.SetActive(smoking);
-            _shaking = shaking;
-            if (!shaking)
-            {
-                _shakeTime = 0f;
-                bar.anchoredPosition = _barPosition;
-            }
+            smallGlow.type = Image.Type.Filled;
+            smallGlow.fillMethod = Image.FillMethod.Horizontal;
+            smallGlow.fillOrigin = (int)Image.OriginHorizontal.Left;
+            smallGlow.fillAmount = Mathf.Clamp01(progress);
+            _sweeping = progress < 1f;
+            smallGlow.gameObject.SetActive(_sweeping);
         }
 
-        // 設定画面の前後も、営業が再開するまで同じ位置と位相を保つ。
-        void Update()
+        // 実行時に作った絵（しまの切り出し）を破棄する
+        public void ReleaseArtwork() => large.Gauge.ReleaseStripes();
+
+        public void ShowArtwork(ISpriteResolver images)
         {
-            if (_shaking && !ShakePaused)
-            {
-                _shakeTime += Time.deltaTime;
-                bar.anchoredPosition = _barPosition + new Vector2(Mathf.Sin(_shakeTime * shakeFrequency) * shakeAmplitude, 0f);
-            }
+            largeBackground.sprite = images.GetSprite(GameSlotIds.StepRow);
+            smallBackground.sprite = images.GetSprite(GameSlotIds.StepRowDone);
+
+            var frame = images.GetSprite(GameSlotIds.GaugeFrame);
+            var fill = images.GetSprite(GameSlotIds.GaugeFill);
+            large.Gauge.SetArtwork(fill, images.GetSprite(GameSlotIds.GaugeFillDone), frame);
+            large.Gauge.EnableStripes(fill);
+            largeGlow.sprite = frame;
+
+            // 小さいバーの中身の絵は1種類だけ
+            var smallFrame = images.GetSprite(GameSlotIds.GaugeSmallFrame);
+            var smallFill = images.GetSprite(GameSlotIds.GaugeSmallFillDone);
+            small.Gauge.SetArtwork(smallFill, smallFill, smallFrame);
+            smallGlow.sprite = smallFrame;
+
+            largeSmoke.sprite = smallSmoke.sprite = images.GetSprite(GameSlotIds.Smoke);
+            checkImage.sprite = images.GetSprite(GameSlotIds.Check);
+            starImage.sprite = images.GetSprite(GameSlotIds.Star);
         }
     }
 }

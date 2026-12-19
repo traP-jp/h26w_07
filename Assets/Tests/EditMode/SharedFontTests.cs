@@ -253,6 +253,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(Heading, "Outline", 71.8f, 7.2f, 10.2f, "FFFFFF")]
         [TestCase(Heading, "Outline 91", 91.2f, 7.2f, 10.2f, "FFFFFF")]
         [TestCase(Heading, "Outline 65", 64.8f, 7.2f, 10.2f, "FFFFFF")]
+        [TestCase(Heading, "Outline 80", 80f, 7.2f, 0f, "FFFFFF")]
         [TestCase(HudNumber, "Outline", 93.6f, 7.2f, 12f, "FFD28E")]
         [TestCase(HudNumber, "Outline 145", 145.1f, 7.2f, 12f, "FFD28E")]
         [TestCase(HudNumber, "Outline 62", 61.8f, 7.2f, 12f, "FFD28E")]

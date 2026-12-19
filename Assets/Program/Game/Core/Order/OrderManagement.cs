@@ -8,6 +8,8 @@ namespace Hackathon26Win07.Game.Core.Order
         public long HeatedTicks { get; }
         public decimal BurnPoints { get; }
         public int Bugs { get; }
+        // 低温の許容幅でたまった1 Tick 未満の端数。受け取った皿は0から始まる。
+        public decimal HeatCredit { get; }
 
         public DishState(long remainingTicks, DishUpdate update)
         {
@@ -15,6 +17,7 @@ namespace Hackathon26Win07.Game.Core.Order
             HeatedTicks = update.HeatedTicks;
             BurnPoints = update.BurnPoints;
             Bugs = update.Bugs;
+            HeatCredit = update.HeatCredit;
         }
     }
 

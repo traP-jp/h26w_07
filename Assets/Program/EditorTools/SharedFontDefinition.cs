@@ -26,6 +26,7 @@ namespace Hackathon26Win07.EditorTools
                     new SharedFontOutline("Outline", Color.white, Ink, 29.9f, 3f, 4.25f),    // 料理名
                     new SharedFontOutline("Outline 91", Color.white, Ink, 38f, 3f, 4.25f),   // 鍋の台詞
                     new SharedFontOutline("Outline 65", Color.white, Ink, 27f, 3f, 4.25f),   // 客の反応
+                    new SharedFontOutline("Outline 80", Color.white, Ink, 33.33f, 3f, 0f),   // 停止メニューのボタン。影なし
                 }),
             // 元の書体名は予約名なので、Font Asset の中の書体名も変える。
             // 書体の × は仮の箱の形なので、一覧に入れず、見出しの書体で補う

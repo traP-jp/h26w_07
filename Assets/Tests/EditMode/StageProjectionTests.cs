@@ -136,6 +136,95 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertIdentity(projection.Distortion(new Vector2(11.5f, 5.5f)));
         }
 
+        // W48：受け渡し口の箱と強調は、人間の絵が最初から斜めの立体として描いてあるので、位置の歪み（傾き・せん断）をかけない。
+        // 奥ほど小さくなる拡大率だけを、縦横同じ値でかける。左半分の口だけ、接地点を軸に横に裏返す（M × diag(−1, 1)）
+        [TestCase(GameSlotIds.Port, 11f, 5f)]
+        [TestCase(GameSlotIds.Port, 11f, 1f)]
+        [TestCase(GameSlotIds.Port, 1f, 5f)]
+        [TestCase(GameSlotIds.PortHighlight, 11f, 3f)]
+        [TestCase(GameSlotIds.PortHighlight, 1f, 1f)]
+        public void W48_口の絵と強調は回転もせん断もせず縦横同じ倍率だけをかける(string slotId, float x, float z)
+        {
+            foreach (var projection in new[] { Trapezoid(), Asymmetric() })
+            {
+                var m = projection.Distortion(slotId, new Vector2(x, z));
+                var left = x < Board.x / 2f;
+
+                Assert.That(m.M01, Is.EqualTo(0f).Within(MatrixTolerance), "せん断（M01）");
+                Assert.That(m.M10, Is.EqualTo(0f).Within(MatrixTolerance), "回転（M10）");
+                Assert.That(m.M11, Is.GreaterThan(0f), "上下は裏返らない");
+                Assert.That(Mathf.Abs(m.M00), Is.EqualTo(m.M11).Within(MatrixTolerance), "縦横の倍率");
+                Assert.That(m.M00 < 0f, Is.EqualTo(left), "左の口だけ左右に裏返る");
+            }
+        }
+
+        // ▼だけの絵は、左右で別の絵を描いてある（左の絵は初めから左向き）ので、左の口でも裏返さない。倍率は口の箱・強調と同じ
+        [TestCase(GameSlotIds.PortMarker, 11f, 5f)]
+        [TestCase(GameSlotIds.PortMarker, 11f, 1f)]
+        [TestCase(GameSlotIds.PortMarkerLeft, 1f, 5f)]
+        [TestCase(GameSlotIds.PortMarkerLeft, 1f, 1f)]
+        [TestCase(GameSlotIds.PortMarker, 1f, 3f)]
+        public void W48_口の矢印は傾けず裏返さず口の箱と同じ倍率だけをかける(string slotId, float x, float z)
+        {
+            foreach (var projection in new[] { Trapezoid(), Asymmetric() })
+            {
+                var logical = new Vector2(x, z);
+                var m = projection.Distortion(slotId, logical);
+                var port = projection.Distortion(GameSlotIds.Port, logical);
+
+                Assert.That(m.M01, Is.EqualTo(0f).Within(MatrixTolerance), "せん断（M01）");
+                Assert.That(m.M10, Is.EqualTo(0f).Within(MatrixTolerance), "回転（M10）");
+                Assert.That(m.M00, Is.GreaterThan(0f), "どちらの側でも左右に裏返らない");
+                Assert.That(m.M11, Is.GreaterThan(0f), "上下は裏返らない");
+                Assert.That(m.M00, Is.EqualTo(m.M11).Within(MatrixTolerance), "縦横の倍率");
+                Assert.That(m.M11, Is.EqualTo(Mathf.Abs(port.M00)).Within(MatrixTolerance), "口の箱と同じ倍率");
+            }
+        }
+
+        [Test]
+        public void W48_口の側は盤面の左半分か右半分かで決まる()
+        {
+            var projection = Trapezoid();
+
+            Assert.That(projection.IsLeftHalf(new Vector2(0f, 5f)), Is.True);
+            Assert.That(projection.IsLeftHalf(new Vector2(5.9f, 1f)), Is.True);
+            Assert.That(projection.IsLeftHalf(new Vector2(6f, 1f)), Is.False);
+            Assert.That(projection.IsLeftHalf(new Vector2(12f, 3f)), Is.False);
+        }
+
+        [TestCase(GameSlotIds.Port)]
+        [TestCase(GameSlotIds.PortHighlight)]
+        public void W48_口の絵は作画の基準位置と同じ奥行きでは倍率1で奥ほど小さい(string slotId)
+        {
+            var projection = Trapezoid();
+
+            var front = projection.Distortion(slotId, new Vector2(11f, 1f)).M11;
+            var middle = projection.Distortion(slotId, new Vector2(11f, 3f)).M11;
+            var back = projection.Distortion(slotId, new Vector2(11f, 5f)).M11;
+
+            Assert.That(middle, Is.EqualTo(1f).Within(MatrixTolerance), "基準位置 (6, 3) と同じ奥行き");
+            Assert.That(back, Is.LessThan(middle));
+            Assert.That(middle, Is.LessThan(front));
+            // 倍率は左右方向の大きさの変化に合わせる（基準位置の1ユニットの幅との比）
+            var width = projection.ToWorld(new Vector2(11f, 5f)) - projection.ToWorld(new Vector2(10f, 5f));
+            var anchorWidth = projection.ToWorld(new Vector2(7f, 3f)) - projection.ToWorld(new Vector2(6f, 3f));
+            Assert.That(back, Is.EqualTo(width.magnitude / anchorWidth.magnitude).Within(0.01f));
+        }
+
+        [Test]
+        public void W48_口以外の絵は今までどおり位置に応じて傾き_裏返らない()
+        {
+            var projection = Trapezoid();
+            foreach (var slotId in new[] { GameSlotIds.Pot, GameSlotIds.Bug, GameSlotIds.Warning, GameSlotIds.Fire(0) })
+            {
+                foreach (var logical in new[] { new Vector2(0.5f, 3f), new Vector2(11.5f, 3f), new Vector2(6f, 5.5f) })
+                {
+                    Assert.That(projection.Distortion(slotId, logical), Is.EqualTo(projection.Distortion(logical)), $"{slotId} {logical}");
+                }
+            }
+            Assert.That(projection.Distortion(GameSlotIds.Pot, new Vector2(0.5f, 3f)).M01, Is.GreaterThan(MatrixTolerance), "左の端で傾く");
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void W14_01_判定の輪郭とハンドルの位置が非対称な四隅で往復する(bool prefab)

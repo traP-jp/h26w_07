@@ -19,16 +19,16 @@
     },
     "heatLevels": {
       "low": {
-        "minTemp": 70,
-        "maxTemp": 90
+        "minTemp": 60,
+        "maxTemp": 100
       },
       "mid": {
-        "minTemp": 120,
-        "maxTemp": 145
+        "minTemp": 110,
+        "maxTemp": 155
       },
       "high": {
-        "minTemp": 160,
-        "maxTemp": 185
+        "minTemp": 150,
+        "maxTemp": 195
       }
     },
     "dishes": [
@@ -132,17 +132,23 @@
       }
     ],
     "burn": {
-      "limitSec": 1.5,
+      "limitSec": 2.5,
       "recoveryRate": 0.5
     },
     "overcook": {
-      "limitPct": 125
+      "limitPct": 150,
+      "gracePct": 115
+    },
+    "cooking": {
+      "lowToleranceTemp": 15,
+      "lowSpeedPct": 50,
+      "highToleranceTemp": 10
     },
     "quality": {
       "bugPenaltyPct": 30
     },
     "customer": {
-      "reactionSec": 1
+      "reactionSec": 1.5
     },
     "bug": {
       "spawnIntervalSec": 2,
@@ -202,7 +208,7 @@
       "greatPct": 90,
       "goodPct": 70
     },
-    "nearBurnSmokePct": 80,
+    "nearBurnSmokePct": 44,
     "chill": {
       "flameScalePct": 50,
       "flameTint": "#AADDFF"

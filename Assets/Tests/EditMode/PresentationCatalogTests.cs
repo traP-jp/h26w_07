@@ -56,6 +56,20 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(catalog.BugBurnThreshold, Is.EqualTo(0.85f));
         }
 
+        // 加熱しすぎの表示を始める進捗は、足した項目。指定しない既存の呼び出しは仕様書どおりの 100% になる。
+        [Test]
+        public void OverheatDisplayThresholdDefaultsToTheCompletedProgress()
+        {
+            var eight = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2);
+            var ten = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 20, 260);
+            var eleven = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 20, 260, 1.15f);
+
+            Assert.That(eight.OverheatDisplayThreshold, Is.EqualTo(1f));
+            Assert.That(ten.OverheatDisplayThreshold, Is.EqualTo(1f));
+            Assert.That(eleven.OverheatDisplayThreshold, Is.EqualTo(1.15f));
+            Assert.That(eleven.ThermometerMaxTemp, Is.EqualTo(260f));
+        }
+
         [TestCase(12f, 6f)]
         [TestCase(24f, 7.5f)]
         public void StageUsesLogicalDimensionsIndependentlyOfProjectionCorners(float width, float depth)
