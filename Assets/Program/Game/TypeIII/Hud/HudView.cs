@@ -27,7 +27,8 @@ namespace Hackathon26Win07.Game.TypeIII
         [Header("温度計")]
         [SerializeField] Image thermometerImage;
         [SerializeField] Image bracketImage;
-        // 目印・中身・適温帯は anchor の y（0〜1）で位置を出す
+        // 目印・中身・適温帯は anchor の y（0〜1）で位置を出す。
+        // 目印は左右の2本に分け、まん中を空けて、細い適温帯と重なっても帯が見えるようにする
         [SerializeField] RectTransform temperatureMarker;
         [SerializeField] RectTransform temperatureFill;
         [SerializeField] RectTransform targetBand;

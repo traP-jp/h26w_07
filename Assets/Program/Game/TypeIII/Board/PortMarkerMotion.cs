@@ -4,7 +4,7 @@ namespace Hackathon26Win07.Game.TypeIII
 {
     // 指定口の▼（field.port_marker・field.port_marker_left）のパンチの動き（ArtMock/KURABE.md 5章、2026-12-15 決定）。
     // 周期 0.9 秒でくり返す。0 秒は 28.8px 上で 1.28 倍、0.126 秒で 9.6px 下に沈んで横 0.92・縦 1.04、
-    // 0.324 秒で元の位置・大きさに戻り、0.9 秒まで止まる。
+    // 0.324 秒で元の位置・大きさに戻り、0.9 秒まで止まる。料理の完成後は1回だけ跳ねて止まる（BoardPresenter の MarkerPlay）。
     // 値の px は、▼の絵（350×384px）の画素の大きさ。絵と同じ倍率（スロットの scale・口の奥行きの拡大・カメラ）で画面に出す
     public static class PortMarkerMotion
     {

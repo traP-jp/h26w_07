@@ -94,6 +94,14 @@ namespace Hackathon26Win07.Game.TypeIII
                 _completionFrame = Time.frameCount;
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotDone));
             }
+
+            // 反応が 0 Tick だと、公開状態はすぐ次の注文になり、失敗の反応が届かない。失敗の事象でも完成の台詞を取り消す。
+            // _completionFrame は完成の台詞が出ている間だけ値を持つので、警告の台詞は消さない
+            if (gameEvent is DishFailed && _completionFrame.HasValue)
+            {
+                _completionFrame = null;
+                _view.ShowSpeech(null);
+            }
         }
 
         public void Dispose()

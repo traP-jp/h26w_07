@@ -515,6 +515,30 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
         }
 
+        // 反応が 0 Tick だと、公開状態はすぐ次の注文になり、失敗の反応（ReactionId）は一度も届かない
+        [TestCase(DishFailureReason.Oil)]
+        [TestCase(DishFailureReason.TimeUp)]
+        public void W16_04_反応が0Tickで完成と失敗が同じTickに重なると完成台詞を残さない(DishFailureReason reason)
+        {
+            var next = Card(0, null, new[] { Row("fry", HeatLevel.Mid, 0f, true) });
+            _handler.HudValue.Value = Display(card: next);
+            _handler.Events.OnNext(new DishCompleted(8, "rice", default));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True, "失敗が届くまでは出ている");
+            _handler.Events.OnNext(new DishFailed(8, "rice", default, reason));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
+            _handler.HudValue.Value = Display(remainingTicks: 11, card: next);
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.False, "同じフレームの再通知でも戻らない");
+        }
+
+        [Test]
+        public void W16_04_失敗の事象では焦げ警告の台詞を消さない()
+        {
+            _handler.HudValue.Value = Display(face: PotFace.NearBurnWarning);
+            _handler.Events.OnNext(new DishFailed(8, "rice", default, DishFailureReason.Oil));
+            Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
+            Assert.That(_hud.SpeechBubble.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("焦げそう！"));
+        }
+
         [Test]
         public void W16_04_同じフレームでも次の皿の受取と警告を優先する()
         {
@@ -1371,6 +1395,55 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.MenuOpenValue.Value = false;
             for (var i = 0; i < 10 && row.Bar.anchoredPosition == stopped; i++) yield return null;
             Assert.That(row.Bar.anchoredPosition, Is.Not.EqualTo(stopped));
+        }
+
+        // MenuOpen の購読はその時点で出ている行にしか配らない。停止したまま初めて作る行には、
+        // カードを写すときに停止の状態を渡す（HudPresenter.ApplyCard）
+        [UnityTest]
+        public IEnumerator 停止したまま初めて出る行は加熱しすぎでも振動せず_再開後に動く()
+        {
+            Time.timeScale = 1f;
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+            var steps = new[] { Row("stir", HeatLevel.High, 1f, true) };
+            _handler.HudValue.Value = Display(card: Card(0, 60, steps, DishCookState.Overheated));
+            var row = _hud.ActiveRows()[0];
+            Assert.That(row.IsShaking, Is.True);
+            var stopped = row.Bar.anchoredPosition;
+            for (var frame = 0; frame < 5; frame++)
+            {
+                yield return null;
+                Assert.That(row.Bar.anchoredPosition, Is.EqualTo(stopped), "停止中に作った行も動かない");
+            }
+            _handler.MenuOpenValue.Value = false;
+            for (var i = 0; i < 10 && row.Bar.anchoredPosition == stopped; i++) yield return null;
+            Assert.That(row.Bar.anchoredPosition, Is.Not.EqualTo(stopped), "再開すれば振動する");
+        }
+
+        [UnityTest]
+        public IEnumerator 停止中に隠れた行は再開後に使い直すと加熱しすぎで振動する()
+        {
+            Time.timeScale = 1f;
+            var twoRows = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 0.5f, true) };
+            _handler.HudValue.Value = Display(card: Card(1, 60, twoRows));
+            yield return null;
+            var hidden = _hud.ActiveRows()[1];
+            _handler.MenuOpenValue.Value = true;
+            // 停止中に1行のカードへ替えると、2行目は隠れたまま再開の配布から外れる
+            _handler.HudValue.Value = Display(card: Card(0, 60, new[] { Row("fry", HeatLevel.Mid, 0.5f, true) }));
+            yield return null;
+            Assert.That(hidden.gameObject.activeSelf, Is.False);
+            _handler.MenuOpenValue.Value = false;
+            yield return null;
+
+            var overheated = new[] { Row("stir", HeatLevel.High, 1f, false), Row("simmer", HeatLevel.Low, 1f, true) };
+            _handler.HudValue.Value = Display(card: Card(1, 60, overheated, DishCookState.Overheated));
+            var rows = _hud.ActiveRows();
+            Assert.That(rows[1], Is.SameAs(hidden), "隠れた行を使い直す");
+            Assert.That(rows[1].IsShaking, Is.True);
+            var origin = rows[1].Bar.anchoredPosition;
+            for (var i = 0; i < 10 && rows[1].Bar.anchoredPosition == origin; i++) yield return null;
+            Assert.That(rows[1].Bar.anchoredPosition, Is.Not.EqualTo(origin), "使い直した行も加熱しすぎで振動する");
         }
 
         [UnityTest]
