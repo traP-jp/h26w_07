@@ -126,7 +126,7 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var shape = HitShape.Circle(0.5f);
             return new GameSimulation(new GameRules(ticks, "none", 16, 6),
-                new HitShapeSet(shape, shape, shape, shape, shape),
+                new HitShapeSet(shape, shape, shape, shape, shape, shape),
                 new LayoutRule(new[] { new Vec2(0, 0), new Vec2(16, 0), new Vec2(16, 6), new Vec2(0, 6) },
                     new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(6, 3), [SpawnIds.Fire] = new Vec2(10, 3) },
                     new[] { new Vec2(0, 3), new Vec2(16, 3) }), seed: 1);

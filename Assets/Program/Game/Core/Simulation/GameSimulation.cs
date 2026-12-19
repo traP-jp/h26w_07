@@ -72,11 +72,12 @@ namespace Hackathon26Win07.Game.Core
             bool hitFire = false, hitPot = false, oil = false;
             var events = new List<GameEvent>();
 
-            // 受取Tickにはまだ皿がない。妨害・効果・調理は次の通常Tickから始める。
-            if (held && rules.Difficulty != null && rules.RandomEventPolicyId != "none")
+            // 虫は皿の有無によらず、毎 Tick 抽選の時刻を見る。
+            // 受取Tickにはまだ皿がない。落下物・効果・調理は次の通常Tickから始める。
+            if (rules.Difficulty != null && rules.RandomEventPolicyId != "none")
             {
-                DrawHazards(tick, events);
-                (hitFire, hitPot, oil) = DropWarnings(board, tick, events);
+                DrawHazards(tick, held, events);
+                if (held) (hitFire, hitPot, oil) = DropWarnings(board, tick, events);
             }
             HeatResult Heat(IceEffects previous, bool fire, bool pot) => CookingDispatcher.Heat(
                 new HeatInput(board.PotPosition, board.FirePosition, setting, previous, fire, pot),
@@ -84,11 +85,11 @@ namespace Hackathon26Win07.Game.Core
 
             var heat = Heat(effects, hitFire, hitPot);
             effects = heat.Effects;
+            int mixed = MoveBugs(tick, board, heat.EffectivePower, held, events);
             bool heating = false;
             DishUpdate update = default;
             if (order.Dish is DishState plate)
             {
-                int mixed = MoveBugs(tick, board, heat.EffectivePower, events);
                 var cooked = CookingDispatcher.Advance(recipe, plate.HeatedTicks, plate.HeatCredit, plate.BurnPoints,
                     heat.Temperature, rules);
                 if (step != cooked.StepIndex)
@@ -112,12 +113,14 @@ namespace Hackathon26Win07.Game.Core
             var result = OrderDispatcher.Step(inputOrder, recipe.TimeLimitTicks, requiredTicks,
                 recipe.BaseScore, rules.BugPenalty, rules.CustomerReactionTicks, rules.OvercookGrace);
             // 同じTickで受け取っても、到着を先に一度だけ記録する。
+            // 到着と受取は虫の焼却より前の判定なので、先頭に入れる。皿のないTickにそれまでにある事象は焼却だけ。
+            int head = 0;
             if (order.UntilArrival > 0 && result.Order.UntilArrival == 0)
-                events.Add(new OrderArrived(tick, recipe.Id, pickup));
+                events.Insert(head++, new OrderArrived(tick, recipe.Id, pickup));
             if (!held && result.Order.Dish.HasValue)
             {
-                events.Add(new DishPickedUp(tick, recipe.Id, pickup));
-                nextBug = nextFall = tick + 1;
+                events.Insert(head, new DishPickedUp(tick, recipe.Id, pickup));
+                nextFall = tick + 1;
             }
             if (result.Completed is DishResult completed)
             {
@@ -126,7 +129,7 @@ namespace Hackathon26Win07.Game.Core
                     events.Add(new DeliverySucceeded(tick, completed.Score, (float)completed.Quality));
                 else
                     events.Add(new DishFailed(tick, recipe.Id, board.PotPosition, FailureReason(completed.Failure)));
-                ClearHazards();
+                ClearPlateHazards();
                 heat = Heat(default, false, false);
             }
 
@@ -198,7 +201,7 @@ namespace Hackathon26Win07.Game.Core
             bool heating = false)
         {
             if (recipe == null)
-                return new WorldState(status, stats, 0, pot, fire, default, default, Array.Empty<HazardState>());
+                return new WorldState(status, stats, 0, pot, fire, default, default, PublishHazards(stats.PlayedTicks));
             var phase = recipe.Steps[step];
             var dish = order.Dish;
             var result = order.Result;

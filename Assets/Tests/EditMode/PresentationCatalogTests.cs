@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using NUnit.Framework;
@@ -68,6 +69,21 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(ten.OverheatDisplayThreshold, Is.EqualTo(1f));
             Assert.That(eleven.OverheatDisplayThreshold, Is.EqualTo(1.15f));
             Assert.That(eleven.ThermometerMaxTemp, Is.EqualTo(260f));
+        }
+
+        // 虫の予告の不透明度も足した項目。指定しない既存の呼び出しでは 50% になり、見えなくならない。
+        [Test, Description("W42-A-03")]
+        public void BugWarningOpacityDefaultsToHalf()
+        {
+            var eight = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2);
+            var ten = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260);
+            var eleven = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260, 1.15f);
+            var given = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260, 1.15f,
+                bugWarningOpacity: 0.3f);
+
+            Assert.That(new[] { eight, ten, eleven, given }.Select(r => r.BugWarningOpacity),
+                Is.EqualTo(new[] { 0.5f, 0.5f, 0.5f, 0.3f }));
+            Assert.That(new[] { eight, ten, eleven, given }.Select(r => r.WarningOpacity), Is.All.EqualTo(0.65f));
         }
 
         [TestCase(12f, 6f)]

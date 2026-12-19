@@ -19,6 +19,7 @@ namespace Hackathon26Win07.Contracts.Game
         public const string Ice = "hazard.ice";
         public const string Oil = "hazard.oil";
         public const string Warning = "hazard.warning";
+        public const string WarningBand = "hazard.warning.band";
         public const string Smoke = "effect.smoke";
         public const string Flare = "effect.flare";
         public const string Chill = "effect.chill";

@@ -215,7 +215,7 @@ namespace Hackathon26Win07.Tests.EditMode
         public void W48_口以外の絵は今までどおり位置に応じて傾き_裏返らない()
         {
             var projection = Trapezoid();
-            foreach (var slotId in new[] { GameSlotIds.Pot, GameSlotIds.Bug, GameSlotIds.Warning, GameSlotIds.Fire(0) })
+            foreach (var slotId in new[] { GameSlotIds.Pot, GameSlotIds.Bug, GameSlotIds.Warning, GameSlotIds.WarningBand, GameSlotIds.Fire(0) })
             {
                 foreach (var logical in new[] { new Vector2(0.5f, 3f), new Vector2(11.5f, 3f), new Vector2(6f, 5.5f) })
                 {

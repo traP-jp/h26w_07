@@ -35,6 +35,9 @@ namespace Hackathon26Win07.Infrastructure.Content
 
         public QualityData Quality { get; set; }
         public CustomerData Customer { get; set; }
+        // 書かなければ false（今までどおり）。core.falling ごと省いてもよい。null はエラー。
+        [JsonProperty(Required = Required.DisallowNull)]
+        public CoreFallingData Falling { get; set; } = new CoreFallingData();
         public BugData Bug { get; set; }
 
         // W38 の単品見本では省略できる。指定時は抽選と妨害の調整値を一式で読む。
@@ -238,6 +241,19 @@ namespace Hackathon26Win07.Infrastructure.Content
         public decimal ReactionSec { get; set; }
     }
 
+    // 型名は CoreFallingData にする（presentation の FallingData と同じ名前にすると Schema の生成で重複になる）。
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class CoreFallingData
+    {
+        // 書かなければどちらも false。製品データは ContentTool の format で書き出されるので明示する。
+        [Description("氷の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右の位置だけを抽選するか。氷の判定形状を奥行きいっぱいの帯にするときに true")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public bool IceFullDepth { get; set; }
+        [Description("油の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右の位置だけを抽選するか。油の判定形状を奥行きいっぱいの帯にするときに true")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public bool OilFullDepth { get; set; }
+    }
+
     [JsonObject(ItemRequired = Required.Always)]
     public sealed class BugData
     {
@@ -247,6 +263,13 @@ namespace Hackathon26Win07.Infrastructure.Content
         public decimal LifetimeSec { get; set; }
         [Description("虫の移動速度（ユニット/秒）")]
         public float Speed { get; set; }
+        // 次の2つは書かなければ 0（予告しない・避けない）。null はエラー。
+        [Description("虫が出現する前に地点を予告する時間（秒）。0 なら予告しない")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public decimal WarningSec { get; set; }
+        [Description("虫が出現する地点から外す、受け渡し口のまわりの距離（ユニット、境界を含む）。0 なら避けない")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public float PortClearance { get; set; }
     }
 
     [JsonObject(ItemRequired = Required.Always)]
@@ -259,6 +282,18 @@ namespace Hackathon26Win07.Infrastructure.Content
         public float NearBurnSmokePct { get; set; }
         public ChillData Chill { get; set; }
         public FallingData Falling { get; set; }
+        // 書かなければ既定の値。presentation.bug ごと省いてもよい。null はエラー。
+        [JsonProperty(Required = Required.DisallowNull)]
+        public PresentationBugData Bug { get; set; } = new PresentationBugData();
+    }
+
+    // 型名は PresentationBugData にする（core の BugData と同じ名前にすると Schema の生成で重複になる）。
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class PresentationBugData
+    {
+        [Description("虫の出現の予告の不透明度（%）")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public float WarningOpacityPct { get; set; } = 50;
     }
 
     [JsonObject(ItemRequired = Required.Always)]

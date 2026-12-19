@@ -298,7 +298,7 @@ namespace Hackathon26Win07.Tests.EditMode
         public void RootProvidesDummySizesFromTheGraphicsOrder()
         {
             var slots = BuildRoot().Container.Resolve<PresentationCatalog>().Slots;
-            Assert.That(slots.Count, Is.EqualTo(85));
+            Assert.That(slots.Count, Is.EqualTo(86));
             Assert.That(slots["kitchen.pot"].DummyWidthPx, Is.EqualTo(650));
             Assert.That(slots["kitchen.pot"].DummyHeightPx, Is.EqualTo(260));
             Assert.That(slots["dish.fried_rice.cooking"].DummyWidthPx, Is.EqualTo(slots["kitchen.pot"].DummyWidthPx));
@@ -357,7 +357,7 @@ namespace Hackathon26Win07.Tests.EditMode
             // 確定値は必ず Core の Finished 遷移から得る。EditMode では実ロードできない。
             var shape = HitShape.Circle(0.5f);
             var simulation = new GameSimulation(new GameRules(1, "none", 16, 6),
-                new HitShapeSet(shape, shape, shape, shape, shape),
+                new HitShapeSet(shape, shape, shape, shape, shape, shape),
                 new LayoutRule(new[] { new Vec2(0, 0), new Vec2(16, 0), new Vec2(16, 6), new Vec2(0, 6) },
                     new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(6, 3), [SpawnIds.Fire] = new Vec2(10, 3) },
                     new[] { new Vec2(0, 3), new Vec2(16, 3) }), seed: 1);

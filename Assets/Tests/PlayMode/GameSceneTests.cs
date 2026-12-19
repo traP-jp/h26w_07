@@ -89,7 +89,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             AssertSameShape(shapes.Pot, InScene("Pot"), "鍋");
             AssertSameShape(shapes.Fire, InScene("Fire"), "火");
             AssertSameShape(shapes.Bug, InPrefab("Bug"), "虫");
-            AssertSameShape(shapes.Falling, InPrefab("Falling"), "落下物");
+            AssertSameShape(shapes.Ice, InPrefab("Ice"), "氷");
+            AssertSameShape(shapes.Oil, InPrefab("Oil"), "油");
             AssertSameShape(shapes.Port, stage.PortShape.ToShape(), "受け渡し口");
 
             Assert.That(Camera.main != null, Is.True);

@@ -52,6 +52,24 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(graced.OvercookGrace, Is.EqualTo(1.15m));
         }
 
+        [Test, Category("D05-2")]
+        public void FullDepthOfEachKindDefaultsToFalse()
+        {
+            static (bool Ice, bool Oil) FullDepth(GameRules rules) => (rules.IceFullDepth, rules.OilFullDepth);
+            var steps = new[] { new StepRule("fry", 120, 120f, 145f) };
+            var dishes = new List<DishRule> { new DishRule("fried_rice", 100, 480, steps) };
+            var flames = new[] { new FlameStageRule(0f, false), new FlameStageRule(0.75f, true) };
+            Assert.That(FullDepth(new GameRules(120, "normal", 12, 6)), Is.EqualTo((false, false)));
+            Assert.That(FullDepth(new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15m)), Is.EqualTo((false, false)));
+            Assert.That(FullDepth(new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15m,
+                iceFullDepth: true)), Is.EqualTo((true, false)));
+            Assert.That(FullDepth(new GameRules(120, "normal", 12, 6, 0.1f, 0.05f, 20, 250, 4, dishes,
+                flames, 90, 0.5f, 1.25f, 0.75m, 2, new BugRule(120, 90, 0.05f), null, 1.15m,
+                oilFullDepth: true)), Is.EqualTo((false, true)));
+        }
+
         [TestCase(0.99)]
         [TestCase(0)]
         [Category("C03-08")]
@@ -101,6 +119,21 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.Throws<System.ArgumentOutOfRangeException>(() => new CookingToleranceRule(0f, 0m, float.NaN));
             Assert.DoesNotThrow(() => new CookingToleranceRule(0f, 1m, 0f));
             Assert.DoesNotThrow(() => new CookingToleranceRule(100f, 0m, 100f));
+        }
+
+        [Test, Category("W52")]
+        public void BugRuleDefaultsAndRejectsInvalidValues()
+        {
+            var rule = new BugRule(120, 90, 0.05f);
+            Assert.That((rule.WarningTicks, rule.PortClearance), Is.EqualTo((0L, 0f)));
+            var full = new BugRule(120, 90, 0.05f, warningTicks: 60, portClearance: 1.5f);
+            Assert.That((full.SpawnIntervalTicks, full.LifetimeTicks, full.SpeedPerTick), Is.EqualTo((120L, 90L, 0.05f)));
+            Assert.That((full.WarningTicks, full.PortClearance), Is.EqualTo((60L, 1.5f)));
+
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new BugRule(120, 90, 0.05f, warningTicks: -1));
+            foreach (float clearance in new[] { -0.1f, float.NaN, float.PositiveInfinity })
+                Assert.Throws<System.ArgumentOutOfRangeException>(
+                    () => new BugRule(120, 90, 0.05f, portClearance: clearance), $"{clearance}");
         }
     }
 }
