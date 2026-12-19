@@ -139,6 +139,11 @@
       "limitPct": 150,
       "gracePct": 115
     },
+    "cooking": {
+      "lowToleranceTemp": 15,
+      "lowSpeedPct": 50,
+      "highToleranceTemp": 10
+    },
     "quality": {
       "bugPenaltyPct": 30
     },

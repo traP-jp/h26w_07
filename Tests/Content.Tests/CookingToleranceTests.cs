@@ -43,18 +43,31 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(rule.HighTemperature, Is.EqualTo(high));
         }
 
-        // 本番の balance.json は cooking を書かない。省略しても format は cooking を書き足さず、整形の検査に通る。
+        // 見本（W38）は cooking を書かない。省略しても format は cooking を書き足さず、整形の検査に通る。
         [Test, Category("C02-07")]
         public void MissingCookingKeepsTheRulesAndTheFormat()
         {
-            var bytes = ContentFiles.ReadFrom(ProductionDirectory)(ContentFiles.Balance);
-            var core = (JObject)ReadBalance(ProductionDirectory)["core"];
+            var bytes = ContentFiles.ReadFrom(W38Directory)(ContentFiles.Balance);
+            var core = (JObject)ReadBalance(W38Directory)["core"];
             Assert.That(core.ContainsKey("cooking"), Is.False);
 
-            var data = ContentData.Read(ContentFiles.ReadFrom(ProductionDirectory));
+            var data = ContentData.Read(ContentFiles.ReadFrom(W38Directory));
             Assert.That(data.Balance.Core.Cooking, Is.Null);
             AssertTolerance(new GameContent(data, "normal").GetRules().CookingTolerance, 0f, 0m, 0f);
             Assert.That(ContentJson.ToBytes(data.Balance), Is.EqualTo(bytes));
+        }
+
+        // 製品の値は低温側 15℃・50%、高温側 10℃（#75 の試遊用。moppu599 の決定）。
+        [Test, Category("C02-07")]
+        public void ProductionValuesBecomeTheRules()
+        {
+            var data = ContentData.Read(ContentFiles.ReadFrom(ProductionDirectory));
+
+            Assert.That(data.Balance.Core.Cooking, Is.Not.Null);
+            Assert.That(data.Balance.Core.Cooking.LowToleranceTemp, Is.EqualTo(15f));
+            Assert.That(data.Balance.Core.Cooking.LowSpeedPct, Is.EqualTo(50m));
+            Assert.That(data.Balance.Core.Cooking.HighToleranceTemp, Is.EqualTo(10f));
+            AssertTolerance(new GameContent(data, "normal").GetRules().CookingTolerance, 15f, 0.5m, 10f);
             Assert.That(ContentValidator.ValidateDirectory(ProductionDirectory).Where(i => i.Code == "format"),
                 Is.Empty);
         }
