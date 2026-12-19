@@ -413,7 +413,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
-        public void 完成時に静止中の納品先だけ次の跳ねを前倒しして再通知で繰り返さない()
+        public void 完成時に静止中の納品先はすぐ跳ねて再通知で繰り返さない()
         {
             var at = new Vec2(12, 3);
             var ready = new[] { new PortDisplay(at, true, completedDish: true) };
@@ -435,6 +435,65 @@ namespace Hackathon26Win07.Tests.PlayMode
             _presenter.Advance(0.126f);
             _board.Value = Display(ports: new[] { new PortDisplay(at, true, completedDish: true) });
             AssertMarker(at, false, -9.6f, 0.92f, 1.04f, "途中で完成");
+        }
+
+        // 仕様書9章: 完成した瞬間に、納品口の▼を一度だけ跳ねさせる。納品せずに待っても、周期でくり返さない。
+        // 完成したときの▼が、止まっている・跳ね始め・沈んだ後のどこにあっても、完成後の沈み込みは1回にする
+        [TestCase(0.5f, TestName = "完成後の納品先は一度だけ跳ねる_静止中に完成")]
+        [TestCase(0.06f, TestName = "完成後の納品先は一度だけ跳ねる_跳ね始めに完成")]
+        [TestCase(0.2f, TestName = "完成後の納品先は一度だけ跳ねる_沈んだ後に完成")]
+        public void 完成後の納品先は一度だけ跳ねる(float before)
+        {
+            const float step = 0.01f;
+            var at = new Vec2(12, 3);
+            var ready = new[] { new PortDisplay(at, true, completedDish: true) };
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            _presenter.Advance(before);
+            _board.Value = Display(ports: ready);
+
+            // 元の位置より下にいる間を1回の沈み込みと数える
+            var rest = RestAxisY(at);
+            var dips = 0;
+            var below = AxisY() < rest - 0.01f;
+            for (var elapsed = 0f; elapsed < PortMarkerMotion.Period; elapsed += step)
+            {
+                _presenter.Advance(step);
+                _board.Value = Display(ports: ready); // 営業中は同じ状態が何度も届く
+                var now = AxisY() < rest - 0.01f;
+                if (now && !below) dips++;
+                below = now;
+            }
+            Assert.That(dips, Is.EqualTo(1), "完成後の沈み込み");
+
+            for (var elapsed = 0f; elapsed < 2.5f * PortMarkerMotion.Period; elapsed += step)
+            {
+                _presenter.Advance(step);
+                _board.Value = Display(ports: ready);
+                AssertMarker(at, false, 0f, 1f, 1f, $"1周期を過ぎてさらに {elapsed} 秒");
+            }
+
+            // 次の皿の▼は、また周期で跳ねる
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            var moved = false;
+            for (var elapsed = 0f; elapsed < PortMarkerMotion.Period; elapsed += step)
+            {
+                _presenter.Advance(step);
+                moved |= Mathf.Abs(AxisY() - rest) > 0.01f;
+            }
+            Assert.That(moved, Is.True, "完成前の▼は周期で動く");
+        }
+
+        static readonly Vector2 RightMarkerAxis = new Vector2(218f / 350f - 0.5f, 0.5f - 156f / 384f);
+
+        float AxisY() => Art(View("port.0.marker")).transform.TransformPoint(RightMarkerAxis).y;
+
+        // 止まっている▼の、拡大の軸の高さ（右の口）
+        float RestAxisY(Vec2 at)
+        {
+            var logical = new Vector2(at.X, at.Z);
+            var depth = Projection().Distortion(GameSlotIds.PortMarker, logical).M11;
+            return Projection().ToWorld(logical).y
+                + depth * (MarkerScale * (RightMarkerAxis.y + 0.5f - PortPivot.Y) + MarkerElevation);
         }
 
         // 製品の一時停止は Core の状態（Paused）で表され、timeScale は 1 のまま

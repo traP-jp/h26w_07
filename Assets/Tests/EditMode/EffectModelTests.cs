@@ -587,7 +587,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var stages = new[] { new FlameStageRule(0, false), new FlameStageRule(0.25f, false),
                 new FlameStageRule(0.5f, false), new FlameStageRule(0.75f, true) };
             var rules = new GameRules(100, "normal", 10, 10, 1, 1, 20, 220, 5, new[] { dish }, stages, 200, 1, 2,
-                0.25m, 2, new BugRule(200, 25, 1), difficulty, 1f, tolerance);
+                0.25m, 2, new BugRule(200, 25, 1), difficulty, 1m, tolerance);
             var small = HitShape.Circle(0.25f);
             return new GameSimulation(rules, new HitShapeSet(small, small, small, small, HitShape.Circle(6)),
                 new LayoutRule(new[] { new Vec2(0, 0), new Vec2(10, 0), new Vec2(10, 10), new Vec2(0, 10) },

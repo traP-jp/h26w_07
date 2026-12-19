@@ -361,6 +361,34 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(plain.enabled, Is.EqualTo(!markShown), "単色の帯");
         }
 
+        // 目印は帯より手前で高さ10。0〜250 の目盛りの 70〜75℃（高さ約10）のまん中に今の温度があっても、
+        // 帯の上下端まで見える所が残り、目印も管の両脇に残ること
+        [Test]
+        public void W48_狭い適温の帯と今の温度の目印が同時に見える()
+        {
+            _hud.ShowTemperature(72.5f / 250f, "73");
+            AssertBandEdges(70f / 250f, 75f / 250f, "70〜75℃");
+            var hud = (RectTransform)_hud.transform;
+            var band = LocalRect(Part(Band), hud);
+            var covers = _hud.TemperatureMarker.GetComponentsInChildren<Graphic>()
+                .Where(graphic => graphic.isActiveAndEnabled).Select(graphic => LocalRect(graphic.rectTransform, hud)).ToArray();
+
+            // 帯を縦の列に分け、目印が重ならない列（上下端まで見える列）の幅を足す
+            const float step = 0.5f;
+            float clear = 0f, left = 0f, right = 0f;
+            for (var x = band.xMin + step / 2f; x < band.xMax; x += step)
+            {
+                var covered = covers.Any(cover => cover.xMin <= x && x <= cover.xMax && cover.yMax > band.yMin && cover.yMin < band.yMax);
+                if (!covered) clear += step;
+                else if (x < band.center.x) left += step;
+                else right += step;
+            }
+            Assert.That(clear, Is.GreaterThanOrEqualTo(band.width * 0.35f), "帯の見えている幅");
+            Assert.That(Mathf.Min(left, right), Is.GreaterThanOrEqualTo(band.width * 0.2f), "目印は両脇に残る");
+            foreach (var cover in covers)
+                Assert.That(cover.center.y, Is.EqualTo(LocalRect(_hud.TemperatureMarker, hud).center.y).Within(0.01f), "目印は今の温度の高さ");
+        }
+
         // 見えている帯（絵か単色）の上下端が、0〜1 の範囲を管の目盛りに置いた位置に合うこと
         void AssertBandEdges(float low, float high, string label)
         {

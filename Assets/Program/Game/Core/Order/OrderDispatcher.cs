@@ -100,7 +100,7 @@ namespace Hackathon26Win07.Game.Core.Order
         }
 
         public static OrderResult Step(OrderInput input, long timeLimit, long requiredTicks, int baseScore,
-            decimal bugPenalty, long reactionTicks, float overcookGrace = 1f)
+            decimal bugPenalty, long reactionTicks, decimal overcookGrace = 1m)
         {
             var order = input.Order;
             if (order.Result is DishResult previous)
