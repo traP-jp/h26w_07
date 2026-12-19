@@ -45,25 +45,8 @@
         ]
       },
       {
-        "id": "keema_curry",
+        "id": "ketchup_rice",
         "baseScore": 140,
-        "timeLimitSec": 18,
-        "steps": [
-          {
-            "id": "bloom",
-            "heat": "mid",
-            "requiredSec": 2
-          },
-          {
-            "id": "simmer",
-            "heat": "low",
-            "requiredSec": 2
-          }
-        ]
-      },
-      {
-        "id": "kimchi_fried_rice",
-        "baseScore": 180,
         "timeLimitSec": 18,
         "steps": [
           {
@@ -72,7 +55,24 @@
             "requiredSec": 2
           },
           {
-            "id": "sear",
+            "id": "coat",
+            "heat": "low",
+            "requiredSec": 2
+          }
+        ]
+      },
+      {
+        "id": "pancake",
+        "baseScore": 180,
+        "timeLimitSec": 18,
+        "steps": [
+          {
+            "id": "cook",
+            "heat": "mid",
+            "requiredSec": 2
+          },
+          {
+            "id": "brown",
             "heat": "high",
             "requiredSec": 2
           }
@@ -160,17 +160,17 @@
           "early": 3,
           "late": 35
         },
-        "keema_curry": {
+        "ketchup_rice": {
           "early": 20,
           "late": 10
-        },
-        "kimchi_fried_rice": {
-          "early": 10,
-          "late": 20
         },
         "mapo_tofu": {
           "early": 7,
           "late": 30
+        },
+        "pancake": {
+          "early": 10,
+          "late": 20
         }
       },
       "timeWeightPct": 75,

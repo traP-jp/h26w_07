@@ -27,7 +27,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark
         };
 
-        static readonly string[] DishIds = { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
+        static readonly string[] DishIds = { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
 
         static string W38Directory => Path.Combine(TestContext.CurrentContext.TestDirectory, "W38");
 
