@@ -112,6 +112,7 @@ namespace Hackathon26Win07.Tests.EditMode
         const string Heading = "Heading SDF";
         const string HudNumber = "HudNumber SDF";
         const string Body = "Body SDF";
+        const string Pop = "Pop SDF";
         const string White = "FFFFFF";
         const string Pink = "F27D9A";
         const string Ink = "3A22A6";
@@ -122,7 +123,8 @@ namespace Hackathon26Win07.Tests.EditMode
 
         // 大きさと色は KURABE.md 3章。字間は px の値を字の大きさの 1/100 に直したもの（5.8 ÷ 145.1 など、どれも約4）。
         // #218 で皿の残り秒数と小さい工程名の表示だけを拡大。数字のふちは最も近い Outline 62 を使う。
-        // 温度・火力・炎の段階・停止メニューのボタンは3章に無いので、TMP に移す前の Prefab の大きさと色を引き継いだ。
+        // 温度・火力・炎の段階は3章に無いので、TMP に移す前の Prefab の大きさと色を引き継いだ。
+        // 停止メニューのボタン（W74）は Figma「v2 カプセル統一」の値。Pop SDF の 36（Canvas で 72）、色 #3A22A6、ふち・影なし
         // 数字の色 #FFD28E はプリセットが持つので、文字の色は白。本文はプリセットが無く、Font Asset の中のマテリアルを使う
         [TestCase(HudPath, "MenuCard/DishName", Heading, "Outline", 71.8f, 0f, White, Left)]
         [TestCase(HudPath, "Face/SpeechBubble/SpeechText", Heading, "Outline 91", 91.2f, 0f, Pink, Center)]
@@ -141,9 +143,9 @@ namespace Hackathon26Win07.Tests.EditMode
         // 開始の合図（W56）。字の高さ（大きさの72%）が画面の約11%と約18%になる
         [TestCase(HudPath, "StartSignal/Ready", HudNumber, "Outline Signal", 330f, 0f, Gold, Center)]
         [TestCase(HudPath, "StartSignal/Go", HudNumber, "Outline Signal", 540f, 0f, Gold, Center)]
-        [TestCase(PauseMenuPath, "Panel/Box/ResumeButton/Label", Heading, "Outline 80", 80f, 0f, White, Center)]
-        [TestCase(PauseMenuPath, "Panel/Box/SettingsButton/Label", Heading, "Outline 80", 80f, 0f, White, Center)]
-        [TestCase(PauseMenuPath, "Panel/Box/ExitButton/Label", Heading, "Outline 80", 80f, 0f, White, Center)]
+        [TestCase(PauseMenuPath, "Panel/Box/ResumeButton/Label", Pop, null, 72f, 0f, Ink, Center)]
+        [TestCase(PauseMenuPath, "Panel/Box/SettingsButton/Label", Pop, null, 72f, 0f, Ink, Center)]
+        [TestCase(PauseMenuPath, "Panel/Box/ExitButton/Label", Pop, null, 72f, 0f, Ink, Center)]
         public void W47_文字ごとに決まった書体と大きさと色を使う(string prefabPath, string textPath, string font, string preset,
             float size, float spacing, string color, HorizontalAlignmentOptions alignment)
         {

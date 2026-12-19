@@ -69,6 +69,78 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(label.localScale, Is.EqualTo(Vector3.one));
         }
 
+        // ---- 停止メニューの最初の選択（W74、#218） ----
+
+        [UnityTest, Category("W74")]
+        public IEnumerator W74_停止メニューを開くと再開が選ばれ_開いた入力では何も押されない()
+        {
+            var events = _eventSystem.GetComponent<EventSystem>();
+            Assert.That(events.currentSelectedGameObject == null, Is.True, "開く前は何も選ばれていない");
+
+            Time.timeScale = 0f;
+            _handler.MenuOpenValue.Value = true;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject), "開いたとき、再開が選ばれている");
+
+            // 開いたフレームの後も、押された扱いにならない（開く入力は Escape で、決定は別の入力）
+            yield return null;
+            yield return null;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject));
+            Assert.That(_handler.ResumeCount, Is.Zero, "再開は押されない");
+            Assert.That(_handler.OpenSettingsCount, Is.Zero);
+            Assert.That(_handler.ExitCount, Is.Zero);
+            Assert.That(_handler.SettingsOpenValue.Value, Is.False);
+            Assert.That(_menu.IsVisible, Is.True, "再開を押すまで閉じない");
+
+            // 閉じたら選びを外す。同じ再開をもう一度開いたときも、選んだ状態から始まる
+            _handler.MenuOpenValue.Value = false;
+            Assert.That(events.currentSelectedGameObject == null, Is.True, "閉じたら選びを残さない");
+            _handler.MenuOpenValue.Value = true;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject), "開き直しても再開が選ばれる");
+            yield return null;
+            Assert.That(_handler.ResumeCount, Is.Zero);
+        }
+
+        [Test, Category("W74")]
+        public void W74_停止メニューを開く入力は決定の入力と重ならない()
+        {
+            // 停止の切り替えは Escape。UI の決定（Submit）に Escape は割り当てていない
+            var asset = UnityEngine.InputSystem.InputActionAsset.FromJson(
+                System.IO.File.ReadAllText("Assets/InputSystem_Actions.inputactions"));
+            try
+            {
+                var toggle = asset.FindAction("Control/TogglePause", true).bindings.Select(binding => binding.path).ToArray();
+                var submit = asset.FindAction("UI/Submit", true).bindings.Select(binding => binding.path).ToArray();
+                Assert.That(toggle, Is.Not.Empty);
+                Assert.That(submit, Is.Not.Empty);
+                Assert.That(submit.Intersect(toggle), Is.Empty, "開く入力と決定の入力が同じ");
+                Assert.That(submit.Where(path => path.IndexOf("escape", StringComparison.OrdinalIgnoreCase) >= 0), Is.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(asset);
+            }
+        }
+
+        [UnityTest, Category("W74")]
+        public IEnumerator W74_退出が決まると押せるのはタイトルへ戻るだけで_再試行できるときは選ばれる()
+        {
+            var events = _eventSystem.GetComponent<EventSystem>();
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+
+            _menuPresenter.ShowExit(canRetry: true);
+            Assert.That(_menu.ResumeButton.gameObject.activeSelf, Is.False);
+            Assert.That(_menu.SettingsButton.gameObject.activeSelf, Is.False);
+            Assert.That(_menu.ExitButton.interactable, Is.True);
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ExitButton.gameObject));
+
+            // 設定の開閉でも、再開と設定は使えるように戻らない
+            _handler.SettingsOpenValue.Value = true;
+            _handler.SettingsOpenValue.Value = false;
+            Assert.That(_menu.ResumeButton.interactable, Is.False);
+            Assert.That(_menu.SettingsButton.interactable, Is.False);
+        }
+
         [Test, Category("W65"), Description("W65-08")]
         public void 納品ごとに前の合計から数え上げて再通知で戻らない()
         {
