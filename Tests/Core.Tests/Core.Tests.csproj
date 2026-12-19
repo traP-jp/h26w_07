@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <None Include="../../Assets/Content/Resources/balance.json" Link="balance.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/Resources/Tutorial/*.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Assets/Program/Game/Core/**/*.cs" LinkBase="Core" />
   </ItemGroup>
 

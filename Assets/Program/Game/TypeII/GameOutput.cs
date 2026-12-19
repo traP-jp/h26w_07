@@ -5,8 +5,20 @@ using R3;
 
 namespace Hackathon26Win07.Game.TypeII
 {
-    public sealed class GameOutput : IGameOutput, IDisposable
+    public sealed class GameOutput : IGameOutput, IPracticeOutput, IDisposable
     {
+        public PracticeLesson Lesson { get; internal set; }
+        internal event Action<bool> Finished;
+        public void RequestNext()
+        {
+            if (!disposed && status.CurrentValue == GameStatus.Running) Lesson?.Next();
+        }
+
+        public void Finish(bool play)
+        {
+            if (!disposed && Lesson?.Phase == PracticePhase.Finished && status.CurrentValue == GameStatus.Running)
+                Finished?.Invoke(play);
+        }
         readonly Guid sessionId;
         readonly IGameResultSink sink;
         readonly ReactiveProperty<WorldState> world;

@@ -34,6 +34,7 @@ namespace Hackathon26Win07.Game.TypeI
             builder.Register<GameInputHandler>(Lifetime.Scoped).As<IGameInputHandler>();
             builder.Register(_ => new GameInputView(Object.Instantiate(source)), Lifetime.Scoped);
             builder.RegisterEntryPoint<GameInputPresenter>(Lifetime.Scoped);
+            builder.RegisterEntryPoint<PracticeAdvance>(Lifetime.Scoped);
         }
     }
 }

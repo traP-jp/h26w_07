@@ -68,6 +68,62 @@ namespace Hackathon26Win07.Start
         float elapsed;
         bool introFinished;
 
+        Button practice;
+        CanvasGroup practicePop;
+        internal event Action PracticeSelected;
+        internal Hackathon26Win07.Contracts.Common.PracticeRequest PracticeRoute { get; private set; }
+        internal void EnablePractice(Hackathon26Win07.Contracts.Common.PracticeRequest route)
+        {
+            PracticeRoute = route;
+            // Clone the title button after its artwork is assigned, outside its intro animation.
+            var copy = Instantiate(settingsPop.gameObject, settingsPop.transform.parent);
+            copy.name = "PracticePop";
+            practicePop = copy.GetComponent<CanvasGroup>();
+            // Align artwork edges in the 3840 x 2160 reference canvas, accounting for the
+            // button texture's transparent margins. Keep the same targets and pop motion.
+            Arrange(scorePanel, 907, 1126, 1196, 184);
+            Arrange(settingsPop, 521, 1400, 450, 258);
+            Arrange(practicePop, 1150, 1400, 731, 258);
+            Arrange(playPop, 897, 1782, 1238, 510);
+            practicePop.interactable = true;
+            practicePop.alpha = settingsPop.alpha;
+            practicePop.blocksRaycasts = settingsPop.blocksRaycasts;
+            practice = copy.GetComponentInChildren<Button>(true);
+            practice.name = "Practice";
+            var label = practice.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) label.text = "ちゅーとりある";
+            else Caption(practice.transform, "ちゅーとりある", 72);
+            FitButtons();
+            practice.onClick.AddListener(() => PracticeSelected?.Invoke());
+        }
+
+        static void Arrange(CanvasGroup group, float x, float y, float width, float height)
+        {
+            var rect = (RectTransform)group.transform;
+            rect.anchoredPosition = new Vector2(x, -y);
+            rect.sizeDelta = new Vector2(width, height);
+        }
+
+        void FitButtons()
+        {
+            if (practice == null) return;
+            foreach (var button in new[] { settings, practice, play })
+            {
+                button.image.preserveAspect = false;
+                var text = button.GetComponentInChildren<TMP_Text>(true);
+                if (text == null) continue;
+                text.rectTransform.anchorMin = new Vector2(.045f, .18f);
+                text.rectTransform.anchorMax = new Vector2(.935f, .86f);
+                text.fontSizeMax = button == play ? 144 : 71;
+            }
+        }
+
+        internal void ShowPracticeError()
+        {
+            practice.GetComponentInChildren<TMP_Text>().text = "練習を読み込めませんでした。";
+            practice.interactable = false;
+        }
+
         internal Button Play => play;
         internal Button Settings => settings;
 
@@ -204,6 +260,8 @@ namespace Hackathon26Win07.Start
             Pop(scorePanel, t - TitleMotion.ScoreStart, TitleMotion.ScoreDuration, TitleMotion.EaseOut);
             Pop(playPop, t - TitleMotion.PlayStart, TitleMotion.PlayDuration, TitleMotion.PopEase);
             Pop(settingsPop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase);
+            if (practicePop != null)
+                Pop(practicePop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase);
         }
 
         static void Place(RectTransform target, Vector2 rest, float x, float angle)
@@ -237,6 +295,8 @@ namespace Hackathon26Win07.Start
             SetArtwork(fire, fireStanding);
             SetArtwork(play.image, button);
             SetArtwork(settings.image, button);
+            if (practice != null) SetArtwork(practice.image, button);
+            FitButtons();
         }
 
         static void SetArtwork(Image image, Sprite sprite)
@@ -252,6 +312,7 @@ namespace Hackathon26Win07.Start
             highScoreLabel.text = highScore;
             Caption(play.transform, start, 120);
             Caption(settings.transform, openSettings, 72);
+            FitButtons();
         }
 
         void Caption(Transform parent, string value, int maxSize)
@@ -288,6 +349,7 @@ namespace Hackathon26Win07.Start
         internal void SetInteractable(bool enabled)
         {
             play.interactable = settings.interactable = enabled;
+            if (practice != null) practice.interactable = enabled;
         }
 
         void ConfigureNavigation()
