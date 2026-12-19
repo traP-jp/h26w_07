@@ -311,6 +311,13 @@ namespace Hackathon26Win07.Game.Core.Tests
             return sample;
         }
 
+        // 落下物は、引いた値を形（半径 0.001 の円）が移動可能範囲に収まる所へ写す。
+        static Vec2 FallPosition(Vec2 drawn)
+        {
+            static float Inside(float value) => 0.001f + value * (Board - 0.002f) / Board;
+            return new Vec2(Inside(drawn.X), Inside(drawn.Z));
+        }
+
         static Vec2 DrawPoint(ref RandomState random)
         {
             double x = Draw(ref random);
@@ -375,7 +382,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var state = Tick(game).State;
             Near(Bugs(state)[0], first);
             Assert.That(Bugs(state)[1].Position, Is.EqualTo(second));
-            Assert.That(state.Hazards.Single(h => h.Kind == HazardKinds.Ice).Position, Is.EqualTo(fall));
+            Near(state.Hazards.Single(h => h.Kind == HazardKinds.Ice), FallPosition(fall));
 
             for (int tick = 6; tick <= 7; tick++)
             {
@@ -405,7 +412,7 @@ namespace Hackathon26Win07.Game.Core.Tests
                 for (int i = 0; i < 1 + 16 * 2; i++) Draw(ref random); // 虫の当たりと、16組の候補
                 Draw(ref random);
                 Draw(ref random);
-                expected.Add((id, DrawPoint(ref random)));
+                expected.Add((id, FallPosition(DrawPoint(ref random))));
             }
 
             var warned = new List<FallingWarned>();
@@ -417,7 +424,12 @@ namespace Hackathon26Win07.Game.Core.Tests
                 warned.AddRange(last.Events.OfType<FallingWarned>());
             }
             Assert.That(last.State.Statistics.PlayedTicks, Is.EqualTo(60));
-            Assert.That(warned.Take(2).Select(e => (e.HazardId, e.Position)), Is.EqualTo(expected));
+            Assert.That(warned.Take(2).Select(e => e.HazardId), Is.EqualTo(expected.Select(e => e.Item1)));
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.That(warned[i].Position.X, Is.EqualTo(expected[i].Item2.X).Within(0.0001f));
+                Assert.That(warned[i].Position.Z, Is.EqualTo(expected[i].Item2.Z).Within(0.0001f));
+            }
             Assert.That(warned.Take(2).Select(e => e.Tick), Is.EqualTo(new[] { 2L, 9 }));
         }
 

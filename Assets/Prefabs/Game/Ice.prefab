@@ -47,5 +47,5 @@ MonoBehaviour:
   shape:
     type: 1
     radius: 0.5
-    size: {x: 4, y: 6}
+    size: {x: 4, y: 5}
     offset: {x: 0, y: 0}

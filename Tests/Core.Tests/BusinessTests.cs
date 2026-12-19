@@ -16,7 +16,8 @@ namespace Hackathon26Win07.Game.Core.Tests
             float potRadius = 0.25f, float fireRadius = 0.25f, float bugRadius = 0.25f,
             float fireX = 5, int seed = 0, bool twoSteps = false, int baseScore = 100,
             bool separatePorts = false, bool twoDishes = false, StepRule[] recipe = null,
-            float overcookGrace = 1f, bool iceFullDepth = false, bool oilFullDepth = false, int bugWarning = 0)
+            float overcookGrace = 1f, bool iceFullDepth = false, bool oilFullDepth = false, int bugWarning = 0,
+            HitShape ice = null)
         {
             var weights = new List<DishWeight> { new DishWeight("rice", 1, 1) };
             if (twoDishes) weights.Add(new DishWeight("curry", 1, 1));
@@ -33,7 +34,7 @@ namespace Hackathon26Win07.Game.Core.Tests
                 stages, burnLimit, 1, overcook, 0.25m, reaction, new BugRule(bugInterval, 25, 1, warningTicks: bugWarning), difficulty, overcookGrace,
                 iceFullDepth: iceFullDepth, oilFullDepth: oilFullDepth);
             var shapes = new HitShapeSet(HitShape.Circle(potRadius), HitShape.Circle(fireRadius),
-                HitShape.Circle(bugRadius), HitShape.Circle(0.1f), HitShape.Circle(0.1f), HitShape.Circle(separatePorts ? 0.25f : 6));
+                HitShape.Circle(bugRadius), ice ?? HitShape.Circle(0.1f), HitShape.Circle(0.1f), HitShape.Circle(separatePorts ? 0.25f : 6));
             var layout = new LayoutRule(
                 new[] { new Vec2(0, 0), new Vec2(10, 0), new Vec2(10, 10), new Vec2(0, 10) },
                 new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(5, 5), [SpawnIds.Fire] = new Vec2(fireX, 5) },
@@ -695,24 +696,24 @@ namespace Hackathon26Win07.Game.Core.Tests
         public void HazardDrawsUseTheSequenceAfterAllThreeOrderDraws()
         {
             // Seed 0の先頭値は0.8833。4番目=0.97088なので虫なし、5番目=0.10634で落下。
-            // 6番目=0.32732で氷、7・8番目を10×10の盤面に写す。
+            // 6番目=0.32732で氷、7・8番目を、半径0.1の円が10×10の移動可能範囲に収まる0.1〜9.9に写す。
             var game = Create(bug: 0.9f, fall: 0.15f, oil: 0.25f, warning: 4);
             Tick(game, true);
             var warning = Tick(game).State.Hazards.Single();
             Assert.That(warning.Kind, Is.EqualTo("ice"));
-            Assert.That(warning.Position.X, Is.EqualTo(1.738676f).Within(0.00001f));
-            Assert.That(warning.Position.Z, Is.EqualTo(7.71547f).Within(0.00001f));
+            Assert.That(warning.Position.X, Is.EqualTo(1.803902f).Within(0.00001f));
+            Assert.That(warning.Position.Z, Is.EqualTo(7.661161f).Within(0.00001f));
         }
 
         [Test, Category("C07-08")]
         public void FullDepthKeepsTheHazardDrawSequenceAndCentersTheDepth()
         {
-            // 抽選の列は上と同じ。奥行きいっぱいの帯では、引いた奥行き（7.71547）を捨てて中央の5にそろえる。
+            // 抽選の列は上と同じ。奥行きいっぱいの帯では、引いた奥行き（7.66116）を捨てて中央の5にそろえる。
             var game = Create(bug: 0.9f, fall: 0.15f, oil: 0.25f, warning: 4, iceFullDepth: true);
             Tick(game, true);
             var warning = Tick(game).State.Hazards.Single();
             Assert.That(warning.Kind, Is.EqualTo("ice"));
-            Assert.That(warning.Position.X, Is.EqualTo(1.738676f).Within(0.00001f));
+            Assert.That(warning.Position.X, Is.EqualTo(1.803902f).Within(0.00001f));
             Assert.That(warning.Position.Z, Is.EqualTo(5f));
         }
 
@@ -776,7 +777,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             Tick(game, true);
             var first = Tick(game);
             AssertEvents(first, typeof(FallingWarned));
-            AssertFall(first.State.Hazards.Single(), HazardKinds.Ice, 1, 1.7387f, 7.7155f);
+            AssertFall(first.State.Hazards.Single(), HazardKinds.Ice, 1, 1.8039f, 7.6612f);
             for (int tick = 3; tick <= 6; tick++)
             {
                 var skipped = Tick(game);
@@ -785,7 +786,7 @@ namespace Hackathon26Win07.Game.Core.Tests
                 else Assert.That(skipped.State.Hazards, Is.Empty, "着地する Tick");
             }
             // 落とさない4回も座標まで引いた後の乱数で、ID は続きになる。
-            AssertFall(Tick(game).State.Hazards.Single(), HazardKinds.Ice, 2, 4.1297f, 2.5321f);
+            AssertFall(Tick(game).State.Hazards.Single(), HazardKinds.Ice, 2, 4.1471f, 2.5815f);
         }
 
         [Test, Category("D10-8")]
@@ -805,14 +806,38 @@ namespace Hackathon26Win07.Game.Core.Tests
             };
             for (int i = 0; i < expected.Length; i++)
                 Assert.That(Tick(game).State.Hazards.Select(h => (h.Kind, h.Id)), Is.EqualTo(expected[i]), $"Tick {i + 2}");
-            AssertFall(Tick(game).State.Hazards.Single(), HazardKinds.Ice, 3, 9.4301f, 2.1675f);
+            AssertFall(Tick(game).State.Hazards.Single(), HazardKinds.Ice, 3, 9.3415f, 2.2242f);
+        }
+
+        [Test, Category("D10-8")]
+        public void AShapeThatDoesNotFitIsNeverDroppedButKeepsDrawing()
+        {
+            // 帯の奥行きが移動可能範囲（10）より深い氷は落とせない。油と虫の列は、氷が収まるときと変わらない。
+            static GameSimulation Start(float depth) => Create(duration: 60, limit: 50, required: 50, bug: 1, fall: 1,
+                oil: 0.5f, fallInterval: 1, bugInterval: 3, warning: 1, potRadius: 0.01f, fireRadius: 0.01f,
+                bugRadius: 0.01f, iceFullDepth: true, ice: HitShape.Box(new Vec2(0.2f, depth)));
+            var fits = Start(10);
+            var tooDeep = Start(10.01f);
+            int ices = 0, others = 0;
+            for (int i = 0; i < 40; ++i)
+            {
+                var expected = Tick(fits, i == 0, 0f).State.Hazards;
+                var actual = Tick(tooDeep, i == 0, 0f).State.Hazards;
+                ices += expected.Count(h => h.Kind == HazardKinds.Ice);
+                others += actual.Count;
+                Assert.That(actual.Select(h => (h.Kind, h.Position)),
+                    Is.EqualTo(expected.Where(h => h.Kind != HazardKinds.Ice).Select(h => (h.Kind, h.Position))), $"{i}回目");
+                Assert.That(actual.Select(h => h.Id), Is.All.LessThanOrEqualTo(expected.Select(h => h.Id).DefaultIfEmpty().Max()));
+            }
+            Assert.That((ices > 0, others > 0), Is.EqualTo((true, true)));
         }
 
         [Test, Category("D10-13"), Category("PBT-04")]
         public void BothKindsReplayTheSameStatesAndEvents()
         {
             static GameSimulation Start() => Create(duration: 120, limit: 30, required: 50, bug: 0.5f, fall: 1, oil: 0.5f,
-                bugInterval: 3, fallInterval: 1, warning: 4, bugWarning: 2, iceFullDepth: true);
+                bugInterval: 3, fallInterval: 1, warning: 4, bugWarning: 2, iceFullDepth: true,
+                ice: HitShape.Box(new Vec2(4, 10)));
             static string Snapshot(TransitionResult step) => JsonSerializer.Serialize(new
             {
                 step.State,

@@ -441,10 +441,10 @@
     },
     "warning": {
       "image": "hazard/hazard_warning.png",
-      "scale": 1.22,
+      "scale": 1.83,
       "pivot": [
         0.5,
-        0.5
+        0.5343
       ],
       "order": 0,
       "elevation": 0,
@@ -455,7 +455,7 @@
       "scale": 1,
       "pivot": [
         0.4997,
-        0.5891
+        0.5744
       ],
       "order": -1000,
       "elevation": 0,

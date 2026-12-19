@@ -233,10 +233,10 @@ namespace Hackathon26Win07.Infrastructure.Content
     public sealed class CoreFallingData
     {
         // 書かなければどちらも false。製品データは ContentTool の format で書き出されるので明示する。
-        [Description("氷の落ちる地点の奥行きを調理台の中央にそろえ、左右の位置だけを抽選するか。氷の判定形状を奥行きいっぱいの帯にするときに true")]
+        [Description("氷の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右の位置だけを抽選するか。氷の判定形状を奥行きいっぱいの帯にするときに true")]
         [JsonProperty(Required = Required.DisallowNull)]
         public bool IceFullDepth { get; set; }
-        [Description("油の落ちる地点の奥行きを調理台の中央にそろえ、左右の位置だけを抽選するか。油の判定形状を奥行きいっぱいの帯にするときに true")]
+        [Description("油の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右の位置だけを抽選するか。油の判定形状を奥行きいっぱいの帯にするときに true")]
         [JsonProperty(Required = Required.DisallowNull)]
         public bool OilFullDepth { get; set; }
     }

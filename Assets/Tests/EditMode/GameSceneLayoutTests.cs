@@ -403,40 +403,105 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(outline.Max(point => point.x) - outline.Min(point => point.x), Is.EqualTo(width).Within(5).Percent, "幅");
             Assert.That(outline.Max(point => point.y) - outline.Min(point => point.y), Is.EqualTo(height).Within(5).Percent, "高さ");
             Assert.That(shape.Type, Is.EqualTo(type), "形の種類");
-            // 円の絵は中心を接地点にする。投影した楕円の中心は遠近でわずかに（高さの約 2%）ずれるので、接地点は帯だけで確かめる
-            if (type != HitShapeType.Box) return;
-            // 奥行きいっぱいの帯（core.falling.iceFullDepth）の絵は、帯を作画の基準位置で投影した台形で、接地点が足元に来る
+            // 投影した形の足元は、遠近で絵の中心より少し上に来る。絵の接地点も同じ比率の所に置く
             float minX = outline.Min(point => point.x), minY = outline.Min(point => point.y);
             float outlineWidth = outline.Max(point => point.x) - minX, outlineHeight = outline.Max(point => point.y) - minY;
             Assert.That((foot.x - minX) / outlineWidth, Is.EqualTo(warning.Pivot.X).Within(0.01f), "接地点の左右");
             Assert.That((foot.y - minY) / outlineHeight, Is.EqualTo(warning.Pivot.Y).Within(0.01f), "接地点の上下");
         }
 
-        // 落ちる地点の奥行きは調理台の中央にそろうので、帯の奥行きが調理台と同じなら、奥にいても手前にいても当たる（仕様書 10.2）
+        // 落ちる地点の奥行きは移動可能範囲の中央にそろうので、帯の奥行きが移動可能範囲と同じなら、奥にいても手前にいても当たる（仕様書 10.2）
         [Test]
-        public void W35_奥行きいっぱいの帯は判定が調理台の奥行きを覆う()
+        public void W35_奥行きいっぱいの帯は判定が移動可能範囲の奥行きを覆う()
         {
             var data = ContentData.Read(file =>
                 Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes);
             var rules = new GameContent(data, "normal").GetRules();
-            var shapes = Only<StageLayout>().ToShapeSet();
+            var stage = Only<StageLayout>();
+            var shapes = stage.ToShapeSet();
+            float areaDepth = stage.MovableArea.Max(vertex => vertex.y) - stage.MovableArea.Min(vertex => vertex.y);
 
             Assert.That(rules.IceFullDepth, Is.True, "試遊の値");
             Assert.That(shapes.Ice.Type, Is.EqualTo(HitShapeType.Box), "氷の形の種類");
             Assert.That(shapes.Ice.Offset, Is.EqualTo(new Vec2(0, 0)), "氷のずれ");
-            Assert.That(shapes.Ice.Size.Z, Is.EqualTo(rules.BoardDepth), "氷の奥行き");
+            Assert.That(shapes.Ice.Size.Z, Is.EqualTo(areaDepth).Within(0.001f), "氷の奥行き");
             Assert.That(shapes.Ice.Size.X, Is.EqualTo(4f).Within(0.001f), "氷の幅");
 
             // 油は帯にせず、引いた奥行きに落ちる円（楕円）
             Assert.That(rules.OilFullDepth, Is.False, "試遊の値");
             Assert.That(shapes.Oil.Type, Is.EqualTo(HitShapeType.Ellipse), "油の形の種類");
             Assert.That(shapes.Oil.Offset, Is.EqualTo(new Vec2(0, 0)), "油のずれ");
-            Assert.That(shapes.Oil.Size.X, Is.EqualTo(2.61f).Within(0.001f), "油の幅");
-            Assert.That(shapes.Oil.Size.Z, Is.EqualTo(1.54f).Within(0.001f), "油の奥行き");
+            Assert.That(shapes.Oil.Size.X, Is.EqualTo(3.915f).Within(0.001f), "油の幅");
+            Assert.That(shapes.Oil.Size.Z, Is.EqualTo(2.31f).Within(0.001f), "油の奥行き");
         }
 
-        // 予告は (x, BoardDepth/2) に置かれ、歪み M = J(p)·J(artAnchor)⁻¹ がかかる（BoardPresenter・EntityView と同じ式で描く）。
-        // 作画の基準位置で合っていても、四隅の手前と奥の辺が水平でない、または artAnchor.z が BoardDepth/2 でないと、
+        // 本番の配置・判定・ルールで、抽選だけを必ず当たりにして営業を最後まで進める（仕様書 10.2）。
+        // 落ちる範囲は移動可能範囲の中だけで、受け渡し口に掛からず、同じ Seed なら同じ地点に落ちる。
+        [Test]
+        public void W54_氷も油も移動可能範囲の中だけに落ちて受け渡し口に掛からない()
+        {
+            var data = ContentData.Read(file =>
+                Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes);
+            data.Balance.Core.Difficulty.EarlyFallChancePct = 100;
+            data.Balance.Core.Difficulty.LateFallChancePct = 100;
+            var rules = new GameContent(data, "normal").GetRules();
+            var stage = Only<StageLayout>();
+            var layout = stage.ToRule();
+            var shapes = stage.ToShapeSet();
+            var area = layout.MovableArea;
+
+            List<FallingWarned> Play(int seed)
+            {
+                var game = new GameSimulation(rules, shapes, layout, seed);
+                var warned = new List<FallingWarned>();
+                while (game.Current.Status == GameStatus.Running)
+                {
+                    var world = game.Current;
+                    // 皿がなければ受け取り口へ運んで受け取り、後は時間切れまで持っている
+                    var port = layout.Ports[world.Order.PickupPortIndex];
+                    var move = world.Pot.HasOrder ? default
+                        : new Vector2F(port.X - world.Pot.Position.X, port.Z - world.Pot.Position.Z);
+                    var step = game.Step(new InputFrame(new PotInput(move, !world.Pot.HasOrder && world.RemainingTicks % 2 == 0),
+                        new FireInput(default, 0f, 0)));
+                    warned.AddRange(step.Events.OfType<FallingWarned>());
+                }
+                return warned;
+            }
+
+            var problems = new List<string>();
+            var counts = new Dictionary<string, int> { [HazardKinds.Ice] = 0, [HazardKinds.Oil] = 0 };
+            for (int seed = 0; seed < 60; seed++)
+            {
+                var warned = Play(seed);
+                if (seed < 3)
+                    Assert.That(Play(seed).Select(fall => (fall.Tick, fall.HazardId, fall.Kind, fall.Position)),
+                        Is.EqualTo(warned.Select(fall => (fall.Tick, fall.HazardId, fall.Kind, fall.Position))), $"Seed {seed}");
+                foreach (var fall in warned)
+                {
+                    counts[fall.Kind]++;
+                    var shape = fall.Kind == HazardKinds.Ice ? shapes.Ice : shapes.Oil;
+                    string at = $"Seed {seed} の{fall.Kind} ({fall.Position.X}, {fall.Position.Z})";
+                    foreach (var point in shape.Outline())
+                    {
+                        float x = fall.Position.X + point.X, z = fall.Position.Z + point.Z;
+                        for (int i = 0; i < area.Count; i++)
+                        {
+                            Vec2 a = area[i], b = area[(i + 1) % area.Count];
+                            float outside = ((b.Z - a.Z) * (x - a.X) - (b.X - a.X) * (z - a.Z))
+                                / new Vector2(b.X - a.X, b.Z - a.Z).magnitude;
+                            if (outside > 0.0001f) problems.Add($"{at} が辺 {i} の外へ {outside} はみ出す");
+                        }
+                    }
+                    foreach (var port in layout.Ports)
+                        if (HitShape.Overlaps(shape, fall.Position, shapes.Port, port)) problems.Add($"{at} が受け渡し口に掛かる");
+                }
+            }
+            Assert.That(problems, Is.Empty);
+            Assert.That(counts.Values, Is.All.GreaterThan(100), "氷と油の両方を十分に確かめる");
+        }
+
+        // 予告は (x, 移動可能範囲の奥行きの中央 = 3) に置かれ、歪み M = J(p)·J(artAnchor)⁻¹ がかかる（BoardPresenter・EntityView と同じ式で描く）。
+        // 作画の基準位置で合っていても、四隅の手前と奥の辺が水平でない、または artAnchor.z が落ちる地点の奥行きと同じでないと、
         // 左右の端で斜線の縁と判定がずれる。左端・中央・右端で、帯の投影の各辺の内側 2 px が絵で、外側 2 px が透明であることを確かめる
         [Test]
         public void W35_帯の予告の絵は左右のどこに落ちても判定の帯の投影に重なる()
@@ -483,8 +548,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(misses, Is.Empty);
         }
 
-        // 油は奥行きも抽選のままなので、左右と奥行きの端でも確かめる。描き方は上の帯と同じ。
-        // 絵の円は中心を接地点にするが、投影した楕円の中心は遠近で数 px ずれるので、許容差を 10 px にする
+        // 油は奥行きも抽選のままなので、落ちる地点の左右と奥行きの端でも確かめる。描き方は上の帯と同じ。
+        // 人が描いた円の縁は投影した楕円と少し違うので、許容差を 4 px にする
         [Test]
         public void W54_円の予告の絵はどこに落ちても判定の楕円の投影に重なる()
         {
@@ -494,11 +559,11 @@ namespace Hackathon26Win07.Tests.EditMode
             var projection = new StageProjection(catalog.Stage);
             var outline = Only<StageLayout>().ToShapeSet().Oil.Outline();
             var pivot = new Vector2(warning.Pivot.X * art.Width, warning.Pivot.Y * art.Height);
-            const float margin = 10f;
+            const float margin = 4f;
 
             var misses = new List<string>();
-            foreach (var x in new[] { 1f, 6f, 11f })
-            foreach (var z in new[] { 1f, 3f, 5f })
+            foreach (var x in new[] { 2.4575f, 6f, 9.5425f })
+            foreach (var z in new[] { 1.655f, 3f, 4.345f })
             {
                 var logical = new Vector2(x, z);
                 var foot = projection.ToWorld(logical);
@@ -507,7 +572,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 {
                     var world = projection.ToWorld(logical + new Vector2(point.X, point.Z));
                     var edge = (undraw.Apply(world - foot) - Vector2.up * warning.Elevation) * 100f / warning.Scale + pivot;
-                    var inward = (pivot - edge).normalized;
+                    var inward = (new Vector2(art.Width, art.Height) / 2f - edge).normalized;
                     Vector2 inside = edge + inward * margin, outside = edge - inward * margin;
                     if (!art.IsOpaque(Mathf.FloorToInt(inside.x), Mathf.FloorToInt(inside.y)))
                         misses.Add($"({x}, {z}) の内側 {inside} が透明");

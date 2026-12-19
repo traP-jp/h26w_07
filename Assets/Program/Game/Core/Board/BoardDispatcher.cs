@@ -48,14 +48,16 @@ namespace Hackathon26Win07.Game.Core.Board
             return (new Vec2((float)(x * rules.BoardWidth), (float)(z * rules.BoardDepth)), next);
         }
 
-        // 落下物の地点。どの種類でも左右・奥行きの2回を引き（乱数の消費を変えない）、奥行きいっぱいの帯にする種類だけ奥行きの値を中央に替える。
-        public static (Vec2 Position, RandomState Next) ChooseFallPosition(GameRules rules, FallingKind kind,
-            RandomState random)
+        // 落下物の地点。判定形状が移動可能範囲からはみ出さない所だけから選ぶ（仕様書 10.2）。収まる所がなければ null。
+        // 引き直さずに収まる範囲へ写すので、種類・形・結果によらず乱数は左右・奥行きの2回だけ引く。
+        public static (Vec2? Position, RandomState Next) ChooseFallPosition(GameRules rules, FallingKind kind,
+            LayoutRule layout, HitShapeSet shapes, RandomState random)
         {
-            var point = ChoosePosition(rules, random);
-            bool fullDepth = kind == FallingKind.Ice ? rules.IceFullDepth : rules.OilFullDepth;
-            if (!fullDepth) return point;
-            return (new Vec2(point.Position.X, rules.BoardDepth / 2f), point.Next);
+            var (x, afterX) = random.Draw();
+            var (z, next) = afterX.Draw();
+            bool ice = kind == FallingKind.Ice;
+            return (Geometry.PlaceInside(layout.MovableArea, ice ? shapes.Ice : shapes.Oil,
+                ice ? rules.IceFullDepth : rules.OilFullDepth, x, z), next);
         }
 
         // 虫が出現する地点。左右すべての受け渡し口から PortClearance 以内（ちょうどを含む）なら左右・奥行きの組を引き直す。

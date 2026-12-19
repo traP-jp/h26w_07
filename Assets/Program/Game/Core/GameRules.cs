@@ -30,7 +30,7 @@ namespace Hackathon26Win07.Game.Core
         public long CustomerReactionTicks { get; }
         public BugRule Bug { get; }
         public DifficultyRule Difficulty { get; }
-        // その種類の落ちる地点の奥行きを調理台の中央（BoardDepth / 2）にそろえ、左右だけを抽選する（仕様書 10.2）。既定はどちらも false。
+        // その種類の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右だけを抽選する（仕様書 10.2）。既定はどちらも false。
         public bool IceFullDepth { get; }
         public bool OilFullDepth { get; }
         // 営業を始める前に待つ Tick 数（開店前、仕様書 12.3）。営業の長さには含めない。0 ならすぐに始める。
