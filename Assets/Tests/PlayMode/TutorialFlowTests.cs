@@ -138,10 +138,27 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var retries = new HashSet<int>();
                 var seen = new HashSet<string>();
                 var hud = Object.FindFirstObjectByType<HudView>();
+                var effects = scope.Container.Resolve<IEffectHandler>();
+                bool sawPause = false, sawResume = false;
                 for (int frame=0; frame<7800 && lesson.Phase != PracticePhase.Finished; frame++)
                 {
                     int n = lesson.Number;
                     var state = sim.Current;
+                    if (lesson.CookingPaused || (n == 9 && lesson.Phase == PracticePhase.Praise))
+                    {
+                        Assert.That(state.Order.Heating, Is.False);
+                        Assert.That(hud.Heating, Is.False);
+                        Assert.That(effects.CookingLoop.CurrentValue, Is.False);
+                        if (n == 10 && lesson.Phase == PracticePhase.Dialogue && lesson.Page == 0)
+                            sawPause = true;
+                    }
+                    if (n == 13 && lesson.Phase == PracticePhase.Action && state.Order.Progress > .75f)
+                    {
+                        Assert.That(state.Order.Heating, Is.True);
+                        Assert.That(hud.Heating, Is.True);
+                        Assert.That(effects.CookingLoop.CurrentValue, Is.True);
+                        sawResume = true;
+                    }
                     var pot = state.Pot.Position;
                     var fire = state.Fire.Position;
                     string tag = n + "-" + lesson.Phase;
@@ -231,6 +248,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                     yield return null;
                 }
                 Assert.That(lesson.Phase, Is.EqualTo(PracticePhase.Finished), lesson.Number.ToString());
+                Assert.That(sawPause, Is.True, "S10 first explanation");
+                Assert.That(sawResume, Is.True, "S13 cooking resumed");
                 Assert.That(previews.Count, Is.EqualTo(3));
                 Assert.That(started.Count, Is.EqualTo(3));
                 Assert.That(success.Count, Is.EqualTo(11));

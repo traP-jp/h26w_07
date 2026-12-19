@@ -130,8 +130,9 @@ namespace Hackathon26Win07.Game.Core
                     var update = new DishUpdate((long)amount, Math.Min(rules.BurnLimitTicks, cooked.BurnPoints),
                         0, DishFailure.None, amount - (long)amount);
                     order = OrderProgress.Holding(new DishState(plate.RemainingTicks, update));
-                    heating = cooked.Heated;
                     ok = amount == target;
+                    // S09達成後は虫の予告まで再配信がないため、このTickで加熱表示と調理音を止める。
+                    heating = cooked.Heated && !(n == 9 && ok);
                     if (ok && n == 8) events.Add(new StepAdvanced(tick, recipe.Id, ++step));
                     if (ok && n == 13) events.Add(new DishCompleted(tick, recipe.Id, point));
                     break;

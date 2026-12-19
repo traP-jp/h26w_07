@@ -106,6 +106,54 @@ namespace Hackathon26Win07.Game.Core.Tests
         }
 
         [Test]
+        public void HeatingStopsAtHalfUntilCookingResumes()
+        {
+            ToAction(2); Tick(-1);
+            ToAction(3); Tick(fire: -1);
+            ToAction(4); Tick(power: 0); Tick(power: .5f);
+            ToAction(6);
+            for (int i = 0; i < 8; i++) Tick(-1);
+            Tick(press: true);
+            ToAction(8);
+            for (int i = 0; i < 12; i++) Tick(fire: -1, power: 0);
+            for (int i = 0; i < 10; i++) Tick(power: .7f);
+            ToAction(9);
+            for (int i = 0; i < 7; i++) Tick(power: .3f);
+            Assert.That(game.Current.Order.Heating, Is.True);
+
+            Tick(power: .3f);
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
+            var frozen = game.Current.Order.Progress;
+            Assert.That(frozen, Is.EqualTo(.70f).Within(.0001));
+            int explanationTicks = 0;
+            int heatingTicks = 0;
+            for (int i = 0; i < 1200 && !Lesson.Previewing; i++)
+            {
+                Assert.That(game.Current.Order.Progress, Is.EqualTo(frozen));
+                if (game.Current.Order.Heating) heatingTicks++;
+                if (Lesson.Number == 10) explanationTicks++;
+                Tick(power: .3f);
+            }
+            Assert.That(Lesson.Previewing, Is.True);
+            Assert.That(explanationTicks, Is.EqualTo(Lesson.Line("pause").Length * 3 + 90));
+            Assert.That(heatingTicks, Is.Zero, "Heating must stop on the S09 checkpoint tick");
+
+            // Isolate the cooking checkpoint. PlayMode covers the three actual hazards.
+            for (int n = 10; n <= 12; n++)
+            {
+                ToAction(n);
+                Assert.That(game.Current.Order.Heating, Is.False);
+                Lesson.Resolve(true, default);
+            }
+            ToAction(13);
+            Assert.That(game.Current.Order.Progress, Is.EqualTo(frozen));
+            Assert.That(game.Current.Order.Heating, Is.False);
+            Tick(power: .3f);
+            Assert.That(game.Current.Order.Heating, Is.True);
+            Assert.That(game.Current.Order.Progress, Is.GreaterThan(frozen));
+        }
+
+        [Test]
         public void DialogueAutoAdvancePauseAndNoInput()
         {
             int duration = Lesson.Line("intro").Length*3 + 90;
