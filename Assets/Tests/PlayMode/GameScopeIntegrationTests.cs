@@ -526,10 +526,20 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             var driver = Get<FixedTickDriver>();
             var writer = Get<IInputSessionWriter>();
-            var world = Get<IGameOutput>().World;
+            var output = Get<IGameOutput>();
+            var world = output.World;
+            var arrivals = new List<OrderArrived>();
+            int pickups = 0;
+            using var events = output.Events.Subscribe(e =>
+            {
+                if (e is OrderArrived arrival) arrivals.Add(arrival);
+                if (e is DishPickedUp) pickups++;
+            });
             const double period = 1d / GameRules.TicksPerSecond;
+            writer.PressInteract();
             driver.Advance(period);
             Assert.That(world.CurrentValue.OpeningTicks, Is.EqualTo(2));
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.False);
             writer.SetFireMove(new Vector2F(-1, 0));
             writer.SetPowerTarget(0.8f);
             driver.Request(ControlRequest.Pause);
@@ -552,6 +562,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(world.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(1));
             Assert.That(world.CurrentValue.Order.Arrived, Is.True);
             Assert.That(world.CurrentValue.Pot.HasOrder, Is.False);
+            // 開店前をやり直しても最初の到着通知は1件だけ。受取は押し直してから成立する。
+            Assert.That(arrivals, Has.Count.EqualTo(1));
+            Assert.That(arrivals[0].DishId, Is.EqualTo(world.CurrentValue.Order.DishId));
+            Assert.That(arrivals[0].PickupPortIndex, Is.EqualTo(world.CurrentValue.Order.PickupPortIndex));
+            Assert.That(pickups, Is.Zero);
             Assert.That(world.CurrentValue.Fire.Power, Is.Zero);
             Assert.That(world.CurrentValue.Fire.Position.X, Is.GreaterThan(4));
 
@@ -559,6 +574,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             writer.AddPowerDelta(0.25f);
             driver.Advance(period);
             Assert.That(world.CurrentValue.Pot.HasOrder, Is.True);
+            Assert.That(arrivals, Has.Count.EqualTo(1));
+            Assert.That(pickups, Is.EqualTo(1));
             Assert.That(world.CurrentValue.Fire.Power, Is.EqualTo(0.25f));
         }
 
