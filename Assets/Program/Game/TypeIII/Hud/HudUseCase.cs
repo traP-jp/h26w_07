@@ -55,7 +55,8 @@ namespace Hackathon26Win07.Game.TypeIII
                 // 失敗時は焦げや時間切れと混入を取り違えないようにする。
                 showMixedBug: world.Customer.ReactionId == ReactionIds.Angry &&
                     world.Customer.Quality > 0f && order.Bugs > 0,
-                reactionRemainingTicks: world.Customer.ReactionRemainingTicks);
+                reactionRemainingTicks: world.Customer.ReactionRemainingTicks,
+                beforeOpening: world.OpeningTicks > 0);
         }
 
         MenuCardDisplay Card(PotState pot, OrderState order)

@@ -46,10 +46,10 @@ namespace Hackathon26Win07.Tests.EditMode
 
         static WorldState World(PotState pot = default, FireState fire = default, OrderState order = default,
             CustomerState customer = default, GameStatus status = GameStatus.Running, int score = 0,
-            long remainingTicks = 6000)
+            long remainingTicks = 6000, long openingTicks = 0)
         {
             return new WorldState(status, new GameStatistics(score, 0, 0, null, 0), remainingTicks,
-                pot, fire, order, customer, Array.Empty<HazardState>());
+                pot, fire, order, customer, Array.Empty<HazardState>(), openingTicks: openingTicks);
         }
 
         static PotState Pot(bool hasOrder, float temperature = 25f) => new PotState(new Vec2(6, 3), hasOrder, temperature);
@@ -98,6 +98,22 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(handler.Hud.CurrentValue.SetPower, Is.EqualTo(0.8f));
                 Assert.That(handler.Hud.CurrentValue.EffectivePower, Is.EqualTo(0.8f));
             }
+        }
+
+        [Test, Category("W56"), Description("W56-24")]
+        public void W56_開店前の間だけ開店前の印が付き_到着と受け取り口はそのまま写す()
+        {
+            var useCase = UseCase();
+            var order = Order("fried_rice", 0, new[] { 0f, 0f }, arrived: true);
+
+            var before = useCase.Build(World(pot: Pot(false), order: order, openingTicks: 1));
+            var opened = useCase.Build(World(pot: Pot(false), order: order, openingTicks: 0));
+
+            Assert.That(before.BeforeOpening, Is.True);
+            Assert.That(opened.BeforeOpening, Is.False);
+            Assert.That(before.PortsHighlighted, Is.True);
+            Assert.That(before.Card, Is.Not.Null);
+            Assert.That(before.Card.DishRemainingTicks, Is.Null, "受け取るまで残り時間を出さない");
         }
 
         [Test]
