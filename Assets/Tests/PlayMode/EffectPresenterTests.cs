@@ -747,6 +747,18 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
+        public void 同じTickで完成して納品した料理は完成地点から飛び始める()
+        {
+            Publish(new DishCompleted(4, dish, Point));
+            Publish(new DeliverySucceeded(4, 200, 1f));
+
+            // 納品後の鍋 (5, 3) に追従せず、完成事象の地点 (3, 2) に表示する。
+            var completed = Active.Single(e => e.SlotId == GameSlotIds.DishDone(dish));
+            var expected = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(Point.X, Point.Z));
+            Assert.That((Vector2)completed.transform.position, Is.EqualTo(expected));
+        }
+
+        [Test]
         public void 到着と受取が同じTickでも発光を重ねず両方の音を鳴らす()
         {
             Publish(new OrderArrived(1, dish, 0));
@@ -768,11 +780,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             Publish(new DishCompleted(4, dish, Point));
             Publish(new DeliverySucceeded(4, 200, 1f));
-            var completed = Active.Single();
-            Assert.That(completed.SlotId, Is.EqualTo(GameSlotIds.DishDone(dish)));
-            // 納品後の鍋 (5, 3) に追従せず、完成事象の地点 (3, 2) に表示する。
-            var expected = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(Point.X, Point.Z));
-            Assert.That((Vector2)completed.transform.position, Is.EqualTo(expected));
+            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishDone(dish)));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
         }
     }
