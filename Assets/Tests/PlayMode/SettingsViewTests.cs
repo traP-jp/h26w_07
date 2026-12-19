@@ -313,7 +313,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             foreach (var image in prefab.GetComponentsInChildren<RawImage>(true))
                 Assert.That(image.texture == null, Is.True, image.name + " が画像ファイルを直接参照している");
             var targets = prefab.GetComponentsInChildren<Graphic>(true).Where(g => g.raycastTarget).Select(g => g.name);
-            Assert.That(targets, Is.EquivalentTo(new[] { "Overlay", "Bgm", "Se", "Wheel", "Reset", "Close", "Cancel", "Confirm" }));
+            Assert.That(targets, Is.EquivalentTo(new[] { "Overlay", "Bgm", "Se", "Wheel", "Reset", "Close", "CloseX", "Cancel", "Confirm" }));
         }
 
         static int GeneratedArt() =>
@@ -388,6 +388,272 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(handle.Find("Ring").gameObject.activeSelf, Is.True);
         }
 
+        // ---- W76：Figma v2 に合わせた設定画面と、右上の × ----
+
+        Transform Part(string path)
+        {
+            var part = view.transform.Find(path);
+            Assert.That(part != null, Is.True, path);
+            return part;
+        }
+
+        RectTransform Rect(string path) => (RectTransform)Part(path);
+        Image Picture(string path) => Part(path).GetComponent<Image>();
+
+        static Color Hex(string hex, float alpha = 1f)
+        {
+            var value = Convert.ToInt32(hex.TrimStart('#'), 16);
+            return new Color(((value >> 16) & 255) / 255f, ((value >> 8) & 255) / 255f, (value & 255) / 255f, alpha);
+        }
+
+        static void AssertColor(Color actual, Color expected, string what)
+        {
+            Assert.That(actual.r, Is.EqualTo(expected.r).Within(0.003f), what + " の赤");
+            Assert.That(actual.g, Is.EqualTo(expected.g).Within(0.003f), what + " の緑");
+            Assert.That(actual.b, Is.EqualTo(expected.b).Within(0.003f), what + " の青");
+            Assert.That(actual.a, Is.EqualTo(expected.a).Within(0.003f), what + " の不透明度");
+        }
+
+        static void AssertVector(Vector2 actual, float x, float y, string what)
+        {
+            Assert.That(actual.x, Is.EqualTo(x).Within(0.5f), what + " の x");
+            Assert.That(actual.y, Is.EqualTo(y).Within(0.5f), what + " の y");
+        }
+
+        [Test, Description("W76")]
+        public void CornerCloseRequestsCloseOnceAndStopsAfterDispose()
+        {
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            var presenter = scope.Resolve<SettingsPresenter>();
+            presenter.Initialize();
+            handler.Open();
+            var cornerClose = Find<Button>("CloseX");
+            cornerClose.onClick.Invoke();
+            Assert.That(handler.CloseRequests, Is.EqualTo(1));
+            Assert.That(handler.IsOpen.CurrentValue, Is.False);
+            Assert.That(handler.Answers, Is.Empty);
+            Assert.That(handler.Changes, Is.Empty);
+
+            // キーボードなどの決定でも、同じ 1 回だけ閉じる
+            handler.Open();
+            ExecuteEvents.Execute(cornerClose.gameObject, new BaseEventData(null), ExecuteEvents.submitHandler);
+            Assert.That(handler.CloseRequests, Is.EqualTo(2));
+            Assert.That(handler.IsOpen.CurrentValue, Is.False);
+
+            handler.Open();
+            presenter.Dispose();
+            cornerClose.onClick.Invoke();
+            Assert.That(handler.CloseRequests, Is.EqualTo(2), "破棄の後は × を押しても閉じる要求を送らない");
+        }
+
+        [Test, Description("W76")]
+        public void CornerCloseKeepsTheScreenOpenWhenSavingFails()
+        {
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            scope.Resolve<SettingsPresenter>().Initialize();
+            handler.Open();
+            handler.FailSave = true;
+            Click("CloseX");
+            Assert.That(handler.IsOpen.CurrentValue, Is.True);
+            Assert.That(Label("Error"), Is.EqualTo(CommonUiTextKeys.SaveFailed));
+            handler.FailSave = false;
+            Click("CloseX");
+            Assert.That(handler.IsOpen.CurrentValue, Is.False);
+            Assert.That(handler.CloseRequests, Is.EqualTo(2));
+        }
+
+        [Test, Description("W76")]
+        public void CornerCloseIsHiddenWhileConfirmingReset()
+        {
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            scope.Resolve<SettingsPresenter>().Initialize();
+            handler.Open();
+            var cornerClose = Find<Button>("CloseX");
+            Click("Reset");
+            Assert.That(cornerClose.gameObject.activeInHierarchy, Is.False, "確認を出している間は × を押せない");
+            Click("Cancel");
+            Assert.That(cornerClose.gameObject.activeInHierarchy, Is.True);
+            Click("CloseX");
+            Assert.That(handler.CloseRequests, Is.EqualTo(1));
+        }
+
+        static bool IsNothing(Object target) => target == null;
+
+        [Test, Description("W76")]
+        public void NavigationKeepsTheCurrentOrderAndReachesTheCornerClose()
+        {
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            scope.Resolve<SettingsPresenter>().Initialize();
+            handler.Open();
+            var bgm = Find<Slider>("Bgm");
+            var se = Find<Slider>("Se");
+            var wheel = Find<Slider>("Wheel");
+            var reset = Find<Button>("Reset");
+            var close = Find<Button>("Close");
+            var cornerClose = Find<CornerCloseButton>("CloseX");
+
+            Assert.That(bgm.FindSelectableOnUp(), Is.SameAs(cornerClose));
+            Assert.That(bgm.FindSelectableOnDown(), Is.SameAs(se));
+            Assert.That(se.FindSelectableOnUp(), Is.SameAs(bgm));
+            Assert.That(se.FindSelectableOnDown(), Is.SameAs(wheel));
+            Assert.That(wheel.FindSelectableOnUp(), Is.SameAs(se));
+            Assert.That(wheel.FindSelectableOnDown(), Is.SameAs(close));
+            Assert.That(reset.FindSelectableOnUp(), Is.SameAs(se));
+            Assert.That(reset.FindSelectableOnRight(), Is.SameAs(close));
+            Assert.That(close.FindSelectableOnUp(), Is.SameAs(wheel));
+            Assert.That(close.FindSelectableOnLeft(), Is.SameAs(reset));
+            Assert.That(cornerClose.FindSelectableOnDown(), Is.SameAs(bgm));
+            foreach (var slider in new[] { bgm, se, wheel })
+            {
+                // 左右に移動先があると、左右キーで値が変わらなくなる
+                Assert.That(IsNothing(slider.FindSelectableOnLeft()), Is.True, slider.name);
+                Assert.That(IsNothing(slider.FindSelectableOnRight()), Is.True, slider.name);
+            }
+            // × は自動の移動先の候補に入れない（後ろの画面のボタンから右を押したとき × に移らない）
+            Assert.That(cornerClose.navigation.mode, Is.EqualTo(Navigation.Mode.None));
+            Assert.That(IsNothing(cornerClose.FindSelectableOnUp()), Is.True);
+            Assert.That(IsNothing(cornerClose.FindSelectableOnLeft()), Is.True);
+            Assert.That(IsNothing(cornerClose.FindSelectableOnRight()), Is.True);
+        }
+
+        [Test, Description("W76")]
+        public void CornerCloseShowsItsFocusOnlyForKeyboardSelection()
+        {
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            scope.Resolve<SettingsPresenter>().Initialize();
+            handler.Open();
+            var go = Find<Button>("CloseX").gameObject;
+            var ring = go.transform.Find("Ring");
+            Assert.That(ring != null, Is.True);
+            Assert.That(ring.Find("Edge") != null, Is.True, "紫の帯の上でも見分けられる白い輪");
+            PointerEventData Pointer() => new PointerEventData(null) { button = PointerEventData.InputButton.Left };
+
+            Assert.That(ring.gameObject.activeSelf, Is.False);
+            ExecuteEvents.Execute(go, new BaseEventData(null), ExecuteEvents.selectHandler);
+            Assert.That(ring.gameObject.activeSelf, Is.True, "キーボードなどで選ぶと枠が出る");
+            ExecuteEvents.Execute(go, new BaseEventData(null), ExecuteEvents.deselectHandler);
+            Assert.That(ring.gameObject.activeSelf, Is.False);
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.selectHandler);
+            Assert.That(ring.gameObject.activeSelf, Is.False, "クリックで選ばれたときは枠を出さない");
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.deselectHandler);
+
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
+            Assert.That(go.transform.localScale.x, Is.EqualTo(1.055f).Within(1e-4f), "載せると大きくなる");
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+            Assert.That(go.transform.localScale.x, Is.EqualTo(0.96f).Within(1e-4f), "押すと小さくなる");
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
+            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
+            Assert.That(go.transform.localScale.x, Is.EqualTo(1f).Within(1e-4f));
+        }
+
+        [Test, Description("W76")]
+        public void PanelAndHeaderMatchTheV2Design()
+        {
+            AssertColor(Picture("Overlay").color, new Color(0f, 0f, 0f, 0.6f), "暗幕");
+            Assert.That(Picture("Overlay").raycastTarget, Is.True, "暗幕は後ろの画面の操作を止める");
+
+            var panel = Rect("Overlay/Panel");
+            AssertVector(panel.sizeDelta, 2227.2f, 1598.4f, "パネル");
+            Assert.That(Picture("Overlay/Panel").sprite.border.x, Is.EqualTo(77f), "パネルの角丸");
+            AssertColor(Picture("Overlay/Panel").color, Hex("#39239E"), "パネルの枠");
+            AssertColor(Picture("Overlay/Panel/Face").color, Hex("#FFFDFA"), "パネルの面");
+
+            var shadow = Rect("Overlay/Shadow");
+            AssertVector(shadow.sizeDelta, 2227.2f, 1598.4f, "影の板");
+            AssertVector(shadow.anchoredPosition - panel.anchoredPosition, 14f, -16f, "影の板のずれ");
+            AssertColor(Picture("Overlay/Shadow").color, Hex("#39239E"), "影の板");
+            Assert.That(Picture("Overlay/Shadow").sprite.border.x, Is.EqualTo(77f), "影の板の角丸");
+
+            AssertColor(Picture("Overlay/Panel/Header").color, Hex("#6564BD"), "見出しの帯");
+            var title = Part("Overlay/Panel/Title").GetComponent<TMP_Text>();
+            AssertColor(title.color, Color.white, "見出しの文字");
+            AssertVector(Rect("Overlay/Panel/Title").anchoredPosition, 0f, 670.2f, "見出しの位置");
+
+            var cornerClose = Rect("Overlay/Panel/Controls/CloseX");
+            AssertVector(cornerClose.sizeDelta, 112f, 112f, "×");
+            AssertVector(cornerClose.anchoredPosition, 994.4f, 669.2f, "× の位置");
+            AssertVector(Rect("Overlay/Panel/Controls/CloseX/Face").sizeDelta, 112f, 112f, "× の面");
+            AssertColor(Picture("Overlay/Panel/Controls/CloseX/Face").color, new Color(1f, 1f, 1f, 0.22f), "× の面");
+            AssertVector(Rect("Overlay/Panel/Controls/CloseX/Border").sizeDelta, 112f, 112f, "× の枠");
+            AssertColor(Picture("Overlay/Panel/Controls/CloseX/Border").color, new Color(1f, 1f, 1f, 0.7f), "× の枠");
+            AssertColor(Picture("Overlay/Panel/Controls/CloseX/Cross").color, Color.white, "× の印");
+            Assert.That(Picture("Overlay/Panel/Controls/CloseX/Cross").sprite != null, Is.True, "× の印の絵");
+        }
+
+        [Test, Description("W76")]
+        public void SlidersAndRowLinesMatchTheV2Design()
+        {
+            var rows = new[] { ("Bgm", 329.2f), ("Se", 61.2f), ("Wheel", -206.8f) };
+            foreach (var (name, y) in rows)
+            {
+                string slider = "Overlay/Panel/Controls/" + name;
+                var body = Rect(slider);
+                AssertVector(body.anchoredPosition, 190f, y, name + " の位置");
+                // 溝は本体いっぱいに広げて、縦だけ縮める（枠の線の中心で Figma の 443×28 の 2 倍）
+                AssertVector(body.sizeDelta + Rect(slider + "/Trough").sizeDelta, 894f, 64f, name + " の溝");
+                AssertVector(body.sizeDelta + Rect(slider + "/Inner").sizeDelta, 878f, 48f, name + " の溝の中");
+                AssertColor(Picture(slider + "/Trough").color, Hex("#39239E"), name + " の溝の枠");
+                AssertColor(Picture(slider + "/Inner").color, Hex("#F3EDFF"), name + " の溝の面");
+                AssertColor(Picture(slider + "/Track/Fill").color, Hex("#FFD056"), name + " の中身");
+                AssertColor(Picture(slider + "/Track/Handle/Face").color, Hex("#FF6D8A"), name + " のつまみ");
+                AssertColor(Picture(slider + "/Track/Handle/Ink").color, Hex("#39239E"), name + " のつまみの枠");
+                AssertVector(Rect(slider + "/Track/Handle/Ink").sizeDelta, 104f, 104f, name + " のつまみの枠");
+                AssertVector(Rect(slider + "/Track/Handle/Face").sizeDelta, 84f, 84f, name + " のつまみの面");
+                AssertVector(Rect(slider + "/Track/Handle/Shadow").anchoredPosition, 0f, -8.4f, name + " のつまみの影");
+                Assert.That(Picture(slider + "/Track/Handle/Ink").sprite.border.x, Is.EqualTo(52f), name + " のつまみの枠の丸み");
+                Assert.That(Picture(slider + "/Track/Handle/Face").sprite.border.x, Is.EqualTo(42f), name + " のつまみの面の丸み");
+            }
+            AssertVector(Rect("Overlay/Panel/Controls/Wheel/Mark").anchoredPosition, 0f, -61.2f, "ホイールの目印");
+
+            var dashes = view.GetComponentsInChildren<RawImage>(true);
+            Assert.That(dashes, Has.Length.EqualTo(3), "行の間の点線は 3 本");
+            Assert.That(dashes.Count(d => ColorEquals(d.color, Hex("#FFDED6"))), Is.EqualTo(2), "薄いピンクが 2 本");
+            Assert.That(dashes.Count(d => ColorEquals(d.color, Hex("#E6DCF0"))), Is.EqualTo(1), "薄い紫が 1 本");
+            foreach (var dash in dashes)
+                Assert.That(dash.texture != null, Is.True, dash.name + " の点線の絵");
+        }
+
+        static bool ColorEquals(Color a, Color b) =>
+            Mathf.Abs(a.r - b.r) < 0.003f && Mathf.Abs(a.g - b.g) < 0.003f &&
+            Mathf.Abs(a.b - b.b) < 0.003f && Mathf.Abs(a.a - b.a) < 0.003f;
+
+        [TestCase("Overlay/Panel/Controls/Reset", 820f, 176f, "#D63348", "#FFF7F7", "#D63348", 0.35f, 18f, -10f, "#C4243B")]
+        [TestCase("Overlay/Panel/Controls/Close", 520f, 176f, "#8F88C7", "#FAF8FF", "#C5BFE8", 1f, 16f, -8f, "#554B8F")]
+        [TestCase("Overlay/Panel/Confirmation/Cancel", 780f, 192f, "#8F88C7", "#FAF8FF", "#C5BFE8", 1f, 16f, -8f, "#554B8F")]
+        [TestCase("Overlay/Panel/Confirmation/Confirm", 780f, 192f, "#3A22A6", "#D93848", "#3A22A6", 1f, 24f, -16f, "#FFFFFF")]
+        [Description("W76")]
+        public void ButtonsUseTheV2CapsuleStyles(string path, float width, float height, string border, string face,
+            string shadow, float shadowAlpha, float shrink, float shadowY, string caption)
+        {
+            AssertVector(Rect(path).sizeDelta, width, height, path);
+            // 押せるものは両端が丸いカプセル（角の半径 = 高さ ÷ 2）
+            Assert.That(Picture(path + "/Border").sprite.border.x, Is.EqualTo(height / 2f).Within(0.5f), path + " の枠の丸み");
+            AssertColor(Picture(path + "/Border").color, Hex(border), path + " の枠");
+            AssertColor(Picture(path + "/Face").color, Hex(face), path + " の面");
+            AssertColor(Picture(path + "/Shadow").color, Hex(shadow, shadowAlpha), path + " の影");
+            AssertVector(Rect(path + "/Face").sizeDelta, -shrink, -shrink, path + " の面の縮み");
+            AssertVector(Rect(path + "/Shadow").anchoredPosition, 0f, shadowY, path + " の影");
+            AssertColor(Part(path + "/Caption").GetComponent<TMP_Text>().color, Hex(caption), path + " の文字");
+            Assert.That(Part(path + "/Face").GetComponent("GradientTint"), Is.Null, path + " の面に別の色の重ねが残っている");
+        }
+
+        [Test, Description("W76")]
+        public void ResetButtonShowsAWarningMarkBeforeItsCaption()
+        {
+            string reset = "Overlay/Panel/Controls/Reset";
+            var warning = Picture(reset + "/Warning");
+            Assert.That(warning.sprite != null, Is.True, "⚠ は実行時に作った絵");
+            Assert.That(warning.raycastTarget, Is.False);
+            Assert.That(Part(reset + "/Warning").GetSiblingIndex(), Is.GreaterThan(Part(reset + "/Face").GetSiblingIndex()));
+            Assert.That(Rect(reset + "/Warning").anchoredPosition.x, Is.LessThan(Rect(reset + "/Caption").anchoredPosition.x),
+                "⚠ は文字の前（左）にある");
+        }
+
         static LifetimeScope CreateRoot(Storage storage)
         {
             var data = ContentData.Read(file =>
@@ -448,6 +714,19 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(screen.IsOpen.CurrentValue, Is.False);
                 Assert.That(game.Resumes, Is.Zero);
                 Assert.That(Time.timeScale, Is.Zero);
+
+                // W76：右上の × も、閉じるボタンと同じに閉じる（タイトル役・停止役のどちらでも）
+                start.Open(screen);
+                yield return null;
+                yield return ClickClose(mouse, module, "CloseX");
+                Assert.That((start.Closed, pause.Closed, storage.Saves), Is.EqualTo((2, 1, 3)));
+                pause.Open(screen);
+                yield return null;
+                yield return ClickClose(mouse, module, "CloseX");
+                Assert.That((start.Closed, pause.Closed, storage.Saves), Is.EqualTo((2, 2, 4)));
+                Assert.That(screen.IsOpen.CurrentValue, Is.False);
+                Assert.That(game.Resumes, Is.Zero);
+                Assert.That(Time.timeScale, Is.Zero);
             }
             finally
             {
@@ -459,9 +738,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
-        IEnumerator ClickClose(Mouse mouse, InputSystemUIInputModule module)
+        IEnumerator ClickClose(Mouse mouse, InputSystemUIInputModule module, string name = "Close")
         {
-            var close = Find<Button>("Close");
+            var close = Find<Button>(name);
             var rect = (RectTransform)close.transform;
             var center = RectTransformUtility.WorldToScreenPoint(view.GetComponent<Canvas>().worldCamera,
                 rect.TransformPoint(rect.rect.center));

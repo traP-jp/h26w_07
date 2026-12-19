@@ -52,6 +52,7 @@ namespace Hackathon26Win07.Settings
             view.Confirm.onClick.AddListener(Confirm);
             view.Cancel.onClick.AddListener(Cancel);
             view.Close.onClick.AddListener(handler.Close);
+            view.CloseX.onClick.AddListener(handler.Close);
             onDestroy = view.destroyCancellationToken.Register(Dispose);
         }
 
@@ -96,6 +97,7 @@ namespace Hackathon26Win07.Settings
             view.Confirm.onClick.RemoveListener(Confirm);
             view.Cancel.onClick.RemoveListener(Cancel);
             view.Close.onClick.RemoveListener(handler.Close);
+            view.CloseX.onClick.RemoveListener(handler.Close);
             view.Show(false);
         }
     }
