@@ -628,7 +628,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
 
             // 台詞は制作データの全文。字が縮むとふちも細くなるので、大きさが決めたままなことも見る
-            var lines = text.Lines[GameLineKeys.PotBurnWarning].Concat(text.Lines[GameLineKeys.PotDone]).ToArray();
+            var lines = text.Lines[GameLineKeys.PotBurnWarning].Concat(text.Lines[GameLineKeys.PotDone])
+                .Concat(text.Lines[GameLineKeys.PotFailed]).ToArray();
             Assert.That(lines, Is.Not.Empty);
             foreach (var line in lines)
             {

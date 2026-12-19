@@ -90,7 +90,8 @@ namespace Hackathon26Win07.Contracts.Game
     {
         public const string PotDone = "line.pot.done";
         public const string PotBurnWarning = "line.pot.burn_warning";
+        public const string PotFailed = "line.pot.failed";
 
-        public static IReadOnlyList<string> Required { get; } = Array.AsReadOnly(new[] { PotDone, PotBurnWarning });
+        public static IReadOnlyList<string> Required { get; } = Array.AsReadOnly(new[] { PotDone, PotBurnWarning, PotFailed });
     }
 }

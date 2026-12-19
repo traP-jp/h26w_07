@@ -43,6 +43,14 @@ namespace Hackathon26Win07.Game.TypeIII
             public bool Burnt;
             public SpriteRenderer[] Smoke;
             public float Elapsed;
+            // 納品の後に右のベルトで奥へ運ぶ道すじ。右のベルトが盤面にないときは null（箱に入るところまで）
+            public BeltMotion.Route Belt;
+            public bool BeltStarted;
+            // 運ぶときのブラー（伸びと残像）。運び始めに作り、打ち切りでも消す
+            public BeltBlur Blur;
+            public EntityVisual Visual;
+            public Sprite Content;
+            public string SlotId;
         }
 
         public EffectView(BoardView board, PresentationCatalog catalog, ISpriteResolver sprites)
@@ -95,13 +103,17 @@ namespace Hackathon26Win07.Game.TypeIII
             var foot = projection.ToWorld(logical);
             var entity = board.CreateEntity($"Effect.{request.Kind}");
             entity.SlotId = dish ?? id;
-            entity.Show(new EntityVisual(sprite, slot.Scale, new Vector2(slot.Pivot.X, slot.Pivot.Y),
-                slot.Elevation, SortingLayers.Effect, dish == null ? Color.white : Color.clear));
+            var visual = new EntityVisual(sprite, slot.Scale, new Vector2(slot.Pivot.X, slot.Pivot.Y),
+                slot.Elevation, SortingLayers.Effect, dish == null ? Color.white : Color.clear);
+            entity.Show(visual);
             if (dish != null) entity.ShowContent(content);
             board.Place(entity, foot);
             entity.SetDistortion(projection.Distortion(id, logical));
             entity.SetSortingOrder(SortingLayers.OrderFor(SortingLayers.Effect, position.Z, slot.Elevation, slot.Order));
-            var playing = new Playing { Entity = entity, Dish = dish != null || pickup || delivery };
+            var playing = new Playing
+            {
+                Entity = entity, Dish = dish != null || pickup || delivery, Visual = visual, Content = content, SlotId = id
+            };
             if (pickup || delivery)
             {
                 playing.Flight = new Transfer
@@ -114,6 +126,11 @@ namespace Hackathon26Win07.Game.TypeIII
                     Elevation = slot.Elevation,
                     Order = slot.Order
                 };
+                if (delivery && board.TryGetFixed(GameSlotIds.RightBelt, out var belt) &&
+                    catalog.Slots.TryGetValue(GameSlotIds.RightBelt, out var beltSlot))
+                {
+                    playing.Belt = BeltMotion.Dish(belt.transform.position, beltSlot.Scale, projection.ToWorld(logical));
+                }
                 AnimateTransfer(playing, pot);
             }
             else if (dish != null && request.Kind == EffectKind.DishFailed)
@@ -131,7 +148,9 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 var effect = active[i];
                 effect.Elapsed += seconds;
-                float duration = effect.Flight != null ? TransferDuration : effect.Burnt ? BurntDuration : Duration;
+                float duration = effect.Flight != null
+                    ? TransferDuration + (effect.Belt != null ? BeltMotion.DishSeconds : 0f)
+                    : effect.Burnt ? BurntDuration : Duration;
                 if (effect.Elapsed >= duration || effect.Entity == null)
                 {
                     Release(i);
@@ -139,7 +158,15 @@ namespace Hackathon26Win07.Game.TypeIII
                 }
                 if (effect.Flight != null)
                 {
-                    AnimateTransfer(effect, pot);
+                    // 箱に入った後は、料理を右のベルトで奥へ運ぶ
+                    if (effect.Belt != null && effect.Elapsed >= TransferDuration)
+                    {
+                        AnimateBelt(effect);
+                    }
+                    else
+                    {
+                        AnimateTransfer(effect, pot);
+                    }
                 }
                 else if (effect.Burnt)
                 {
@@ -182,6 +209,26 @@ namespace Hackathon26Win07.Game.TypeIII
             PoseBox(flight, box);
             if (flight.Pickup)
                 board.SetTransferPose("pot", -0.16f * impact, -0.13f * impact, disappear);
+        }
+
+        // 納品した料理を、箱から出して右のベルトで奥へ運ぶ。箱は元の姿勢に戻し、料理は箱の位置から現れる
+        void AnimateBelt(Playing playing)
+        {
+            var flight = playing.Flight;
+            if (!playing.BeltStarted)
+            {
+                playing.BeltStarted = true;
+                PoseBox(flight, 0f);
+                playing.Blur = new BeltBlur(board, projection);
+                playing.Blur.Begin(playing.SlotId, playing.Visual, playing.Content, flight.Order);
+            }
+            float seconds = playing.Elapsed - TransferDuration;
+            var food = playing.Entity;
+            food.transform.localRotation = Quaternion.identity;
+            var scale = BeltMotion.DishScale * BeltMotion.DishPop(seconds);
+            food.transform.localScale = Vector3.one * scale;
+            // ease-in で、はじめゆっくり。速くなるほど進む向きに伸びて、後ろに残像がつく
+            playing.Blur.Pose(food, playing.Belt, BeltMotion.DishProgress(seconds), BeltMotion.DishSpeed(seconds), scale);
         }
 
         void PoseBox(Transfer flight, float amount)
@@ -265,6 +312,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 if (flight.Pickup) board.SetTransferPose("pot", 0f, 0f);
             }
             if (active[index].Burnt && board != null) board.SetShake(Vector2.zero);
+            active[index].Blur?.End();
             var entity = active[index].Entity;
             active.RemoveAt(index);
             if (entity == null) return;

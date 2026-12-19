@@ -8,6 +8,7 @@ using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Start;
 using NUnit.Framework;
 using R3;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
@@ -51,7 +52,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             handler.Score.Value = 0;
             yield return null;
             Assert.That(Score(), Is.EqualTo("0"));
-            Assert.That(view.GetComponentsInChildren<Text>().Any(text => text.text == "850"), Is.False);
+            Assert.That(view.GetComponentsInChildren<TMP_Text>().Any(text => text.text == "850"), Is.False);
         }
 
         [UnityTest]
@@ -132,7 +133,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(scaler.uiScaleMode, Is.EqualTo(CanvasScaler.ScaleMode.ScaleWithScreenSize));
             Assert.That(scaler.referenceResolution, Is.EqualTo(new Vector2(3840, 2160)));
             Assert.That(scaler.matchWidthOrHeight, Is.EqualTo(0.5f));
-            var labels = view.GetComponentsInChildren<Text>().Select(text => text.text).ToList();
+            var labels = view.GetComponentsInChildren<TMP_Text>().Select(text => text.text).ToList();
             // スロットIDは共通サービスが未納画像に描く。割当済み画像には重ねない。
             var artwork = view.GetComponentsInChildren<Image>().Select(image => image.sprite).ToList();
             Assert.That(artwork, Does.Contain(content.Art["title.logo"]));
@@ -143,6 +144,20 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(labels, Does.Contain("ハイスコア"));
             Assert.That(labels, Does.Contain("開始"));
             Assert.That(labels, Does.Contain("設定"));
+        }
+
+        [UnityTest]
+        public IEnumerator LabelsUseTheSharedTmpFonts()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            // W47: 文字は TMP の共通フォント（Static の Font Asset）で出す。UI.Text と元の otf・ttf は使わない。
+            Assert.That(view.GetComponentsInChildren<Text>(true), Is.Empty);
+            var labels = view.GetComponentsInChildren<TMP_Text>(true);
+            Assert.That(labels, Has.Length.EqualTo(4));
+            foreach (var label in labels)
+                Assert.That(label.font.name, Is.EqualTo(label.name == "Score" ? "HudNumber SDF" : "Heading SDF"), label.name);
         }
 
         [UnityTest]
@@ -226,14 +241,14 @@ namespace Hackathon26Win07.Tests.PlayMode
                     Assert.That(canvas.scaleFactor, Is.EqualTo(size.x / 3840f).Within(0.001f), $"{size.x}x{size.y}");
                     var buttons = view.GetComponentsInChildren<Button>();
                     Assert.That(buttons, Has.Length.EqualTo(2));
-                    foreach (var button in buttons)
-                        button.GetComponentInChildren<Text>().SetAllDirty();
                     Canvas.ForceUpdateCanvases();
+                    foreach (var button in buttons)
+                        button.GetComponentInChildren<TMP_Text>().ForceMeshUpdate(true, true);
                     foreach (var button in buttons)
                     {
                         // フォントによって文字の下端がアンカーを越えるため、実際の描画頂点で比較する。
-                        var label = button.GetComponentInChildren<Text>();
-                        var mesh = label.canvasRenderer.GetMesh();
+                        var label = button.GetComponentInChildren<TMP_Text>();
+                        var mesh = label.mesh;
                         Assert.That(mesh, Is.Not.Null, $"{button.name} {size.x}x{size.y}");
                         Assert.That(mesh.vertexCount, Is.Positive, $"{button.name} {size.x}x{size.y}");
                         var rect = ((RectTransform)button.transform).rect;
@@ -276,12 +291,12 @@ namespace Hackathon26Win07.Tests.PlayMode
                     CheckImage("Play", CommonSlotIds.TitleButton);
                     CheckImage("Settings", CommonSlotIds.TitleButton);
                     Assert.That(Score(), Is.EqualTo((850 + visit).ToString()));
-                    Assert.That(view.GetComponentsInChildren<Text>().Single(t => t.name == "High Score").text,
+                    Assert.That(view.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "High Score").text,
                         Is.EqualTo("最高記録"));
                     var buttons = view.GetComponentsInChildren<Button>();
-                    Assert.That(buttons.Single(b => b.name == "Play").GetComponentInChildren<Text>().text,
+                    Assert.That(buttons.Single(b => b.name == "Play").GetComponentInChildren<TMP_Text>().text,
                         Is.EqualTo("調理開始"));
-                    Assert.That(buttons.Single(b => b.name == "Settings").GetComponentInChildren<Text>().text,
+                    Assert.That(buttons.Single(b => b.name == "Settings").GetComponentInChildren<TMP_Text>().text,
                         Is.EqualTo("環境設定"));
                     Click("Play");
                     Click("Settings");
@@ -316,7 +331,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(buttons, Has.Length.EqualTo(2));
                 foreach (var button in buttons)
                 {
-                    var label = button.GetComponentInChildren<Text>();
+                    var label = button.GetComponentInChildren<TMP_Text>();
                     Assert.That(label.font != null, Is.True, button.name);
                     Assert.That(label.text, Is.EqualTo(button.name == "Play" ? "開始" : "設定"));
                     // 未納ボタンの下部には共通サービスがスロットIDを描く。
@@ -341,7 +356,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             return builder.Build();
         }
 
-        string Score() => view.GetComponentsInChildren<Text>().Single(text => text.name == "Score").text;
+        string Score() => view.GetComponentsInChildren<TMP_Text>().Single(text => text.name == "Score").text;
 
         void Click(string name)
         {
@@ -358,7 +373,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             ExecuteEvents.Execute(hits[0].gameObject, pointer, ExecuteEvents.pointerClickHandler);
         }
 
-        sealed class TitleContent : ISpriteResolver, IUiTextReader, IDisposable
+        // StartIntroTests も使う。
+        internal sealed class TitleContent : ISpriteResolver, IUiTextReader, IDisposable
         {
             public readonly Dictionary<string, string> Labels = new Dictionary<string, string>
             {
@@ -390,7 +406,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
-        sealed class Handler : IStartHandler, IDisposable
+        internal sealed class Handler : IStartHandler, IDisposable
         {
             public readonly ReactiveProperty<int> Score;
             public Observable<int> HighScore => Score.Select(value =>

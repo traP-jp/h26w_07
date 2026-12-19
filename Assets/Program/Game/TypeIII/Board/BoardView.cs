@@ -23,6 +23,13 @@ namespace Hackathon26Win07.Game.TypeIII
                 entity.SetTransferPose(height, stretch, contentAlpha);
         }
 
+        // シーンに置いた固定の絵のうち、スロット slotId のもの。ベルトの運ぶ動きが、絵の位置から道すじを求めるのに使う
+        internal bool TryGetFixed(string slotId, out EntityView view)
+        {
+            view = fixedViews.Find(fixedView => fixedView != null && fixedView.SlotId == slotId);
+            return view != null;
+        }
+
         Vector3 restPosition;
         Vector2 shake;
         Transform backdrop;

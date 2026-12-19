@@ -31,6 +31,8 @@ namespace Hackathon26Win07.Game.Core
         public long CustomerReactionTicks { get; }
         public BugRule Bug { get; }
         public DifficultyRule Difficulty { get; }
+        // 適温から少し外れたときの調理（仕様書 6.2）。default は許容幅なし（適温の外では進まない）。
+        public CookingToleranceRule CookingTolerance { get; }
 
         public GameRules(long durationTicks, string randomEventPolicyId, float boardWidth, float boardDepth)
             : this(durationTicks, randomEventPolicyId, boardWidth, boardDepth, 0, 0, 0, 0, 0,
@@ -42,7 +44,8 @@ namespace Hackathon26Win07.Game.Core
             float potSpeedPerTick, float fireSpeedPerTick, float ambientTemperature, float maximumTemperature,
             float heatingRange, IEnumerable<DishRule> dishes, IEnumerable<FlameStageRule> flameStages,
             long burnLimitTicks, float burnRecoveryRate, float overcookLimit, decimal bugPenalty,
-            long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null, decimal overcookGrace = 1m)
+            long customerReactionTicks, BugRule bug, DifficultyRule difficulty = null, decimal overcookGrace = 1m,
+            CookingToleranceRule cookingTolerance = default)
         {
             DurationTicks = durationTicks > 0 ? durationTicks : throw new ArgumentOutOfRangeException(nameof(durationTicks));
             if (!(boardWidth > 0f) || float.IsInfinity(boardWidth)) throw new ArgumentOutOfRangeException(nameof(boardWidth));
@@ -74,6 +77,7 @@ namespace Hackathon26Win07.Game.Core
                 }
             }
             Difficulty = difficulty;
+            CookingTolerance = cookingTolerance;
         }
     }
 
@@ -100,6 +104,30 @@ namespace Hackathon26Win07.Game.Core
             SpawnIntervalTicks = spawnIntervalTicks;
             LifetimeTicks = lifetimeTicks;
             SpeedPerTick = speedPerTick;
+        }
+    }
+
+    // 適温から外れたときの調理（仕様書 6.2）。default は許容幅なし（今までどおり、適温の外では進まない）。
+    // 100℃の上限は制作データの検証（RulesBuilder）で見る。
+    public readonly struct CookingToleranceRule
+    {
+        // 適温の下限から下へ何℃まで進めるか。
+        public float LowTemperature { get; }
+        // 低温の許容幅の中で進む速さ（通常を1とする比、0〜1）。
+        public decimal LowSpeed { get; }
+        // 適温の上限から上へ何℃まで進めるか（焦げポイントはたまる）。
+        public float HighTemperature { get; }
+
+        public CookingToleranceRule(float lowTemperature, decimal lowSpeed, float highTemperature)
+        {
+            if (!(lowTemperature >= 0f) || float.IsInfinity(lowTemperature))
+                throw new ArgumentOutOfRangeException(nameof(lowTemperature));
+            if (lowSpeed < 0m || lowSpeed > 1m) throw new ArgumentOutOfRangeException(nameof(lowSpeed));
+            if (!(highTemperature >= 0f) || float.IsInfinity(highTemperature))
+                throw new ArgumentOutOfRangeException(nameof(highTemperature));
+            LowTemperature = lowTemperature;
+            LowSpeed = lowSpeed;
+            HighTemperature = highTemperature;
         }
     }
 }

@@ -74,6 +74,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         GameContent content;
         EffectUseCase translate;
         string dish;
+        // 食材が届く前のベルトの動き（BeltPresenter）が HUD の表示を購読するので、Scope には注文のない HUD を渡す
+        HudPresenterTests.StubHudHandler hud;
 
         [SetUp]
         public void SetUp()
@@ -88,6 +90,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             };
             board = new GameObject("Board").AddComponent<BoardView>();
             source = new Source();
+            hud = new HudPresenterTests.StubHudHandler(new HudDisplay(0, 0, 0, 0, 100, false, 0, 0, PotFace.Normal,
+                0, 0, false, 1, 0.5f, null, false, 0, 0, null, null));
 
             view = new EffectView(board, content.Catalog, services);
             presenter = new EffectPresenter(source, source, source, view, services);
@@ -99,6 +103,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             presenter?.Dispose();
             source?.Dispose();
+            hud?.Dispose();
             if (board != null) Object.Destroy(board.gameObject);
             if (services != null) Object.Destroy(services.Sprite);
         }
@@ -195,6 +200,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             builder.RegisterInstance<IEffectHandler>(source);
             builder.RegisterInstance<IGameStatusReader>(source);
             builder.RegisterInstance<IBoardHandler>(source);
+            builder.RegisterInstance<IHudHandler>(hud);
             builder.RegisterInstance<IAudioPlayer>(services);
             builder.RegisterInstance<ISpriteResolver>(services);
             builder.RegisterInstance(content.Catalog);
