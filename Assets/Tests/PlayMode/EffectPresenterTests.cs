@@ -1042,10 +1042,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 皿を探す検査が空振りしていないことを、納品で確かめる
             view.Clear();
             Deliver(ReactionKind.Good);
-            Assert.That(Plates().Where(plate => plate.enabled), Has.Length.EqualTo(1), "納品には皿が出る");
+            Assert.That(Plates().Where(plate => plate.enabled).ToArray(), Has.Length.EqualTo(1), "納品には皿が出る");
         }
 
-        enum PlateSetup { NoImage, MissingFile, Omitted }
+        public enum PlateSetup { NoImage, MissingFile, Omitted }
 
         // 本物の ISpriteResolver（PresentationService）で皿の絵を解決する Scope。catalog の皿の指定を setup で変える
         LifetimeScope PlateScope(PlateSetup setup, string image, out EffectView plateView)
