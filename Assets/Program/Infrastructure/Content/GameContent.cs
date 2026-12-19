@@ -19,7 +19,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             TextCatalog.Validate(data.Balance.Core.Dishes, text);
             Catalog = new PresentationCatalog(
                 BuildStage(rules, data.Visuals.Stage),
-                BuildPresentation(data.Balance.Presentation, rules.OvercookGrace),
+                BuildPresentation(data.Balance.Presentation, rules.OvercookGrace, data.Balance.Core.Opening.Sec),
                 BuildSlots(rules, data.Visuals),
                 text.Names, text.Ui, text.Lines.ToDictionary(pair => pair.Key,
                     pair => (IReadOnlyList<string>)pair.Value, StringComparer.Ordinal),
@@ -28,12 +28,13 @@ namespace Hackathon26Win07.Infrastructure.Content
 
         public GameRules GetRules() => rules;
 
-        static PresentationRules BuildPresentation(PresentationData data, float overheatDisplayThreshold)
+        static PresentationRules BuildPresentation(PresentationData data, float overheatDisplayThreshold,
+            decimal openingSec)
         {
             var tiers = data.ReactionTiers;
             var chill = data.Chill;
             var falling = data.Falling;
-            ContentValidator.CheckPresentation(data);
+            ContentValidator.CheckPresentation(data, openingSec);
 
             // 演出時間は秒のまま。Core の Tick に換算しない。
             return new PresentationRules(tiers.GreatPct / 100f, tiers.GoodPct / 100f, data.NearBurnSmokePct / 100f,
@@ -41,7 +42,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 falling.DropSec, falling.DropElevation, data.Thermometer.MinTemp, data.Thermometer.MaxTemp,
                 // 加熱しすぎの演出の境目は、Core の品質の境目（core.overcook.gracePct）と同じ値にする。
                 overheatDisplayThreshold,
-                bugWarningOpacity: data.Bug.WarningOpacityPct / 100f);
+                bugWarningOpacity: data.Bug.WarningOpacityPct / 100f,
+                startReadySeconds: (float)data.StartSignal.ReadySec, startGoSeconds: (float)data.StartSignal.GoSec);
         }
 
         static StageVisualRule BuildStage(GameRules rules, StageData stage)

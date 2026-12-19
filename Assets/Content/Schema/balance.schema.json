@@ -63,6 +63,9 @@
         "customer": {
           "$ref": "#/definitions/CustomerData"
         },
+        "opening": {
+          "$ref": "#/definitions/OpeningData"
+        },
         "falling": {
           "$ref": "#/definitions/CoreFallingData"
         },
@@ -377,6 +380,19 @@
       ],
       "additionalProperties": false
     },
+    "OpeningData": {
+      "type": "object",
+      "properties": {
+        "sec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "営業画面に入ってから開店するまでの時間（秒）。営業時間には含めない。0 なら合図なしですぐ始める"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
     "CoreFallingData": {
       "type": "object",
       "properties": {
@@ -630,6 +646,9 @@
         },
         "bug": {
           "$ref": "#/definitions/PresentationBugData"
+        },
+        "startSignal": {
+          "$ref": "#/definitions/StartSignalData"
         }
       },
       "required": [
@@ -720,6 +739,25 @@
           "minimum": -3.4028234663852886E+38,
           "maximum": 3.4028234663852886E+38,
           "description": "虫の出現の予告の不透明度（%）"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StartSignalData": {
+      "type": "object",
+      "properties": {
+        "readySec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "開店前の最後に「Ready?」を出す時間（秒）。core.opening.sec 以下。0 なら出さない"
+        },
+        "goSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "「GO!」を出す時間（秒）。最後の 0.25 秒で消える"
         }
       },
       "required": [],

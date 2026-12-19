@@ -29,6 +29,9 @@ namespace Hackathon26Win07.Infrastructure.Content
         public OvercookData Overcook { get; set; }
         public QualityData Quality { get; set; }
         public CustomerData Customer { get; set; }
+        // 書かなければ 0 秒（今までどおり、合図なしですぐ始める）。core.opening ごと省いてもよい。null はエラー。
+        [JsonProperty(Required = Required.DisallowNull)]
+        public OpeningData Opening { get; set; } = new OpeningData();
         // 書かなければ false（今までどおり）。core.falling ごと省いてもよい。null はエラー。
         [JsonProperty(Required = Required.DisallowNull)]
         public CoreFallingData Falling { get; set; } = new CoreFallingData();
@@ -217,6 +220,14 @@ namespace Hackathon26Win07.Infrastructure.Content
         public decimal ReactionSec { get; set; }
     }
 
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class OpeningData
+    {
+        [Description("営業画面に入ってから開店するまでの時間（秒）。営業時間には含めない。0 なら合図なしですぐ始める")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public decimal Sec { get; set; }
+    }
+
     // 型名は CoreFallingData にする（presentation の FallingData と同じ名前にすると Schema の生成で重複になる）。
     [JsonObject(ItemRequired = Required.Always)]
     public sealed class CoreFallingData
@@ -261,6 +272,9 @@ namespace Hackathon26Win07.Infrastructure.Content
         // 書かなければ既定の値。presentation.bug ごと省いてもよい。null はエラー。
         [JsonProperty(Required = Required.DisallowNull)]
         public PresentationBugData Bug { get; set; } = new PresentationBugData();
+        // 書かなければ既定の値。presentation.startSignal ごと省いてもよい。null はエラー。
+        [JsonProperty(Required = Required.DisallowNull)]
+        public StartSignalData StartSignal { get; set; } = new StartSignalData();
     }
 
     // 型名は PresentationBugData にする（core の BugData と同じ名前にすると Schema の生成で重複になる）。
@@ -270,6 +284,17 @@ namespace Hackathon26Win07.Infrastructure.Content
         [Description("虫の出現の予告の不透明度（%）")]
         [JsonProperty(Required = Required.DisallowNull)]
         public float WarningOpacityPct { get; set; } = 50;
+    }
+
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class StartSignalData
+    {
+        [Description("開店前の最後に「Ready?」を出す時間（秒）。core.opening.sec 以下。0 なら出さない")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public decimal ReadySec { get; set; }
+        [Description("「GO!」を出す時間（秒）。最後の 0.25 秒で消える")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public decimal GoSec { get; set; } = 0.8m;
     }
 
     [JsonObject(ItemRequired = Required.Always)]
