@@ -82,6 +82,45 @@ namespace Hackathon26Win07.Game.Core.Tests
         }
 
         [Test]
+        public void PickupBeforeLiveHeatingAndFrozenPreview()
+        {
+            ToAction(2); Tick(-1);
+            ToAction(3); Tick(fire:-1);
+            ToAction(4); Tick(power:0); Tick(power:.5f);
+            ToAction(6);
+            Assert.That(Lesson.Step.Action.Condition, Is.EqualTo("pickedUp"));
+            for (int i=0;i<8;i++) Tick(-1);
+            Tick(press:true);
+            for (int i=0;i<300 && Lesson.Number!=7;i++) Tick();
+            Assert.That(game.Current.Pot.HasOrder, Is.True);
+            Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line("band")));
+            for (int i=0;i<300 && !Lesson.LiveCoaching;i++) Tick();
+            for (int i=0;i<12;i++) Tick(fire:-1,power:0);
+            Tick(power:.7f);
+            Assert.That(Lesson.LiveCoaching,Is.True);
+            Assert.That(game.Current.Order.Progress,Is.GreaterThan(0));
+            Assert.That(Lesson.TotalTicks,Is.Zero);
+            for(int i=0;i<9;i++) Tick(power:.7f);
+            ToAction(9);
+            for(int i=0;i<8;i++) Tick(power:.3f);
+            for(int i=0;i<300 && !Lesson.CookingPaused;i++) Tick();
+            Assert.That(Lesson.Caption(game.Current),Is.EqualTo(Lesson.Line("pause")));
+            Assert.That(game.Current.Hazards.Count,Is.Zero);
+            for(int i=0;i<300 && !Lesson.Previewing;i++) Tick();
+            var original = game.Current.Hazards[0];
+            long t = game.Current.Statistics.PlayedTicks;
+            for(int i=0;i<60;i++) Tick(fire:1,power:1);
+            Assert.That(game.Current.Hazards[0],Is.EqualTo(original));
+            Assert.That(game.Current.Statistics.PlayedTicks,Is.EqualTo(t));
+            Assert.That(Lesson.TotalTicks,Is.Zero);
+            ToAction(10);
+            Assert.That(game.Current.Hazards[0],Is.EqualTo(original));
+            Tick();
+            Assert.That(game.Current.Hazards[0].Id,Is.EqualTo(original.Id));
+            Assert.That(game.Current.Hazards[0].RemainingTicks,Is.EqualTo(original.RemainingTicks-1));
+        }
+
+        [Test]
         public void ReconnectBurnRecoveryOddHalfAndRetry()
         {
             ToAction(2); Tick(-1);
@@ -89,7 +128,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             ToAction(4); Tick(power:1); Tick(power:1); Tick(); Tick(power:.5f);
             Assert.That(Lesson.Phase,Is.EqualTo(PracticePhase.Action));
             Tick(power:.4f);
-            ToAction(7); Tick(press:true);
+            ToAction(6); Tick(press:true);
             Assert.That(game.Current.Pot.HasOrder,Is.False);
             for(int i=0;i<8;i++) Tick(-1);
             Tick(press:true);

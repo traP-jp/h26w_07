@@ -50,7 +50,7 @@ namespace Hackathon26Win07.Game.Core
             var fire = Current.Fire.Position;
             if (n == 10)
             {
-                // Give both players a visible warning, away from either character.
+                // The still preview replaces the translucent spawn warning.
                 Vec2 best = default;
                 double score = -1;
                 for (int x = 2; x <= 10; x += 2)
@@ -60,7 +60,7 @@ namespace Hackathon26Win07.Game.Core
                     var distance = Math.Min(PracticeLesson.Distance(pot, v), PracticeLesson.Distance(fire, v));
                     if (distance > score) { best = v; score = distance; }
                 }
-                bugs.Add(BoardDispatcher.SpawnBug(++hazardId, best, tick, null, rules.Bug).Value);
+                bugs.Add(new BugState(++hazardId, best, checked(tick + rules.Bug.LifetimeTicks)));
                 return;
             }
             bool ice = n == 11;
@@ -75,12 +75,28 @@ namespace Hackathon26Win07.Game.Core
         public TransitionResult PracticeTick(InputFrame raw, bool available)
         {
             if (Lesson == null) throw new InvalidOperationException();
-            if (Current.Status != GameStatus.Running || !Lesson.Accept(Current, raw, available)) return null;
-            var input = Lesson.Filter(raw);
+            if (Current.Status != GameStatus.Running) return null;
+            bool live = Lesson.LiveCoaching;
+            bool retrying = Lesson.Phase == PracticePhase.Retry;
+            bool simulate = Lesson.Accept(Current, raw, available);
             int n = Lesson.Number;
+            if (!simulate && !(live && available))
+            {
+                // Publish the actual object once with a frozen board clock. The first
+                // action tick continues from the same ID, position and lifetime.
+                if ((Lesson.Previewing || retrying && Lesson.Phase == PracticePhase.Action)
+                    && bugs.Count == 0 && warnings.Count == 0)
+                {
+                    var preview = new List<GameEvent>();
+                    SpawnTrial(n, Current.Statistics.PlayedTicks, preview);
+                    Current = Publish(Current.Status, Current.Statistics, Current.Pot, Current.Fire);
+                    return new TransitionResult(Current, preview);
+                }
+                return null;
+            }
+            var input = Lesson.Filter(raw);
             long tick = Current.Statistics.PlayedTicks + 1;
             var events = new List<GameEvent>();
-            if (n >= 10 && n <= 12 && Lesson.ActionTicks == 1) SpawnTrial(n, tick, events);
             var board = BoardDispatcher.Step(new BoardInput(Current.Pot.Position, Current.Fire.Position,
                 input.Pot.Move, input.Fire.Move, order.Dish.HasValue ? delivery : pickup),
                 layout, shapes, rules.PotSpeedPerTick, rules.FireSpeedPerTick);
@@ -97,7 +113,7 @@ namespace Hackathon26Win07.Game.Core
                 case 2: ok = Lesson.Moved(board.PotPosition); break;
                 case 3: point = board.FirePosition; ok = Lesson.Moved(point); break;
                 case 4: point = board.FirePosition; ok = Lesson.Changed(power); break;
-                case 7:
+                case 6:
                     point = layout.Ports[pickup];
                     order = OrderManagement.AwaitPickup(0, board.TouchesSpecifiedPort, input.Pot.Interact, recipe.TimeLimitTicks);
                     ok = order.Dish.HasValue;

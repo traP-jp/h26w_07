@@ -26,8 +26,8 @@ namespace Hackathon26Win07.Game.TypeII
             var data = Read("scenario");
             var steps = data["steps"].ToObject<PracticeStep[]>();
             var lines = Read("lines.ja").ToObject<Dictionary<string,string>>();
-            var conditions = new string[] { null, "potMoved", "fireMoved", "powerChanged", null, null,
-                "pickedUp", "stepAdvanced", "secondStepHalf", "burned", "avoided", "oilAvoided",
+            var conditions = new string[] { null, "potMoved", "fireMoved", "powerChanged", null, "pickedUp",
+                null, "stepAdvanced", "secondStepHalf", "burned", "avoided", "oilAvoided",
                 "completed", "delivered", null };
             if ((int)data["version"] != 1 || steps.Length != 15 || (string)data["dish"] != "hamburg_steak" ||
                 (string)data["pickupRow"] != "middle" || (string)data["deliveryRow"] != "front")
@@ -49,6 +49,9 @@ namespace Hackathon26Win07.Game.TypeII
             foreach (string key in new [] { "help_pot", "help_port", "help_press", "help_low", "help_far",
                 "help_wheel", "help_dial", "help_bug", "help_ice", "help_oil", "power_dial", "dial_hint",
                 "play", "back", "next", "finish" }) Check(key);
+            Check("paused_label");
+            Check("high_label");
+            Check("low_label");
             Check("practice");
             Check("error");
             if (references.Count != lines.Count) throw new FormatException("Unused line in Tutorial/lines.ja");

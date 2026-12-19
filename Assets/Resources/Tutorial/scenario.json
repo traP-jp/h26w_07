@@ -91,18 +91,6 @@
     {
       "id": "S05",
       "pages": [
-        "temperature",
-        "band"
-      ],
-      "focus": [
-        "pot",
-        "fire",
-        "thermometer"
-      ]
-    },
-    {
-      "id": "S06",
-      "pages": [
         "order"
       ],
       "focus": [
@@ -110,7 +98,7 @@
       ]
     },
     {
-      "id": "S07",
+      "id": "S06",
       "pages": [
         "pickup"
       ],
@@ -129,8 +117,18 @@
       }
     },
     {
+      "id": "S07",
+      "pages": [
+        "band"
+      ],
+      "focus": [
+        "thermometer"
+      ]
+    },
+    {
       "id": "S08",
       "pages": [
+        "temperature",
         "sear",
         "burn"
       ],
@@ -153,7 +151,8 @@
     {
       "id": "S09",
       "pages": [
-        "steam"
+        "steam",
+        "cool"
       ],
       "focus": [
         "recipe",
@@ -173,9 +172,11 @@
     {
       "id": "S10",
       "pages": [
+        "pause",
         "bug"
       ],
       "focus": [
+        "hazard",
         "fire",
         "power"
       ],
@@ -193,9 +194,11 @@
     {
       "id": "S11",
       "pages": [
-        "ice"
+        "ice",
+        "ice_effect"
       ],
       "focus": [
+        "hazard",
         "pot",
         "fire"
       ],
@@ -216,6 +219,7 @@
         "oil"
       ],
       "focus": [
+        "hazard",
         "fire"
       ],
       "action": {
@@ -231,6 +235,7 @@
     {
       "id": "S13",
       "pages": [
+        "recap",
         "resume"
       ],
       "focus": [

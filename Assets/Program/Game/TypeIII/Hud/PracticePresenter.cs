@@ -20,6 +20,9 @@ namespace Hackathon26Win07.Game.TypeIII
         StageProjection projection;
         RectTransform root, panel, good, retry, choices, next, card;
         TextMeshProUGUI caption, progress;
+        RectTransform pausedSign, bandGuide, bandFrame, bandTag;
+        TextMeshProUGUI targetLabel;
+        Vector2 strongPoint;
         RawImage example;
         Image curtain;
         Material mask;
@@ -121,6 +124,7 @@ namespace Hackathon26Win07.Game.TypeIII
             mask = new Material(Resources.Load<Shader>("Tutorial/Focus"));
             curtain.material = mask;
             curtain.raycastTarget = false;
+            CreateCookingGuides();
             panel = Box(root, "Subtitle", 1780, 350, 0, -217);
             panel.anchorMin = panel.anchorMax = new Vector2(.5f,1);
             Plate(panel, ink);
@@ -147,6 +151,67 @@ namespace Hackathon26Win07.Game.TypeIII
             LateTick();
         }
 
+        void CreateCookingGuides()
+        {
+            pausedSign = Box(root, "CookingPaused", 768, 127);
+            Plate(pausedSign, ink);
+            for (int i = 0; i < 2; i++)
+                Plate(Box(pausedSign, "PauseBar", 20, 62, -318 + i*36, 0), gold);
+            Text(Box(pausedSign,"Label", 584, 93, 54, 0), lesson.Line("paused_label"), 62, gold);
+
+            bandGuide = Box(root, "BandGuide", 0, 0);
+            bandFrame = Box(bandGuide, "Frame", 0, 0);
+            // A hollow nine-slice leaves the actual orange target and marker visible.
+            void Outline(string name, Color color, float padding, float density)
+            {
+                var edge = Box(bandFrame, name, padding, padding);
+                edge.anchorMin = Vector2.zero;
+                edge.anchorMax = Vector2.one;
+                Plate(edge, color);
+                var image = edge.GetComponent<Image>();
+                image.fillCenter = false;
+                image.pixelsPerUnitMultiplier = density;
+            }
+            Outline("Shadow", ink, 14, 1.9f);
+            Outline("Glow", gold, 0, 3.1f);
+            bandTag = Box(bandGuide, "Target", 392, 108);
+            var pointer = Box(bandTag, "Pointer", 50, 50, -187, 0);
+            pointer.localRotation = Quaternion.Euler(0,0,45);
+            pointer.gameObject.AddComponent<Image>().color = ink;
+            pointer.GetComponent<Image>().raycastTarget = false;
+            Plate(bandTag, ink);
+            targetLabel = Text(Box(bandTag,"Label", 365, 90), "", 59, gold);
+        }
+
+        // Track the HUD's actual target, including canvas scaling and recipe changes.
+        void ShowCookingGuides(int n, PracticePhase phase)
+        {
+            pausedSign.gameObject.SetActive(lesson.CookingPaused);
+            if (lesson.CookingPaused)
+            {
+                var bottom = root.InverseTransformPoint(card.TransformPoint(
+                    new Vector2(card.rect.center.x, card.rect.yMin)));
+                pausedSign.anchoredPosition = new Vector2(bottom.x, bottom.y - 88);
+            }
+
+            bool show = phase is PracticePhase.Dialogue or PracticePhase.Action &&
+                (n is 7 or 8 or 9 || n == 13 && (phase == PracticePhase.Action || lesson.Page > 0));
+            var band = hud.TargetBand;
+            bandGuide.gameObject.SetActive(show && band.gameObject.activeInHierarchy);
+            if (!bandGuide.gameObject.activeSelf) return;
+            Vector2 lower = root.InverseTransformPoint(band.TransformPoint(band.rect.min));
+            Vector2 upper = root.InverseTransformPoint(band.TransformPoint(band.rect.max));
+            var point = (upper + lower) * .5f;
+            if (n <= 8) strongPoint = point;
+            bool moving = n == 9 && phase == PracticePhase.Dialogue && lesson.Page == 0;
+            float t = moving ? Mathf.SmoothStep(0, 1, lesson.Clock / 45f) : 1;
+            bandGuide.anchoredPosition = Vector2.Lerp(strongPoint, point, t);
+            float pulse = Mathf.Cos((phase == PracticePhase.Action ? lesson.TotalTicks : lesson.Clock) * .14f);
+            bandFrame.sizeDelta = upper - lower + Vector2.one * (43 + 6*pulse);
+            bandTag.anchoredPosition = new Vector2(bandFrame.sizeDelta.x/2 + 237 + 10*pulse, 0);
+            targetLabel.text = lesson.Line(n <= 8 ? "high_label" : "low_label");
+        }
+
         Vector2 At(Vec2 v)
         {
             var world = projection.ToWorld(new Vector2(v.X, v.Z));
@@ -165,9 +230,10 @@ namespace Hackathon26Win07.Game.TypeIII
                 case "recipe": return Circle(Center(card), 535);
                 case "pickup": return Circle(At(new Vec2(0,3)) + Vector2.up * 82, 244);
                 case "delivery": return Circle(At(new Vec2(12,1)) + Vector2.up * 88, 253);
-                case "thermometer": return Circle(Center((RectTransform)root.parent.Find("Thermometer")) + Vector2.up * 118, 501);
+                case "thermometer": return Circle(bandGuide.anchoredPosition, 360);
                 case "power": return Circle(Center((RectTransform)root.parent.Find("PowerGauge")), 361);
-                case "hazard": return Circle(At(w.Hazards[0].Position), 225);
+                case "hazard" when w.Hazards.Count != 0:
+                    return Circle(At(w.Hazards[0].Position), lesson.Number == 11 ? 755 : lesson.Number == 12 ? 452 : 264);
                 default: return new Vector4(0,0,-5000,0);
             }
         }
@@ -186,12 +252,13 @@ namespace Hackathon26Win07.Game.TypeIII
             bool failed = phase == PracticePhase.Retry;
             bool finished = phase == PracticePhase.Finished;
             int n = lesson.Number;
+            ShowCookingGuides(n, phase);
             panel.gameObject.SetActive(!praise);
             next.gameObject.SetActive(dialogue);
             good.gameObject.SetActive(praise);
             retry.gameObject.SetActive(failed);
             choices.gameObject.SetActive(finished);
-            string label = dialogue ? "説明" : failed ? "もう一度" : finished ? "完成" : "操作";
+            string label = lesson.LiveCoaching ? "調理中" : dialogue ? "説明" : failed ? "もう一度" : finished ? "完成" : "操作";
             string shortcut = dialogue ? "Enter    次へ" : "Esc";
             progress.text = $"練習    {n:00} / 15      {label}      {shortcut}";
             caption.text = lesson.Caption(w);
@@ -213,20 +280,26 @@ namespace Hackathon26Win07.Game.TypeIII
                 example.texture = Resources.Load<Texture2D>(n == 10 ? "art/dish/dish_hamburg_cooking" : "art/kitchen/kitchen_fire_3");
                 example.color = n == 11 ? new Color(.25f,.7f,1) : Color.white;
             }
-            bool ring = phase == PracticePhase.Action && lesson.Assistance > 0;
-            curtain.enabled = dialogue && n != 15 || ring;
+            bool ring = lesson.LiveCoaching || phase == PracticePhase.Action && lesson.Assistance > 0;
+            bool dim = dialogue && !lesson.LiveCoaching;
+            curtain.enabled = dim && n != 15 || ring;
             if (!curtain.enabled) return;
             var targets = lesson.Step.Focus;
             for (int i = 0; i < 3; i++)
             {
                 string key = i < targets.Length ? targets[i] : "";
-                if (ring && n >= 10 && n <= 12 && w.Hazards.Count != 0 && i == 2) key = "hazard";
+                if (lesson.Previewing) key = i == 0 ? "hazard" : "";
+                else if (dialogue && (n == 10 || n == 13 && lesson.Page == 0))
+                    key = i == 0 ? "recipe" : "";
+                else if (dialogue && n == 9 && lesson.Page == 0)
+                    key = i == 0 ? "thermometer" : "";
+                else if (lesson.LiveCoaching) key = i == 0 ? "thermometer" : "";
                 circles[i] = Focus(key,w);
             }
             mask.SetVectorArray("_Circles", circles);
             float a = ring ? (lesson.Assistance == 3 ? .72f + .28f*Mathf.Cos(lesson.TotalTicks*.1f) : 1)
                 : Mathf.Clamp01((lesson.Clock+1)/10f);
-            mask.SetVector("_Size", new Vector4(size.x,size.y,dialogue ? 1 : 0,a));
+            mask.SetVector("_Size", new Vector4(size.x,size.y,dim ? 1 : 0,a));
         }
 
         public void Dispose()

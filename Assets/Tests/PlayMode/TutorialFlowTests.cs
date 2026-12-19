@@ -131,6 +131,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var practice = (IPracticeOutput)scope.Container.Resolve<IGameOutput>();
                 Assert.That(lesson.Number, Is.EqualTo(1));
                 var writer = scope.Container.Resolve<IInputSessionWriter>();
+                var previews = new Dictionary<int, HazardState>();
+                var started = new HashSet<int>();
+                float high = 0;
                 var success = new HashSet<int>();
                 var retries = new HashSet<int>();
                 var seen = new HashSet<string>();
@@ -143,9 +146,35 @@ namespace Hackathon26Win07.Tests.PlayMode
                     var fire = state.Fire.Position;
                     string tag = n + "-" + lesson.Phase;
                     if (seen.Add(tag)) Debug.Log("TutorialTrace " + tag + " " + state.Order.Progress);
+                    if (lesson.Phase == PracticePhase.Dialogue && n == 9 && lesson.Page == 0 && lesson.Clock >= 20)
+                        Shot("band-moving");
+                    if (lesson.Previewing)
+                    {
+                        Assert.That(state.Hazards.Count, Is.EqualTo(1));
+                        var single = state.Hazards[0];
+                        if (previews.TryGetValue(n, out var before))
+                            Assert.That(single, Is.EqualTo(before));
+                        else previews.Add(n, single);
+                        Assert.That(lesson.ActionTicks, Is.Zero);
+                        Assert.That(lesson.TotalTicks, Is.Zero);
+                    }
+                    if (n >= 10 && n <= 13 && lesson.CookingPaused)
+                    {
+                        Assert.That(state.Order.Progress, Is.EqualTo(.75f).Within(.001));
+                        if (lesson.Clock >= 10 || lesson.ActionTicks >= 10)
+                            Assert.That(hud.Card.transform.parent.Find("Practice/CookingPaused").gameObject.activeInHierarchy, Is.True);
+                    }
                     if (lesson.Phase == PracticePhase.Dialogue && lesson.Clock >= 78)
                     {
-                        if (n == 1 || n == 7 || n == 8 || n == 9) Shot(tag);
+                        if (n >= 5 && n <= 13) Shot(tag + "-" + lesson.Page);
+                        if (n == 7 || n == 9 || n == 13 && lesson.Page > 0)
+                        {
+                            var guide = (RectTransform)hud.Card.transform.parent.Find("Practice/BandGuide");
+                            Assert.That(guide.gameObject.activeInHierarchy, Is.True);
+                            float current = guide.anchoredPosition.y;
+                            if (n == 7) high = current;
+                            else Assert.That(current, Is.LessThan(high - 10));
+                        }
                         practice.RequestNext();
                     }
                     if (lesson.Phase == PracticePhase.Praise && success.Add(n))
@@ -153,20 +182,26 @@ namespace Hackathon26Win07.Tests.PlayMode
                         if (n == 9) Assert.That(state.Order.Progress, Is.EqualTo(.75f).Within(.001));
                         if (n == 13) Assert.That(state.Order.Progress, Is.EqualTo(1));
                     }
-                    if (lesson.Phase == PracticePhase.Praise && lesson.Clock >= 20 && (n==7 || n==10)) Shot(tag);
+                    if (lesson.Phase == PracticePhase.Praise && lesson.Clock >= 20 && (n==6 || n==10)) Shot(tag);
                     if (lesson.Phase == PracticePhase.Retry && retries.Add(n)) Shot(tag);
                     var p = default(Vector2F);
                     var f = default(Vector2F);
                     float? power = null;
                     if (lesson.Phase == PracticePhase.Action)
                     {
+                        if (n >= 10 && n <= 12 && started.Add(n))
+                        {
+                            var hazard = state.Hazards.Single();
+                            Assert.That(hazard.Id, Is.EqualTo(previews[n].Id));
+                            Assert.That(hazard.RemainingTicks, Is.EqualTo(previews[n].RemainingTicks - lesson.ActionTicks));
+                        }
                         Assert.That(hud.transform.Find("CustomerPanel").gameObject.activeInHierarchy, Is.False);
                         switch (n)
                         {
                             case 2: p = new Vector2F(-1,0); break;
                             case 3: f = new Vector2F(-1,0); break;
                             case 4: writer.AddPowerDelta(.05f); break;
-                            case 7: p = Go(pot,.5f,3); if (pot.X < .7f) writer.PressInteract(); break;
+                            case 6: p = Go(pot,.5f,3); if (pot.X < .7f) writer.PressInteract(); break;
                             case 8: case 9: case 13:
                                 f = Go(fire,pot.X,pot.Z);
                                 power = n == 8 ? .7f : .27f;
@@ -196,6 +231,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                     yield return null;
                 }
                 Assert.That(lesson.Phase, Is.EqualTo(PracticePhase.Finished), lesson.Number.ToString());
+                Assert.That(previews.Count, Is.EqualTo(3));
+                Assert.That(started.Count, Is.EqualTo(3));
                 Assert.That(success.Count, Is.EqualTo(11));
                 Assert.That(retries.Count, Is.EqualTo(3));
                 Assert.That(sim.Current.Statistics.Score, Is.Zero);

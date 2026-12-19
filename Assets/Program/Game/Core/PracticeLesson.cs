@@ -36,6 +36,12 @@ namespace Hackathon26Win07.Game.Core
         public PracticePhase Phase { get; private set; }
         public int Number { get; private set; } = 1;
         public int Clock { get; private set; }
+        public int Page => page;
+        public bool LiveCoaching => Number == 8 && Phase == PracticePhase.Dialogue;
+        public bool CookingPaused => Number is >= 10 and <= 12 ||
+            Number == 13 && Phase == PracticePhase.Dialogue;
+        public bool Previewing => Phase == PracticePhase.Dialogue &&
+            (Number == 10 && page > 0 || Number is 11 or 12);
         public int ActionTicks { get; private set; }
         public int TotalTicks { get; private set; }
         public int Assistance => TotalTicks >= 1800 ? 3 : TotalTicks >= 1200 ? 2 : TotalTicks >= 600 ? 1 : 0;
@@ -65,7 +71,7 @@ namespace Hackathon26Win07.Game.Core
                 switch (Number)
                 {
                     case 2: return Line("help_pot");
-                    case 7: return Line(Distance(w.Pot.Position, new Vec2(0, 3)) < .85 ? "help_press" : "help_port");
+                    case 6: return Line(Distance(w.Pot.Position, new Vec2(0, 3)) < .85 ? "help_press" : "help_port");
                     case 8: case 9: case 13:
                         if (w.Pot.Temperature > w.Order.MaxTemperature) return Line("help_wheel");
                         if (w.Pot.Temperature < w.Order.MinTemperature)
