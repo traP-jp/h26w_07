@@ -80,13 +80,14 @@ namespace Hackathon26Win07.Contracts.Game
         public const string HighScoreSaveFailed = "ui.high_score_save_failed";
         public const string SignalReady = "ui.signal_ready";
         public const string SignalGo = "ui.signal_go";
+        public const string SignalFinish = "ui.signal_finish";
 
         public static IReadOnlyList<string> Required { get; } =
             Array.AsReadOnly(new[]
             {
                 TimeLeft, Score, Pause, Resume, ReturnToTitle,
                 ResultTitle, SuccessCount, FailureCount, AverageQuality, HighScoreSaveFailed,
-                SignalReady, SignalGo
+                SignalReady, SignalGo, SignalFinish
             });
     }
 

@@ -118,6 +118,9 @@
       "readySec": 0,
       "goSec": 0.8
     },
+    "endSignal": {
+      "finishSec": 0
+    },
     "result": {
       "happyScore": 1200,
       "sadScore": 400
