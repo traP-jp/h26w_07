@@ -55,20 +55,21 @@ namespace Hackathon26Win07.Tests.EditMode
                 ("Overlay/Panel/Controls/Error", Body, 62),
                 ("Overlay/Panel/Confirmation/Question", Body, 91),
             };
+            // 結果（W75、v2 カプセル統一）：見出し・項目名・ボタンは Pop SDF、数字は HudNumber SDF、保存失敗の文は Body SDF
             var result = new (string path, string font, float size)[]
             {
-                ("Receipt/Title", Heading, 130),
-                ("Receipt/ReturnToTitle/BackLabel", Heading, 84),
+                ("Receipt/Title", "Pop SDF", 124),
+                ("Receipt/ReturnToTitle/BackLabel", "Pop SDF", 76),
                 ("Receipt/Total/Score", Number, 202),
                 ("Receipt/HighScore", Number, 91),
                 ("Receipt/Success", Number, 91),
                 ("Receipt/Failure", Number, 91),
                 ("Receipt/AverageQuality", Number, 91),
-                ("Receipt/Total/ScoreLabel", Body, 77),
-                ("Receipt/HighScoreLabel", Body, 70),
-                ("Receipt/SuccessLabel", Body, 70),
-                ("Receipt/FailureLabel", Body, 70),
-                ("Receipt/AverageQualityLabel", Body, 70),
+                ("Receipt/Total/ScoreLabel", "Pop SDF", 76),
+                ("Receipt/HighScoreLabel", "Pop SDF", 70),
+                ("Receipt/SuccessLabel", "Pop SDF", 70),
+                ("Receipt/FailureLabel", "Pop SDF", 70),
+                ("Receipt/AverageQualityLabel", "Pop SDF", 70),
                 ("Receipt/SaveWarning", Body, 58),
             };
             foreach (var (path, font, size) in settings)

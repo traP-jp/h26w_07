@@ -54,12 +54,38 @@ namespace Hackathon26Win07.Result
         }
 
         // 点線の1周期（線 16 画素・間 16 画素）。横に繰り返して使う。
-        internal static Texture2D Dashes()
+        internal static Texture2D Dashes() => Dashes(16, 16);
+
+        // 点線の1周期（線 dash 画素・間 gap 画素）。線が先頭で、横に繰り返して使う。
+        internal static Texture2D Dashes(int dash, int gap)
         {
-            var pixels = new Color32[32];
+            var pixels = new Color32[dash + gap];
             for (int x = 0; x < pixels.Length; x++)
-                pixels[x] = new Color32(255, 255, 255, (byte)(x < 16 ? 255 : 0));
-            return Build(32, 1, pixels, TextureWrapMode.Repeat, FilterMode.Bilinear);
+                pixels[x] = new Color32(255, 255, 255, (byte)(x < dash ? 255 : 0));
+            return Build(pixels.Length, 1, pixels, TextureWrapMode.Repeat, FilterMode.Bilinear);
+        }
+
+        // 楕円の面（白）。1 画素 = Canvas の 1 単位で、伸ばさずに使う。金具の輪と留め具に使う。
+        internal static Sprite Oval(int width, int height)
+        {
+            var pixels = new Color32[width * height];
+            float a = width * 0.5f, b = height * 0.5f;
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float dx = x + 0.5f - a, dy = y + 0.5f - b;
+                    // 楕円の距離の近似（(f - 1) / |勾配|）。縁を 1 画素でなだらかにする
+                    float f = Mathf.Sqrt(dx * dx / (a * a) + dy * dy / (b * b));
+                    float gradient = f > 1e-4f ? Mathf.Sqrt(dx * dx / (a * a * a * a) + dy * dy / (b * b * b * b)) / f : 1f / Mathf.Min(a, b);
+                    float d = (f - 1f) / gradient;
+                    pixels[y * width + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f - d) * 255f));
+                }
+            }
+            var texture = Build(width, height, pixels, TextureWrapMode.Clamp, FilterMode.Bilinear);
+            var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+            sprite.name = AssetName;
+            return sprite;
         }
 
         // 中心からの符号付きの距離（箱の外が正）。r は角の半径で、Top のときは下半分、Bottom のときは上半分の角を丸めない。
