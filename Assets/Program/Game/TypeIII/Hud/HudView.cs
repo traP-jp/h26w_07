@@ -81,14 +81,6 @@ namespace Hackathon26Win07.Game.TypeIII
         [Tooltip("客の反応の吹き出しを表示する倍率（既定 1.1。1.75 だと受け渡し口3・4の▼に重なるため、全部収まる上限 約1.15 より少し下げた）。中の記号・虫・文字も同じ比率で大きくなる。右端と上端は動かさず、広げた分だけ左へ伸ばす")]
         [SerializeField] float reactionScale = 1.1f;
 
-        [Header("鍋側の台詞の大きさ（W57）")]
-        [Tooltip("鍋側のキャラの台詞の吹き出し（ui.balloon.wide）を表示する倍率（既定 5）。Prefab の大きさを1として、中の文字も同じ比率で大きくなる。しっぽの先は動かさず、広げた分だけ右と上下へ伸ばす")]
-        [SerializeField] float speechScale = 5f;
-        [Tooltip("台詞の文字を、枠の倍率に加えてさらに大きくする倍率（既定 1.38）。枠の絵の塗りの高さに対して、上下の余白が文字の高さの約 0.3 倍になる大きさ。これより大きくすると枠の上下に迫る")]
-        [SerializeField] float speechTextScale = 1.38f;
-        [Tooltip("吹き出しを動かす量（キャンバスの px。右と上が +）。しっぽの先が鍋側のキャラの口元に向く範囲で調整する。既定は上へ 15 px（口元の高さのまま、画面の下端に近づけない）")]
-        [SerializeField] Vector2 speechShift = new Vector2(0f, 15f);
-
         // 帯の絵（9スライス）が使えるか。ShowArtwork で決まり、帯の高さが端より低い間は単色の帯で出す
         bool _hasMark;
 
@@ -110,8 +102,6 @@ namespace Hackathon26Win07.Game.TypeIII
         public TMP_Text FlameStageText => flameStageText;
         public Image FaceImage => _faceMotion?.Portrait ?? faceImage;
         public GameObject SpeechBubble => speechBubble;
-        public float SpeechScale => _speechScale;
-        public float SpeechTextScale => _speechTextScale;
         public GameObject WarningMark => warningMark;
         public GameObject Card => card;
         public TMP_Text DishNameText => dishNameText;
@@ -142,8 +132,6 @@ namespace Hackathon26Win07.Game.TypeIII
             _faceMotion = new HudFaceMotion(faceImage);
             CreateSparkles();
             ApplyReactionScale();
-            CaptureSpeech();
-            ApplySpeechLayout();
         }
 
         // シーンの Main Camera が Awake の後に有効になる場合に備えて、Start でもう一度確かめる
@@ -357,7 +345,6 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void ShowFlameStage(string text) => flameStageText.text = text;
 
-        // 倍率は ShowSpeech のたびには当てない。Prefab の値を1回だけ覚え、そこから計算し直すので、何度呼んでも積み重ならない（W57）
         public void ShowSpeech(string line)
         {
             var visible = !string.IsNullOrEmpty(line);
@@ -660,81 +647,6 @@ namespace Hackathon26Win07.Game.TypeIII
             _reactionOrigin = _reactionBase - new Vector2(rect.rect.width * (_reactionRestScale - 1f), 0f);
             if (reaction.activeSelf) PositionReaction();
             else RestReaction();
-        }
-
-        // ---- 鍋側のキャラの台詞の吹き出し（W57） ----
-
-        // ui.balloon.wide の絵（1085×291）でしっぽの先がある位置。左端の縦のほぼ中央（左上が原点、0〜1）。
-        // 倍率はこの点を動かさずに当てるので、しっぽはいつも同じ口元を向く
-        static readonly Vector2 SpeechTailUv = new Vector2(0.003f, 0.4725f);
-
-        // 同じ絵で、塗りの内側（ふちと影を除いた白い部分）の中心（左上が原点、0〜1）。文字はここを中心に置き、上下左右の余白をそろえる
-        static readonly Vector2 SpeechFillCenterUv = new Vector2(0.501f, 0.4725f);
-
-        RectTransform _speechRect;
-        RectTransform _speechTextRect;
-        Vector2 _speechBasePosition;
-        float _speechBaseScale;
-        // Prefab の文字の箱の大きさ（枠のローカル単位）。箱の中心は、枠の絵の塗りの中心に置き直す
-        Vector2 _speechTextArea;
-        float _speechScale = 1f;
-        float _speechTextScale = 1f;
-
-        // Prefab のままの値を覚える。台詞を出す前に1回だけ呼ぶ（PrepareMotion が最初の1回で呼ぶ）
-        void CaptureSpeech()
-        {
-            _speechRect = (RectTransform)speechBubble.transform;
-            _speechTextRect = speechText.rectTransform;
-            _speechBasePosition = _speechRect.anchoredPosition;
-            _speechBaseScale = _speechRect.localScale.x;
-            _speechTextArea = _speechTextRect.rect.size;
-        }
-
-        // 台詞の吹き出しの倍率・文字の拡大・位置を変える（撮影と確認用）。いつも Prefab の値から計算するので、繰り返しても積み重ならない
-        public void SetSpeechLayout(float scale, float textScale, Vector2 shift)
-        {
-            PrepareMotion();
-            speechScale = scale;
-            speechTextScale = textScale;
-            speechShift = shift;
-            ApplySpeechLayout();
-        }
-
-        // しっぽの先（口元に向く点）の画面上の位置（ワールド座標）
-        public Vector3 SpeechTailWorld
-        {
-            get
-            {
-                PrepareMotion();
-                var size = _speechRect.rect.size;
-                return _speechRect.TransformPoint(new Vector3(SpeechTailUv.x * size.x, -SpeechTailUv.y * size.y, 0f));
-            }
-        }
-
-        void ApplySpeechLayout()
-        {
-            _speechScale = Mathf.Max(0.01f, speechScale);
-            _speechTextScale = Mathf.Max(0.01f, speechTextScale);
-            var size = _speechRect.rect.size;
-            // しっぽの先を動かさずに広げる（枠は左上が原点なので、先の位置の差だけ戻す）
-            var tip = new Vector2(SpeechTailUv.x * size.x, -SpeechTailUv.y * size.y);
-            _speechRect.localScale = new Vector3(_speechBaseScale * _speechScale, _speechBaseScale * _speechScale, 1f);
-            _speechRect.anchoredPosition = _speechBasePosition + tip * (_speechBaseScale * (1f - _speechScale))
-                + speechShift / PixelsPerLocalUnit(_speechRect.parent);
-            // 文字は、箱を小さくして拡大し、枠の塗りの中心に置く（折り返しと収まりの検査は箱の大きさで見る）
-            _speechTextRect.anchorMin = _speechTextRect.anchorMax = new Vector2(0f, 1f);
-            _speechTextRect.pivot = new Vector2(0.5f, 0.5f);
-            _speechTextRect.sizeDelta = _speechTextArea / _speechTextScale;
-            _speechTextRect.localScale = new Vector3(_speechTextScale, _speechTextScale, 1f);
-            _speechTextRect.anchoredPosition = new Vector2(SpeechFillCenterUv.x * size.x, -SpeechFillCenterUv.y * size.y);
-        }
-
-        // parent のローカル1単位が、キャンバスの何 px にあたるか（キャンバスの下の各階層の localScale の積）
-        float PixelsPerLocalUnit(Transform parent)
-        {
-            var scale = 1f;
-            for (var t = parent; t != null && t != canvas.transform; t = t.parent) scale *= t.localScale.x;
-            return Mathf.Max(scale, 0.0001f);
         }
 
         void RestReaction()
