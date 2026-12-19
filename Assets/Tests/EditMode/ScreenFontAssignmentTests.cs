@@ -41,11 +41,11 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var settings = new (string path, string font, float size)[]
             {
-                ("Overlay/Panel/Title", Heading, 110),
-                ("Overlay/Panel/Controls/Reset/Caption", Heading, 69),
-                ("Overlay/Panel/Controls/Close/Caption", Heading, 69),
-                ("Overlay/Panel/Confirmation/Cancel/Caption", Heading, 69),
-                ("Overlay/Panel/Confirmation/Confirm/Caption", Heading, 69),
+                ("Overlay/Panel/Title", "Pop SDF", 110),
+                ("Overlay/Panel/Controls/Reset/Caption", "Pop SDF", 56),
+                ("Overlay/Panel/Controls/Close/Caption", "Pop SDF", 60),
+                ("Overlay/Panel/Confirmation/Cancel/Caption", "Pop SDF", 64),
+                ("Overlay/Panel/Confirmation/Confirm/Caption", "Pop SDF", 64),
                 ("Overlay/Panel/Controls/BgmValue", Number, 70),
                 ("Overlay/Panel/Controls/SeValue", Number, 70),
                 ("Overlay/Panel/Controls/WheelValue", Number, 70),

@@ -19,6 +19,8 @@ namespace Hackathon26Win07.Settings
             // 角の半径（Canvas の単位）。この値の角丸の絵を実行時に作って割り当てる。
             public int radius;
             public RoundedCorners corners;
+            // 0 は塗りつぶし。1 以上は、その太さで内側に描く輪郭だけ（枠の線）
+            public int thickness;
         }
 
         [SerializeField] GameObject overlay;
@@ -40,9 +42,14 @@ namespace Hackathon26Win07.Settings
         [SerializeField] Button confirm;
         [SerializeField] Button cancel;
         [SerializeField] Button close;
+        // 右上の ×。閉じるボタンと同じ働き
+        [SerializeField] Button closeX;
 
         [Header("形")]
         [SerializeField] RawImage[] dashes;
+        // 実行時に作る印の絵（× と ⚠）
+        [SerializeField] Image cross;
+        [SerializeField] Image warning;
         [SerializeField] Shape[] shapes;
 
         readonly List<Object> generated = new List<Object>();
@@ -54,6 +61,7 @@ namespace Hackathon26Win07.Settings
         internal Button Confirm => confirm;
         internal Button Cancel => cancel;
         internal Button Close => close;
+        internal Button CloseX => closeX;
 
         void Awake()
         {
@@ -66,15 +74,22 @@ namespace Hackathon26Win07.Settings
             var dashTexture = Keep(ScreenSprites.Dashes());
             foreach (var dash in dashes) dash.texture = dashTexture;
 
-            var cache = new Dictionary<(int, RoundedCorners), Sprite>();
+            var cache = new Dictionary<(int, RoundedCorners, int), Sprite>();
             foreach (var shape in shapes)
             {
-                var key = (shape.radius, shape.corners);
+                var key = (shape.radius, shape.corners, shape.thickness);
                 if (!cache.TryGetValue(key, out var sprite))
-                    cache[key] = sprite = Keep(ScreenSprites.RoundedRect(shape.radius, shape.corners));
+                    cache[key] = sprite = Keep(shape.thickness > 0
+                        ? ScreenSprites.Ring(shape.radius, shape.thickness)
+                        : ScreenSprites.RoundedRect(shape.radius, shape.corners));
                 shape.image.sprite = sprite;
                 shape.image.type = Image.Type.Sliced;
             }
+
+            cross.sprite = Keep(ScreenSprites.Cross());
+            cross.type = Image.Type.Simple;
+            warning.sprite = Keep(ScreenSprites.Warning());
+            warning.type = Image.Type.Simple;
         }
 
         T Keep<T>(T asset) where T : Object
