@@ -13,6 +13,13 @@ namespace Hackathon26Win07.Game.Core
         TimeUp
     }
 
+    // 開店前が終わった（仕様書 12.3）。営業はこの次の Tick から動く。
+    // 開店前は通常 Tick に数えないので、Tick は営業を始める前の値（0）になる。
+    public sealed class ShopOpened : GameEvent
+    {
+        public ShopOpened(long tick) : base(tick) { }
+    }
+
     // 注文が受取口で受け取れるようになった。
     public sealed class OrderArrived : GameEvent
     {
