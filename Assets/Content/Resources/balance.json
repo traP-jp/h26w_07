@@ -19,16 +19,16 @@
     },
     "heatLevels": {
       "low": {
-        "minTemp": 70,
-        "maxTemp": 90
+        "minTemp": 60,
+        "maxTemp": 100
       },
       "mid": {
-        "minTemp": 120,
-        "maxTemp": 145
+        "minTemp": 110,
+        "maxTemp": 155
       },
       "high": {
-        "minTemp": 160,
-        "maxTemp": 185
+        "minTemp": 150,
+        "maxTemp": 195
       }
     },
     "dishes": [
@@ -45,25 +45,8 @@
         ]
       },
       {
-        "id": "keema_curry",
+        "id": "ketchup_rice",
         "baseScore": 140,
-        "timeLimitSec": 18,
-        "steps": [
-          {
-            "id": "bloom",
-            "heat": "mid",
-            "requiredSec": 2
-          },
-          {
-            "id": "simmer",
-            "heat": "low",
-            "requiredSec": 2
-          }
-        ]
-      },
-      {
-        "id": "kimchi_fried_rice",
-        "baseScore": 180,
         "timeLimitSec": 18,
         "steps": [
           {
@@ -72,7 +55,24 @@
             "requiredSec": 2
           },
           {
-            "id": "sear",
+            "id": "coat",
+            "heat": "low",
+            "requiredSec": 2
+          }
+        ]
+      },
+      {
+        "id": "pancake",
+        "baseScore": 180,
+        "timeLimitSec": 18,
+        "steps": [
+          {
+            "id": "cook",
+            "heat": "mid",
+            "requiredSec": 2
+          },
+          {
+            "id": "brown",
             "heat": "high",
             "requiredSec": 2
           }
@@ -132,22 +132,37 @@
       }
     ],
     "burn": {
-      "limitSec": 1.5,
+      "limitSec": 2.5,
       "recoveryRate": 0.5
     },
     "overcook": {
-      "limitPct": 125
+      "limitPct": 150,
+      "gracePct": 115
+    },
+    "cooking": {
+      "lowToleranceTemp": 15,
+      "lowSpeedPct": 50,
+      "highToleranceTemp": 10
     },
     "quality": {
       "bugPenaltyPct": 30
     },
     "customer": {
-      "reactionSec": 1
+      "reactionSec": 1.5
+    },
+    "opening": {
+      "sec": 2.5
+    },
+    "falling": {
+      "iceFullDepth": true,
+      "oilFullDepth": false
     },
     "bug": {
       "spawnIntervalSec": 2,
       "lifetimeSec": 6,
-      "speed": 1.5
+      "speed": 3,
+      "warningSec": 1,
+      "portClearance": 1.5
     },
     "difficulty": {
       "dishes": {
@@ -159,30 +174,30 @@
           "early": 3,
           "late": 35
         },
-        "keema_curry": {
+        "ketchup_rice": {
           "early": 20,
           "late": 10
-        },
-        "kimchi_fried_rice": {
-          "early": 10,
-          "late": 20
         },
         "mapo_tofu": {
           "early": 7,
           "late": 30
+        },
+        "pancake": {
+          "early": 10,
+          "late": 20
         }
       },
       "timeWeightPct": 75,
       "qualityWeightPct": 25,
       "failureThreshold": 2,
       "failurePenaltyPct": 30,
-      "earlyBugChancePct": 10,
-      "lateBugChancePct": 35,
-      "earlyFallChancePct": 5,
-      "lateFallChancePct": 25,
+      "earlyBugChancePct": 15,
+      "lateBugChancePct": 60,
+      "earlyFallChancePct": 7.5,
+      "lateFallChancePct": 50,
       "oilChancePct": 25,
       "bugTrackingPct": 25,
-      "fallIntervalSec": 3,
+      "fallIntervalSec": 1.5,
       "warningSec": 2,
       "arrivalSec": 0.5,
       "ice": {
@@ -202,7 +217,7 @@
       "greatPct": 90,
       "goodPct": 70
     },
-    "nearBurnSmokePct": 80,
+    "nearBurnSmokePct": 44,
     "chill": {
       "flameScalePct": 50,
       "flameTint": "#AADDFF"
@@ -211,6 +226,17 @@
       "warningOpacityPct": 65,
       "dropSec": 0.5,
       "dropElevation": 1.5
+    },
+    "bug": {
+      "warningOpacityPct": 50
+    },
+    "startSignal": {
+      "readySec": 1.5,
+      "goSec": 0.8
+    },
+    "result": {
+      "happyScore": 1200,
+      "sadScore": 400
     }
   }
 }

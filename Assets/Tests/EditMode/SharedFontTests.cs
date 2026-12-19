@@ -10,6 +10,7 @@ using NUnit.Framework;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
+using GameUiTextKeys = Hackathon26Win07.Contracts.Game.GameUiTextKeys;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
@@ -47,6 +48,17 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertCovered(fontName, new[] { (path, text) });
         }
 
+        // 開始の合図は数字の書体で出す。上の検査は見出しと本文だけを見るので、文言を変えたときの漏れをここで見つける
+        [TestCase(GameUiTextKeys.SignalReady)]
+        [TestCase(GameUiTextKeys.SignalGo)]
+        public void SignalTextsAreCoveredByNumberFont(string key)
+        {
+            ContentData content = ContentData.Read(ContentFiles.ReadFrom(ContentFiles.ResourcesDirectory));
+            string text = content.Text.Ui[key];
+            Assert.That(text, Is.Not.Empty, key);
+            AssertCovered(HudNumber, new[] { ($"text.json の {key}", text) });
+        }
+
         [TestCase(Heading)]
         [TestCase(Body)]
         public void PrefabTextsAreCovered(string fontName)
@@ -69,6 +81,23 @@ namespace Hackathon26Win07.Tests.EditMode
             // 表示時に文言を設定する Prefab は、保存時の文言がすべて空でもよい。
             Assert.That(texts.Count, Is.GreaterThan(0), "Prefab の文字部品が1件も見つからない");
             AssertCovered(fontName, texts);
+        }
+
+        // 上の検査は見出しと本文だけを見る。保存した文言を、その部品に割り当てた書体（数字を含む）で見る
+        [TestCaseSource(nameof(FontNames))]
+        public void PrefabTextsAreCoveredByAssignedFont(string fontName)
+        {
+            TMP_FontAsset fontAsset = LoadFont(fontName);
+            var texts = new List<(string source, string text)>();
+            foreach (string path in AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/Prefabs" })
+                .Select(AssetDatabase.GUIDToAssetPath))
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                texts.AddRange(prefab.GetComponentsInChildren<TMP_Text>(true)
+                    .Where(x => x.font == fontAsset)
+                    .Select(x => ($"{path} の {x.name}", x.text)));
+            }
+            AssertPrefabTextsCovered(fontName, texts);
         }
 
         [Test]
@@ -253,11 +282,14 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(Heading, "Outline", 71.8f, 7.2f, 10.2f, "FFFFFF")]
         [TestCase(Heading, "Outline 91", 91.2f, 7.2f, 10.2f, "FFFFFF")]
         [TestCase(Heading, "Outline 65", 64.8f, 7.2f, 10.2f, "FFFFFF")]
+        [TestCase(Heading, "Outline 80", 80f, 7.2f, 0f, "FFFFFF")]
         [TestCase(HudNumber, "Outline", 93.6f, 7.2f, 12f, "FFD28E")]
         [TestCase(HudNumber, "Outline 145", 145.1f, 7.2f, 12f, "FFD28E")]
         [TestCase(HudNumber, "Outline 62", 61.8f, 7.2f, 12f, "FFD28E")]
+        // 開始の合図（W56）。GO! の大きさで、字の高さ（388.8px）に対してふち5%、影は真下へ9.5%
+        [TestCase(HudNumber, "Outline Signal", 540f, 19.44f, 36.936f, "FFFFFF", "39239E", 0f)]
         public void PresetsKeepStyleAndAtlas(string fontName, string presetName, float size, float edge, float shadow,
-            string face)
+            string face, string edgeColor = "3A22A6", float shadowRight = float.NaN)
         {
             TMP_FontAsset fontAsset = LoadFont(fontName);
             string path = $"Assets/Fonts/Materials/{fontName} - {presetName}.mat";
@@ -269,8 +301,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(preset.IsKeywordEnabled("OUTLINE_ON"), Is.True);
             Assert.That(preset.IsKeywordEnabled("UNDERLAY_ON"), Is.True);
             Assert.That(ColorUtility.ToHtmlStringRGB(preset.GetColor("_FaceColor")), Is.EqualTo(face));
-            Assert.That(ColorUtility.ToHtmlStringRGB(preset.GetColor("_OutlineColor")), Is.EqualTo("3A22A6"));
-            Assert.That(ColorUtility.ToHtmlStringRGB(preset.GetColor("_UnderlayColor")), Is.EqualTo("3A22A6"));
+            Assert.That(ColorUtility.ToHtmlStringRGB(preset.GetColor("_OutlineColor")), Is.EqualTo(edgeColor));
+            Assert.That(ColorUtility.ToHtmlStringRGB(preset.GetColor("_UnderlayColor")), Is.EqualTo(edgeColor));
 
             float width = preset.GetFloat("_OutlineWidth");
             Assert.That(width, Is.GreaterThan(0f));
@@ -284,7 +316,9 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(2f * width * ratioA, Is.EqualTo(edge / size).Within(0.002f), "ふちの幅");
             Assert.That(width * ratioA + preset.GetFloat("_UnderlayDilate") * ratioC,
                 Is.EqualTo(edge / size).Within(0.002f), "影の太さが、ふちまで含めた形と違う");
-            Assert.That(preset.GetFloat("_UnderlayOffsetX") * ratioC, Is.EqualTo(shadow / size).Within(0.002f), "影の右へのずれ");
+            // 影は、指定がなければ右へも下と同じだけずれる
+            float right = float.IsNaN(shadowRight) ? shadow : shadowRight;
+            Assert.That(preset.GetFloat("_UnderlayOffsetX") * ratioC, Is.EqualTo(right / size).Within(0.002f), "影の右へのずれ");
             Assert.That(preset.GetFloat("_UnderlayOffsetY") * ratioC, Is.EqualTo(-shadow / size).Within(0.002f), "影の下へのずれ");
         }
 

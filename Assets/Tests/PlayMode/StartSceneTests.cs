@@ -9,6 +9,7 @@ using Hackathon26Win07.Infrastructure;
 using Hackathon26Win07.Settings;
 using Hackathon26Win07.Start;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -73,6 +74,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerClickHandler);
         }
 
+        // 登場の動きが終わり、タイトルのボタンにポインターが届くようになるまで待つ（実時間の固定待ちにしない）。
+        static IEnumerator WaitForTitleButtons()
+        {
+            float limit = Time.realtimeSinceStartup + 30f;
+            while (!new[] { "Play", "Settings" }.All(name =>
+                       Control<StartView, Button>(name).GetComponentInParent<CanvasGroup>().blocksRaycasts))
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(limit), "タイトルのボタンが押せる状態になりません。");
+                yield return null;
+            }
+        }
+
         static IEnumerator LoadTitle(Navigation navigation)
         {
             using (LifetimeScope.Enqueue(builder => builder.RegisterInstance<ISceneNavigator>(navigation)))
@@ -85,6 +98,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var navigation = new Navigation();
             yield return LoadTitle(navigation);
+            // ポインターで押すので、登場の途中ではなく、出きるまで待つ。
+            yield return WaitForTitleButtons();
             ClickAtCenter<StartView>("Settings");
             yield return null;
             ClickAtCenter<SettingsView>("Close");
@@ -104,13 +119,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             root.Resolve<IHighScoreWriter>().Submit(850);
             yield return LoadTitle(navigation);
             var first = Object.FindFirstObjectByType<StartLifetimeScope>();
-            Assert.That(Control<StartView, Text>("Score").text, Is.EqualTo("850"));
+            Assert.That(Control<StartView, TMP_Text>("Score").text, Is.EqualTo("850"));
             var oldPlay = Control<StartView, Button>("Play").onClick;
             Click<StartView>("Settings");
             Click<SettingsView>("Reset");
             Click<SettingsView>("Confirm");
             Click<SettingsView>("Close");
-            Assert.That(Control<StartView, Text>("Score").text, Is.EqualTo("0"));
+            Assert.That(Control<StartView, TMP_Text>("Score").text, Is.EqualTo("0"));
             Assert.That(root.Resolve<IHighScoreReader>().Get(), Is.Zero);
 
             yield return LoadTitle(navigation);

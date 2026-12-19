@@ -367,8 +367,8 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             internal static string Value(string name)
             {
-                var text = View.GetComponentsInChildren<Text>().SingleOrDefault(t => t.name == name);
-                Assert.That(text != null, Is.True, $"結果画面に {name} の Text がありません。");
+                var text = View.GetComponentsInChildren<TMPro.TMP_Text>().SingleOrDefault(t => t.name == name);
+                Assert.That(text != null, Is.True, $"結果画面に {name} の文字（TMP_Text）がありません。");
                 return text.text;
             }
 

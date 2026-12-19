@@ -24,6 +24,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
         const float NearBurnSmokeThreshold = 0.8f;
         const float WarningOpacity = 0.5f;
+        const float BugWarningOpacity = 0.4f;
         const float DropSeconds = 0.5f;
         const float DropElevation = 3f;
 
@@ -83,13 +84,19 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(Board(handler).Ingredients, Is.Null);
             Assert.That(Board(handler).Dish?.SlotId, Is.EqualTo("dish.fried_rice.cooking"));
             Assert.That(Board(handler).Dish?.Position, Is.EqualTo(PotAt));
-            Assert.That(HighlightedPorts(handler), Is.EqualTo(new[] { 1, 3 }));
+            Assert.That(HighlightedPorts(handler), Is.EqualTo(new[] { 3 }));
+
+            Assert.That(Board(handler).Ports.Any(port => port.CompletedDish), Is.False);
 
             // 完成（100%）と、加熱しすぎ（100% 超）はどちらも完成の絵
             _output.Publish(World(order: Order("fried_rice", 1f, pickup: 1, delivery: 3), potHasOrder: true));
             Assert.That(Board(handler).Dish?.SlotId, Is.EqualTo("dish.fried_rice.done"));
+            Assert.That(Board(handler).Ports.Count(port => port.CompletedDish), Is.EqualTo(1));
+            Assert.That(Board(handler).Ports[3].CompletedDish, Is.True);
             _output.Publish(World(order: Order("fried_rice", 1.2f, pickup: 1, delivery: 3), potHasOrder: true));
             Assert.That(Board(handler).Dish?.SlotId, Is.EqualTo("dish.fried_rice.done"));
+            Assert.That(Board(handler).Ports.Count(port => port.CompletedDish), Is.EqualTo(1));
+            Assert.That(Board(handler).Ports[3].CompletedDish, Is.True);
 
             // 納品して客が反応している：鍋は空、強調なし。次の注文が決まっていても反応中は出さない
             _output.Publish(World(
@@ -97,6 +104,10 @@ namespace Hackathon26Win07.Tests.EditMode
                 customer: new CustomerState("customer", ReactionIds.Success, 60)));
             Assert.That(Board(handler).Dish, Is.Null);
             Assert.That(Board(handler).Ingredients, Is.Null);
+            Assert.That(HighlightedPorts(handler), Is.Empty);
+
+            // 次の食材が届くまでは矢印を戻さない。
+            _output.Publish(World(order: Order("mapo_tofu", 0f, pickup: 0, delivery: 5, arrived: false)));
             Assert.That(HighlightedPorts(handler), Is.Empty);
 
             // 次の注文：指定口が新しい注文に追従する
@@ -108,7 +119,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test, Description("W13-03")]
         public void W13_03_予告がある状態から購読を始めても予告の地点と種類がすぐにそろう()
         {
-            // 落ちるまで 2 秒ある（DropSeconds より前）ので、予告の絵は氷も油も同じで、落下物もまだない
+            // 落ちるまで 2 秒ある（DropSeconds より前）ので、落下物はまだなく、予告の絵だけが出る。氷は帯、油は円の絵（W54）
             _output.Publish(World(hazards: new[]
             {
                 new HazardState(7, HazardKinds.Ice, new Vec2(3, 2), HazardStates.Warning, Ticks(2f)),
@@ -119,7 +130,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
             var hazards = Board(handler).Hazards;
             Assert.That(hazards.Select(h => h.Id), Is.EqualTo(new[] { 7, 8 }));
-            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.warning", "hazard.warning" }));
+            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.warning.band", "hazard.warning" }));
             Assert.That(hazards.Select(h => h.Item.Opacity), Is.EqualTo(new[] { WarningOpacity, WarningOpacity }));
             Assert.That(hazards.Select(h => h.Falling.HasValue), Is.All.False, "落ちるまで 2 秒あるので、まだ落ちてこない");
             // 初回の通知だけで、予告地点と種類の両方が読み取れる
@@ -161,6 +172,10 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [TestCase(0.5f, 0.2f, false, TestName = "W13_05_通常では煙を出さない")]
+        [TestCase(OvercookGraceFixture.OneTickBeforeGrace, 0.2f, false, TestName = "W13_05_加熱しすぎの境目の1Tick前では煙を出さない")]
+        [TestCase(OvercookGraceFixture.AtGrace, 0.2f, false, TestName = "W13_05_加熱しすぎの境目ちょうどでは煙を出さない")]
+        [TestCase(OvercookGraceFixture.OneTickAfterGrace, 0.2f, true, TestName = "W13_05_加熱しすぎの境目の次のTickでは煙を出す")]
+        [TestCase(1.05f, 0.85f, true, TestName = "W13_05_焦げ間近なら加熱しすぎの境目の手前でも煙を出す")]
         [TestCase(1.2f, 0.2f, true, TestName = "W13_05_加熱しすぎでは料理に煙を出す")]
         [TestCase(0.5f, 0.85f, true, TestName = "W13_05_焦げ間近では料理に煙を出す")]
         [TestCase(0.5f, NearBurnSmokeThreshold, false, TestName = "W13_05_焦げの割合がしきい値ちょうどでは煙を出さない")]
@@ -170,6 +185,20 @@ namespace Hackathon26Win07.Tests.EditMode
             using var handler = CreateHandler();
 
             _output.Publish(World(order: Order("fried_rice", progress, 1, 3, burnRatio: burnRatio), potHasOrder: true));
+
+            Assert.That(Board(handler).Dish?.OverlaySlotId, Is.EqualTo(smoking ? "effect.smoke" : null));
+        }
+
+        // gracePct を書かない読み込み（既定の 100）では、仕様書どおり 100% を超えたら煙を出す
+        [TestCase(1f, false, TestName = "W13_05_既定ではちょうど100パーセントで煙を出さない")]
+        [TestCase(1.001f, true, TestName = "W13_05_既定では100パーセントを超えたら煙を出す")]
+        public void W13_05_gracePctを書かない読み込みでは100パーセントを超えたら煙を出す(float progress, bool smoking)
+        {
+            var catalog = Catalog(new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF",
+                WarningOpacity, DropSeconds, DropElevation, 0, 0, OvercookGraceFixture.ThresholdFromGracePct(null)));
+            using var handler = new BoardHandler(_output, new BoardUseCase(Layout(), catalog));
+
+            _output.Publish(World(order: Order("fried_rice", progress, 1, 3, burnRatio: 0.2f), potHasOrder: true));
 
             Assert.That(Board(handler).Dish?.OverlaySlotId, Is.EqualTo(smoking ? "effect.smoke" : null));
         }
@@ -213,6 +242,43 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(falling?.Opacity, Is.EqualTo(1f));
         }
 
+        [TestCase(2f)]
+        [TestCase(0.25f)]
+        [TestCase(0f)]
+        [Description("W13-03")]
+        public void W52_虫の予告は薄い虫の絵だけで_斜線も落下中の絵も出さない(float remainingSeconds)
+        {
+            _output.Publish(World(hazards: new[] { BugWarning(5, 6, 3, remainingSeconds) }));
+            using var handler = CreateHandler();
+
+            var hazard = Board(handler).Hazards.Single();
+            Assert.That((hazard.Id, hazard.Kind), Is.EqualTo((5, HazardKinds.Bug)));
+            Assert.That(hazard.Item.SlotId, Is.EqualTo("hazard.bug"));
+            Assert.That(hazard.Item.Opacity, Is.EqualTo(BugWarningOpacity));
+            Assert.That(hazard.Item.Position, Is.EqualTo(new Vec2(6, 3)));
+            Assert.That(hazard.Item.Elevation, Is.Zero);
+            Assert.That(hazard.Item.OverlaySlotId, Is.Null);
+            Assert.That(hazard.Falling, Is.Null);
+        }
+
+        [Test, Description("W13-03")]
+        public void W52_虫の予告と落下の予告が並んでも_それぞれの絵と不透明度になる()
+        {
+            _output.Publish(World(hazards: new[]
+            {
+                BugWarning(1, 2, 2, 0.25f),
+                new HazardState(2, HazardKinds.Ice, new Vec2(6, 3), HazardStates.Warning, Ticks(0.25f)),
+                Bug(3, 9, 1),
+            }));
+            using var handler = CreateHandler();
+
+            var hazards = Board(handler).Hazards;
+            Assert.That(hazards.Select(h => h.Id), Is.EqualTo(new[] { 1, 2, 3 }));
+            Assert.That(hazards.Select(h => h.Item.SlotId), Is.EqualTo(new[] { "hazard.bug", "hazard.warning.band", "hazard.bug" }));
+            Assert.That(hazards.Select(h => h.Item.Opacity), Is.EqualTo(new[] { BugWarningOpacity, WarningOpacity, 1f }));
+            Assert.That(hazards.Select(h => h.Falling?.SlotId), Is.EqualTo(new[] { null, "hazard.ice", null }));
+        }
+
         [Test]
         public void 鍋と火と受け渡し口は配置と公開状態の位置に置く()
         {
@@ -224,7 +290,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(board.Fire.Position, Is.EqualTo(FireAt));
             Assert.That(board.Ports.Select(p => p.Position), Is.EqualTo(Ports));
             Assert.That(board.Ports.Select(p => p.SlotId).Distinct(), Is.EqualTo(new[] { "field.port" }));
-            Assert.That(board.Ports.Select(p => p.HighlightSlotId).Distinct(), Is.EqualTo(new string[] { null }));
+            Assert.That(board.Ports.Any(p => p.IsHighlighted), Is.False);
         }
 
         [Test]
@@ -275,13 +341,17 @@ namespace Hackathon26Win07.Tests.EditMode
                 Ports);
         }
 
-        static PresentationCatalog Catalog()
+        static PresentationCatalog Catalog() => Catalog(
+            new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF", WarningOpacity,
+                DropSeconds, DropElevation, 0, 0, OvercookGraceFixture.GraceThreshold,
+                bugWarningOpacity: BugWarningOpacity));
+
+        static PresentationCatalog Catalog(PresentationRules presentation)
         {
             return new PresentationCatalog(
                 new StageVisualRule(new GameRules(1, "none", 12, 6), new Vector2F(-6, -3), new Vector2F(6, -3),
                     new Vector2F(4, 2), new Vector2F(-4, 2), new Vec2(6, 3), 0.35f, 3),
-                new PresentationRules(0.9f, 0.7f, NearBurnSmokeThreshold, 0.5f, "#ABCDEF", WarningOpacity,
-                    DropSeconds, DropElevation),
+                presentation,
                 new Dictionary<string, SlotVisual>(),
                 new Dictionary<string, string>(),
                 new Dictionary<string, string>(),
@@ -317,6 +387,11 @@ namespace Hackathon26Win07.Tests.EditMode
         static HazardState Bug(int id, float x, float z)
         {
             return new HazardState(id, HazardKinds.Bug, new Vec2(x, z), HazardStates.Moving, 300);
+        }
+
+        static HazardState BugWarning(int id, float x, float z, float remainingSeconds)
+        {
+            return new HazardState(id, HazardKinds.Bug, new Vec2(x, z), HazardStates.Warning, Ticks(remainingSeconds));
         }
 
         // IGameOutput の代役。Events の購読回数を数える

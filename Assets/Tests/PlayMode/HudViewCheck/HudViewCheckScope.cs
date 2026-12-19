@@ -4,6 +4,7 @@ using R3;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.TypeIII;
+using Hackathon26Win07.Infrastructure.Content;
 using UnityEngine;
 using VContainer;
 using VContainer.Unity;
@@ -17,6 +18,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             GameUiTextKeys.Resume => "再開",
             CommonUiTextKeys.Settings => "設定",
             GameUiTextKeys.ReturnToTitle => "タイトルへ戻る",
+            GameUiTextKeys.TimeLeft => "残り時間",
+            GameUiTextKeys.Score => "得点",
+            GameUiTextKeys.SignalReady => "Ready?",
+            GameUiTextKeys.SignalGo => "GO!",
             _ => throw new System.ArgumentException(key)
         };
     }
@@ -32,7 +37,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         protected override void Configure(IContainerBuilder builder)
         {
             builder.RegisterInstance<IHudHandler>(check);
-            builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
+            // 絵と文言は本番の制作データから出す
+            builder.RegisterContent();
+            builder.RegisterPresentationServices();
             builder.RegisterHudView(Speech(check.Events));
         }
 
@@ -41,7 +48,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             return new PotSpeechSource(events, new Dictionary<string, IReadOnlyList<string>>
             {
                 [GameLineKeys.PotDone] = new[] { "できた！" },
-                [GameLineKeys.PotBurnWarning] = new[] { "焦げそう！" }
+                [GameLineKeys.PotBurnWarning] = new[] { "焦げそう！" },
+                [GameLineKeys.PotFailed] = new[] { "ああ〜っ！" }
             });
         }
     }

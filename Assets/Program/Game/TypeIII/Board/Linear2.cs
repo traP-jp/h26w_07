@@ -31,6 +31,9 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public float Determinant => M00 * M11 - M01 * M10;
 
+        // 列0（x 軸の像）の長さ
+        public float Column0Length => Mathf.Sqrt(M00 * M00 + M10 * M10);
+
         public Linear2 Inverse()
         {
             var det = Determinant;

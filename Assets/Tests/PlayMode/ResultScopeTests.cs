@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -10,6 +11,7 @@ using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Result;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using VContainer;
@@ -28,6 +30,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 builder.RegisterInstance<IHighScoreWriter>(services);
                 builder.RegisterInstance<ISceneNavigator>(services);
                 builder.RegisterInstance<IUiTextReader>(services);
+                builder.RegisterInstance<ISpriteResolver>(services);
+                builder.RegisterInstance(Presentation());
                 builder.RegisterResultApplication();
             });
 
@@ -70,7 +74,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var view = scope.Container.Resolve<ResultView>();
             Assert.That(scope.GetComponentsInChildren<ResultView>(), Is.EqualTo(new[] { view }));
-            var labels = view.GetComponentsInChildren<Text>().ToDictionary(t => t.name, t => t.text);
+            var labels = view.GetComponentsInChildren<TMPro.TMP_Text>().ToDictionary(t => t.name, t => t.text);
             Assert.That(labels["Title"], Is.EqualTo("集計"));
             Assert.That(labels["Score"], Is.EqualTo("166"));
             Assert.That(labels["Success"], Is.EqualTo("2"));
@@ -82,8 +86,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             return button;
         }
 
-        sealed class Services : IHighScoreWriter, ISceneNavigator, IUiTextReader
+        // 立ち絵の仮の登録。Root が本物を持つので、ここでは境目と画像のないものだけを渡す。
+        static PresentationCatalog Presentation()
         {
+            var stage = new StageVisualRule(new GameRules(1, "none", 16, 6), default, new Vector2F(16, 0),
+                new Vector2F(16, 6), new Vector2F(0, 6), new Vec2(8, 3), 0.35f, 3);
+            var rules = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 250,
+                overheatDisplayThreshold: 1f, resultHappyScore: 1200, resultSadScore: 400);
+            return new PresentationCatalog(stage, rules, new Dictionary<string, SlotVisual>(),
+                new Dictionary<string, string>(), new Dictionary<string, string>(),
+                new Dictionary<string, IReadOnlyList<string>>());
+        }
+
+        sealed class Services : IHighScoreWriter, ISceneNavigator, IUiTextReader, ISpriteResolver
+        {
+            public Sprite GetSprite(string slotId) => null;
+
             public int Saves;
             public int Results;
             public int Starts;

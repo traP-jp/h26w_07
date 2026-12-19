@@ -49,8 +49,14 @@ namespace Hackathon26Win07.Contracts.Game
         public float ShadowOpacity { get; }
         public float ShadowFadeElevation { get; }
 
+        // 画像の歪み（制作データ管理設計書 12.2）の強さ k（0〜1）。1 で計算どおり、0.5 で半分、0 で歪めない。
+        // ShadowOpacity と同じく、制作データの割合（%）を読み込み時に変換した値。省略すると 1。
+        // 口の絵と、氷と油の予告の絵には効かない（StageProjection.Distortion）。
+        public float DistortionStrength { get; }
+
         public StageVisualRule(GameRules rules, Vector2F frontLeft, Vector2F frontRight, Vector2F backRight,
-            Vector2F backLeft, Vec2 artAnchor, float shadowOpacity, float shadowFadeElevation)
+            Vector2F backLeft, Vec2 artAnchor, float shadowOpacity, float shadowFadeElevation,
+            float distortionStrength = 1f)
         {
             this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
             FrontLeft = frontLeft;
@@ -60,6 +66,7 @@ namespace Hackathon26Win07.Contracts.Game
             ArtAnchor = artAnchor;
             ShadowOpacity = shadowOpacity;
             ShadowFadeElevation = shadowFadeElevation;
+            DistortionStrength = distortionStrength;
         }
     }
 
@@ -76,6 +83,19 @@ namespace Hackathon26Win07.Contracts.Game
         public float DropElevation { get; }
         public float ThermometerMinTemp { get; }
         public float ThermometerMaxTemp { get; }
+        // 料理全体の進捗（1 = 完成）がこの値を超えたら「加熱しすぎ」の表示（煙・振動）を出す。ちょうどの値は完成のまま。
+        // 盤面と HUD で共有する。読み込みは、Core の品質の猶予（GameRules.OvercookGrace、core.overcook.gracePct）と同じ値を入れる。
+        // 指定しない契約では 1（完成の 100% を超えたら表示。仕様書 12.2）。
+        public float OverheatDisplayThreshold { get; }
+        // 虫の出現の予告で、虫の絵を薄く描く不透明度（0〜1、仕様書 10.1）。落下の予告の WarningOpacity とは別の値。
+        public float BugWarningOpacity { get; }
+        // 開始の合図（仕様書 12.3）。開店前の最後の StartReadySeconds 秒に「Ready?」を、開店してから StartGoSeconds 秒だけ「GO!」を出す。
+        // 0 秒の「Ready?」は出さない。いつ開店するかは Core（WorldState.OpeningTicks と ShopOpened）が決める。
+        public float StartReadySeconds { get; }
+        public float StartGoSeconds { get; }
+        // 得点が ResultHappyScore 以上なら喜ぶ、ResultSadScore 未満なら悲しむ。指定しない契約では常にふだん。
+        public int ResultHappyScore { get; }
+        public int ResultSadScore { get; }
 
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation)
@@ -85,6 +105,14 @@ namespace Hackathon26Win07.Contracts.Game
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation,
             float thermometerMinTemp, float thermometerMaxTemp)
+            : this(greatThreshold, goodThreshold, nearBurnSmokeThreshold, chillFlameScale, chillFlameTint,
+                warningOpacity, dropSeconds, dropElevation, thermometerMinTemp, thermometerMaxTemp, 1f) { }
+
+        public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
+            float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation,
+            float thermometerMinTemp, float thermometerMaxTemp, float overheatDisplayThreshold,
+            float bugWarningOpacity = 0.5f, float startReadySeconds = 0f, float startGoSeconds = 0.8f,
+            int resultHappyScore = int.MaxValue, int resultSadScore = int.MinValue)
         {
             GreatThreshold = greatThreshold;
             GoodThreshold = goodThreshold;
@@ -96,6 +124,12 @@ namespace Hackathon26Win07.Contracts.Game
             DropElevation = dropElevation;
             ThermometerMinTemp = thermometerMinTemp;
             ThermometerMaxTemp = thermometerMaxTemp;
+            OverheatDisplayThreshold = overheatDisplayThreshold;
+            BugWarningOpacity = bugWarningOpacity;
+            StartReadySeconds = startReadySeconds;
+            StartGoSeconds = startGoSeconds;
+            ResultHappyScore = resultHappyScore;
+            ResultSadScore = resultSadScore;
         }
     }
 

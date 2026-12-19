@@ -62,13 +62,16 @@ TMP のふちは字の大きさに比例して太る。決まった見た目で�
 | `Heading SDF - Outline` | 料理名 | 71.8 | 7.2 | 10.2 |
 | `Heading SDF - Outline 91` | 鍋の台詞 | 91.2 | 7.2 | 10.2 |
 | `Heading SDF - Outline 65` | 客の反応 | 64.8 | 7.2 | 10.2 |
+| `Heading SDF - Outline 80` | 停止メニューのボタン | 80 | 7.2 | なし |
 | `HudNumber SDF - Outline` | 得点 | 93.6 | 7.2 | 12 |
 | `HudNumber SDF - Outline 145` | 営業の残り時間 | 145.1 | 7.2 | 12 |
 | `HudNumber SDF - Outline 62` | 注文の残り時間 | 61.8 | 7.2 | 12 |
+| `HudNumber SDF - Outline Signal` | 開始の合図（Ready?・GO!） | 330・540 | 字の高さの5% | 字の高さの9.5%、真下だけ |
 
-- ふちと影の色は `#3A22A6`。
-- 見出しは、字の色を文字側の Vertex Color で付ける（料理名は白、台詞と客の反応は `#F27D9A`）。
-- 数字は、字の色 `#FFD28E` がプリセットに入っている。Vertex Color は白のままにする。
+- ふちと影の色は `#3A22A6`。`Outline Signal` だけは `#39239E`。
+- `Outline Signal` は、ふちと影を字の大きさに比例させるので、2つの大きさで共用する。出た瞬間に白く光らせるため、字の色は文字側の Vertex Color（`#FFD056`）で付ける。
+- 見出しは、字の色を文字側の Vertex Color で付ける（料理名と停止メニューのボタンは白、台詞と客の反応は `#F27D9A`）。
+- 数字（`Outline Signal` を除く）は、字の色 `#FFD28E` がプリセットに入っている。Vertex Color は白のままにする。
 - 本文と、ふちの無い見出しは、プリセットを使わず Font Asset のマテリアルのまま使い、色は Vertex Color で付ける。
 
 ## 字を足す・作り直す（管理者だけ）

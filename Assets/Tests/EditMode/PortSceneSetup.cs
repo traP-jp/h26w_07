@@ -24,7 +24,7 @@ namespace Hackathon26Win07.Tests.EditMode
             layout.PotSpawn = new Vector2(0.5f, 5);
             layout.PortShape = new HitShapeData { type = HitShapeType.Circle, radius = 0.35f };
             using var serialized = new SerializedObject(layout);
-            foreach (string name in new[] { "pot", "fire", "bugPrefab", "fallingPrefab" })
+            foreach (string name in new[] { "pot", "fire", "bugPrefab", "icePrefab", "oilPrefab" })
             {
                 var shape = new GameObject(name).AddComponent<HitShapeAuthoring>();
                 SceneManager.MoveGameObjectToScene(shape.gameObject, scene);

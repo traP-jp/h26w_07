@@ -2,6 +2,7 @@ using System;
 using Hackathon26Win07.Game.Core.Board;
 using Hackathon26Win07.Game.Core.Cooking;
 using Hackathon26Win07.Game.Core.Order;
+using Hackathon26Win07.Game.Core.Random;
 using NUnit.Framework;
 
 namespace Hackathon26Win07.Game.Core.Tests
@@ -12,7 +13,7 @@ namespace Hackathon26Win07.Game.Core.Tests
         private static readonly Vec2 Start = new Vec2(2, 2);
         private static readonly Vec2 Pot = new Vec2(2, 4);
         private static readonly HitShape Circle = HitShape.Circle(0.5f);
-        private static readonly HitShapeSet Shapes = new HitShapeSet(Circle, Circle, Circle, Circle, Circle);
+        private static readonly HitShapeSet Shapes = new HitShapeSet(Circle, Circle, Circle, Circle, Circle, Circle);
 
         [TestCase(0.8f, true)]
         [TestCase(1f, true)]
@@ -141,6 +142,89 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(moved.TouchesFire, Is.False);
             Assert.That(moved.TouchesPot, Is.True);
             Assert.That(BoardDispatcher.AdvanceBug(moved.Bug, 4, board, Shapes, 0, 1, 1, Rules), Is.Null);
+        }
+
+        private static GameRules WithBug(long warning = 0, float clearance = 0) => new GameRules(600, "test", 12, 6,
+            0, 0, 0, 0, 0, Array.Empty<DishRule>(), Array.Empty<FlameStageRule>(), 0, 0, 0, 0, 0,
+            new BugRule(60, 5, 1, warningTicks: warning, portClearance: clearance));
+
+        private static double Distance(Vec2 a, Vec2 b) =>
+            Math.Sqrt(Math.Pow((double)a.X - b.X, 2) + Math.Pow((double)a.Z - b.Z, 2));
+
+        // 本番と同じ6口・12×6。今の指定口だけ、右の納品口だけを避ける実装を落とす。
+        [Test, Category("W52")]
+        public void ChosenPositionsAvoidEveryPort()
+        {
+            const float clearance = 1.5f;
+            var ports = new[] { new Vec2(0, 5), new Vec2(0, 3), new Vec2(0, 1),
+                new Vec2(12, 5), new Vec2(12, 3), new Vec2(12, 1) };
+            var rules = WithBug(clearance: clearance);
+            var near = new int[ports.Length];
+            for (ulong seed = 0; seed < 10000; seed++)
+            {
+                var random = new RandomState(seed);
+                var chosen = BoardDispatcher.ChooseBugPosition(rules, ports, random).Position;
+                var plain = BoardDispatcher.ChoosePosition(rules, random).Position;
+                Assert.That(chosen.HasValue, Is.True, $"Seed {seed}");
+                for (int i = 0; i < ports.Length; i++)
+                {
+                    if (Distance(chosen.Value, ports[i]) <= clearance) Assert.Fail($"Seed {seed}、口 {i}");
+                    if (Distance(plain, ports[i]) <= clearance) near[i]++;
+                }
+            }
+            Assert.That(near, Is.All.Positive, "避けなければ、どの口のまわりにも出る");
+        }
+
+        [Test, Category("W52")]
+        public void ClearanceIncludesTheBoundaryAndZeroKeepsTheOldDraw()
+        {
+            var random = new RandomState(1);
+            var (candidate, next) = BoardDispatcher.ChoosePosition(Rules, random);
+            var port = new Vec2(candidate.X * 0.75f, candidate.Z);
+            float distance = candidate.X - port.X;
+
+            var onEdge = BoardDispatcher.ChooseBugPosition(WithBug(clearance: distance), new[] { port }, random);
+            Assert.That(onEdge.Position, Is.Not.EqualTo(candidate), "ちょうどの距離は避ける");
+            Assert.That(onEdge.Next.State, Is.Not.EqualTo(next.State));
+
+            var outside = BoardDispatcher.ChooseBugPosition(WithBug(clearance: MathF.BitDecrement(distance)),
+                new[] { port }, random);
+            Assert.That(outside.Position, Is.EqualTo(candidate));
+            Assert.That(outside.Next.State, Is.EqualTo(next.State));
+
+            var off = BoardDispatcher.ChooseBugPosition(WithBug(), new[] { candidate }, random);
+            Assert.That(off.Position, Is.EqualTo(candidate), "0 なら口の上でも避けない");
+            Assert.That(off.Next.State, Is.EqualTo(next.State));
+        }
+
+        [Test, Category("W52")]
+        public void NoRoomStopsAfterSixteenTriesWithoutABug()
+        {
+            var random = new RandomState(7);
+            var result = BoardDispatcher.ChooseBugPosition(WithBug(clearance: 100), new[] { Start }, random);
+            Assert.That(result.Position, Is.Null);
+            for (int i = 0; i < 32; i++) random = random.Draw().Next;
+            Assert.That(result.Next.State, Is.EqualTo(random.State));
+        }
+
+        // 予告 4・寿命 5。Tick 10 に抽選した虫は Tick 14 に出現し、Tick 19 に退場する。
+        [TestCase(10, true)]
+        [TestCase(13, true)]
+        [TestCase(14, false)]
+        [Category("W52")]
+        public void WarnedBugNeitherMovesNorTouchesNorDraws(int tick, bool warned)
+        {
+            var rules = WithBug(warning: 4);
+            var bug = BoardDispatcher.SpawnBug(3, Start, 10, null, rules.Bug).Value;
+            Assert.That(bug.ExitTick, Is.EqualTo(19));
+            Assert.That(BoardDispatcher.IsBugWarned(bug, tick, rules.Bug), Is.EqualTo(warned));
+
+            var random = new RandomState(5);
+            var board = new BoardResult(Start, Start, false);
+            var (contact, next) = BoardDispatcher.UpdateBug(bug, tick, board, Shapes, rules, random);
+            Assert.That(contact.Value.Bug, Is.EqualTo(bug));
+            Assert.That((contact.Value.TouchesPot, contact.Value.TouchesFire), Is.EqualTo((!warned, !warned)));
+            Assert.That(next.State, Is.EqualTo(random.State));
         }
     }
 }

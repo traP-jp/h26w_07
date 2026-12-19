@@ -20,7 +20,7 @@ namespace Hackathon26Win07.Tests.EditMode
         public void LoadStage() => stage = W36StageFixture.Reload();
 
         [Test, Description("W36-01")]
-        public void ReloadsD09LayoutAndAllFiveShapes()
+        public void ReloadsD09LayoutAndAllSixShapes()
         {
             Assert.That(stage.Layout.Spawns[SpawnIds.Pot], Is.EqualTo(new Vec2(5, 3)));
             Assert.That(stage.Layout.Spawns[SpawnIds.Fire], Is.EqualTo(new Vec2(7, 3)));
@@ -37,7 +37,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(stage.Shapes.Pot.Radius, Is.EqualTo(.5f));
             Assert.That(stage.Shapes.Fire.Offset, Is.EqualTo(new Vec2(0, .25f)));
             Assert.That(stage.Shapes.Bug.Size, Is.EqualTo(new Vec2(.5f, .25f)));
-            Assert.That(stage.Shapes.Falling.Offset, Is.EqualTo(new Vec2(.25f, 0)));
+            Assert.That(stage.Shapes.Ice.Offset, Is.EqualTo(new Vec2(.25f, 0)));
+            Assert.That(stage.Shapes.Oil.Offset, Is.EqualTo(new Vec2(.25f, .25f)));
         }
 
         [Test, Description("W36-01")]
@@ -237,8 +238,10 @@ namespace Hackathon26Win07.Tests.EditMode
         public void CannotPickUpBeforeArrivalOrDeliverWithoutADish()
         {
             // 通常の初期位置からは到着までに届かないため、この対照だけは接点から開始する。
+            // 最初の注文は開店前のある営業では開店前から届くので、到着前の対照は開店前のない営業で作る。
             var contact = stage.AtPort(1);
-            var early = W36StageFixture.Reload(layout => layout.PotSpawn = new Vector2(contact.X, contact.Z));
+            var early = W36StageFixture.Reload(layout => layout.PotSpawn = new Vector2(contact.X, contact.Z),
+                opening: false);
             var trial = new W36Trial(early, 41);
             Assert.That(trial.State.Order.PickupPortIndex, Is.EqualTo(1), trial.Context);
             Assert.That(HitShape.Overlaps(early.Shapes.Pot, trial.State.Pot.Position,

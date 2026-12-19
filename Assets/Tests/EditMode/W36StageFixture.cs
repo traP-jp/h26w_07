@@ -28,17 +28,27 @@ namespace Hackathon26Win07.Tests.EditMode
             Shapes = shapes;
         }
 
-        static GameRules ReadRules()
+        // opening が false なら、開店前のない営業（opening.sec が 0）にする。
+        static GameRules ReadRules(bool opening = true)
         {
             var production = ContentFiles.ReadFrom(ContentFiles.ResourcesDirectory);
             var sample = ContentFiles.ReadFrom("Assets/Tests/Editor/Resources/W38");
             var data = ContentData.Read(file => file == ContentFiles.Balance ? production(file) : sample(file));
+            if (!opening) data.Balance.Core.Opening.Sec = 0m;
             var rules = RulesBuilder.Build(data.Balance.Core, "normal");
             Assert.That(rules.Dishes.Count, Is.Positive);
             Assert.That(rules.Difficulty, Is.Not.Null);
             Assert.That(rules.PotSpeedPerTick, Is.Positive);
             Assert.That(rules.FireSpeedPerTick, Is.Positive);
             return rules;
+        }
+
+        // 本番の値には開店前がある（W56、仕様書 12.3）。営業の Tick だけを数えるよう、先に開店させる。
+        internal static void OpenShop(GameSimulation game)
+        {
+            for (long left = game.Current.OpeningTicks; left > 0; left--) game.Step(default);
+            Assert.That(game.Current.OpeningTicks, Is.Zero);
+            Assert.That(game.Current.Statistics.PlayedTicks, Is.Zero);
         }
 
         static StageLayout FindLayout(Scene scene)
@@ -55,9 +65,9 @@ namespace Hackathon26Win07.Tests.EditMode
             return item;
         }
 
-        public static W36StageFixture Inspect(Scene scene)
+        public static W36StageFixture Inspect(Scene scene, bool opening = true)
         {
-            var rules = ReadRules();
+            var rules = ReadRules(opening);
             var layout = FindLayout(scene);
             var rule = layout.ToRule();
             var board = new Vector2(rules.BoardWidth, rules.BoardDepth);
@@ -83,18 +93,21 @@ namespace Hackathon26Win07.Tests.EditMode
             var pot = Reference(serialized, "pot");
             var fire = Reference(serialized, "fire");
             var bug = Reference(serialized, "bugPrefab");
-            var falling = Reference(serialized, "fallingPrefab");
+            var ice = Reference(serialized, "icePrefab");
+            var oil = Reference(serialized, "oilPrefab");
             if (pot == fire || pot.gameObject.scene != scene || fire.gameObject.scene != scene)
                 throw new InvalidOperationException("鍋と火は同じ Scene の別の実体を参照する");
-            if (!PrefabUtility.IsPartOfPrefabAsset(bug) || !PrefabUtility.IsPartOfPrefabAsset(falling) ||
-                AssetDatabase.GetAssetPath(bug) == AssetDatabase.GetAssetPath(falling))
-                throw new InvalidOperationException("虫と落下物は別の Prefab アセットを参照する");
+            var prefabs = new[] { bug, ice, oil };
+            if (!prefabs.All(p => PrefabUtility.IsPartOfPrefabAsset(p)) ||
+                prefabs.Select(p => AssetDatabase.GetAssetPath(p)).Distinct().Count() != prefabs.Length)
+                throw new InvalidOperationException("虫・氷・油はそれぞれ別の Prefab アセットを参照する");
 
             var shapes = layout.ToShapeSet();
             CheckShape(pot.Shape, shapes.Pot, "鍋");
             CheckShape(fire.Shape, shapes.Fire, "火");
             CheckShape(bug.Shape, shapes.Bug, "虫");
-            CheckShape(falling.Shape, shapes.Falling, "落下物");
+            CheckShape(ice.Shape, shapes.Ice, "氷");
+            CheckShape(oil.Shape, shapes.Oil, "油");
             CheckShape(layout.PortShape, shapes.Port, "口");
             return new W36StageFixture(rules, rule, shapes);
         }
@@ -110,7 +123,8 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(shape.Size, Is.EqualTo(StageLayout.ToVec2(source.size)), label);
         }
 
-        public static W36StageFixture Reload(Action<StageLayout> edit = null, Action<Scene> afterReload = null)
+        public static W36StageFixture Reload(Action<StageLayout> edit = null, Action<Scene> afterReload = null,
+            bool opening = true)
         {
             const string parent = "Assets/Tests/EditMode";
             string name = "W36_" + Guid.NewGuid().ToString("N");
@@ -131,7 +145,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 if (SceneManager.GetActiveScene() != scene) Assert.That(SceneManager.SetActiveScene(scene), Is.True);
                 Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(scene));
                 var layout = Place<StageLayout>(scene, "StageLayout");
-                // D09 2章の配置。火・虫・落下物の値はずれと形状の取り違えを検出する検証専用値。
+                // D09 2章の配置。火・虫・氷・油の値はずれと形状の取り違えを検出する検証専用値。
                 var area = new[] { new Vector2(.5f, .5f), new Vector2(11.5f, .5f),
                     new Vector2(11.5f, 5.5f), new Vector2(.5f, 5.5f) };
                 for (int i = 0; i < area.Length; i++) layout.SetAreaVertex(i, area[i]);
@@ -142,39 +156,46 @@ namespace Hackathon26Win07.Tests.EditMode
                 var pot = Place<HitShapeAuthoring>(scene, "pot");
                 var fire = Place<HitShapeAuthoring>(scene, "fire");
                 var bug = Place<HitShapeAuthoring>(scene, "bug");
-                var falling = Place<HitShapeAuthoring>(scene, "falling");
+                var ice = Place<HitShapeAuthoring>(scene, "ice");
+                var oil = Place<HitShapeAuthoring>(scene, "oil");
                 pot.Shape = new HitShapeData { type = HitShapeType.Circle, radius = .5f, size = new Vector2(2, 1) };
                 fire.Shape = new HitShapeData { type = HitShapeType.Box, radius = .125f,
                     size = new Vector2(1, .75f), offset = new Vector2(0, .25f) };
                 bug.Shape = new HitShapeData { type = HitShapeType.Ellipse, radius = .25f,
                     size = new Vector2(.5f, .25f), offset = new Vector2(0, .25f) };
-                falling.Shape = new HitShapeData { type = HitShapeType.Box, radius = .375f,
+                ice.Shape = new HitShapeData { type = HitShapeType.Box, radius = .375f,
                     size = new Vector2(.5f, .5f), offset = new Vector2(.25f, 0) };
+                oil.Shape = new HitShapeData { type = HitShapeType.Box, radius = .4375f,
+                    size = new Vector2(.5f, .25f), offset = new Vector2(.25f, .25f) };
 
                 // Prefab 化で元の実体を破棄する前に、未使用の寸法も含めて退避する。
                 var expectedBug = bug.Shape;
-                var expectedFalling = falling.Shape;
+                var expectedIce = ice.Shape;
+                var expectedOil = oil.Shape;
                 string bugPath = folder + "/bug.prefab";
-                string fallingPath = folder + "/falling.prefab";
+                string icePath = folder + "/ice.prefab";
+                string oilPath = folder + "/oil.prefab";
                 var bugPrefab = SavePrefab(bug, bugPath);
-                var fallingPrefab = SavePrefab(falling, fallingPath);
+                var icePrefab = SavePrefab(ice, icePath);
+                var oilPrefab = SavePrefab(oil, oilPath);
                 using (var serialized = new SerializedObject(layout))
                 {
                     serialized.FindProperty("pot").objectReferenceValue = pot;
                     serialized.FindProperty("fire").objectReferenceValue = fire;
                     serialized.FindProperty("bugPrefab").objectReferenceValue = bugPrefab;
-                    serialized.FindProperty("fallingPrefab").objectReferenceValue = fallingPrefab;
+                    serialized.FindProperty("icePrefab").objectReferenceValue = icePrefab;
+                    serialized.FindProperty("oilPrefab").objectReferenceValue = oilPrefab;
                     serialized.ApplyModifiedPropertiesWithoutUndo();
                 }
 
                 edit?.Invoke(layout);
                 var before = layout.ToRule();
-                var expected = new[] { pot.Shape, fire.Shape, expectedBug, expectedFalling, layout.PortShape };
+                var expected = new[] { pot.Shape, fire.Shape, expectedBug, expectedIce, expectedOil, layout.PortShape };
                 string path = folder + "/stage.unity";
                 Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
                 if (!single) Assert.That(EditorSceneManager.CloseScene(scene, true), Is.True);
                 scene = EditorSceneManager.OpenScene(path, single ? OpenSceneMode.Single : OpenSceneMode.Additive);
-                var reloaded = Inspect(scene);
+                var reloaded = Inspect(scene, opening);
                 Assert.That(reloaded.Layout.MovableArea, Is.EqualTo(before.MovableArea));
                 Assert.That(reloaded.Layout.Ports, Is.EqualTo(before.Ports));
                 foreach (var pair in before.Spawns)
@@ -185,13 +206,15 @@ namespace Hackathon26Win07.Tests.EditMode
                 var savedPot = Reference(refs, "pot");
                 var savedFire = Reference(refs, "fire");
                 var savedBug = Reference(refs, "bugPrefab");
-                var savedFalling = Reference(refs, "fallingPrefab");
+                var savedIce = Reference(refs, "icePrefab");
+                var savedOil = Reference(refs, "oilPrefab");
                 Assert.That(savedPot.name, Is.EqualTo("pot"));
                 Assert.That(savedFire.name, Is.EqualTo("fire"));
                 Assert.That(savedBug, Is.EqualTo(LoadPrefab(bugPath)));
-                Assert.That(savedFalling, Is.EqualTo(LoadPrefab(fallingPath)));
-                Assert.That(new[] { savedPot.Shape, savedFire.Shape, savedBug.Shape, savedFalling.Shape, saved.PortShape },
-                    Is.EqualTo(expected));
+                Assert.That(savedIce, Is.EqualTo(LoadPrefab(icePath)));
+                Assert.That(savedOil, Is.EqualTo(LoadPrefab(oilPath)));
+                Assert.That(new[] { savedPot.Shape, savedFire.Shape, savedBug.Shape, savedIce.Shape, savedOil.Shape,
+                    saved.PortShape }, Is.EqualTo(expected));
                 afterReload?.Invoke(scene);
                 return reloaded;
             }
@@ -265,6 +288,7 @@ namespace Hackathon26Win07.Tests.EditMode
             this.seed = seed;
             this.recordStep = recordStep;
             game = new GameSimulation(stage.Rules, stage.Shapes, stage.Layout, seed);
+            W36StageFixture.OpenShop(game);
         }
 
         public static string Point(Vec2 p) => $"({p.X:R}, {p.Z:R})";
@@ -305,6 +329,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
         public void TakeDish()
         {
+            // 最初の注文は開店前から届いているが、Seed と妨害の時刻の組を変えないため、受け取る Tick はそろえる。
             while (Tick < stage.Rules.Difficulty.ArrivalTicks) Step();
             Assert.That(State.Order.Arrived, Is.True, Context);
             var result = Step(interact: true);

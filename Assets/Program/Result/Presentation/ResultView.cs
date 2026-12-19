@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using R3;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -12,23 +15,80 @@ using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Result
 {
+    // 文字の書体・大きさ・色は Prefab の TMP の文字が持ち、ここでは文字だけを書く（W47）。
+    // 背景・札・ボタンの形は画像ファイルを使わず実行時に作り（W55）、数字は表示のたびに順に出て数え上がる。
     public sealed class ResultView : MonoBehaviour
     {
-        [SerializeField] Text titleLabel;
-        [SerializeField] Text successLabel;
-        [SerializeField] Text failureLabel;
-        [SerializeField] Text averageQualityLabel;
-        [SerializeField] Text scoreLabel;
-        [SerializeField] Text highScoreLabel;
-        [SerializeField] Text score;
-        [SerializeField] Text highScore;
-        [SerializeField] Text success;
-        [SerializeField] Text failure;
-        [SerializeField] Text averageQuality;
-        [SerializeField] Text saveWarning;
+        [Serializable]
+        struct Shape
+        {
+            public Image image;
+            // 角の半径（Canvas の単位）。この値の角丸の絵を実行時に作って割り当てる。
+            public int radius;
+            public RoundedCorners corners;
+        }
+
+        // 1 フレームで進める時間の上限（秒）。読み込み直後の長いフレームで、動きの前半を飛ばさない。
+        const float MaxStep = 0.05f;
+
+        [SerializeField] TMP_Text titleLabel;
+        [SerializeField] TMP_Text successLabel;
+        [SerializeField] TMP_Text failureLabel;
+        [SerializeField] TMP_Text averageQualityLabel;
+        [SerializeField] TMP_Text scoreLabel;
+        [SerializeField] TMP_Text highScoreLabel;
+        [SerializeField] TMP_Text score;
+        [SerializeField] TMP_Text highScore;
+        [SerializeField] TMP_Text success;
+        [SerializeField] TMP_Text failure;
+        [SerializeField] TMP_Text averageQuality;
+        [SerializeField] TMP_Text saveWarning;
         [SerializeField] Button back;
-        [SerializeField] Text backLabel;
-        Font font;
+        [SerializeField] TMP_Text backLabel;
+
+        [Header("背景と飾り")]
+        [SerializeField] RawImage paper;
+        [SerializeField] RawImage dots;
+        [SerializeField] RawImage awning;
+        [SerializeField] RawImage checker;
+        [SerializeField] Image ticketStripe;
+        [SerializeField] RawImage[] dashes;
+        [SerializeField] Shape[] shapes;
+
+        [Header("立ち絵")]
+        [SerializeField] Image potStanding;
+        [SerializeField] Image fireStanding;
+
+        // 数え上げの途中の数字は、TMP の textPreprocessor で表示だけを差し替える。
+        // text（Presenter・テストが読む値）は、数え上げの間も最終の値のまま変えない。
+        sealed class Counter : ITextPreprocessor
+        {
+            public TMP_Text Text;
+            public CanvasGroup Group;
+            public RectTransform Rect;
+            public Vector2 Rest;
+            // 数え上げる先。数でない表示（"--" など）のときは数え上げない
+            public bool Counts;
+            public int Target;
+            public string Suffix;
+            // 数え上げの途中に表示する文字。null のときは text をそのまま表示する
+            public string Shown;
+
+            public string PreprocessText(string text) => Shown ?? text;
+        }
+
+        enum Motion
+        {
+            Idle,
+            // 表示した直後の1フレーム。読み込みで長くなりがちなので、時間を進めずに待つ
+            Held,
+            Running
+        }
+
+        readonly List<Object> generated = new List<Object>();
+        Counter[] counters;
+        Motion motion;
+        float elapsed;
 
         internal Button Back => back;
 
@@ -42,12 +102,60 @@ namespace Hackathon26Win07.Result
             }
             ConfigureNavigation();
 
-            font = Font.CreateDynamicFontFromOSFont(new[]
+            DrawDecoration();
+            PrepareCounters();
+        }
+
+        void DrawDecoration()
+        {
+            paper.texture = Keep(ResultArt.Paper());
+            dots.texture = Keep(ResultArt.Dots());
+            awning.texture = Keep(ResultArt.Awning());
+            checker.texture = Keep(ResultArt.Checker());
+            var dashTexture = Keep(ScreenSprites.Dashes());
+            foreach (var dash in dashes) dash.texture = dashTexture;
+
+            // 札の上端の縞は、札の内側の幅・丸みに合わせた大きさの絵にする（Prefab の置き方と同じ値）
+            ticketStripe.sprite = Keep(ResultArt.TicketStripe(1895, 50, 42));
+            ticketStripe.type = Image.Type.Simple;
+
+            var cache = new Dictionary<(int, RoundedCorners), Sprite>();
+            foreach (var shape in shapes)
             {
-                "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP"
-            }, 96);
-            foreach (var label in GetComponentsInChildren<Text>(true))
-                label.font = font;
+                var key = (shape.radius, shape.corners);
+                if (!cache.TryGetValue(key, out var sprite))
+                    cache[key] = sprite = Keep(ScreenSprites.RoundedRect(shape.radius, shape.corners));
+                shape.image.sprite = sprite;
+                shape.image.type = Image.Type.Sliced;
+            }
+        }
+
+        T Keep<T>(T asset) where T : Object
+        {
+            generated.Add(asset);
+            if (asset is Sprite sprite) generated.Add(sprite.texture);
+            return asset;
+        }
+
+        void PrepareCounters()
+        {
+            var texts = new[] { score, highScore, success, failure, averageQuality };
+            counters = new Counter[texts.Length];
+            for (int i = 0; i < texts.Length; i++)
+            {
+                var group = texts[i].GetComponent<CanvasGroup>();
+                if (group == null) group = texts[i].gameObject.AddComponent<CanvasGroup>();
+                var rect = texts[i].rectTransform;
+                counters[i] = new Counter { Text = texts[i], Group = group, Rect = rect, Rest = rect.anchoredPosition, Suffix = string.Empty };
+                texts[i].textPreprocessor = counters[i];
+            }
+        }
+
+        // 共有画像を入れるだけ。generated には入れず、破棄しない（寿命は Root が持つ）。
+        internal void ShowStandings(Sprite pot, Sprite fire)
+        {
+            potStanding.sprite = pot;
+            fireStanding.sprite = fire;
         }
 
         internal void ShowLabels(string title, string current, string best, string successes, string failures,
@@ -72,6 +180,92 @@ namespace Hackathon26Win07.Result
             failure.text = stats?.FailureCount.ToString() ?? "--";
             averageQuality.text = display?.AverageQualityText ?? "--%";
             saveWarning.gameObject.SetActive(display?.HighScore.SaveFailed == true);
+            BeginMotion();
+        }
+
+        // text は最終の値のまま、数字だけを隠して、次のフレーム以降の動きを待つ
+        void BeginMotion()
+        {
+            if (counters == null) return;
+            foreach (var counter in counters)
+            {
+                counter.Shown = null;
+                var text = counter.Text.text;
+                counter.Suffix = text.EndsWith("%", StringComparison.Ordinal) ? "%" : string.Empty;
+                counter.Counts = int.TryParse(text.Substring(0, text.Length - counter.Suffix.Length),
+                    NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out counter.Target);
+            }
+            elapsed = 0f;
+            motion = Motion.Held;
+            for (int i = 0; i < counters.Length; i++) Place(i, -1f, false);
+        }
+
+        void Update()
+        {
+            if (motion == Motion.Idle) return;
+            if (motion == Motion.Held)
+            {
+                motion = Motion.Running;
+                return;
+            }
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, MaxStep);
+            ApplyMotion(elapsed);
+        }
+
+        // この時刻（表示してからの秒）の姿にする。終わっていれば最終の値と元の位置に戻して止める
+        internal void ApplyMotion(float seconds)
+        {
+            if (counters == null) return;
+            if (seconds >= ResultMotion.End(counters.Length))
+            {
+                FinishMotion();
+                return;
+            }
+            for (int i = 0; i < counters.Length; i++) Place(i, seconds - i * ResultMotion.Stagger, true);
+        }
+
+        void Place(int index, float x, bool writeText)
+        {
+            var counter = counters[index];
+            float opacity = ResultMotion.Opacity(x);
+            counter.Group.alpha = opacity;
+            // 自分の高さの 25% 下から上がる
+            counter.Rect.anchoredPosition = counter.Rest - new Vector2(0f, (1f - opacity) * ResultMotion.Rise * counter.Rect.rect.height);
+            float scale = ResultMotion.Scale(x);
+            counter.Rect.localScale = new Vector3(scale, scale, 1f);
+            if (writeText && counter.Counts)
+                Display(counter, Mathf.RoundToInt(counter.Target * ResultMotion.CountProgress(x)).ToString(CultureInfo.InvariantCulture) + counter.Suffix);
+        }
+
+        static void Display(Counter counter, string shown)
+        {
+            if (counter.Shown == shown) return;
+            counter.Shown = shown;
+            counter.Text.ForceMeshUpdate(false, true);
+        }
+
+        void FinishMotion()
+        {
+            if (motion == Motion.Idle) return;
+            motion = Motion.Idle;
+            foreach (var counter in counters)
+            {
+                // 数え上げの途中で止めても、最後は必ず最終の値（text そのまま）の表示に戻す
+                if (counter.Shown != null)
+                {
+                    counter.Shown = null;
+                    counter.Text.ForceMeshUpdate(false, true);
+                }
+                counter.Group.alpha = 1f;
+                counter.Rect.anchoredPosition = counter.Rest;
+                counter.Rect.localScale = Vector3.one;
+            }
+        }
+
+        // 画面が隠れたときに、動きの途中の数字を残さない
+        void OnDisable()
+        {
+            if (counters != null) FinishMotion();
         }
 
         void ConfigureNavigation()
@@ -196,7 +390,8 @@ namespace Hackathon26Win07.Result
 
         void OnDestroy()
         {
-            DestroyGenerated(font);
+            foreach (var asset in generated) DestroyGenerated(asset);
+            generated.Clear();
         }
     }
 }

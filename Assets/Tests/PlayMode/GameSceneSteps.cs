@@ -67,6 +67,27 @@ namespace Hackathon26Win07.Tests.PlayMode
                    scope.Container.Resolve<IGameOutput>().World.CurrentValue.Statistics.PlayedTicks >= 1;
         }, "Game シーンの営業が始まりません。");
 
+        // 開店前（W56、仕様書 12.3）を実 Driver で終わらせる。営業は1 Tick も進めない。開店済みなら何もしない。
+        // Driver は Scope を作った次のフレームから動くので、作ったら1フレーム待ってから呼ぶ
+        internal static void OpenShop(IObjectResolver game)
+        {
+            var driver = game.Resolve<FixedTickDriver>();
+            OpenShop(() => game.Resolve<IGameOutput>().World.CurrentValue,
+                () => driver.Advance(1d / GameRules.TicksPerSecond));
+        }
+
+        // 配信を省いて Core を直接進めるテスト用
+        internal static void OpenShop(GameSimulation simulation) =>
+            OpenShop(() => simulation.Current, () => simulation.Step(default));
+
+        static void OpenShop(Func<WorldState> world, Action tick)
+        {
+            long played = world().Statistics.PlayedTicks;
+            for (long left = world().OpeningTicks; left > 0; left--) tick();
+            Assert.That(world().OpeningTicks, Is.Zero, "開店しません。");
+            Assert.That(world().Statistics.PlayedTicks, Is.EqualTo(played), "開店前に営業が進みました。");
+        }
+
         internal static IEnumerator OpenPauseMenu(IObjectResolver game)
         {
             var status = game.Resolve<IGameStatusReader>().Status;
@@ -140,6 +161,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 writer.SetPotMove(default);
             }
 
+            OpenShop(game);
             bool completed = false;
             using var events = output.Events.Subscribe(e => completed |= e is DishCompleted);
 

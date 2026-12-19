@@ -48,8 +48,11 @@ namespace Hackathon26Win07.Game.TypeII
         [Tooltip("虫のプレハブ")]
         [SerializeField] private HitShapeAuthoring bugPrefab;
 
-        [Tooltip("落下物のプレハブ")]
-        [SerializeField] private HitShapeAuthoring fallingPrefab;
+        [Tooltip("氷のプレハブ")]
+        [SerializeField] private HitShapeAuthoring icePrefab;
+
+        [Tooltip("油のプレハブ")]
+        [SerializeField] private HitShapeAuthoring oilPrefab;
 
         public IReadOnlyList<Vector2> MovableArea => movableArea;
         public IReadOnlyList<Vector2> Ports => ports;
@@ -99,7 +102,7 @@ namespace Hackathon26Win07.Game.TypeII
             var problem = port.FindProblem();
             if (problem != null) throw new InvalidOperationException($"{name}: 受け渡し口の判定形状: {problem}");
             return new HitShapeSet(From(pot, "鍋"), From(fire, "火"), From(bugPrefab, "虫のプレハブ"),
-                From(fallingPrefab, "落下物のプレハブ"), port);
+                From(icePrefab, "氷のプレハブ"), From(oilPrefab, "油のプレハブ"), port);
         }
 
         public static Vec2 ToVec2(Vector2 value) => new Vec2(value.x, value.y);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using NUnit.Framework;
@@ -13,12 +14,12 @@ namespace Hackathon26Win07.Tests.EditMode
             var steps = new[]
             {
                 new StepState("fry", HeatLevel.Mid, 1),
-                new StepState("simmer", HeatLevel.Low, 0)
+                new StepState("coat", HeatLevel.Low, 0)
             };
             var world = new WorldState(GameStatus.Running, new GameStatistics(0, 0, 1, 0, 180), 720,
                 new PotState(new Vec2(1, 2), true, 80),
                 new FireState(new Vec2(1, 2), 0.9f, 0.45f, flameStage: 2, chilled: true),
-                new OrderState("keema_curry", "simmer", 0.3f, 70, 90, 360, 1, 4,
+                new OrderState("ketchup_rice", "coat", 0.3f, 70, 90, 360, 1, 4,
                     arrived: true, burnPoints: 2.5m, bugs: 1, burnRatio: 0.25f,
                     stepIndex: 1, steps: steps, heating: true),
                 new CustomerState("regular", ReactionIds.Angry, 12, quality: 0f),
@@ -56,6 +57,50 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(catalog.BugBurnThreshold, Is.EqualTo(0.85f));
         }
 
+        // 加熱しすぎの表示を始める進捗は、足した項目。指定しない既存の呼び出しは仕様書どおりの 100% になる。
+        [Test]
+        public void OverheatDisplayThresholdDefaultsToTheCompletedProgress()
+        {
+            var eight = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2);
+            var ten = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 20, 260);
+            var eleven = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 20, 260, 1.15f);
+
+            Assert.That(eight.OverheatDisplayThreshold, Is.EqualTo(1f));
+            Assert.That(ten.OverheatDisplayThreshold, Is.EqualTo(1f));
+            Assert.That(eleven.OverheatDisplayThreshold, Is.EqualTo(1.15f));
+            Assert.That(eleven.ThermometerMaxTemp, Is.EqualTo(260f));
+        }
+
+        // 虫の予告の不透明度も足した項目。指定しない既存の呼び出しでは 50% になり、見えなくならない。
+        [Test, Description("W42-A-03")]
+        public void BugWarningOpacityDefaultsToHalf()
+        {
+            var eight = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2);
+            var ten = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260);
+            var eleven = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260, 1.15f);
+            var given = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260, 1.15f,
+                bugWarningOpacity: 0.3f);
+
+            Assert.That(new[] { eight, ten, eleven, given }.Select(r => r.BugWarningOpacity),
+                Is.EqualTo(new[] { 0.5f, 0.5f, 0.5f, 0.3f }));
+            Assert.That(new[] { eight, ten, eleven, given }.Select(r => r.WarningOpacity), Is.All.EqualTo(0.65f));
+        }
+
+        // 開始の合図の時間も足した項目。指定しない既存の呼び出しでは「Ready?」を出さず、「GO!」は 0.8 秒になる。
+        [Test, Category("W56"), Description("W56-09")]
+        public void StartSignalDefaultsToNoReadyAndShortGo()
+        {
+            var eight = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2);
+            var ten = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260);
+            var eleven = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260, 1.15f);
+            var given = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260, 1.15f,
+                startReadySeconds: 1.5f, startGoSeconds: 0.6f);
+
+            Assert.That(new[] { eight, ten, eleven, given }.Select(r => (r.StartReadySeconds, r.StartGoSeconds)),
+                Is.EqualTo(new[] { (0f, 0.8f), (0f, 0.8f), (0f, 0.8f), (1.5f, 0.6f) }));
+            Assert.That(given.BugWarningOpacity, Is.EqualTo(0.5f));
+        }
+
         [TestCase(12f, 6f)]
         [TestCase(24f, 7.5f)]
         public void StageUsesLogicalDimensionsIndependentlyOfProjectionCorners(float width, float depth)
@@ -67,6 +112,22 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(stage.BoardWidth, Is.EqualTo(width));
             Assert.That(stage.BoardDepth, Is.EqualTo(depth));
             Assert.That(stage.BackRight, Is.EqualTo(new Vector2F(4, 2)));
+        }
+
+        // W64：歪みの強さは末尾の省略できる引数。省略すると計算どおり（1）で、渡した値はほかの値に影響しない
+        [Test, Description("W42-A-03")]
+        public void DistortionStrengthDefaultsToFull()
+        {
+            var rules = new GameRules(1, "none", 12, 6);
+            var omitted = new StageVisualRule(rules, new Vector2F(-6, -3), new Vector2F(6, -3),
+                new Vector2F(4, 2), new Vector2F(-4, 2), new Vec2(6, 3), 0.35f, 3);
+            var given = new StageVisualRule(rules, new Vector2F(-6, -3), new Vector2F(6, -3),
+                new Vector2F(4, 2), new Vector2F(-4, 2), new Vec2(6, 3), 0.35f, 3, distortionStrength: 0.5f);
+
+            Assert.That(omitted.DistortionStrength, Is.EqualTo(1f));
+            Assert.That(given.DistortionStrength, Is.EqualTo(0.5f));
+            Assert.That(given.ShadowOpacity, Is.EqualTo(0.35f));
+            Assert.That(given.ShadowFadeElevation, Is.EqualTo(3f));
         }
 
         [Test]
