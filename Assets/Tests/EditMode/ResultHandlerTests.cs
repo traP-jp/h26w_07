@@ -105,7 +105,9 @@ namespace Hackathon26Win07.Tests.EditMode
 
         static ResultFace FaceOf(int score, float? averageQuality, int happy, int sad)
         {
-            var source = new ResultSource(new GameStatistics(score, 1, 0, averageQuality, 10800),
+            // 完了した注文が0件のときだけ平均なし（D03）。Core が受け付ける成績にそろえる。
+            var source = new ResultSource(
+                new GameStatistics(score, averageQuality.HasValue ? 1 : 0, 0, averageQuality, 10800),
                 new HighScoreUpdate(200, 200, false, false));
             using var scope = BuildResult(source, new Navigator(), happy, sad);
             Assert.That(scope.Resolve<IResultHandler>().TryGetLatest(out var display), Is.True);
@@ -126,7 +128,8 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var stage = new StageVisualRule(new GameRules(1, "none", 16, 6), default, new Vector2F(16, 0),
                 new Vector2F(16, 6), new Vector2F(0, 6), new Vec2(8, 3), 0.35f, 3);
-            var rules = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 250, happy, sad);
+            var rules = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 250,
+                overheatDisplayThreshold: 1f, resultHappyScore: happy, resultSadScore: sad);
             return new PresentationCatalog(stage, rules, new Dictionary<string, SlotVisual>(),
                 new Dictionary<string, string>(), new Dictionary<string, string>(),
                 new Dictionary<string, IReadOnlyList<string>>());
