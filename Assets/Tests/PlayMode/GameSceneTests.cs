@@ -423,7 +423,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         Rect VisibleScreenRect(Graphic graphic)
         {
             var rect = graphic.rectTransform;
-            if (!(graphic is Image image) || image.sprite == null || image.type != Image.Type.Simple) return ScreenRect(rect);
+            if (!(graphic is UnityEngine.UI.Image image) || image.sprite == null || image.type != UnityEngine.UI.Image.Type.Simple) return ScreenRect(rect);
             var local = rect.rect;
             var spriteSize = image.sprite.rect.size;
             if (image.preserveAspect && spriteSize.x > 0f && spriteSize.y > 0f && local.width > 0f && local.height > 0f)
