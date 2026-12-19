@@ -408,6 +408,18 @@
           "minimum": -3.4028234663852886E+38,
           "maximum": 3.4028234663852886E+38,
           "description": "虫の移動速度（ユニット/秒）"
+        },
+        "warningSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "虫が出現する前に地点を予告する時間（秒）。0 なら予告しない"
+        },
+        "portClearance": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "虫が出現する地点から外す、受け渡し口のまわりの距離（ユニット、境界を含む）。0 なら避けない"
         }
       },
       "required": [
@@ -611,6 +623,9 @@
         },
         "falling": {
           "$ref": "#/definitions/FallingData"
+        },
+        "bug": {
+          "$ref": "#/definitions/PresentationBugData"
         }
       },
       "required": [
@@ -691,6 +706,19 @@
         "dropSec",
         "dropElevation"
       ],
+      "additionalProperties": false
+    },
+    "PresentationBugData": {
+      "type": "object",
+      "properties": {
+        "warningOpacityPct": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "虫の出現の予告の不透明度（%）"
+        }
+      },
+      "required": [],
       "additionalProperties": false
     }
   }

@@ -151,7 +151,9 @@
     "bug": {
       "spawnIntervalSec": 2,
       "lifetimeSec": 6,
-      "speed": 3
+      "speed": 3,
+      "warningSec": 1,
+      "portClearance": 1.5
     },
     "difficulty": {
       "dishes": {
@@ -215,6 +217,9 @@
       "warningOpacityPct": 65,
       "dropSec": 0.5,
       "dropElevation": 1.5
+    },
+    "bug": {
+      "warningOpacityPct": 50
     }
   }
 }

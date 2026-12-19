@@ -115,7 +115,9 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(after.Fire.Chilled, Is.False);
             Assert.That((after.Fire.Power, after.Fire.EffectivePower), Is.EqualTo((0.5f, 0.5f)));
             // 次の抽選（Tick 7）は予定どおりに来る。
-            Assert.That(Bugs(Tick(game, power: 0.5f).State).Length, Is.EqualTo(3));
+            var next = Tick(game, power: 0.5f).State;
+            Assert.That(Bugs(next).Length, Is.EqualTo(3));
+            Assert.That(next.Fire.Chilled, Is.False);
         }
 
         [Test, Category("C04-02")]

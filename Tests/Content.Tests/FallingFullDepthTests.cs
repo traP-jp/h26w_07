@@ -69,7 +69,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             {
                 var step = game.Step(input);
                 long tick = step.State.Statistics.PlayedTicks;
-                Assert.That(step.State.Hazards.Count(h => h.State == HazardStates.Warning), Is.LessThanOrEqualTo(1),
+                Assert.That(step.State.Hazards.Count(h =>
+                        h.State == HazardStates.Warning && h.Kind != HazardKinds.Bug), Is.LessThanOrEqualTo(1),
                     $"{tick} Tick で予告が重なる");
                 if (step.Events.OfType<DishPickedUp>().Any()) previous = null;
                 if (!step.Events.OfType<FallingWarned>().Any()) continue;

@@ -40,7 +40,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 chill.FlameScalePct / 100f, chill.FlameTint, falling.WarningOpacityPct / 100f,
                 falling.DropSec, falling.DropElevation, data.Thermometer.MinTemp, data.Thermometer.MaxTemp,
                 // 加熱しすぎの演出の境目は、Core の品質の境目（core.overcook.gracePct）と同じ値にする。
-                overheatDisplayThreshold);
+                overheatDisplayThreshold,
+                bugWarningOpacity: data.Bug.WarningOpacityPct / 100f);
         }
 
         static StageVisualRule BuildStage(GameRules rules, StageData stage)
