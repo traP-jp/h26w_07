@@ -678,6 +678,101 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(measured, Is.EqualTo(lines.Length + 12), "測った文字の数");
         }
 
+        // ---- 鍋側のキャラの台詞の吹き出し（W57、#218） ----
+
+        static Rect WorldRect(RectTransform rect)
+        {
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+        }
+
+        [Test]
+        public void W57_台詞の吹き出しは倍率に比例して大きくなりしっぽの先は動かない()
+        {
+            var bubble = (RectTransform)_hud.SpeechBubble.transform;
+            _hud.ShowSpeech("できた！");
+            _hud.SetSpeechLayout(1f, 1f, Vector2.zero);
+            var rest = WorldRect(bubble);
+            var tail = _hud.SpeechTailWorld;
+            foreach (var scale in new[] { 2f, 3.5f, 5f })
+            {
+                _hud.SetSpeechLayout(scale, 1f, Vector2.zero);
+                var size = WorldRect(bubble).size;
+                Assert.That(size.x, Is.EqualTo(rest.width * scale).Within(rest.width * 1e-3f), $"{scale} 倍の幅");
+                Assert.That(size.y, Is.EqualTo(rest.height * scale).Within(rest.height * 1e-3f), $"{scale} 倍の高さ");
+                Assert.That(Vector3.Distance(_hud.SpeechTailWorld, tail), Is.LessThan(rest.height * 1e-3f), $"{scale} 倍でもしっぽの先は動かない");
+            }
+        }
+
+        [Test]
+        public void W57_台詞の位置の調整は倍率と別に効き_繰り返しても積み重ならない()
+        {
+            var bubble = (RectTransform)_hud.SpeechBubble.transform;
+            var text = _hud.SpeechBubble.GetComponentInChildren<TMP_Text>().rectTransform;
+            var reactionScale = _hud.ReactionScale;
+            _hud.SetSpeechLayout(3f, 1.3f, new Vector2(40f, -60f));
+            var position = bubble.anchoredPosition;
+            var scale = bubble.localScale;
+            var textScale = text.localScale;
+            var textSize = text.sizeDelta;
+            var textPosition = text.anchoredPosition;
+            var tail = _hud.SpeechTailWorld;
+
+            // 台詞を出し直しても、同じ設定を当て直しても、値は変わらない
+            for (var i = 0; i < 3; i++)
+            {
+                _hud.ShowSpeech("早く！");
+                _hud.ShowSpeech(null);
+                _hud.ShowSpeech("焦げそう！");
+                _hud.SetSpeechLayout(3f, 1.3f, new Vector2(40f, -60f));
+            }
+            Assert.That(bubble.anchoredPosition, Is.EqualTo(position));
+            Assert.That(bubble.localScale, Is.EqualTo(scale));
+            Assert.That(text.localScale, Is.EqualTo(textScale));
+            Assert.That(text.sizeDelta, Is.EqualTo(textSize));
+            Assert.That(text.anchoredPosition, Is.EqualTo(textPosition));
+            Assert.That(_hud.SpeechTailWorld, Is.EqualTo(tail));
+
+            // 位置の調整は、しっぽの先を右へ・下へ動かす。動いた比は 40 と -60 の比（倍率に関わらない）
+            _hud.SetSpeechLayout(3f, 1.3f, Vector2.zero);
+            var moved = tail - _hud.SpeechTailWorld;
+            Assert.That(moved.x, Is.GreaterThan(0f), "右へ動く");
+            Assert.That(moved.y, Is.LessThan(0f), "下へ動く");
+            Assert.That(moved.x / -moved.y, Is.EqualTo(40f / 60f).Within(0.01f));
+
+            // 客の反応の倍率には触れない
+            Assert.That(_hud.ReactionScale, Is.EqualTo(reactionScale));
+        }
+
+        // 倍率と文字の拡大を変えても、台詞の文字は枠の中に収まる。文字が枠を越えるほど拡大すると落ちる
+        [Test]
+        public void W57_台詞の文字は倍率を変えても枠からはみ出さない()
+        {
+            var text = ReadContent().Text;
+            var lines = text.Lines[GameLineKeys.PotBurnWarning].Concat(text.Lines[GameLineKeys.PotDone]).Append("ああ〜っ！").ToArray();
+            var bubble = (RectTransform)_hud.SpeechBubble.transform;
+            var problems = new List<string>();
+            foreach (var scale in new[] { 1f, 2.5f, _hud.SpeechScale })
+            foreach (var line in lines)
+            {
+                _hud.SetSpeechLayout(scale, _hud.SpeechTextScale, Vector2.zero);
+                _hud.ShowSpeech(line);
+                Canvas.ForceUpdateCanvases();
+                var speech = _hud.SpeechBubble.GetComponentInChildren<TMP_Text>();
+                speech.ForceMeshUpdate();
+                var bounds = speech.textBounds;
+                var min = speech.transform.TransformPoint(bounds.min);
+                var max = speech.transform.TransformPoint(bounds.max);
+                var frame = WorldRect(bubble);
+                if (min.x < frame.xMin || max.x > frame.xMax || min.y < frame.yMin || max.y > frame.yMax)
+                    problems.Add($"{scale} 倍「{line}」の文字 {min}〜{max} が枠 {frame} を越える");
+                Assert.That(speech.fontSize, Is.EqualTo(91.2f).Within(0.01f), "文字の大きさは枠の拡大で変える（フォントサイズは触らない）");
+                Assert.That(speech.preferredHeight, Is.LessThanOrEqualTo(speech.rectTransform.rect.size.y), $"{scale} 倍「{line}」の高さ");
+            }
+            Assert.That(problems, Is.Empty);
+        }
+
         // 実行中に fontMaterial に触ると、その文字だけのマテリアルが複製される
         [Test]
         public void W47_表示した後も文字は共通のマテリアルを使う()
