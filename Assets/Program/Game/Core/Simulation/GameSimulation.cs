@@ -62,14 +62,27 @@ namespace Hackathon26Win07.Game.Core
         }
 
         // 開店前（仕様書 12.3）。入力は見ずに捨て、開店までの残りだけを減らす。通常 Tick に数えず、乱数も引かない。
+        // 最初の注文は開店前の最初の Tick で届いた状態にする。受け取りは開店後の通常 Tick から。
         TransitionResult AdvanceOpening()
         {
             long opening = Current.OpeningTicks - 1;
-            Current = new WorldState(Current.Status, Current.Statistics, Current.RemainingTicks,
-                Current.Pot, Current.Fire, Current.Order, Current.Customer, Current.Hazards, opening);
-            return new TransitionResult(Current, opening == 0
-                ? new GameEvent[] { new ShopOpened(Current.Statistics.PlayedTicks) }
-                : Array.Empty<GameEvent>());
+            long tick = Current.Statistics.PlayedTicks;
+            var events = new List<GameEvent>();
+            // 同じ Tick になるときは、開店を到着より先に記録する（D03 4章）。
+            if (opening == 0) events.Add(new ShopOpened(tick));
+            if (recipe == null)
+            {
+                Current = new WorldState(Current.Status, Current.Statistics, Current.RemainingTicks,
+                    Current.Pot, Current.Fire, Current.Order, Current.Customer, Current.Hazards, opening);
+                return new TransitionResult(Current, events);
+            }
+            if (order.UntilArrival > 0)
+            {
+                order = OrderProgress.Waiting(0);
+                events.Add(new OrderArrived(tick, recipe.Id, pickup));
+            }
+            Current = Publish(Current.Status, Current.Statistics, Current.Pot, Current.Fire, openingTicks: opening);
+            return new TransitionResult(Current, events);
         }
 
         TransitionResult AdvanceBusiness(InputFrame input)

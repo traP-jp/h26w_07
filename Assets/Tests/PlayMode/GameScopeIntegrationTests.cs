@@ -740,15 +740,27 @@ namespace Hackathon26Win07.Tests.PlayMode
             (bool Ready, bool Go) Shown() =>
                 (signal.ReadyText.gameObject.activeInHierarchy, signal.GoText.gameObject.activeInHierarchy);
             int opened = 0;
-            using var events = output.Events.Subscribe(e => opened += e is ShopOpened ? 1 : 0);
+            var arrivals = new List<OrderArrived>();
+            using var events = output.Events.Subscribe(e =>
+            {
+                if (e is ShopOpened) opened++;
+                if (e is OrderArrived arrival) arrivals.Add(arrival);
+            });
+            HudDisplay Hud() => Get<IHudHandler>().Hud.CurrentValue;
 
             Assert.That(World().OpeningTicks, Is.EqualTo(30));
             Assert.That(Shown(), Is.EqualTo((true, false)));
             Assert.That(signal.ReadyText.text, Is.EqualTo("Ready?"));
+            Assert.That(World().Order.Arrived, Is.False, "Tick が進む前の最初の公開状態");
+            Assert.That(Hud().BeforeOpening, Is.True);
             Tick(20);
             signal.Advance(0.3f);
             Assert.That(World().OpeningTicks, Is.EqualTo(10));
             Assert.That(signal.ReadyText.transform.localScale.x, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(World().Order.Arrived, Is.True, "最初の注文は開店前から届いている");
+            Assert.That(arrivals, Has.Count.EqualTo(1));
+            Assert.That(Hud().PortsHighlighted, Is.True);
+            Assert.That(Get<BoardPresenter>().TryGetView("ingredients", out _), Is.True);
 
             driver.Request(ControlRequest.Pause);
             driver.Advance(0);
@@ -758,6 +770,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             driver.Advance(0);
             Assert.That(World().Status, Is.EqualTo(GameStatus.Running));
             Assert.That(World().OpeningTicks, Is.EqualTo(30), "開店前は最初からやり直す");
+            Assert.That(World().Order.Arrived, Is.True, "やり直しても届いたまま");
             Assert.That(Shown(), Is.EqualTo((true, false)));
             Assert.That(signal.ReadyText.transform.localScale.x, Is.EqualTo(0.8f).Within(0.001f), "Ready? を出し直す");
 
@@ -769,11 +782,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Shown(), Is.EqualTo((false, true)));
             Assert.That(signal.GoText.text, Is.EqualTo("GO!"));
             Assert.That(World().Statistics.PlayedTicks, Is.Zero);
-            Assert.That(World().Order.Arrived, Is.False);
+            Assert.That(World().Order.Arrived, Is.True);
+            Assert.That(Hud().BeforeOpening, Is.False);
 
             Tick();
             Assert.That(World().Statistics.PlayedTicks, Is.EqualTo(1));
-            Assert.That(World().Order.Arrived, Is.True, "最初の注文は GO! の次の Tick から届く");
+            Assert.That(World().Order.Arrived, Is.True);
+            Assert.That(arrivals, Has.Count.EqualTo(1), "到着は開店前の1件だけ");
             Assert.That(opened, Is.EqualTo(1));
         }
 

@@ -28,11 +28,13 @@ namespace Hackathon26Win07.Tests.EditMode
             Shapes = shapes;
         }
 
-        static GameRules ReadRules()
+        // opening が false なら、開店前のない営業（opening.sec が 0）にする。
+        static GameRules ReadRules(bool opening = true)
         {
             var production = ContentFiles.ReadFrom(ContentFiles.ResourcesDirectory);
             var sample = ContentFiles.ReadFrom("Assets/Tests/Editor/Resources/W38");
             var data = ContentData.Read(file => file == ContentFiles.Balance ? production(file) : sample(file));
+            if (!opening) data.Balance.Core.Opening.Sec = 0m;
             var rules = RulesBuilder.Build(data.Balance.Core, "normal");
             Assert.That(rules.Dishes.Count, Is.Positive);
             Assert.That(rules.Difficulty, Is.Not.Null);
@@ -63,9 +65,9 @@ namespace Hackathon26Win07.Tests.EditMode
             return item;
         }
 
-        public static W36StageFixture Inspect(Scene scene)
+        public static W36StageFixture Inspect(Scene scene, bool opening = true)
         {
-            var rules = ReadRules();
+            var rules = ReadRules(opening);
             var layout = FindLayout(scene);
             var rule = layout.ToRule();
             var board = new Vector2(rules.BoardWidth, rules.BoardDepth);
@@ -121,7 +123,8 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(shape.Size, Is.EqualTo(StageLayout.ToVec2(source.size)), label);
         }
 
-        public static W36StageFixture Reload(Action<StageLayout> edit = null, Action<Scene> afterReload = null)
+        public static W36StageFixture Reload(Action<StageLayout> edit = null, Action<Scene> afterReload = null,
+            bool opening = true)
         {
             const string parent = "Assets/Tests/EditMode";
             string name = "W36_" + Guid.NewGuid().ToString("N");
@@ -192,7 +195,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
                 if (!single) Assert.That(EditorSceneManager.CloseScene(scene, true), Is.True);
                 scene = EditorSceneManager.OpenScene(path, single ? OpenSceneMode.Single : OpenSceneMode.Additive);
-                var reloaded = Inspect(scene);
+                var reloaded = Inspect(scene, opening);
                 Assert.That(reloaded.Layout.MovableArea, Is.EqualTo(before.MovableArea));
                 Assert.That(reloaded.Layout.Ports, Is.EqualTo(before.Ports));
                 foreach (var pair in before.Spawns)
@@ -326,6 +329,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
         public void TakeDish()
         {
+            // 最初の注文は開店前から届いているが、Seed と妨害の時刻の組を変えないため、受け取る Tick はそろえる。
             while (Tick < stage.Rules.Difficulty.ArrivalTicks) Step();
             Assert.That(State.Order.Arrived, Is.True, Context);
             var result = Step(interact: true);

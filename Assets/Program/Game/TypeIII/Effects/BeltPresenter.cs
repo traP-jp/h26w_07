@@ -10,6 +10,8 @@ namespace Hackathon26Win07.Game.TypeIII
     // 食材が届く前の、ベルトで運ぶ動き（仕様書 12.2）を出す。
     // 「注文が決まって、食材がまだ届いていない間」は HUD の表示（注文のカードがあり、指定口の強調がない）で分かる。
     // 受け取り口は HUD の PickupPortIndex、位置は盤面の口から得る。届く時刻は Core が決めたまま、何も変えない。
+    // 営業の最初の注文は開店前から届いているので運ばない。Tick が進む前の最初の公開状態はまだ届いていないが、
+    // 開店前なので出さない（仕様書 12.3）。
     // 一時停止（Core の確定した状態 Paused）の間は進めず、再開すると続きから動く
     public sealed class BeltPresenter : IInitializable, ITickable, IDisposable
     {
@@ -38,9 +40,9 @@ namespace Hackathon26Win07.Game.TypeIII
 
         void OnHud(HudDisplay display)
         {
-            // 注文が決まっていて（客の反応中でなく）、食材が届く前
+            // 開店した後で、注文が決まっていて（客の反応中でなく）、食材が届く前
             var card = display.Card;
-            if (card == null || display.PortsHighlighted)
+            if (card == null || display.BeforeOpening || display.PortsHighlighted)
             {
                 Stop();
                 return;

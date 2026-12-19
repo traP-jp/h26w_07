@@ -51,10 +51,10 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         // dish が null なら注文なし（客の反応中）。pickup は左の受け取り口（0 番）
-        static HudDisplay Hud(string dish, bool arrived) => new HudDisplay(0, 0, 0, 0, 100, false, 0, 0, PotFace.Normal,
-            0, 0, false, 1, 0.5f,
+        static HudDisplay Hud(string dish, bool arrived, bool beforeOpening = false) => new HudDisplay(
+            0, 0, 0, 0, 100, false, 0, 0, PotFace.Normal, 0, 0, false, 1, 0.5f,
             dish == null ? null : new MenuCardDisplay(dish, dish, Array.Empty<StepRowDisplay>(), 0, null, DishCookState.Cooking),
-            arrived, 0, 1, null, null);
+            arrived, 0, 1, null, null, beforeOpening: beforeOpening);
 
         Source source;
         StubSprites sprites;
@@ -141,6 +141,61 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.HudValue.Value = Hud(dish, true);
             Assert.That(Carried(), Is.Empty);
             Assert.That(view.IsCarrying, Is.False);
+        }
+
+        [UnityTest, Category("W56"), Description("W56-25")]
+        public IEnumerator W56_営業の最初の注文は_最初の公開状態から受け取りまでベルトで運ばない()
+        {
+            // 購読した時点で、Tick が進む前の最初の公開状態（開店前、まだ届いていない）がある
+            source.HudValue.Value = Hud(dish, false, beforeOpening: true);
+            using var presenter = Presenter(out var view);
+            void AssertNotCarried(string message)
+            {
+                presenter.Tick();
+                Assert.That(Carried(), Is.Empty, message);
+                Assert.That(view.IsCarrying, Is.False, message);
+            }
+            Assert.That(Carried(), Is.Empty, "購読した直後");
+            Assert.That(view.IsCarrying, Is.False, "購読した直後");
+            yield return null;
+            AssertNotCarried("Tick が進む前");
+
+            source.HudValue.Value = Hud(dish, true, beforeOpening: true);
+            yield return null;
+            AssertNotCarried("開店前");
+
+            source.State.Value = GameStatus.Paused;
+            source.HudValue.ForceNotify();
+            yield return null;
+            AssertNotCarried("開店前の一時停止");
+            source.State.Value = GameStatus.Running;
+            source.HudValue.ForceNotify();
+            yield return null;
+            AssertNotCarried("開店前の再開");
+
+            source.HudValue.Value = Hud(dish, true);
+            yield return null;
+            AssertNotCarried("GO! の後");
+        }
+
+        [Test, Category("W56"), Description("W56-26")]
+        public void W56_2つ目の注文は最初と同じ料理と口でも今までどおりベルトで運ぶ()
+        {
+            source.HudValue.Value = Hud(dish, false, beforeOpening: true);
+            using var presenter = Presenter(out _);
+            foreach (var display in new[]
+            {
+                Hud(dish, true, beforeOpening: true), Hud(dish, true), Hud(null, false)
+            })
+            {
+                source.HudValue.Value = display;
+                Assert.That(Carried(), Is.Empty, "最初の注文は運ばない");
+            }
+
+            source.HudValue.Value = Hud(dish, false);
+            Assert.That(Carried(), Has.Length.EqualTo(1), "2つ目の注文は運ぶ");
+            source.HudValue.Value = Hud(dish, true);
+            Assert.That(Carried(), Is.Empty);
         }
 
         [UnityTest]
