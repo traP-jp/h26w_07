@@ -355,28 +355,6 @@ namespace Hackathon26Win07.Tests.PlayMode
                     Assert.That(selected.handleRect.Find("Ring").gameObject.activeSelf, Is.True);
                 }
 
-                // W76：右上の × にも、上下キーで届く。つまみを回しても、選択は × から動かない。
-                var cornerClose = ButtonNamed("CloseX");
-                events.SetSelectedGameObject(bgm.gameObject);
-                SetKnob(end);
-                yield return Press(Key.UpArrow);
-                Assert.That(events.currentSelectedGameObject, Is.SameAs(cornerClose.gameObject), "BGM の上は ×");
-                Assert.That(cornerClose.transform.Find("Ring").gameObject.activeSelf, Is.True, "選択中だと分かる");
-                SetKnob(0f);
-                SetKnob(end);
-                yield return new WaitForSecondsRealtime(module.moveRepeatDelay + module.moveRepeatRate);
-                Assert.That(events.currentSelectedGameObject, Is.SameAs(cornerClose.gameObject));
-                yield return Press(Key.DownArrow);
-                Assert.That(events.currentSelectedGameObject, Is.SameAs(bgm.gameObject), "× の下は BGM");
-                yield return Press(Key.W);
-                Assert.That(events.currentSelectedGameObject, Is.SameAs(cornerClose.gameObject));
-                int savesBeforeCornerClose = counted.Saves;
-                yield return Press(Key.Enter);
-                Assert.That(counted.Saves, Is.EqualTo(savesBeforeCornerClose + 1), "決定で閉じる（保存は 1 回）");
-                Assert.That(bgm.gameObject.activeInHierarchy, Is.False);
-                Assert.That(open.IsInteractable(), Is.True);
-                yield return Click(open);
-
                 var reset = ButtonNamed("Reset");
                 events.SetSelectedGameObject(reset.gameObject);
                 SetKnob(0f);

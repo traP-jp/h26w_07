@@ -435,16 +435,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(handler.Answers, Is.Empty);
             Assert.That(handler.Changes, Is.Empty);
 
-            // キーボードなどの決定でも、同じ 1 回だけ閉じる
-            handler.Open();
-            ExecuteEvents.Execute(cornerClose.gameObject, new BaseEventData(null), ExecuteEvents.submitHandler);
-            Assert.That(handler.CloseRequests, Is.EqualTo(2));
-            Assert.That(handler.IsOpen.CurrentValue, Is.False);
-
             handler.Open();
             presenter.Dispose();
             cornerClose.onClick.Invoke();
-            Assert.That(handler.CloseRequests, Is.EqualTo(2), "破棄の後は × を押しても閉じる要求を送らない");
+            Assert.That(handler.CloseRequests, Is.EqualTo(1), "破棄の後は × を押しても閉じる要求を送らない");
         }
 
         [Test, Description("W76")]
@@ -483,7 +477,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         static bool IsNothing(Object target) => target == null;
 
         [Test, Description("W76")]
-        public void NavigationKeepsTheCurrentOrderAndReachesTheCornerClose()
+        public void NavigationKeepsTheCurrentOrderAndSkipsTheCornerClose()
         {
             using var handler = new Handler();
             using var scope = Connect(handler);
@@ -494,9 +488,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             var wheel = Find<Slider>("Wheel");
             var reset = Find<Button>("Reset");
             var close = Find<Button>("Close");
-            var cornerClose = Find<CornerCloseButton>("CloseX");
+            var cornerClose = Find<Button>("CloseX");
 
-            Assert.That(bgm.FindSelectableOnUp(), Is.SameAs(cornerClose));
+            // × はマウスで押すだけ。キーボード・コントローラーで選ぶ順番には入れない
+            Assert.That(IsNothing(bgm.FindSelectableOnUp()), Is.True, "BGM の上に移動先は無い");
             Assert.That(bgm.FindSelectableOnDown(), Is.SameAs(se));
             Assert.That(se.FindSelectableOnUp(), Is.SameAs(bgm));
             Assert.That(se.FindSelectableOnDown(), Is.SameAs(wheel));
@@ -506,7 +501,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(reset.FindSelectableOnRight(), Is.SameAs(close));
             Assert.That(close.FindSelectableOnUp(), Is.SameAs(wheel));
             Assert.That(close.FindSelectableOnLeft(), Is.SameAs(reset));
-            Assert.That(cornerClose.FindSelectableOnDown(), Is.SameAs(bgm));
             foreach (var slider in new[] { bgm, se, wheel })
             {
                 // 左右に移動先があると、左右キーで値が変わらなくなる
@@ -516,12 +510,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             // × は自動の移動先の候補に入れない（後ろの画面のボタンから右を押したとき × に移らない）
             Assert.That(cornerClose.navigation.mode, Is.EqualTo(Navigation.Mode.None));
             Assert.That(IsNothing(cornerClose.FindSelectableOnUp()), Is.True);
+            Assert.That(IsNothing(cornerClose.FindSelectableOnDown()), Is.True);
             Assert.That(IsNothing(cornerClose.FindSelectableOnLeft()), Is.True);
             Assert.That(IsNothing(cornerClose.FindSelectableOnRight()), Is.True);
         }
 
         [Test, Description("W76")]
-        public void CornerCloseShowsItsFocusOnlyForKeyboardSelection()
+        public void CornerCloseReactsToHoverAndPressWithoutTheFocusRing()
         {
             using var handler = new Handler();
             using var scope = Connect(handler);
@@ -530,25 +525,23 @@ namespace Hackathon26Win07.Tests.PlayMode
             var go = Find<Button>("CloseX").gameObject;
             var ring = go.transform.Find("Ring");
             Assert.That(ring != null, Is.True);
-            Assert.That(ring.Find("Edge") != null, Is.True, "紫の帯の上でも見分けられる白い輪");
             PointerEventData Pointer() => new PointerEventData(null) { button = PointerEventData.InputButton.Left };
 
-            Assert.That(ring.gameObject.activeSelf, Is.False);
-            ExecuteEvents.Execute(go, new BaseEventData(null), ExecuteEvents.selectHandler);
-            Assert.That(ring.gameObject.activeSelf, Is.True, "キーボードなどで選ぶと枠が出る");
-            ExecuteEvents.Execute(go, new BaseEventData(null), ExecuteEvents.deselectHandler);
-            Assert.That(ring.gameObject.activeSelf, Is.False);
+            Assert.That(ring.gameObject.activeSelf, Is.False, "最初は選択の枠を出さない");
             ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.selectHandler);
             Assert.That(ring.gameObject.activeSelf, Is.False, "クリックで選ばれたときは枠を出さない");
             ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.deselectHandler);
 
             ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
             Assert.That(go.transform.localScale.x, Is.EqualTo(1.055f).Within(1e-4f), "載せると大きくなる");
+            Assert.That(ring.gameObject.activeSelf, Is.False, "載せても枠は出ない");
             ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
             Assert.That(go.transform.localScale.x, Is.EqualTo(0.96f).Within(1e-4f), "押すと小さくなる");
+            Assert.That(ring.gameObject.activeSelf, Is.False, "押しても枠は出ない");
             ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
             ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
-            Assert.That(go.transform.localScale.x, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(go.transform.localScale.x, Is.EqualTo(1f).Within(1e-4f), "離して外すと元の大きさ");
+            Assert.That(ring.gameObject.activeSelf, Is.False, "外した後も枠は出ない");
         }
 
         [Test, Description("W76")]
@@ -716,12 +709,15 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(Time.timeScale, Is.Zero);
 
                 // W76：右上の × も、閉じるボタンと同じに閉じる（タイトル役・停止役のどちらでも）
+                // 押す前に BGM を選んでおく。× は選ぶ順番に入らないので、押すと選択は空になり、× には残らない
                 start.Open(screen);
                 yield return null;
+                EventSystem.current.SetSelectedGameObject(Find<Slider>("Bgm").gameObject);
                 yield return ClickClose(mouse, module, "CloseX");
                 Assert.That((start.Closed, pause.Closed, storage.Saves), Is.EqualTo((2, 1, 3)));
                 pause.Open(screen);
                 yield return null;
+                EventSystem.current.SetSelectedGameObject(Find<Slider>("Bgm").gameObject);
                 yield return ClickClose(mouse, module, "CloseX");
                 Assert.That((start.Closed, pause.Closed, storage.Saves), Is.EqualTo((2, 2, 4)));
                 Assert.That(screen.IsOpen.CurrentValue, Is.False);
@@ -751,9 +747,14 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(module.GetLastRaycastResult(mouse.deviceId).gameObject, Is.SameAs(close.gameObject));
             InputState.Change(mouse, state.WithButton(MouseButton.Left), InputUpdateType.Dynamic);
             yield return null;
+            // × は選ぶ順番に入れない。押した次のフレームで、選択が × に移らず空になっている
+            if (name == "CloseX")
+                Assert.That(IsNothing(EventSystem.current.currentSelectedGameObject), Is.True, "× を押しても × を選択中にしない");
             InputState.Change(mouse, state.WithButton(MouseButton.Left, false), InputUpdateType.Dynamic);
             yield return null;
             Assert.That(close.gameObject.activeInHierarchy, Is.False);
+            if (name == "CloseX")
+                Assert.That(IsNothing(EventSystem.current.currentSelectedGameObject), Is.True, "閉じた後も × は選択中でない");
         }
 
         [UnityTest, Description("W25-05 / W41")]

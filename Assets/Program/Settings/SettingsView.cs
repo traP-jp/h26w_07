@@ -42,7 +42,7 @@ namespace Hackathon26Win07.Settings
         [SerializeField] Button confirm;
         [SerializeField] Button cancel;
         [SerializeField] Button close;
-        // 右上の ×。閉じるボタンと同じ働き
+        // 右上の ×。閉じるボタンと同じ働き。マウスで押すだけで、選ぶ順番には入れない（navigation は None。ほかの部品の自動の移動先にもならない）
         [SerializeField] Button closeX;
 
         [Header("形")]
