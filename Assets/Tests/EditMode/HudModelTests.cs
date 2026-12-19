@@ -19,13 +19,17 @@ namespace Hackathon26Win07.Tests.EditMode
         const float ThermoMin = 20f;
         const float ThermoMax = 260f;
 
-        static PresentationCatalog Catalog()
+        static PresentationCatalog Catalog() => Catalog(
+            new PresentationRules(0.9f, 0.7f, NearBurn, 0.5f, "#AADDFF", 0.5f, 1, 2, ThermoMin, ThermoMax,
+                OvercookGraceFixture.GraceThreshold));
+
+        static PresentationCatalog Catalog(PresentationRules presentation)
         {
             var rules = new GameRules(180 * GameRules.TicksPerSecond, "none", 16, 6);
             return new PresentationCatalog(
                 new StageVisualRule(rules, new Vector2F(0, 0), new Vector2F(16, 0), new Vector2F(13.6f, 3.6f),
                     new Vector2F(2.4f, 3.6f), new Vec2(8, 3), 0.35f, 3),
-                new PresentationRules(0.9f, 0.7f, NearBurn, 0.5f, "#AADDFF", 0.5f, 1, 2, ThermoMin, ThermoMax),
+                presentation,
                 new Dictionary<string, SlotVisual>(),
                 new Dictionary<string, string>
                 {
@@ -55,13 +59,13 @@ namespace Hackathon26Win07.Tests.EditMode
 
         static OrderState Order(string dishId, int stepIndex, float[] stepProgress, float progress = 0f,
             float min = 120f, float max = 160f, long remainingTicks = 1800, bool arrived = true,
-            float burnRatio = 0f, bool heating = false)
+            float burnRatio = 0f, bool heating = false, int bugs = 0)
         {
             var stepIds = new[] { "fry", "finish" };
             var heats = new[] { HeatLevel.High, HeatLevel.Mid };
             var steps = stepProgress.Select((p, i) => new StepState(stepIds[i], heats[i], p)).ToArray();
             return new OrderState(dishId, stepIds[stepIndex], progress, min, max, remainingTicks, 0, 1,
-                arrived, 0m, 0, burnRatio, stepIndex, steps, heating);
+                arrived, 0m, bugs, burnRatio, stepIndex, steps, heating);
         }
 
         [Test]
@@ -118,6 +122,26 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(second.Card.Rows[1].Heat, Is.EqualTo(HeatLevel.Mid));
         }
 
+        [TestCase(DishFailureReason.Burn, PotFace.Burnt)]
+        [TestCase(DishFailureReason.Overcook, PotFace.Burnt)]
+        [TestCase(DishFailureReason.Oil, PotFace.Burnt)]
+        [TestCase(DishFailureReason.TimeUp, PotFace.Normal)]
+        [TestCase(DishFailureReason.ZeroScore, PotFace.Normal)]
+        public void 失敗の反応中だけ最新の表情を再購読できる(DishFailureReason reason, PotFace expected)
+        {
+            using var output = new FakeGameOutput(World(pot: Pot(false),
+                customer: new CustomerState("c1", ReactionIds.Angry, 60, null)));
+            using var settings = new FakeSettingsScreen();
+            using var handler = new HudHandler(output, UseCase(), new FakeGameControl(), settings);
+            output.Publish(new DishFailed(8, "rice", default, reason));
+            output.SetStatus(GameStatus.Paused);
+            var face = PotFace.Completed;
+            using var sub = handler.Hud.Subscribe(hud => face = hud.Face);
+            Assert.That(face, Is.EqualTo(expected));
+            output.WorldProperty.Value = World(pot: Pot(false));
+            Assert.That(face, Is.EqualTo(PotFace.Normal));
+        }
+
         [Test]
         public void W15_02_注文が交代すると前の料理名と残り時間と反応が残らない()
         {
@@ -126,7 +150,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var cooking = useCase.Build(World(pot: Pot(true),
                 order: Order("fried_rice", 0, new[] { 0.5f, 0f }, remainingTicks: 300)));
             var reacting = useCase.Build(World(pot: Pot(false),
-                order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, remainingTicks: 120),
+                order: Order("fried_rice", 0, new[] { 0f, 0f }, 0f, remainingTicks: 0),
                 customer: new CustomerState("c1", ReactionIds.Success, 60, 0.9f)));
             // 反応が終わった客の Quality が残っていても、反応がなければ出さない
             var next = useCase.Build(World(pot: Pot(false),
@@ -137,6 +161,12 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(cooking.Card.DishRemainingTicks, Is.EqualTo(300));
             Assert.That(reacting.ReactionId, Is.EqualTo(ReactionIds.Success));
             Assert.That(reacting.ReactionQuality, Is.EqualTo(0.9f));
+            Assert.That(reacting.Face, Is.EqualTo(PotFace.Completed));
+            var angry = useCase.Build(World(pot: Pot(false),
+                order: Order("fried_rice", 0, new[] { 0f, 0f }, 0f, remainingTicks: 0),
+                customer: new CustomerState("c1", ReactionIds.Angry, 60, null)));
+            Assert.That(angry.Face, Is.EqualTo(PotFace.Normal));
+            Assert.That(next.Face, Is.EqualTo(PotFace.Normal));
             Assert.That(next.Card.DishId, Is.EqualTo("mapo_tofu"));
             Assert.That(next.Card.DishName, Is.EqualTo("麻婆豆腐"));
             Assert.That(next.Card.DishRemainingTicks, Is.Null);
@@ -207,6 +237,20 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(pickedUp.PortsHighlighted, Is.True);
             Assert.That(pickedUp.Card.DishRemainingTicks, Is.EqualTo(1800));
             Assert.That(pickedUp.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 0f, 0f }));
+        }
+
+        [TestCase(ReactionIds.Angry, 0.70f, 1, true)]
+        [TestCase(ReactionIds.Angry, 0.40f, 2, true)]
+        [TestCase(ReactionIds.Angry, 0f, 1, false)]
+        [TestCase(ReactionIds.Angry, 0.70f, 0, false)]
+        [TestCase(ReactionIds.Success, 0.70f, 0, false)]
+        [TestCase(null, 0.70f, 1, false)]
+        public void 品質が残っても虫の混入で怒られたときだけ理由を添える(string reaction, float quality, int bugs, bool show)
+        {
+            var hud = UseCase().Build(World(pot: Pot(false),
+                order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, bugs: bugs),
+                customer: new CustomerState("c1", reaction, 30, quality)));
+            Assert.That(hud.ShowMixedBug, Is.EqualTo(show));
         }
 
         [Test]
@@ -403,7 +447,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var secondRunning = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 0.5f }, 0.65f)));
             var completed = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f)));
             var overheated = useCase.Build(World(pot: Pot(true),
-                order: Order("fried_rice", 1, new[] { 1f, 1.2f }, 1.14f, burnRatio: 0.5f)));
+                order: Order("fried_rice", 1, new[] { 1f, 1.2f }, 1.2f, burnRatio: 0.5f)));
 
             Assert.That(firstDone.Card.CurrentRow, Is.EqualTo(1));
             Assert.That(firstDone.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 0f }));
@@ -418,6 +462,34 @@ namespace Hackathon26Win07.Tests.EditMode
 
             Assert.That(overheated.Card.Rows.Select(r => r.Bar), Is.EqualTo(new[] { 1f, 1f }));
             Assert.That(overheated.Card.CookState, Is.EqualTo(DishCookState.Overheated));
+        }
+
+        // 加熱しすぎの境目は balance.json の core.overcook.gracePct。ちょうどの進捗はまだ完成のまま、次の Tick で加熱しすぎ。
+        [TestCase(0.999f, DishCookState.Cooking, TestName = "W15_04_完成の直前は調理中")]
+        [TestCase(1f, DishCookState.Completed, TestName = "W15_04_ちょうど100パーセントは完成")]
+        [TestCase(OvercookGraceFixture.OneTickBeforeGrace, DishCookState.Completed, TestName = "W15_04_加熱しすぎの境目の1Tick前は完成のまま")]
+        [TestCase(OvercookGraceFixture.AtGrace, DishCookState.Completed, TestName = "W15_04_加熱しすぎの境目ちょうどは完成のまま")]
+        [TestCase(OvercookGraceFixture.OneTickAfterGrace, DishCookState.Overheated, TestName = "W15_04_加熱しすぎの境目の次のTickは加熱しすぎ")]
+        public void W15_04_加熱しすぎの境目はgracePctで決まる(float progress, DishCookState expected)
+        {
+            var hud = UseCase().Build(World(pot: Pot(true),
+                order: Order("fried_rice", 1, new[] { 1f, 1f }, progress)));
+
+            Assert.That(hud.Card.CookState, Is.EqualTo(expected));
+        }
+
+        // gracePct を書かない読み込み（既定の 100）では、100% を超えたら加熱しすぎ
+        [TestCase(1f, DishCookState.Completed, TestName = "W15_04_既定ではちょうど100パーセントは完成")]
+        [TestCase(1.001f, DishCookState.Overheated, TestName = "W15_04_既定では100パーセントを超えたら加熱しすぎ")]
+        public void W15_04_gracePctを書かない読み込みでは100パーセントを超えたら加熱しすぎ(float progress, DishCookState expected)
+        {
+            var useCase = new HudUseCase(Catalog(
+                new PresentationRules(0.9f, 0.7f, NearBurn, 0.5f, "#AADDFF", 0.5f, 1, 2, ThermoMin, ThermoMax,
+                    OvercookGraceFixture.ThresholdFromGracePct(null))));
+
+            var hud = useCase.Build(World(pot: Pot(true), order: Order("fried_rice", 1, new[] { 1f, 1f }, progress)));
+
+            Assert.That(hud.Card.CookState, Is.EqualTo(expected));
         }
 
         [Test]
@@ -583,6 +655,7 @@ namespace Hackathon26Win07.Tests.EditMode
             public ReadOnlyReactiveProperty<WorldState> World => world;
             public ReadOnlyReactiveProperty<GameStatus> Status => countedStatus;
             public Observable<GameEvent> Events => events;
+            public void Publish(GameEvent value) => events.OnNext(value);
 
             // いま World・Status を購読している数（購読解除の漏れを見つけるため）
             public int WorldSubscriberCount => world.SubscriberCount;

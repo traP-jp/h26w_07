@@ -10,7 +10,7 @@ using VContainer.Unity;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
-    // 表情は最新状態から、完成の台詞だけは再生履歴のない事象から受け取る（#123）。
+    // 基本の表情は最新状態から、完成と失敗の台詞・納品の強調は事象から受け取る（#123）。
     public sealed class PotSpeechSource
     {
         readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _lines;
@@ -39,17 +39,26 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly ISpriteResolver _images;
         readonly IUiTextReader _texts;
         readonly ReactionSlots _reactions;
+        readonly PresentationCatalog _catalog;
+        readonly HeatingSource _heating;
         PotFace? _previousFace;
+        long? _lastSeconds;
         int? _completionFrame;
+        // 失敗の台詞を出した描画フレーム。出していなければ null
+        int? _failedFrame;
         // 客の反応が失敗（成功以外）の間は、完成の台詞を出さない（moppu599 の決定。残すのは納品に成功したときだけ）
         bool _failureReaction;
 
         public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech,
-            ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions)
+            ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions, PresentationCatalog catalog,
+            HeatingSource heating = null)
         {
+            // 省くと、進捗バーのしまは流れない（HudDisplay に加熱の有無は入っていない）
+            _heating = heating;
             _images = images ?? throw new ArgumentNullException(nameof(images));
             _texts = texts ?? throw new ArgumentNullException(nameof(texts));
             _reactions = reactions ?? throw new ArgumentNullException(nameof(reactions));
+            _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             _speech = speech ?? throw new ArgumentNullException(nameof(speech));
             _handler = handler ?? throw new ArgumentNullException(nameof(handler));
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
@@ -57,32 +66,68 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Initialize()
         {
-            _view.ShowArtwork(_images);
+            _view.ShowArtwork(_images, _catalog.Slots);
             _view.ShowLabels(_texts.GetText(GameUiTextKeys.TimeLeft), _texts.GetText(GameUiTextKeys.Score));
             _view.ShowSpeech(null);
+            _handler.MenuOpen.Subscribe(_view.SetPaused).AddTo(_subscriptions);
             _handler.Hud.Subscribe(Apply).AddTo(_subscriptions);
-            _handler.MenuOpen.Subscribe(paused =>
-            {
-                foreach (var row in _view.ActiveRows()) row.ShakePaused = paused;
-            }).AddTo(_subscriptions);
             _speech.Events.Subscribe(OnEvent).AddTo(_subscriptions);
+            _heating?.Heating.Subscribe(_view.SetHeating).AddTo(_subscriptions);
         }
 
         void OnEvent(GameEvent gameEvent)
         {
+            if (!_view.isActiveAndEnabled) return;
+            // 同じ Tick に納品・失敗してカードが消えていたら再生しない。
+            if (gameEvent is StepAdvanced step && _handler.Hud.CurrentValue?.Card is MenuCardDisplay card &&
+                card.DishId == step.DishId && card.CurrentRow == step.StepIndex)
+            {
+                _view.PlayStepChange(step.StepIndex);
+            }
+
+            // 反応が 0 Tick でも、完成とは独立して得点欄で納品を示す。
+            if (gameEvent is DeliverySucceeded delivery && delivery.Score > 0)
+                _view.PulseScore(delivery.Score);
+
             // 同じ Tick に納品してカードが消えた後も、完成の台詞は残す。警告中は上書きしない。
             // 失敗の反応が出ている間は出さない（公開状態の配信の後に完成の事象が届く順でも同じ）
             if (gameEvent is DishCompleted && _previousFace != PotFace.NearBurnWarning && !_failureReaction)
             {
                 _completionFrame = Time.frameCount;
+                _failedFrame = null;
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotDone));
+            }
+
+            // 失敗の事象では、理由を問わず完成の台詞を残さない。反応が 0 Tick だと、公開状態はすぐ次の注文になり、
+            // 失敗の反応も Burnt の表情も届かないので、表情や反応の変化ではなく事象で決める（仕様書 11.1）。
+            if (gameEvent is DishFailed failed)
+            {
+                if (failed.Reason is DishFailureReason.Burn or DishFailureReason.Overcook or DishFailureReason.Oil)
+                {
+                    // 事象ごとに1回出す。完成と焦げ警告の台詞より優先する
+                    _completionFrame = null;
+                    _failedFrame = Time.frameCount;
+                    _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotFailed));
+                }
+                else if (_completionFrame.HasValue)
+                {
+                    // 0点の納品と時間切れでは失敗の台詞を出さない。
+                    // _completionFrame は完成の台詞が出ている間だけ値を持つので、焦げ警告の台詞は消さない
+                    _completionFrame = null;
+                    _view.ShowSpeech(null);
+                }
             }
         }
 
         public void Dispose()
         {
             _subscriptions.Dispose();
-            if (_view != null) _view.ShowSpeech(null);
+            if (_view != null)
+            {
+                _view.ResetMotion();
+                _view.SetPaused(true);
+                _view.ShowSpeech(null);
+            }
         }
 
         void Apply(HudDisplay hud)
@@ -91,33 +136,53 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 return;
             }
-            _view.ShowRemainingTime(Clock(hud.RemainingTicks));
-            _view.ShowScore(hud.Score.ToString(CultureInfo.InvariantCulture));
+            bool restoring = !_previousFace.HasValue;
+            long seconds = Seconds(hud.RemainingTicks);
+            if (_lastSeconds != seconds)
+            {
+                _view.ShowRemainingTime(Clock(seconds));
+                _view.ShowClockDanger(seconds <= ClockDangerSeconds);
+                // 1 秒以上飛んで節目を通り過ぎた場合も、1 回だけ強調する。
+                // 残り10秒の節目は縦の伸びだけにして、脈打ちを重ねない。10秒を切ってからは1秒ごとに脈打つ
+                if (CrossedClockMark(_lastSeconds, seconds)) _view.PulseClock();
+                else if (BeatsClock(_lastSeconds, seconds)) _view.BeatClock();
+                _lastSeconds = seconds;
+            }
+            _view.ShowScore(hud.Score);
 
             ApplyThermometer(hud);
             ApplyPower(hud);
 
             var warning = hud.Face == PotFace.NearBurnWarning;
             _failureReaction = hud.ReactionId != null && hud.ReactionId != ReactionIds.Success;
-            _view.ShowFace(_images.GetSprite(FaceSlot(hud.Face)), warning);
+            _view.ShowFace(_images.GetSprite(FaceSlot(hud.Face)), warning, hud.Face,
+                hud.ReactionId == ReactionIds.Success);
             // 反応が0 Tickでも、同じ描画フレームの次の注文通知で完成台詞を消さない。
             // 次の皿を受け取った場合と警告への切り替えは即時に反映する。
             bool keepCompletion = _completionFrame == Time.frameCount && hud.Card?.DishRemainingTicks == null;
+            // 失敗の台詞は、慌てた顔の間と、出した描画フレームの間は残す。
+            // 1描画フレームに複数 Tick 進んで次の皿を受け取っていても、描画される前には消さない。
+            bool keepFailed = _failedFrame.HasValue &&
+                (hud.Face == PotFace.Burnt || _failedFrame == Time.frameCount);
             if (warning && _previousFace.HasValue && _previousFace != hud.Face)
             {
                 _completionFrame = null;
+                _failedFrame = null;
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotBurnWarning));
             }
-            else if ((_previousFace == PotFace.NearBurnWarning && !warning) ||
-                     (_failureReaction && !warning) ||
-                     (hud.Face == PotFace.Normal && hud.ReactionId == null && !keepCompletion))
+            else if (!keepFailed &&
+                     (_failedFrame.HasValue ||
+                      (_previousFace == PotFace.NearBurnWarning && !warning) ||
+                      (_failureReaction && !warning) ||
+                      (hud.Face == PotFace.Normal && hud.ReactionId == null && !keepCompletion)))
             {
                 _completionFrame = null;
+                _failedFrame = null;
                 _view.ShowSpeech(null);
             }
             _previousFace = hud.Face;
 
-            ApplyCard(hud.Card);
+            ApplyCard(hud.Card, hud.ReactionId != null);
 
             if (hud.ReactionId == null)
             {
@@ -125,9 +190,16 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             else
             {
-                _view.ShowReaction(_images.GetSprite(_reactions.SlotFor(hud.ReactionId, hud.ReactionQuality)),
-                    hud.ReactionQuality.HasValue ? Percent(hud.ReactionQuality.Value) : null);
+                // 段階の境目は ReactionSlots が決める。ここでは選ばれた絵から動きの種類を引くだけにする
+                var reactionSlot = _reactions.SlotFor(hud.ReactionId, hud.ReactionQuality);
+                _view.ShowReaction(_images.GetSprite(reactionSlot),
+                    hud.ReactionQuality.HasValue ? Percent(hud.ReactionQuality.Value) : null,
+                    hud.ShowMixedBug,
+                    hud.ShowMixedBug ? _images.GetSprite(GameSlotIds.Bug) : null,
+                    hud.ReactionRemainingTicks,
+                    ReactionKinds.FromSlot(reactionSlot));
             }
+            if (restoring) _view.SettleMotion();
         }
 
         void ApplyThermometer(HudDisplay hud)
@@ -151,19 +223,20 @@ namespace Hackathon26Win07.Game.TypeIII
         void ApplyPower(HudDisplay hud)
         {
             _view.ShowSetPower(Position01(hud.SetPower), Percent(hud.SetPower));
-            _view.ShowEffectivePower(Position01(hud.EffectivePower), Percent(hud.EffectivePower));
+            _view.ShowEffectivePower(Position01(hud.EffectivePower), Percent(hud.EffectivePower), hud.FlameStage);
             _view.ShowFireWeakened(hud.FireWeakened);
             _view.ShowBurnMark(Position01(hud.BurnMark));
             _view.ShowFlameStage(hud.FlameStage.ToString(CultureInfo.InvariantCulture));
         }
 
-        void ApplyCard(MenuCardDisplay card)
+        void ApplyCard(MenuCardDisplay card, bool reacting)
         {
             if (card == null)
             {
-                _view.HideCard();
+                _view.HideCard(reacting);
                 return;
             }
+            if (card.CurrentRow == 0) _view.StopStepChange();
             _view.ShowCard(card.DishName);
             if (card.DishRemainingTicks.HasValue)
             {
@@ -179,7 +252,6 @@ namespace Hackathon26Win07.Game.TypeIII
             for (var i = 0; i < rows.Count; i++)
             {
                 var row = card.Rows[i];
-                rows[i].ShakePaused = _handler.MenuOpen.CurrentValue;
                 rows[i].Show(row.Name, _images.GetSprite(HeatSlot(row.Heat)), Position01(row.Bar), row.IsCurrent);
                 // 完成は最後の工程のバーを光らせ、加熱しすぎは最後の工程のバーを振動させて煙を出す（仕様書 12.2）
                 var isLast = i == last;
@@ -195,6 +267,7 @@ namespace Hackathon26Win07.Game.TypeIII
             switch (face)
             {
                 case PotFace.Completed: return GameSlotIds.PotHappy;
+                case PotFace.Burnt:
                 case PotFace.NearBurnWarning: return GameSlotIds.PotPanic;
                 default: return GameSlotIds.PotCalm;
             }
@@ -237,9 +310,29 @@ namespace Hackathon26Win07.Game.TypeIII
             return (ticks + GameRules.TicksPerSecond - 1) / GameRules.TicksPerSecond;
         }
 
-        static string Clock(long ticks)
+        static readonly long[] ClockMarks = { 120, 60, 30, 10 };
+
+        static bool CrossedClockMark(long? previous, long seconds)
         {
-            var seconds = Seconds(ticks);
+            if (!previous.HasValue) return false;
+            foreach (var mark in ClockMarks)
+            {
+                if (previous.Value > mark && seconds <= mark) return true;
+            }
+            return false;
+        }
+
+        // 残りがこの秒数以下の間は、時計の文字を危険の色にする
+        const long ClockDangerSeconds = 10;
+
+        // 残り10〜1秒になった瞬間（秒が減ったときだけ）。0秒は営業の終わりなので脈打たない
+        static bool BeatsClock(long? previous, long seconds)
+        {
+            return previous.HasValue && seconds < previous.Value && seconds >= 1 && seconds <= ClockDangerSeconds;
+        }
+
+        static string Clock(long seconds)
+        {
             return (seconds / 60).ToString(CultureInfo.InvariantCulture) + ":" +
                 (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
         }

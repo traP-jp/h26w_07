@@ -23,7 +23,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             GameSlotIds.KnobGrip, GameSlotIds.Check, GameSlotIds.Star,
             GameSlotIds.LabelTime, GameSlotIds.LabelScore, GameSlotIds.StepRowDone, GameSlotIds.GaugeSmallFrame,
             GameSlotIds.GaugeSmallFillDone, GameSlotIds.KnobLit, GameSlotIds.ThermometerBracket,
-            GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft
+            GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft,
+            GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark
         };
 
         static readonly string[] DishIds = { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
@@ -55,6 +56,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         {
             foreach (var id in OptionalIds)
                 yield return new TestCaseData(new object[] { new[] { id } }).SetName("MissingSlotsUseDefaults(" + id + ")");
+            yield return new TestCaseData(new object[] { new[] { GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark } })
+                .SetName("MissingSlotsUseDefaults(thermometer liquid and mark)");
             yield return new TestCaseData(new object[] { OptionalIds }).SetName("MissingSlotsUseDefaults(all)");
         }
 
@@ -84,6 +87,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(GameSlotIds.ThermometerBracket, "ui.thermometer.bracket", 35, 155)]
         [TestCase(GameSlotIds.PortMarker, "field.port_marker", 350, 384)]
         [TestCase(GameSlotIds.PortMarkerLeft, "field.port_marker_left", 350, 384)]
+        [TestCase(GameSlotIds.ThermometerLiquid, "ui.thermometer.liquid", 432, 1198)]
+        [TestCase(GameSlotIds.ThermometerMark, "ui.thermometer.mark", 432, 1198)]
         public void DefinesTheIdAndDummySize(string constant, string id, int width, int height)
         {
             Assert.That(constant, Is.EqualTo(id));
@@ -102,7 +107,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(read);
             var catalog = new GameContent(data, "normal").Catalog;
             var sizes = SlotCatalog.GetDummySizes(DishIds);
-            Assert.That(catalog.Slots.Count, Is.EqualTo(67));
+            Assert.That(catalog.Slots.Count, Is.EqualTo(69));
             foreach (var id in removed)
             {
                 var slot = catalog.Slots[id];
@@ -143,7 +148,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(issues.Where(issue => issue.Severity == ContentSeverity.Error), Is.Empty);
                 // 書式を固定する3件。
                 var paths = new List<string> { "ui['panel.window']", "ui.tape", "title['button.selected']" };
-                // 26個すべて。
+                // 28個すべて。
                 paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
                 foreach (var key in paths.Distinct())
                 {

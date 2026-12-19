@@ -24,7 +24,7 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly HitShapeSet _shapes;
         readonly StageProjection _projection;
         readonly ShadowSprites _shadowSprites = new ShadowSprites();
-        readonly Dictionary<string, EntityView> _views = new Dictionary<string, EntityView>(StringComparer.Ordinal);
+        readonly Dictionary<string, EntityView> _views;
         readonly List<Entry> _entries = new List<Entry>();
         readonly HashSet<string> _keys = new HashSet<string>(StringComparer.Ordinal);
         readonly List<string> _released = new List<string>();
@@ -47,6 +47,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _handler = handler ?? throw new ArgumentNullException(nameof(handler));
             _game = game ?? throw new ArgumentNullException(nameof(game));
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
+            _views = _view.Entities;
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             _sprites = sprites ?? throw new ArgumentNullException(nameof(sprites));
             _shapes = shapes ?? throw new ArgumentNullException(nameof(shapes));
@@ -75,7 +76,7 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
-        // 指定口の▼のパンチの動きを seconds だけ進めて描き直す。強調（光る線と星）は動かさない
+        // 指定口の▼のパンチの動きを seconds だけ進めて描き直す。
         public void Advance(float seconds)
         {
             if (!(seconds > 0f) || _markers.Count == 0)
@@ -84,7 +85,7 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             foreach (var play in _markers.Values)
             {
-                play.Elapsed = Mathf.Repeat(play.Elapsed + seconds, PortMarkerMotion.Period);
+                play.Advance(seconds);
             }
             foreach (var pair in _markers)
             {
@@ -155,7 +156,7 @@ namespace Hackathon26Win07.Game.TypeIII
                         play = new MarkerPlay();
                         _markers[entry.Key] = play;
                     }
-                    play.Entry = entry;
+                    play.Show(entry);
                 }
                 Render(view, entry);
             }
@@ -193,11 +194,11 @@ namespace Hackathon26Win07.Game.TypeIII
                 _entries.Add(new Entry("port." + i, new BoardItem(port.Position, port.SlotId)));
                 if (port.IsHighlighted)
                 {
-                    _entries.Add(new Entry("port." + i + ".highlight", new BoardItem(port.Position, port.HighlightSlotId)));
-                    // ▼は強調と別の絵で、左の受け取り口と右の納品口で絵が違う（左向きに描いてある）。左右は口の位置で決める
+                    // 箱には光を重ねず、左右の口に対応する▼だけを出す。
                     var left = _projection.IsLeftHalf(new Vector2(port.Position.X, port.Position.Z));
                     _entries.Add(new Entry("port." + i + ".marker",
-                        new BoardItem(port.Position, left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker), marker: true));
+                        new BoardItem(port.Position, left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker),
+                        marker: true, completedDish: port.CompletedDish));
                 }
             }
 
@@ -255,7 +256,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 distortion = placement.Distortion;
                 position = foot + placement.FootShift;
             }
-            view.transform.position = new Vector3(position.x, position.y, _view.transform.position.z);
+            _view.Place(view, position);
             view.SetDistortion(distortion);
             view.SetSortingOrder(SortingLayers.OrderFor(layer, item.Position.Z, elevation, slot.Order));
 
@@ -311,9 +312,11 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly struct Entry
         {
             public Entry(string key, BoardItem item, HitShape shadow = null, string contentSlotId = null,
-                float extraElevation = 0f, float scale = 1f, Color? color = null, bool marker = false)
+                float extraElevation = 0f, float scale = 1f, Color? color = null, bool marker = false,
+                bool completedDish = false)
             {
                 Marker = marker;
+                CompletedDish = completedDish;
                 Key = key;
                 Item = item;
                 Shadow = shadow;
@@ -333,12 +336,51 @@ namespace Hackathon26Win07.Game.TypeIII
 
             // 指定口の▼。動きの時間を持つ
             public bool Marker { get; }
+            public bool CompletedDish { get; }
         }
 
+        // 指定口の▼の動き。完成する前は周期でくり返し、完成したら一度だけ跳ねて止まる（仕様書9章）
         sealed class MarkerPlay
         {
-            public Entry Entry;
-            public float Elapsed;
+            // 完成したときに沈み終えていて、今の動きが元に戻ってから跳ねる1回が残っているか
+            bool _pending;
+
+            public Entry Entry { get; private set; }
+            public float Elapsed { get; private set; }
+
+            // 完成した瞬間に、静止中ならすぐ跳ねる。動いている途中なら姿勢を飛ばさずにつなぐ。
+            // これから沈むならその1回を完成の跳ねとし、もう沈んでいれば元に戻ってから1回跳ねる。
+            // 同じ完成状態の再通知では何もしない
+            public void Show(Entry entry)
+            {
+                if (entry.CompletedDish && !Entry.CompletedDish)
+                {
+                    if (Elapsed >= PortMarkerMotion.SettleSeconds) Elapsed = 0f;
+                    else _pending = Elapsed >= PortMarkerMotion.PunchSeconds;
+                }
+                else if (!entry.CompletedDish)
+                {
+                    _pending = false;
+                }
+                Entry = entry;
+            }
+
+            public void Advance(float seconds)
+            {
+                Elapsed += seconds;
+                if (!Entry.CompletedDish)
+                {
+                    Elapsed = Mathf.Repeat(Elapsed, PortMarkerMotion.Period);
+                    return;
+                }
+                if (_pending && Elapsed >= PortMarkerMotion.SettleSeconds)
+                {
+                    _pending = false;
+                    Elapsed -= PortMarkerMotion.SettleSeconds;
+                }
+                // 跳ね終えた姿勢で止める
+                Elapsed = Mathf.Min(Elapsed, PortMarkerMotion.SettleSeconds);
+            }
         }
     }
 }

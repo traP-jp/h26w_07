@@ -25,7 +25,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase("ui/step_row_done_kurabe_mock", 28, 28, 28, 28)]
         [TestCase("ui/gauge_frame_kurabe_mock", 52, 0, 52, 0)]
         [TestCase("ui/gauge_small_frame_kurabe_mock", 28, 0, 28, 0)]
-        [TestCase("ui/thermometer_bracket_kurabe_mock", 0, 20, 0, 20)]
+        [TestCase("ui/ui_thermometer_mark", 0, 820, 0, 213)]
         [TestCase("title/button_kurabe_normal_mock", 48, 0, 64, 0)]
         [TestCase("title/button_kurabe_selected_mock", 48, 0, 64, 0)]
         [TestCase("title/button_kurabe_pressed_mock", 48, 0, 64, 0)]
@@ -63,6 +63,34 @@ namespace Hackathon26Win07.Tests.EditMode
                 Is.EquivalentTo(new[] { "Panel", "ResumeButton", "SettingsButton", "ExitButton" }));
         }
 
+        [Test]
+        public void W48_つまみは下から炎_台_握り_境目の印の順に重なる()
+        {
+            var gauge = (RectTransform)FindPart(HudPath, "PowerGauge");
+            Assert.That(gauge.GetComponent<Image>() == null, Is.True, "親の絵は子の炎より下になるので、台は子に分ける");
+            var order = new[] { "Lit", "Base", "GripSide", "Grip", "BurnMark", "SetPower" };
+            Assert.That(order.Select(name => FindPart(HudPath, "PowerGauge/" + name).GetSiblingIndex()), Is.Ordered.Ascending.And.Unique);
+
+            // 3枚は同じキャンバスに描いてあるので、同じ大きさ・同じ中心で重ねる
+            var flame = (RectTransform)FindPart(HudPath, "PowerGauge/Lit");
+            foreach (var name in new[] { "Base", "Grip" })
+            {
+                var part = (RectTransform)FindPart(HudPath, "PowerGauge/" + name);
+                Assert.That(part.sizeDelta, Is.EqualTo(flame.sizeDelta), name);
+                Assert.That(part.anchorMin, Is.EqualTo(flame.anchorMin), name);
+                Assert.That(part.anchorMax, Is.EqualTo(flame.anchorMax), name);
+                Assert.That(part.anchoredPosition, Is.EqualTo(flame.anchoredPosition), name);
+                Assert.That(part.pivot, Is.EqualTo(flame.pivot), name);
+            }
+            using var knob = new SerializedObject(gauge.GetComponent<KnobView>());
+            Assert.That(knob.FindProperty("baseImage").objectReferenceValue,
+                Is.SameAs(FindPart(HudPath, "PowerGauge/Base").GetComponent<Image>()));
+
+            // 炎の絵は、1100px のキャンバスの中心から右へ 546px 張り出す
+            var center = gauge.anchoredPosition.x + gauge.sizeDelta.x / 2f;
+            Assert.That(center + 546f / 1100f * flame.sizeDelta.x, Is.LessThanOrEqualTo(3840f), "炎が画面の右端で切れない");
+        }
+
         // ---- 文字（W47、#220 の2章） ----
 
         [TestCase(HudPath, 14)]
@@ -92,6 +120,7 @@ namespace Hackathon26Win07.Tests.EditMode
         const HorizontalAlignmentOptions Right = HorizontalAlignmentOptions.Right;
 
         // 大きさと色は KURABE.md 3章。字間は px の値を字の大きさの 1/100 に直したもの（5.8 ÷ 145.1 など、どれも約4）。
+        // #218 で皿の残り秒数と小さい工程名の表示だけを拡大。数字のふちは最も近い Outline 62 を使う。
         // 温度・火力・炎の段階・停止メニューのボタンは3章に無いので、TMP に移す前の Prefab の大きさと色を引き継いだ。
         // 数字の色 #FFD28E はプリセットが持つので、文字の色は白。本文はプリセットが無く、Font Asset の中のマテリアルを使う
         [TestCase(HudPath, "MenuCard/DishName", Heading, "Outline", 71.8f, 0f, White, Left)]
@@ -99,11 +128,11 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(HudPath, "CustomerPanel/Reaction/ReactionQuality", Heading, "Outline 65", 64.8f, 0f, Pink, Center)]
         [TestCase(HudPath, "ScorePanel/RemainingTime", HudNumber, "Outline 145", 145.1f, 4f, White, Right)]
         [TestCase(HudPath, "ScorePanel/Score", HudNumber, "Outline", 93.6f, 4f, White, Right)]
-        [TestCase(HudPath, "MenuCard/DishRemaining", HudNumber, "Outline 62", 61.8f, 4f, White, Right)]
+        [TestCase(HudPath, "MenuCard/DishRemaining", HudNumber, "Outline 62", 74f, 4f, White, Right)]
         [TestCase(HudPath, "ScorePanel/TimeLabel/TimeLabelText", Body, null, 43.2f, 0f, Ink, Center)]
         [TestCase(HudPath, "ScorePanel/ScoreLabel/ScoreLabelText", Body, null, 43.2f, 0f, Ink, Center)]
         [TestCase(HudPath, "MenuCard/Rows/RowTemplate/Large/StepName", Body, null, 72f, 0f, Ink, Left)]
-        [TestCase(HudPath, "MenuCard/Rows/RowTemplate/Small/StepName", Body, null, 40.8f, 0f, Ink, Left)]
+        [TestCase(HudPath, "MenuCard/Rows/RowTemplate/Small/StepName", Body, null, 48f, 0f, Ink, Left)]
         [TestCase(HudPath, "Thermometer/Temperature", Body, null, 62f, 0f, Ink, Center)]
         [TestCase(HudPath, "PowerGauge/SetPower", Body, null, 53f, 0f, Ink, Center)]
         [TestCase(HudPath, "PowerGauge/WeakenedMark/EffectivePower", Body, null, 43f, 0f, Ink, Center)]

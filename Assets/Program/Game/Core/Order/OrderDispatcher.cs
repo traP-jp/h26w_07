@@ -10,13 +10,17 @@ namespace Hackathon26Win07.Game.Core.Order
         public decimal BurnPoints { get; }
         public int Bugs { get; }
         public DishFailure ForcedFailure { get; }
+        // 低温の許容幅でたまった1 Tick 未満の端数。次の Tick に持ち越す。
+        public decimal HeatCredit { get; }
 
-        public DishUpdate(long heatedTicks, decimal burnPoints, int bugs, DishFailure forcedFailure)
+        public DishUpdate(long heatedTicks, decimal burnPoints, int bugs, DishFailure forcedFailure,
+            decimal heatCredit = 0m)
         {
             HeatedTicks = heatedTicks;
             BurnPoints = burnPoints;
             Bugs = bugs;
             ForcedFailure = forcedFailure;
+            HeatCredit = heatCredit;
         }
     }
 
@@ -96,7 +100,7 @@ namespace Hackathon26Win07.Game.Core.Order
         }
 
         public static OrderResult Step(OrderInput input, long timeLimit, long requiredTicks, int baseScore,
-            decimal bugPenalty, long reactionTicks)
+            decimal bugPenalty, long reactionTicks, decimal overcookGrace = 1m)
         {
             var order = input.Order;
             if (order.Result is DishResult previous)
@@ -119,7 +123,7 @@ namespace Hackathon26Win07.Game.Core.Order
             }
 
             var result = decision.Value == DishFailure.None
-                ? Scoring.Deliver(baseScore, update.HeatedTicks, requiredTicks, update.Bugs, bugPenalty)
+                ? Scoring.Deliver(baseScore, update.HeatedTicks, requiredTicks, update.Bugs, bugPenalty, overcookGrace)
                 : new DishResult(decision.Value, update.Bugs);
             return OrderManagement.React(result, reactionTicks, Scoring.Add(input.Totals, result), true);
         }

@@ -35,17 +35,14 @@ namespace Hackathon26Win07.Game.TypeIII
         public GameObject Smoke => Shown.Smoke;
         public GameObject Check => small.Check;
         public bool IsShaking => Shown.IsShaking;
-        internal bool ShakePaused
-        {
-            set
-            {
-                large.ShakePaused = value;
-                small.ShakePaused = value;
-            }
-        }
+        public GaugeView Gauge => Shown.Gauge;
+
+        // しまを流してよい行か。今の工程で、バーがまだ100%に達していないときだけ（完了した行と最後まで届いた行は流さない）
+        bool _flowable;
 
         public void Show(string stepName, Sprite heat, float bar01, bool current)
         {
+            _flowable = current && bar01 < 1f;
             var next = current ? large : small;
             var other = current ? small : large;
             // 隠すほうに古い光・振動・煙を残さない
@@ -60,7 +57,31 @@ namespace Hackathon26Win07.Game.TypeIII
         }
 
         public void SetCookEffects(bool glowing, bool shaking, bool smoking) =>
-            Shown.SetCookEffects(glowing, shaking, smoking);
+            Shown.SetCookEffects(glowing || (Shown == small && _sweeping), shaking, smoking);
+
+        internal void AdvanceShake(float deltaTime) => Shown.AdvanceShake(deltaTime);
+
+        // 加熱が進んでいる間だけ、今の工程のバーのしまを右へ流す。止まっても位置は保つ
+        internal void AdvanceFlow(float deltaTime, bool heating)
+        {
+            if (heating && _flowable && Shown == large) large.Gauge.Flow(deltaTime);
+        }
+
+        bool _sweeping;
+
+        // 完了した小さい行の枠を左から光らせる。完成・加熱しすぎの表示とは別の行。
+        internal void ShowStepSweep(float progress)
+        {
+            smallGlow.type = Image.Type.Filled;
+            smallGlow.fillMethod = Image.FillMethod.Horizontal;
+            smallGlow.fillOrigin = (int)Image.OriginHorizontal.Left;
+            smallGlow.fillAmount = Mathf.Clamp01(progress);
+            _sweeping = progress < 1f;
+            smallGlow.gameObject.SetActive(_sweeping);
+        }
+
+        // 実行時に作った絵（しまの切り出し）を破棄する
+        public void ReleaseArtwork() => large.Gauge.ReleaseStripes();
 
         public void ShowArtwork(ISpriteResolver images)
         {
@@ -68,7 +89,9 @@ namespace Hackathon26Win07.Game.TypeIII
             smallBackground.sprite = images.GetSprite(GameSlotIds.StepRowDone);
 
             var frame = images.GetSprite(GameSlotIds.GaugeFrame);
-            large.Gauge.SetArtwork(images.GetSprite(GameSlotIds.GaugeFill), images.GetSprite(GameSlotIds.GaugeFillDone), frame);
+            var fill = images.GetSprite(GameSlotIds.GaugeFill);
+            large.Gauge.SetArtwork(fill, images.GetSprite(GameSlotIds.GaugeFillDone), frame);
+            large.Gauge.EnableStripes(fill);
             largeGlow.sprite = frame;
 
             // 小さいバーの中身の絵は1種類だけ

@@ -329,7 +329,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test]
-        public void 指定口の強調は強調する口にだけ重ねる()
+        public void 指定口にも光る線を生成しない()
         {
             var ports = new[]
             {
@@ -339,7 +339,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             _board.Value = Display(ports: ports);
 
             Assert.That(_presenter.Keys.Where(k => k.StartsWith("port.", StringComparison.Ordinal) && k.EndsWith(".highlight", StringComparison.Ordinal)),
-                Is.EquivalentTo(new[] { "port.1.highlight", "port.2.highlight" }));
+                Is.Empty);
+            Assert.That(_sprites.Requested, Does.Not.Contain(GameSlotIds.PortHighlight));
             Assert.That(View("port.0").SlotId, Is.EqualTo("field.port"));
         }
 
@@ -358,8 +359,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(View("port.2.marker").SlotId, Is.EqualTo("field.port_marker"), "右の納品口");
             Assert.That(Art(View("port.1.marker")).sprite, Is.SameAs(_sprites.Get("field.port_marker_left")));
             Assert.That(Art(View("port.2.marker")).sprite, Is.SameAs(_sprites.Get("field.port_marker")));
-            Assert.That(Art(View("port.2.marker")).sortingOrder, Is.GreaterThan(Art(View("port.2.highlight")).sortingOrder),
-                "▼は強調の手前");
+            Assert.That(Art(View("port.2.marker")).sortingOrder, Is.GreaterThan(Art(View("port.2")).sortingOrder),
+                "▼は箱の手前");
 
             // 指定が移れば、元の口の▼は消え、新しい口に出る
             _board.Value = Display(ports: new[]
@@ -374,7 +375,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         // KURABE.md 5章のパンチ（28.8px 上・1.28倍 → 0.126秒で 9.6px 下・横0.92縦1.04 → 0.324秒で元）。
-        // 軸（▼の枠の下の中央）は、拡大しても動かず、上下にだけ動く。強調（光る線と星）は、どの時刻でも動かない
+        // 軸（▼の枠の下の中央）は、拡大しても動かず、上下にだけ動く。箱は動かない
         [TestCase(false)]
         [TestCase(true)]
         [Description("W48")]
@@ -384,15 +385,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
 
             AssertMarker(at, left, 28.8f, 1.28f, 1.28f, "始まり");
-            AssertArt("port.0.highlight", at, PortPivot, mirrored: left, upright: true);
+            AssertArt("port.0", at, PortPivot, mirrored: left, upright: true);
 
             _presenter.Advance(0.126f);
             AssertMarker(at, left, -9.6f, 0.92f, 1.04f, "0.126 秒");
-            AssertArt("port.0.highlight", at, PortPivot, mirrored: left, upright: true);
+            AssertArt("port.0", at, PortPivot, mirrored: left, upright: true);
 
             _presenter.Advance(0.198f);
             AssertMarker(at, left, 0f, 1f, 1f, "0.324 秒");
-            AssertArt("port.0.highlight", at, PortPivot, mirrored: left, upright: true);
+            AssertArt("port.0", at, PortPivot, mirrored: left, upright: true);
         }
 
         // 営業中は鍋などが動くたびに一覧が届く。そのたびに動きが始まりへ戻ると、▼が跳ねた姿勢で固まって見える
@@ -409,6 +410,90 @@ namespace Hackathon26Win07.Tests.PlayMode
                 _board.Value = Display(ports: ports, fire: new Vec2(FireAt.X + i, FireAt.Z));
                 AssertMarker(at, false, -9.6f, 0.92f, 1.04f, $"{i} 回目の一覧の後");
             }
+        }
+
+        [Test]
+        public void 完成時に静止中の納品先はすぐ跳ねて再通知で繰り返さない()
+        {
+            var at = new Vec2(12, 3);
+            var ready = new[] { new PortDisplay(at, true, completedDish: true) };
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            _presenter.Advance(0.5f);
+            AssertMarker(at, false, 0f, 1f, 1f, "調理中");
+            _board.Value = Display(ports: ready);
+            AssertMarker(at, false, 28.8f, 1.28f, 1.28f, "完成");
+            _presenter.Advance(0.5f);
+            _board.Value = Display(ports: ready);
+            AssertMarker(at, false, 0f, 1f, 1f, "完成後");
+        }
+
+        [Test]
+        public void 納品先が跳ねている途中で完成しても姿勢が飛ばない()
+        {
+            var at = new Vec2(12, 3);
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            _presenter.Advance(0.126f);
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true, completedDish: true) });
+            AssertMarker(at, false, -9.6f, 0.92f, 1.04f, "途中で完成");
+        }
+
+        // 仕様書9章: 完成した瞬間に、納品口の▼を一度だけ跳ねさせる。納品せずに待っても、周期でくり返さない。
+        // 完成したときの▼が、止まっている・跳ね始め・沈んだ後のどこにあっても、完成後の沈み込みは1回にする
+        [TestCase(0.5f, TestName = "完成後の納品先は一度だけ跳ねる_静止中に完成")]
+        [TestCase(0.06f, TestName = "完成後の納品先は一度だけ跳ねる_跳ね始めに完成")]
+        [TestCase(0.2f, TestName = "完成後の納品先は一度だけ跳ねる_沈んだ後に完成")]
+        public void 完成後の納品先は一度だけ跳ねる(float before)
+        {
+            const float step = 0.01f;
+            var at = new Vec2(12, 3);
+            var ready = new[] { new PortDisplay(at, true, completedDish: true) };
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            _presenter.Advance(before);
+            _board.Value = Display(ports: ready);
+
+            // 元の位置より下にいる間を1回の沈み込みと数える
+            var rest = RestAxisY(at);
+            var dips = 0;
+            var below = AxisY() < rest - 0.01f;
+            for (var elapsed = 0f; elapsed < PortMarkerMotion.Period; elapsed += step)
+            {
+                _presenter.Advance(step);
+                _board.Value = Display(ports: ready); // 営業中は同じ状態が何度も届く
+                var now = AxisY() < rest - 0.01f;
+                if (now && !below) dips++;
+                below = now;
+            }
+            Assert.That(dips, Is.EqualTo(1), "完成後の沈み込み");
+
+            for (var elapsed = 0f; elapsed < 2.5f * PortMarkerMotion.Period; elapsed += step)
+            {
+                _presenter.Advance(step);
+                _board.Value = Display(ports: ready);
+                AssertMarker(at, false, 0f, 1f, 1f, $"1周期を過ぎてさらに {elapsed} 秒");
+            }
+
+            // 次の皿の▼は、また周期で跳ねる
+            _board.Value = Display(ports: new[] { new PortDisplay(at, true) });
+            var moved = false;
+            for (var elapsed = 0f; elapsed < PortMarkerMotion.Period; elapsed += step)
+            {
+                _presenter.Advance(step);
+                moved |= Mathf.Abs(AxisY() - rest) > 0.01f;
+            }
+            Assert.That(moved, Is.True, "完成前の▼は周期で動く");
+        }
+
+        static readonly Vector2 RightMarkerAxis = new Vector2(218f / 350f - 0.5f, 0.5f - 156f / 384f);
+
+        float AxisY() => Art(View("port.0.marker")).transform.TransformPoint(RightMarkerAxis).y;
+
+        // 止まっている▼の、拡大の軸の高さ（右の口）
+        float RestAxisY(Vec2 at)
+        {
+            var logical = new Vector2(at.X, at.Z);
+            var depth = Projection().Distortion(GameSlotIds.PortMarker, logical).M11;
+            return Projection().ToWorld(logical).y
+                + depth * (MarkerScale * (RightMarkerAxis.y + 0.5f - PortPivot.Y) + MarkerElevation);
         }
 
         // 製品の一時停止は Core の状態（Paused）で表され、timeScale は 1 のまま
@@ -482,7 +567,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test, Description("W48")]
-        public void 左の受け取り口の絵と強調だけが接地点を軸に左右反転する()
+        public void 左の受け取り口の箱だけが接地点を軸に左右反転する()
         {
             var positions = new[]
             {
@@ -495,10 +580,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _presenter.Advance(0.5f); // ▼のパンチが終わった元の姿勢にする
             for (var i = 0; i < positions.Length; i++)
             {
-                foreach (var key in new[] { $"port.{i}", $"port.{i}.highlight" })
-                {
-                    AssertArt(key, positions[i], PortPivot, mirrored: i < 3, upright: true);
-                }
+                AssertArt($"port.{i}", positions[i], PortPivot, mirrored: i < 3, upright: true);
                 // ▼だけの絵は、左の口にも左向きの別の絵を使うので、裏返さない
                 AssertArt($"port.{i}.marker", positions[i], i < 3 ? MirroredPortPivot : PortPivot, mirrored: false,
                     elevation: MarkerElevation, upright: true, slotScale: MarkerScale);
@@ -511,7 +593,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         // 100×100 px（1×1 ユニット）の絵の接地点と四隅が、足元を基準に「裏返し → 歪み M」をかけた位置にあること。
         // 接地点は中央から外してあるので、画像の中心を軸に反転したときは足元からずれて落ちる。
-        // upright の絵（受け渡し口の箱と強調）は、傾きもせん断もかけず、左右の大きさの比だけを縦横同じにかける
+        // upright の絵（受け渡し口の箱と▼）は、傾きもせん断もかけず、左右の大きさの比だけを縦横同じにかける
         void AssertArt(string key, Vec2 at, Vector2F pivot, bool mirrored, float elevation = 0f, bool upright = false,
             float slotScale = 1f)
         {

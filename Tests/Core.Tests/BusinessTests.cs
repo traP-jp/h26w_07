@@ -13,7 +13,8 @@ namespace Hackathon26Win07.Game.Core.Tests
             int bugInterval = 200, int fallInterval = 200, int reaction = 2, int arrival = 1,
             float potRadius = 0.25f, float fireRadius = 0.25f, float bugRadius = 0.25f,
             float fireX = 5, int seed = 0, bool twoSteps = false, int baseScore = 100,
-            bool separatePorts = false, bool twoDishes = false, StepRule[] recipe = null)
+            bool separatePorts = false, bool twoDishes = false, StepRule[] recipe = null,
+            decimal overcookGrace = 1m, CookingToleranceRule tolerance = default)
         {
             var weights = new List<DishWeight> { new DishWeight("rice", 1, 1) };
             if (twoDishes) weights.Add(new DishWeight("curry", 1, 1));
@@ -27,7 +28,8 @@ namespace Hackathon26Win07.Game.Core.Tests
             var stages = new[] { new FlameStageRule(0, false), new FlameStageRule(0.25f, false),
                 new FlameStageRule(0.5f, false), new FlameStageRule(0.75f, true) };
             var rules = new GameRules(duration, "normal", 10, 10, 1, 1, 20, 220, 5, dishes,
-                stages, burnLimit, 1, overcook, 0.25m, reaction, new BugRule(bugInterval, 25, 1), difficulty);
+                stages, burnLimit, 1, overcook, 0.25m, reaction, new BugRule(bugInterval, 25, 1), difficulty, overcookGrace,
+                tolerance);
             var shapes = new HitShapeSet(HitShape.Circle(potRadius), HitShape.Circle(fireRadius),
                 HitShape.Circle(bugRadius), HitShape.Circle(0.1f), HitShape.Circle(separatePorts ? 0.25f : 6));
             var layout = new LayoutRule(
@@ -410,6 +412,148 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(end.Result.Statistics.FailureCount, Is.EqualTo(1));
             Assert.That(end.Result.Statistics.SuccessCount, Is.Zero);
             Assert.That(end.Result.Statistics.Score, Is.Zero);
+        }
+
+        // 必要80Tick・猶予1.1（88Tick）。納品Tickの加熱量が88なら満点、89なら1Tick分だけ下がる。
+        [TestCase(1.1, 87, 100, 1f)]
+        [TestCase(1.1, 88, 99, 0.9875f)]
+        [TestCase(1, 87, 90, 0.9f)]
+        [Category("C03-08")]
+        public void DeliveryQualityUsesTheRulesGrace(decimal grace, int waitTicks, int score, float quality)
+        {
+            var game = Create(101, 100, 80, overcook: 2f, overcookGrace: grace);
+            Tick(game, true, 0.5f);
+            for (int i = 0; i < waitTicks; i++) Tick(game);
+            var end = Tick(game, true, 0.5f);
+            var delivery = end.Events.OfType<DeliverySucceeded>().Single();
+            Assert.That(delivery.Score, Is.EqualTo(score));
+            Assert.That(delivery.Quality, Is.EqualTo(quality));
+        }
+
+        // 品質が下がり始める Tick と、公開する進捗（OrderState.Progress）が猶予の境目を超える Tick は同じ。
+        // 同じ操作で、納品する版と納品しない版（そのTickの公開状態を見る版）を進めて、そろっていることを確かめる。
+        // 180Tick は炒飯（×1.15 = 207）、90Tick は ×1.15 が整数にならない（103.5）場合。
+        [TestCase(180)]
+        [TestCase(90)]
+        [Category("C03-08")]
+        public void QualityDropsOnTheSameTickWhereTheDisplayedProgressExceedsTheGrace(int required)
+        {
+            const decimal grace = 1.15m;
+            int boundary = (int)(required * grace);
+            bool sawWithin = false, sawOver = false;
+            for (int wait = boundary - 3; wait <= boundary + 3; wait++)
+            {
+                var delivering = Create(2000, 2000, required, overcook: 2f, overcookGrace: grace);
+                var watching = Create(2000, 2000, required, overcook: 2f, overcookGrace: grace);
+                Tick(delivering, true, 0.5f);
+                Tick(watching, true, 0.5f);
+                for (int i = 0; i < wait; i++)
+                {
+                    Tick(delivering);
+                    Tick(watching);
+                }
+                var end = Tick(delivering, true, 0.5f);
+                var progress = Tick(watching).State.Order.Progress;
+                var delivery = end.Events.OfType<DeliverySucceeded>().Single();
+
+                bool displayedAsOverheated = progress > (float)grace;
+                Assert.That(delivery.Quality < 1f, Is.EqualTo(displayedAsOverheated), $"{wait} Tick 待った納品");
+                sawWithin |= !displayedAsOverheated;
+                sawOver |= displayedAsOverheated;
+            }
+            Assert.That((sawWithin, sawOver), Is.EqualTo((true, true)));
+        }
+
+        // 小数の猶予（114.99998%）。キムチ炒飯（必要240Tick・基礎点180）を、表示が加熱しすぎになる最初の Tick（276）と
+        // その2Tick後（278）に納品する。表示が出ている間の納品は品質が1未満で、得点は元の値で計算した点になる。
+        [TestCase(275, false, 180)]
+        [TestCase(276, true, 180)]
+        [TestCase(278, true, 178)]
+        [Category("C03-08")]
+        public void AFractionalGraceKeepsTheDisplayAndTheScoreTogether(int heated, bool overheated, int score)
+        {
+            const decimal grace = 1.1499998m;
+            var delivering = Create(2000, 2000, 240, overcook: 1.5f, baseScore: 180, overcookGrace: grace);
+            var watching = Create(2000, 2000, 240, overcook: 1.5f, baseScore: 180, overcookGrace: grace);
+            Tick(delivering, true, 0.5f);
+            Tick(watching, true, 0.5f);
+            for (int i = 1; i < heated; i++)
+            {
+                Tick(delivering);
+                Tick(watching);
+            }
+
+            var delivery = Tick(delivering, true, 0.5f).Events.OfType<DeliverySucceeded>().Single();
+            var progress = Tick(watching).State.Order.Progress;
+
+            Assert.That(progress, Is.EqualTo(heated / 240f));
+            Assert.That(progress > (float)grace, Is.EqualTo(overheated));
+            Assert.That(delivery.Quality < 1f, Is.EqualTo(overheated));
+            Assert.That(delivery.Score, Is.EqualTo(score));
+        }
+
+        // 火力0.5で120℃。適温125〜180℃の下で、低温の許容幅（115〜125℃）の中にある。
+        // 50% の速さなので加熱済み Tick は2 Tick に1つ増えるが、調理中の印（Heating）は毎 Tick 出る。
+        [Test, Category("C02-05")]
+        public void LowToleranceKeepsHeatingAndCompletesAtTheLowSpeed()
+        {
+            var game = Create(duration: 100, limit: 100, required: 4, min: 125, max: 180,
+                tolerance: new CookingToleranceRule(10f, 0.5m, 0f));
+            var pickup = Tick(game, true, 0.5f);
+            Assert.That(pickup.State.Order.Heating, Is.False);
+            for (int k = 1; k <= 8; k++)
+            {
+                var tick = Tick(game);
+                Assert.That(tick.State.Order.Heating, Is.True, $"{k} Tick 目");
+                Assert.That(tick.State.Order.Progress, Is.EqualTo((k / 2) / 4f), $"{k} Tick 目");
+                Assert.That(tick.Events.OfType<DishCompleted>().Count(), Is.EqualTo(k == 8 ? 1 : 0), $"{k} Tick 目");
+            }
+            var end = Tick(game, true, 0.5f);
+            var delivery = end.Events.OfType<DeliverySucceeded>().Single();
+            Assert.That(delivery.Score, Is.EqualTo(100));
+            Assert.That(delivery.Quality, Is.EqualTo(1f));
+        }
+
+        // 120℃が適温（上限115℃）の上で、高温の許容幅（115〜125℃）の中。通常の速さで進むので、
+        // 納品の品質は適温の中と同じ猶予の境目で決まる（C03-08 と同じ期待値）。焦げポイントはたまる。
+        [TestCase(1.1, 87, 100, 1f)]
+        [TestCase(1.1, 88, 99, 0.9875f)]
+        [TestCase(1, 87, 90, 0.9f)]
+        [Category("C02-06")]
+        public void HighToleranceDeliveryUsesTheSameGraceAsTheNormalRange(decimal grace, int waitTicks, int score,
+            float quality)
+        {
+            var game = Create(101, 100, 80, max: 115, burnLimit: 1000, overcook: 2f, overcookGrace: grace,
+                tolerance: new CookingToleranceRule(0f, 0m, 10f));
+            Tick(game, true, 0.5f);
+            TransitionResult last = null;
+            for (int i = 0; i < waitTicks; i++) last = Tick(game);
+            Assert.That(last.State.Order.BurnRatio, Is.GreaterThan(0f));
+            var end = Tick(game, true, 0.5f);
+            var delivery = end.Events.OfType<DeliverySucceeded>().Single();
+            Assert.That(delivery.Score, Is.EqualTo(score));
+            Assert.That(delivery.Quality, Is.EqualTo(quality));
+        }
+
+        // 高温の許容幅の中でも焦げポイントはたまり、上限で焦げの失敗になる。
+        [Test, Category("C02-06")]
+        public void HighToleranceStillBurnsTheDish()
+        {
+            var game = Create(duration: 100, limit: 100, required: 80, max: 115, burnLimit: 5,
+                tolerance: new CookingToleranceRule(0f, 0m, 10f));
+            Tick(game, true, 0.5f);
+            for (int k = 1; k <= 4; k++)
+            {
+                var tick = Tick(game);
+                Assert.That(tick.Events.OfType<DishFailed>(), Is.Empty, $"{k} Tick 目");
+                if (k == 4)
+                {
+                    Assert.That(tick.State.Order.Progress, Is.EqualTo(4 / 80f));
+                    Assert.That(tick.State.Order.Heating, Is.True);
+                }
+            }
+            var burned = Tick(game);
+            Assert.That(burned.Events.OfType<DishFailed>().Single().Reason, Is.EqualTo(DishFailureReason.Burn));
         }
 
         [Test, Category("END-05")]
