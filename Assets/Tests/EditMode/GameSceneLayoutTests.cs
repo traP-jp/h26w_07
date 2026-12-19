@@ -385,7 +385,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(shape.Type, Is.EqualTo(HitShapeType.Box), "形の種類");
             Assert.That(shape.Offset, Is.EqualTo(new Vec2(0, 0)), "ずれ");
             Assert.That(shape.Size.Z, Is.EqualTo(rules.BoardDepth), "奥行き");
-            Assert.That(shape.Size.X, Is.EqualTo(2f).Within(0.001f), "幅");
+            Assert.That(shape.Size.X, Is.EqualTo(4f).Within(0.001f), "幅");
         }
 
         // 予告は (x, BoardDepth/2) に置かれ、歪み M = J(p)·J(artAnchor)⁻¹ がかかる（BoardPresenter・EntityView と同じ式で描く）。
