@@ -489,7 +489,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That((sawWithin, sawOver), Is.EqualTo((true, true)));
         }
 
-        // 小数の猶予（114.99998%）。キムチ炒飯（必要240Tick・基礎点180）を、表示が加熱しすぎになる最初の Tick（276）と
+        // 小数の猶予（114.99998%）。パンケーキ（必要240Tick・基礎点180）を、表示が加熱しすぎになる最初の Tick（276）と
         // その2Tick後（278）に納品する。表示が出ている間の納品は品質が1未満で、得点は元の値で計算した点になる。
         [TestCase(275, false, 180)]
         [TestCase(276, true, 180)]

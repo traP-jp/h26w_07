@@ -10,7 +10,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
     public sealed class DisplayCatalogTests
     {
         static readonly string[] DishIds =
-            { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
+            { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
 
         ContentData data;
 
@@ -27,8 +27,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var names = data.Text.Names;
             string[] steps =
             {
-                "fried_rice.fry", "keema_curry.bloom", "keema_curry.simmer",
-                "kimchi_fried_rice.fry", "kimchi_fried_rice.sear", "mapo_tofu.simmer",
+                "fried_rice.fry", "ketchup_rice.fry", "ketchup_rice.coat",
+                "pancake.cook", "pancake.brown", "mapo_tofu.simmer",
                 "mapo_tofu.finish", "hamburg_steak.sear", "hamburg_steak.steam"
             };
             Assert.That(names.Keys, Is.EquivalentTo(DishIds.Concat(steps)));

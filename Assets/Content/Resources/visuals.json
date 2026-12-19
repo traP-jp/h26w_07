@@ -209,9 +209,9 @@
         "shadow": false
       }
     },
-    "keema_curry": {
+    "ketchup_rice": {
       "burnt": {
-        "image": null,
+        "image": "dish/dish_ketchup_rice_burnt.png",
         "scale": 1,
         "pivot": [
           0.5,
@@ -222,7 +222,7 @@
         "shadow": false
       },
       "cooking": {
-        "image": null,
+        "image": "dish/dish_ketchup_rice_cooking.png",
         "scale": 1,
         "pivot": [
           0.5,
@@ -233,7 +233,7 @@
         "shadow": false
       },
       "done": {
-        "image": null,
+        "image": "dish/dish_ketchup_rice_done.png",
         "scale": 1,
         "pivot": [
           0.5,
@@ -244,57 +244,11 @@
         "shadow": false
       },
       "ingredients": {
-        "image": null,
-        "scale": 1,
+        "image": "dish/dish_ketchup_rice_ingredients.png",
+        "scale": 0.5,
         "pivot": [
-          0.5,
-          0.5
-        ],
-        "order": 0,
-        "elevation": 0,
-        "shadow": false
-      }
-    },
-    "kimchi_fried_rice": {
-      "burnt": {
-        "image": null,
-        "scale": 1,
-        "pivot": [
-          0.5,
-          0.35
-        ],
-        "order": 1,
-        "elevation": 0.5,
-        "shadow": false
-      },
-      "cooking": {
-        "image": null,
-        "scale": 1,
-        "pivot": [
-          0.5,
-          0.35
-        ],
-        "order": 1,
-        "elevation": 0.5,
-        "shadow": false
-      },
-      "done": {
-        "image": null,
-        "scale": 1,
-        "pivot": [
-          0.5,
-          0.35
-        ],
-        "order": 1,
-        "elevation": 0.5,
-        "shadow": false
-      },
-      "ingredients": {
-        "image": null,
-        "scale": 1,
-        "pivot": [
-          0.5,
-          0.5
+          0.5131,
+          0.4835
         ],
         "order": 0,
         "elevation": 0,
@@ -337,6 +291,52 @@
       },
       "ingredients": {
         "image": "dish/dish_mapo_tofu_ingredients.png",
+        "scale": 0.5,
+        "pivot": [
+          0.5131,
+          0.4835
+        ],
+        "order": 0,
+        "elevation": 0,
+        "shadow": false
+      }
+    },
+    "pancake": {
+      "burnt": {
+        "image": "dish/dish_pancake_burnt.png",
+        "scale": 1,
+        "pivot": [
+          0.5,
+          0.35
+        ],
+        "order": 1,
+        "elevation": 0.5,
+        "shadow": false
+      },
+      "cooking": {
+        "image": "dish/dish_pancake_cooking.png",
+        "scale": 1,
+        "pivot": [
+          0.5,
+          0.35
+        ],
+        "order": 1,
+        "elevation": 0.5,
+        "shadow": false
+      },
+      "done": {
+        "image": "dish/dish_pancake_done.png",
+        "scale": 1,
+        "pivot": [
+          0.5,
+          0.35
+        ],
+        "order": 1,
+        "elevation": 0.5,
+        "shadow": false
+      },
+      "ingredients": {
+        "image": "dish/dish_pancake_ingredients.png",
         "scale": 0.5,
         "pivot": [
           0.5131,

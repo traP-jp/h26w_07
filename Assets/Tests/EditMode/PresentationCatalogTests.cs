@@ -14,12 +14,12 @@ namespace Hackathon26Win07.Tests.EditMode
             var steps = new[]
             {
                 new StepState("fry", HeatLevel.Mid, 1),
-                new StepState("simmer", HeatLevel.Low, 0)
+                new StepState("coat", HeatLevel.Low, 0)
             };
             var world = new WorldState(GameStatus.Running, new GameStatistics(0, 0, 1, 0, 180), 720,
                 new PotState(new Vec2(1, 2), true, 80),
                 new FireState(new Vec2(1, 2), 0.9f, 0.45f, flameStage: 2, chilled: true),
-                new OrderState("keema_curry", "simmer", 0.3f, 70, 90, 360, 1, 4,
+                new OrderState("ketchup_rice", "coat", 0.3f, 70, 90, 360, 1, 4,
                     arrived: true, burnPoints: 2.5m, bugs: 1, burnRatio: 0.25f,
                     stepIndex: 1, steps: steps, heating: true),
                 new CustomerState("regular", ReactionIds.Angry, 12, quality: 0f),
