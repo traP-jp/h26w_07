@@ -17,13 +17,14 @@ using VContainer.Unity;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
-    // W45：本番の Game.unity と虫・落下物のプレハブに、保存された内容を確かめる。組み立てと操作は PlayMode の GameSceneTests。
+    // W45：本番の Game.unity と虫・氷・油のプレハブに、保存された内容を確かめる。組み立てと操作は PlayMode の GameSceneTests。
     // 配置の数値は W36（#76）で調整するので、ここでは固定しない。
     public sealed class GameSceneLayoutTests
     {
         const string ScenePath = "Assets/Scenes/Game.unity";
         const string BugPath = "Assets/Prefabs/Game/Bug.prefab";
-        const string FallingPath = "Assets/Prefabs/Game/Falling.prefab";
+        const string IcePath = "Assets/Prefabs/Game/Ice.prefab";
+        const string OilPath = "Assets/Prefabs/Game/Oil.prefab";
 
         // ルートの Transform の上書きのうち、許可する項目。シーン所有者が決めてよいのは位置・親・シーンの中の参照の接続だけ（team-development.md 6.1）。
         // 倍率・大きさ・アンカー・Pivot・回転も例外として許可するのは、ルートの Canvas が自動で決め、Unity が必ず上書きとして保存するため。
@@ -69,7 +70,7 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        public void W45_02_鍋と火はシーンに_虫と落下物はプレハブに判定形状を持つ()
+        public void W45_02_鍋と火はシーンに_虫と氷と油はプレハブに判定形状を持つ()
         {
             var stage = Only<StageLayout>();
             using var serialized = new SerializedObject(stage);
@@ -90,7 +91,7 @@ namespace Hackathon26Win07.Tests.EditMode
             var shapes = stage.ToShapeSet();
             foreach (var (field, path, actual) in new[]
             {
-                ("bugPrefab", BugPath, shapes.Bug), ("fallingPrefab", FallingPath, shapes.Falling)
+                ("bugPrefab", BugPath, shapes.Bug), ("icePrefab", IcePath, shapes.Ice), ("oilPrefab", OilPath, shapes.Oil)
             })
             {
                 Assert.That(AssetDatabase.GetAssetPath(Reference(field)), Is.EqualTo(path), field);
@@ -127,7 +128,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 {
                     foreach (var (field, radius) in new[]
                     {
-                        ("pot", 0.1f), ("fire", 0.2f), ("bugPrefab", 0.3f), ("fallingPrefab", 0.4f)
+                        ("pot", 0.1f), ("fire", 0.2f), ("bugPrefab", 0.3f), ("icePrefab", 0.4f), ("oilPrefab", 0.6f)
                     })
                     {
                         var shape = Create<HitShapeAuthoring>(field);
@@ -141,8 +142,43 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(shapes.Pot.Radius, Is.EqualTo(0.1f), "鍋");
                 Assert.That(shapes.Fire.Radius, Is.EqualTo(0.2f), "火");
                 Assert.That(shapes.Bug.Radius, Is.EqualTo(0.3f), "虫");
-                Assert.That(shapes.Falling.Radius, Is.EqualTo(0.4f), "落下物");
+                Assert.That(shapes.Ice.Radius, Is.EqualTo(0.4f), "氷");
+                Assert.That(shapes.Oil.Radius, Is.EqualTo(0.6f), "油");
                 Assert.That(shapes.Port.Radius, Is.EqualTo(0.5f), "受け渡し口");
+            }
+            finally
+            {
+                foreach (var go in created) UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [TestCase("icePrefab", "氷のプレハブ", "油のプレハブ")]
+        [TestCase("oilPrefab", "油のプレハブ", "氷のプレハブ")]
+        [Description("W45-02")]
+        public void W54_氷か油のプレハブが未設定ならどちらかが分かるエラーになる(string missing, string label, string other)
+        {
+            var created = new List<GameObject>();
+            T Create<T>(string name) where T : Component
+            {
+                var go = EditorUtility.CreateGameObjectWithHideFlags(name, HideFlags.HideAndDontSave, typeof(T));
+                created.Add(go);
+                return go.GetComponent<T>();
+            }
+
+            try
+            {
+                var stage = Create<StageLayout>("StageLayout");
+                using (var serialized = new SerializedObject(stage))
+                {
+                    foreach (var field in new[] { "pot", "fire", "bugPrefab", "icePrefab", "oilPrefab" })
+                        serialized.FindProperty(field).objectReferenceValue =
+                            field == missing ? null : Create<HitShapeAuthoring>(field);
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                var error = Assert.Throws<System.InvalidOperationException>(() => stage.ToShapeSet());
+                Assert.That(error.Message, Does.Contain(label));
+                Assert.That(error.Message, Does.Not.Contain(other));
             }
             finally
             {
@@ -349,23 +385,27 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         // 寸法は W36（#76）で調整するので固定せず、予告の絵と判定の輪郭の対応だけを確かめる（W36-03）
-        [Test]
-        public void W48_落下物の判定の輪郭は予告の絵の幅と高さに合う()
+        [TestCase(GameSlotIds.WarningBand, HitShapeType.Box, TestName = "W48_落下物の判定の輪郭は予告の絵の幅と高さに合う_氷")]
+        [TestCase(GameSlotIds.Warning, HitShapeType.Ellipse, TestName = "W48_落下物の判定の輪郭は予告の絵の幅と高さに合う_油")]
+        public void W48_落下物の判定の輪郭は予告の絵の幅と高さに合う(string slotId, HitShapeType type)
         {
             var catalog = Catalog();
-            var warning = catalog.Slots[GameSlotIds.Warning];
+            var warning = catalog.Slots[slotId];
             var art = ReadArt(warning.Image);
             var projection = new StageProjection(catalog.Stage);
             var foot = projection.ToWorld(projection.ArtAnchor); // 絵が歪まない位置
-            var shape = Only<StageLayout>().ToShapeSet().Falling;
+            var shapes = Only<StageLayout>().ToShapeSet();
+            var shape = slotId == GameSlotIds.WarningBand ? shapes.Ice : shapes.Oil;
             var outline = shape.Outline()
                 .Select(point => projection.LocalToWorld(new Vector2(point.X, point.Z), foot, true)).ToArray();
 
             float width = art.Width * warning.Scale / 100f, height = art.Height * warning.Scale / 100f;
             Assert.That(outline.Max(point => point.x) - outline.Min(point => point.x), Is.EqualTo(width).Within(5).Percent, "幅");
             Assert.That(outline.Max(point => point.y) - outline.Min(point => point.y), Is.EqualTo(height).Within(5).Percent, "高さ");
-            // 奥行きいっぱいの帯（core.falling.fullDepth）は四角。予告の絵は帯を作画の基準位置で投影した台形で、接地点が足元に来る
-            Assert.That(shape.Type, Is.EqualTo(HitShapeType.Box), "形の種類");
+            Assert.That(shape.Type, Is.EqualTo(type), "形の種類");
+            // 円の絵は中心を接地点にする。投影した楕円の中心は遠近でわずかに（高さの約 2%）ずれるので、接地点は帯だけで確かめる
+            if (type != HitShapeType.Box) return;
+            // 奥行きいっぱいの帯（core.falling.iceFullDepth）の絵は、帯を作画の基準位置で投影した台形で、接地点が足元に来る
             float minX = outline.Min(point => point.x), minY = outline.Min(point => point.y);
             float outlineWidth = outline.Max(point => point.x) - minX, outlineHeight = outline.Max(point => point.y) - minY;
             Assert.That((foot.x - minX) / outlineWidth, Is.EqualTo(warning.Pivot.X).Within(0.01f), "接地点の左右");
@@ -379,13 +419,20 @@ namespace Hackathon26Win07.Tests.EditMode
             var data = ContentData.Read(file =>
                 Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes);
             var rules = new GameContent(data, "normal").GetRules();
-            var shape = Only<StageLayout>().ToShapeSet().Falling;
+            var shapes = Only<StageLayout>().ToShapeSet();
 
-            Assert.That(rules.FallingFullDepth, Is.True, "試遊の値");
-            Assert.That(shape.Type, Is.EqualTo(HitShapeType.Box), "形の種類");
-            Assert.That(shape.Offset, Is.EqualTo(new Vec2(0, 0)), "ずれ");
-            Assert.That(shape.Size.Z, Is.EqualTo(rules.BoardDepth), "奥行き");
-            Assert.That(shape.Size.X, Is.EqualTo(4f).Within(0.001f), "幅");
+            Assert.That(rules.IceFullDepth, Is.True, "試遊の値");
+            Assert.That(shapes.Ice.Type, Is.EqualTo(HitShapeType.Box), "氷の形の種類");
+            Assert.That(shapes.Ice.Offset, Is.EqualTo(new Vec2(0, 0)), "氷のずれ");
+            Assert.That(shapes.Ice.Size.Z, Is.EqualTo(rules.BoardDepth), "氷の奥行き");
+            Assert.That(shapes.Ice.Size.X, Is.EqualTo(4f).Within(0.001f), "氷の幅");
+
+            // 油は帯にせず、引いた奥行きに落ちる円（楕円）
+            Assert.That(rules.OilFullDepth, Is.False, "試遊の値");
+            Assert.That(shapes.Oil.Type, Is.EqualTo(HitShapeType.Ellipse), "油の形の種類");
+            Assert.That(shapes.Oil.Offset, Is.EqualTo(new Vec2(0, 0)), "油のずれ");
+            Assert.That(shapes.Oil.Size.X, Is.EqualTo(2.61f).Within(0.001f), "油の幅");
+            Assert.That(shapes.Oil.Size.Z, Is.EqualTo(1.54f).Within(0.001f), "油の奥行き");
         }
 
         // 予告は (x, BoardDepth/2) に置かれ、歪み M = J(p)·J(artAnchor)⁻¹ がかかる（BoardPresenter・EntityView と同じ式で描く）。
@@ -398,10 +445,10 @@ namespace Hackathon26Win07.Tests.EditMode
                 Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes);
             var content = new GameContent(data, "normal");
             var rules = content.GetRules();
-            var warning = content.Catalog.Slots[GameSlotIds.Warning];
+            var warning = content.Catalog.Slots[GameSlotIds.WarningBand];
             var art = ReadArt(warning.Image);
             var projection = new StageProjection(content.Catalog.Stage);
-            var shape = Only<StageLayout>().ToShapeSet().Falling;
+            var shape = Only<StageLayout>().ToShapeSet().Ice;
             var pivot = new Vector2(warning.Pivot.X * art.Width, warning.Pivot.Y * art.Height);
             const float margin = 2f;
 
@@ -410,7 +457,7 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 var logical = new Vector2(x, rules.BoardDepth / 2f);
                 var foot = projection.ToWorld(logical);
-                var undraw = projection.Distortion(GameSlotIds.Warning, logical).Inverse();
+                var undraw = projection.Distortion(GameSlotIds.WarningBand, logical).Inverse();
                 // 帯の四隅（ワールド座標）→ 絵の画素（原点は左下）
                 var corners = shape.Outline()
                     .Select(point => projection.ToWorld(logical + new Vector2(point.X, point.Z)))
@@ -431,6 +478,41 @@ namespace Hackathon26Win07.Tests.EditMode
                         if (art.IsOpaque(Mathf.FloorToInt(outside.x), Mathf.FloorToInt(outside.y)))
                             misses.Add($"x={x} 辺{i} の {t:0.0} の外側 {outside} に絵がある");
                     }
+                }
+            }
+            Assert.That(misses, Is.Empty);
+        }
+
+        // 油は奥行きも抽選のままなので、左右と奥行きの端でも確かめる。描き方は上の帯と同じ。
+        // 絵の円は中心を接地点にするが、投影した楕円の中心は遠近で数 px ずれるので、許容差を 10 px にする
+        [Test]
+        public void W54_円の予告の絵はどこに落ちても判定の楕円の投影に重なる()
+        {
+            var catalog = Catalog();
+            var warning = catalog.Slots[GameSlotIds.Warning];
+            var art = ReadArt(warning.Image);
+            var projection = new StageProjection(catalog.Stage);
+            var outline = Only<StageLayout>().ToShapeSet().Oil.Outline();
+            var pivot = new Vector2(warning.Pivot.X * art.Width, warning.Pivot.Y * art.Height);
+            const float margin = 10f;
+
+            var misses = new List<string>();
+            foreach (var x in new[] { 1f, 6f, 11f })
+            foreach (var z in new[] { 1f, 3f, 5f })
+            {
+                var logical = new Vector2(x, z);
+                var foot = projection.ToWorld(logical);
+                var undraw = projection.Distortion(GameSlotIds.Warning, logical).Inverse();
+                foreach (var point in outline)
+                {
+                    var world = projection.ToWorld(logical + new Vector2(point.X, point.Z));
+                    var edge = (undraw.Apply(world - foot) - Vector2.up * warning.Elevation) * 100f / warning.Scale + pivot;
+                    var inward = (pivot - edge).normalized;
+                    Vector2 inside = edge + inward * margin, outside = edge - inward * margin;
+                    if (!art.IsOpaque(Mathf.FloorToInt(inside.x), Mathf.FloorToInt(inside.y)))
+                        misses.Add($"({x}, {z}) の内側 {inside} が透明");
+                    if (art.IsOpaque(Mathf.FloorToInt(outside.x), Mathf.FloorToInt(outside.y)))
+                        misses.Add($"({x}, {z}) の外側 {outside} に絵がある");
                 }
             }
             Assert.That(misses, Is.Empty);

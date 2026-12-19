@@ -19,17 +19,17 @@ namespace Hackathon26Win07.Game.Core.Tests
         static GameSimulation Create(int duration = 200, int interval = 1, int life = 1000, float speed = 0,
             int warning = 0, float clearance = 0, float bugRadius = 0.001f, float fireRadius = 0.001f,
             float fall = 0, int fallInterval = 1, int fallWarning = 5, int arrival = 1, int reaction = 3,
-            int limit = 100, int required = 2, int seed = 0)
+            int limit = 100, int required = 2, int seed = 0, float oil = 0)
         {
             var difficulty = new DifficultyRule(new[] { new DishWeight("rice", 1, 1) }, 0.75f, 0.25f, 2, 0.3f,
-                1, 1, fall, fall, 0, 0, fallInterval, fallWarning, arrival, new IceRule(0.5f, 50, 30, 50));
+                1, 1, fall, fall, oil, 0, fallInterval, fallWarning, arrival, new IceRule(0.5f, 50, 30, 50));
             var rules = new GameRules(duration, "normal", Board, Board, 1, 1, 20, 220, 5,
                 new[] { new DishRule("rice", 100, limit, new[] { new StepRule("fry", required, 20, 220) }) },
                 new[] { new FlameStageRule(0, false), new FlameStageRule(0.75f, true) },
                 100000, 1, 1000, 0.25m, reaction,
                 new BugRule(interval, life, speed, warningTicks: warning, portClearance: clearance), difficulty);
             var shapes = new HitShapeSet(HitShape.Circle(0.001f), HitShape.Circle(fireRadius),
-                HitShape.Circle(bugRadius), HitShape.Circle(0.001f), HitShape.Circle(6));
+                HitShape.Circle(bugRadius), HitShape.Circle(0.001f), HitShape.Circle(0.001f), HitShape.Circle(6));
             var layout = new LayoutRule(
                 new[] { new Vec2(0, 0), new Vec2(Board, 0), new Vec2(Board, Board), new Vec2(0, Board) },
                 new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(5, 5), [SpawnIds.Fire] = new Vec2(5, 5) },
@@ -96,7 +96,8 @@ namespace Hackathon26Win07.Game.Core.Tests
         public void FinishingADishKeepsBugsButClearsFallsAndIce(bool deliver)
         {
             // 虫は Tick 1・4 に抽選し、Tick 5・8 に出現する。皿は Tick 1 に受け取り、Tick 6 に終わる。
-            var game = Create(interval: 3, warning: 4, fall: 1, fallWarning: 1, fireRadius: 20,
+            // 氷は Tick 2 に予告して Tick 4 に当たり、Tick 5 に次を予告する。
+            var game = Create(interval: 3, warning: 4, fall: 1, fallWarning: 2, fireRadius: 20,
                 limit: 5, required: 5);
             Tick(game, true, 0.5f);
             for (int i = 2; i <= 5; i++) Tick(game, power: 0.5f);
@@ -118,6 +119,29 @@ namespace Hackathon26Win07.Game.Core.Tests
             var next = Tick(game, power: 0.5f).State;
             Assert.That(Bugs(next).Length, Is.EqualTo(3));
             Assert.That(next.Fire.Chilled, Is.False);
+        }
+
+        [TestCase(true, TestName = "納品で氷と油の予告がどちらも消える")]
+        [TestCase(false, TestName = "時間切れで氷と油の予告がどちらも消える")]
+        [Category("C07-02"), Category("D10-8")]
+        public void FinishingADishClearsBothFallsAndKeepsBugsAndBugWarnings(bool deliver)
+        {
+            // 虫は Tick 1・4 に抽選し、Tick 5・8 に出現する。落下物は Tick 2 から毎 Tick 抽選し、皿は Tick 6 に終わる。
+            var game = Create(interval: 3, warning: 4, fall: 1, fallWarning: 10, limit: 5, required: 5, oil: 0.5f);
+            Tick(game, true, 0.5f);
+            for (int i = 2; i <= 5; i++) Tick(game, power: 0.5f);
+            var before = game.Current;
+            Assert.That(before.Hazards.Select(h => (h.Kind, h.State)), Is.EquivalentTo(new[]
+            {
+                (HazardKinds.Bug, HazardStates.Moving), (HazardKinds.Bug, HazardStates.Warning),
+                (HazardKinds.Ice, HazardStates.Warning), (HazardKinds.Oil, HazardStates.Warning)
+            }), "4種類の予告と虫がそろう Seed を選ぶ");
+
+            var after = Tick(game, deliver, 0.5f).State;
+            Assert.That((after.Statistics.SuccessCount, after.Statistics.FailureCount),
+                Is.EqualTo(deliver ? (1, 0) : (0, 1)));
+            Assert.That(after.Hazards, Is.EqualTo(Bugs(before).Select(b =>
+                new HazardState(b.Id, b.Kind, b.Position, b.State, b.RemainingTicks - 1))));
         }
 
         [Test, Category("C04-02")]

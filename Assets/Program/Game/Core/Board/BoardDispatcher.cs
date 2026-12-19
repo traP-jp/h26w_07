@@ -48,11 +48,13 @@ namespace Hackathon26Win07.Game.Core.Board
             return (new Vec2((float)(x * rules.BoardWidth), (float)(z * rules.BoardDepth)), next);
         }
 
-        // 落下物の地点。奥行きいっぱいの帯でも左右・奥行きの2回を引き（乱数の消費を変えない）、奥行きの値だけを中央に替える。
-        public static (Vec2 Position, RandomState Next) ChooseFallPosition(GameRules rules, RandomState random)
+        // 落下物の地点。どの種類でも左右・奥行きの2回を引き（乱数の消費を変えない）、奥行きいっぱいの帯にする種類だけ奥行きの値を中央に替える。
+        public static (Vec2 Position, RandomState Next) ChooseFallPosition(GameRules rules, FallingKind kind,
+            RandomState random)
         {
             var point = ChoosePosition(rules, random);
-            if (!rules.FallingFullDepth) return point;
+            bool fullDepth = kind == FallingKind.Ice ? rules.IceFullDepth : rules.OilFullDepth;
+            if (!fullDepth) return point;
             return (new Vec2(point.Position.X, rules.BoardDepth / 2f), point.Next);
         }
 

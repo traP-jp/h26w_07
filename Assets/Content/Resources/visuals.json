@@ -440,6 +440,17 @@
       "shadow": false
     },
     "warning": {
+      "image": "hazard/hazard_warning.png",
+      "scale": 1.22,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "warning.band": {
       "image": "hazard/hazard_warning_band_mock.png",
       "scale": 1,
       "pivot": [

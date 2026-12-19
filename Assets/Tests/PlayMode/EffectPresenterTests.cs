@@ -122,7 +122,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W18_皿終了で盤面から消えた落下予告を同じTickの演出が再生成しない()
         {
             var shape = HitShape.Circle(0.3f);
-            var shapes = new HitShapeSet(shape, shape, shape, shape, shape);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
             // 盤面と演出で同じ入力元を使い、営業状態の購読も本番と同様に解決する。
             presenter.Dispose();
             using var scope = BuildScope(shapes);

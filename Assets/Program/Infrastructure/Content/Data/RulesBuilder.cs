@@ -124,7 +124,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                     portClearance: InRange(core.Bug.PortClearance, 0, 100, "bug.portClearance")),
                 core.Difficulty == null ? null : BuildDifficulty(core.Difficulty),
                 grace,
-                fallingFullDepth: core.Falling.FullDepth);
+                iceFullDepth: core.Falling.IceFullDepth, oilFullDepth: core.Falling.OilFullDepth);
 
             DifficultyRule BuildDifficulty(DifficultyData data)
             {

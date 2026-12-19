@@ -11,56 +11,79 @@ namespace Hackathon26Win07.Game.Core.Tests
         private static readonly Vec2 Target = new Vec2(2, 2);
         private static readonly Vec2 Away = new Vec2(7, 2);
         private static readonly HitShape Circle = HitShape.Circle(0.5f);
-        private static readonly HitShapeSet Shapes = new HitShapeSet(Circle, Circle, Circle, Circle, Circle);
+        private static readonly HitShapeSet Shapes = new HitShapeSet(Circle, Circle, Circle, Circle, Circle, Circle);
         private static readonly IceRule Ice = new IceRule(0.5f, 2, 30, 3);
 
-        private static GameRules Board(float width, float depth, bool fullDepth = false) =>
+        private static GameRules Board(float width, float depth, bool iceFullDepth = false, bool oilFullDepth = false) =>
             new GameRules(120, "normal", width, depth, 0, 0, 0, 0, 0,
                 System.Array.Empty<DishRule>(), System.Array.Empty<FlameStageRule>(), 0, 0, 0, 0, 0, default,
-                fallingFullDepth: fullDepth);
+                iceFullDepth: iceFullDepth, oilFullDepth: oilFullDepth);
 
-        [TestCase(0UL, 12f, 6f)]
-        [TestCase(1UL, 10f, 7f)]
-        [TestCase(12345UL, 1f, 1f)]
-        [Category("W35")]
-        public void FullDepthKeepsTheSameDrawsAndOnlyCentersTheDepth(ulong seed, float width, float depth)
+        [TestCase(0UL, 12f, 6f, 3f, true)]
+        [TestCase(1UL, 10f, 7f, 3.5f, true)]
+        [TestCase(12345UL, 1f, 1f, 0.5f, true)]
+        [TestCase(0UL, 12f, 6f, 3f, false)]
+        [TestCase(1UL, 10f, 7f, 3.5f, false)]
+        [TestCase(12345UL, 1f, 1f, 0.5f, false)]
+        [Category("C07-08")]
+        public void FullDepthOfOneKindKeepsTheSameDrawsAndCentersOnlyThatKind(ulong seed, float width, float depth,
+            float center, bool ice)
         {
-            // 奥行きいっぱいの帯でも左右・奥行きの2回を引き、奥行きの値だけを捨てる。
-            var off = Board(width, depth);
-            var on = Board(width, depth, true);
-            Assert.That(on.FallingFullDepth, Is.True);
-            float center = depth == 7f ? 3.5f : depth == 6f ? 3f : 0.5f;
-            var offRandom = new RandomState(seed);
-            var onRandom = new RandomState(seed);
+            // どの種類でも左右・奥行きの2回を引く。奥行きいっぱいの帯にする種類だけ、引いた奥行きを捨てて中央に替える。
+            var rules = Board(width, depth, iceFullDepth: ice, oilFullDepth: !ice);
+            var centered = ice ? FallingKind.Ice : FallingKind.Oil;
+            var free = ice ? FallingKind.Oil : FallingKind.Ice;
+            var random = new RandomState(seed);
             for (int i = 0; i < 200; ++i)
             {
-                var expected = BoardDispatcher.ChoosePosition(off, offRandom);
-                var actual = BoardDispatcher.ChooseFallPosition(on, onRandom);
-                Assert.That(actual.Position.X, Is.EqualTo(expected.Position.X), $"{i}回目");
-                Assert.That(actual.Position.X, Is.GreaterThanOrEqualTo(0f).And.LessThan(width), $"{i}回目");
-                Assert.That(actual.Position.Z, Is.EqualTo(center), $"{i}回目");
-                Assert.That(actual.Next.State, Is.EqualTo(expected.Next.State), $"{i}回目");
-                offRandom = expected.Next;
-                onRandom = actual.Next;
+                var drawn = BoardDispatcher.ChoosePosition(rules, random);
+                var band = BoardDispatcher.ChooseFallPosition(rules, centered, random);
+                Assert.That(band.Position, Is.EqualTo(new Vec2(drawn.Position.X, center)), $"{i}回目");
+                Assert.That(band.Next.State, Is.EqualTo(drawn.Next.State), $"{i}回目");
+                var other = BoardDispatcher.ChooseFallPosition(rules, free, random);
+                Assert.That(other.Position, Is.EqualTo(drawn.Position), $"{i}回目");
+                Assert.That(other.Next.State, Is.EqualTo(drawn.Next.State), $"{i}回目");
+                random = drawn.Next;
             }
         }
 
-        [Test, Category("W35")]
-        public void FullDepthOffReturnsExactlyTheChosenPosition()
+        [TestCase(false)]
+        [TestCase(true)]
+        [Category("W35")]
+        public void FullDepthOffReturnsExactlyTheChosenPosition(bool oil)
         {
             var rules = Board(12f, 6f);
-            Assert.That(rules.FallingFullDepth, Is.False);
-            var fallRandom = new RandomState(42);
-            var chosenRandom = new RandomState(42);
+            var kind = oil ? FallingKind.Oil : FallingKind.Ice;
+            var random = new RandomState(42);
             for (int i = 0; i < 200; ++i)
             {
-                var fall = BoardDispatcher.ChooseFallPosition(rules, fallRandom);
-                var chosen = BoardDispatcher.ChoosePosition(rules, chosenRandom);
+                var fall = BoardDispatcher.ChooseFallPosition(rules, kind, random);
+                var chosen = BoardDispatcher.ChoosePosition(rules, random);
                 Assert.That(fall.Position, Is.EqualTo(chosen.Position), $"{i}回目");
                 Assert.That(fall.Next.State, Is.EqualTo(chosen.Next.State), $"{i}回目");
-                fallRandom = fall.Next;
-                chosenRandom = chosen.Next;
+                random = chosen.Next;
             }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        [Category("C05-01")]
+        public void IceAndOilLandWithTheirOwnShapes(bool swapped)
+        {
+            // 落下地点から左右に 2 離れた鍋と火は、帯（幅 4）だけが届く。
+            var band = HitShape.Box(new Vec2(4, 6));
+            var shapes = new HitShapeSet(Circle, Circle, Circle, swapped ? Circle : band, swapped ? band : Circle, Circle);
+            var target = new Vec2(4, 2);
+            (bool Fire, bool Pot) Land(FallingKind kind)
+            {
+                var result = BoardDispatcher.AdvanceFall(HazardMotion.Schedule(1, kind, Target, 0, 1), 1,
+                    target, target, shapes);
+                return (result.HitFire, result.HitPot);
+            }
+
+            Assert.That(Land(FallingKind.Ice), Is.EqualTo(swapped ? (false, false) : (true, true)), "氷");
+            // 油は火だけに当たり、形が届いても鍋には当たらない。
+            Assert.That(Land(FallingKind.Oil), Is.EqualTo(swapped ? (true, false) : (false, false)), "油");
         }
 
         [TestCase(0)]

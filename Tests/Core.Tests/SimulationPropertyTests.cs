@@ -82,7 +82,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var rules = CreateRules();
             var layout = CreateLayout();
             var circle = HitShape.Circle(0.5f);
-            var shapes = new HitShapeSet(circle, circle, HitShape.Circle(0.2f), circle, HitShape.Circle(0.25f));
+            var shapes = new HitShapeSet(circle, circle, HitShape.Circle(0.2f), circle, circle, HitShape.Circle(0.25f));
             var game = new GameSimulation(rules, shapes, layout, worldSeed);
             var input = new System.Random(1873);
             int rows = layout.Ports.Count / 2;
@@ -117,7 +117,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             var rules = CreateRules();
             var layout = CreateLayout();
             var circle = HitShape.Circle(0.5f);
-            var shapes = new HitShapeSet(circle, circle, HitShape.Circle(0.2f), circle, HitShape.Circle(0.25f));
+            var shapes = new HitShapeSet(circle, circle, HitShape.Circle(0.2f), circle, circle, HitShape.Circle(0.25f));
             var commands = new List<Command>();
             var snapshots = new List<string>();
             int pickups = 0, completions = 0, results = 0;
