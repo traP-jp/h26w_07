@@ -91,7 +91,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var stage = new StageVisualRule(new GameRules(1, "none", 16, 6), default, new Vector2F(16, 0),
                 new Vector2F(16, 6), new Vector2F(0, 6), new Vec2(8, 3), 0.35f, 3);
-            var rules = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 250, 1200, 400);
+            var rules = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 250,
+                overheatDisplayThreshold: 1f, resultHappyScore: 1200, resultSadScore: 400);
             return new PresentationCatalog(stage, rules, new Dictionary<string, SlotVisual>(),
                 new Dictionary<string, string>(), new Dictionary<string, string>(),
                 new Dictionary<string, IReadOnlyList<string>>());
