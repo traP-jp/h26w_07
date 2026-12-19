@@ -41,6 +41,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase("ui.close")]
         [TestCase("ui.START")]
         [TestCase("line.pot.burn_warning")]
+        [TestCase("line.pot.failed")]
         [Description("W41-01")]
         public void InvalidDefinitionsIdentifyTheKeyBeforeRegistration(string key)
         {

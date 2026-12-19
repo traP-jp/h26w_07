@@ -10,7 +10,7 @@ using VContainer.Unity;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
-    // 基本の表情は最新状態から、完成の台詞と納品の強調は事象から受け取る（#123）。
+    // 基本の表情は最新状態から、完成と失敗の台詞・納品の強調は事象から受け取る（#123）。
     public sealed class PotSpeechSource
     {
         readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _lines;
@@ -44,6 +44,8 @@ namespace Hackathon26Win07.Game.TypeIII
         PotFace? _previousFace;
         long? _lastSeconds;
         int? _completionFrame;
+        // 失敗の台詞を出した描画フレーム。出していなければ null
+        int? _failedFrame;
         // 客の反応が失敗（成功以外）の間は、完成の台詞を出さない（moppu599 の決定。残すのは納品に成功したときだけ）
         bool _failureReaction;
 
@@ -92,15 +94,28 @@ namespace Hackathon26Win07.Game.TypeIII
             if (gameEvent is DishCompleted && _previousFace != PotFace.NearBurnWarning && !_failureReaction)
             {
                 _completionFrame = Time.frameCount;
+                _failedFrame = null;
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotDone));
             }
 
-            // 反応が 0 Tick だと、公開状態はすぐ次の注文になり、失敗の反応が届かない。失敗の事象でも完成の台詞を取り消す。
-            // _completionFrame は完成の台詞が出ている間だけ値を持つので、警告の台詞は消さない
-            if (gameEvent is DishFailed && _completionFrame.HasValue)
+            // 失敗の事象では、理由を問わず完成の台詞を残さない。反応が 0 Tick だと、公開状態はすぐ次の注文になり、
+            // 失敗の反応も Burnt の表情も届かないので、表情や反応の変化ではなく事象で決める（仕様書 11.1）。
+            if (gameEvent is DishFailed failed)
             {
-                _completionFrame = null;
-                _view.ShowSpeech(null);
+                if (failed.Reason is DishFailureReason.Burn or DishFailureReason.Overcook or DishFailureReason.Oil)
+                {
+                    // 事象ごとに1回出す。完成と焦げ警告の台詞より優先する
+                    _completionFrame = null;
+                    _failedFrame = Time.frameCount;
+                    _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotFailed));
+                }
+                else if (_completionFrame.HasValue)
+                {
+                    // 0点の納品と時間切れでは失敗の台詞を出さない。
+                    // _completionFrame は完成の台詞が出ている間だけ値を持つので、焦げ警告の台詞は消さない
+                    _completionFrame = null;
+                    _view.ShowSpeech(null);
+                }
             }
         }
 
@@ -145,16 +160,24 @@ namespace Hackathon26Win07.Game.TypeIII
             // 反応が0 Tickでも、同じ描画フレームの次の注文通知で完成台詞を消さない。
             // 次の皿を受け取った場合と警告への切り替えは即時に反映する。
             bool keepCompletion = _completionFrame == Time.frameCount && hud.Card?.DishRemainingTicks == null;
+            // 失敗の台詞は、慌てた顔の間と、出した描画フレームの間は残す。
+            // 1描画フレームに複数 Tick 進んで次の皿を受け取っていても、描画される前には消さない。
+            bool keepFailed = _failedFrame.HasValue &&
+                (hud.Face == PotFace.Burnt || _failedFrame == Time.frameCount);
             if (warning && _previousFace.HasValue && _previousFace != hud.Face)
             {
                 _completionFrame = null;
+                _failedFrame = null;
                 _view.ShowSpeech(_speech.GetLine(GameLineKeys.PotBurnWarning));
             }
-            else if ((_previousFace == PotFace.NearBurnWarning && !warning) ||
-                     (_failureReaction && !warning) ||
-                     (hud.Face == PotFace.Normal && hud.ReactionId == null && !keepCompletion))
+            else if (!keepFailed &&
+                     (_failedFrame.HasValue ||
+                      (_previousFace == PotFace.NearBurnWarning && !warning) ||
+                      (_failureReaction && !warning) ||
+                      (hud.Face == PotFace.Normal && hud.ReactionId == null && !keepCompletion)))
             {
                 _completionFrame = null;
+                _failedFrame = null;
                 _view.ShowSpeech(null);
             }
             _previousFace = hud.Face;
