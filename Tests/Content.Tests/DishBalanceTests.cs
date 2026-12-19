@@ -1,0 +1,343 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Hackathon26Win07.Game.Core;
+using Hackathon26Win07.Game.Core.Order;
+using Hackathon26Win07.Game.Core.Random;
+using NUnit.Framework;
+
+namespace Hackathon26Win07.Infrastructure.Content.Tests
+{
+    public sealed class DishBalanceTests
+    {
+        // 2品の切替前後とも同じ5品を両試験に渡す。欠落や片方だけの移行は許さない。
+        static string[] ProductionDishIds()
+        {
+            var ids = ReadProductionCore().Dishes.Select(d => d.Id).ToArray();
+            var current = new[] { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
+            var revised = new[] { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
+            if (!ids.SequenceEqual(current) && !ids.SequenceEqual(revised))
+                throw new InvalidDataException($"本番5品のIDと順序を確認してください: {string.Join(", ", ids)}");
+            return ids;
+        }
+
+        [TestCaseSource(nameof(ProductionDishIds))]
+        [Category("W35-02")]
+        public void ProductionDishCanBeDeliveredAtFullQualityBeforeTimeout(string id)
+        {
+            // 本番の調整値のうち、抽選だけをメモリ上で固定する。妨害なし、左右各1口。
+            var rules = SingleDishRules(id);
+            var dish = rules.Dishes[id];
+            var game = CreateGame(rules).Game;
+            for (long tick = 1; tick < rules.Difficulty.ArrivalTicks; tick++)
+                game.Step(default);
+            game.Step(new InputFrame(new PotInput(default, true), default));
+            Assert.That(game.Current.Order.DishId, Is.EqualTo(id));
+            Assert.That(game.Current.Pot.HasOrder, Is.True);
+
+            // 鍋と火を重ねて右へ移動し、各工程の適温の中央を狙う。完成する Tick に納品する。
+            long required = dish.Steps.Sum(step => step.RequiredTicks);
+            Assert.That(required, Is.LessThanOrEqualTo(dish.TimeLimitTicks), id);
+            var right = new Vector2F(1, 0);
+            for (long tick = 1; tick <= required; tick++)
+            {
+                float power = TargetPower(rules, game.Current.Order);
+                game.Step(new InputFrame(new PotInput(right, tick == required), new FireInput(right, power, 0)));
+            }
+
+            var stats = game.Current.Statistics;
+            Assert.That(stats.SuccessCount, Is.EqualTo(1));
+            Assert.That(stats.FailureCount, Is.Zero);
+            Assert.That(stats.AverageQuality, Is.EqualTo(1f));
+            Assert.That(stats.Score, Is.Positive.And.EqualTo(dish.BaseScore));
+            TestContext.WriteLine($"{id}: {required}/{dish.TimeLimitTicks} Tick, {stats.Score} 点");
+        }
+
+        const int DelayTicks = GameRules.TicksPerSecond / 2;
+
+        [TestCaseSource(nameof(ProductionDishIds))]
+        [Category("W35-02")]
+        public void TurningOffHeatPreservesScoreDuringDelayedDelivery(string id)
+        {
+            var rules = SingleDishRules(id);
+            var dish = rules.Dishes[id];
+            long required = dish.Steps.Sum(step => step.RequiredTicks);
+            long elapsed = required + dish.Steps.Count * DelayTicks;
+            var off = RunWithDelay(rules, 1001, keepHeating: false, singleDish: id);
+            var hot = RunWithDelay(rules, 1001, keepHeating: true, singleDish: id);
+            Assert.That(off.HeldTicks, Is.EqualTo(elapsed));
+            Assert.That(hot.HeldTicks, Is.EqualTo(elapsed));
+            Assert.That(off.Score, Is.EqualTo(dish.BaseScore));
+            decimal expected = decimal.Round((decimal)dish.BaseScore * (required - DelayTicks) / required,
+                System.MidpointRounding.AwayFromZero);
+            Assert.That(hot.Score, Is.Positive.And.EqualTo((int)expected));
+            double seconds = (double)elapsed / GameRules.TicksPerSecond;
+            TestContext.WriteLine($"{id}: 受取から納品 {elapsed} Tick、残り {dish.TimeLimitTicks - elapsed} Tick、" +
+                $"消火 / 加熱 {off.Score} / {hot.Score} 点、{off.Score / seconds:F2} / {hot.Score / seconds:F2} 点/秒");
+        }
+
+        [Test, Category("W35-03")]
+        public void CompareDelayedDeliveryAcrossProductionSessions()
+        {
+            var rules = RulesBuilder.Build(ReadProductionCore(), "normal");
+            Assert.That(rules.RandomEventPolicyId, Is.EqualTo("normal"));
+            const int count = 30;
+            long off = 0, hot = 0;
+            int wins = 0;
+            var trials = new List<(int Seed, bool KeepHeating)>();
+            // 同じ Seed でも途中の注文や妨害は変わるので、判定には30組の平均差を使う。
+            foreach (int seed in Enumerable.Range(1001, count))
+            {
+                var stopped = RunWithDelay(rules, seed, keepHeating: false);
+                var heated = RunWithDelay(rules, seed, keepHeating: true);
+                trials.Add(stopped.Trial);
+                trials.Add(heated.Trial);
+                TestContext.WriteLine($"Seed {seed}: 消火 {stopped.Score} 点、加熱 {heated.Score} 点");
+                off += stopped.Score;
+                hot += heated.Score;
+                if (stopped.Score > heated.Score) wins++;
+            }
+            var expected = Enumerable.Range(1001, count).SelectMany(seed => new[] { (seed, false), (seed, true) });
+            Assert.That(trials, Is.EqualTo(expected), "各 Seed を消火・加熱の順で1回ずつ比較します。");
+            double meanDifference = (double)(off - hot) / count;
+            TestContext.WriteLine($"消火 / 加熱の平均 {(double)off / count:F2} / {(double)hot / count:F2} 点、" +
+                $"消火が上回った回数 {wins}/{count}、点差の平均 {meanDifference:F2}");
+            // a674ec9 の固定30組の点差合計から、丸める前の平均を求める。
+            // 平均が約56点（最小の基礎点100点の約半分）を超えて動いたら、調整内容を見直す。
+            const double baselineMeanDifference = 16_873d / 30;
+            Assert.That(meanDifference, Is.EqualTo(baselineMeanDifference).Within(10).Percent,
+                "消火と加熱継続の平均点差が基準の±10%を超えました。調整内容と試験条件を確認してください。");
+        }
+
+        // 第2工程の冒頭と完成後に各0.5秒待つ。完成後だけ消火の有無を変える。
+        static (int Score, long HeldTicks, (int Seed, bool KeepHeating) Trial) RunWithDelay(
+            GameRules rules, int seed, bool keepHeating, string singleDish = null)
+        {
+            var (game, actualSeed) = CreateGame(rules, seed);
+            // 集計のラベルだけが変わり、実際の営業が同じ Seed に固定されていないかを初回注文で照合する。
+            var first = OrderDispatcher.Next(rules, 0, default, 1, null, new RandomState((uint)seed));
+            Assert.That(game.Current.Order.DishId, Is.EqualTo(first.DishId), $"Seed {seed}");
+            long pickup = 0;
+            int secondStep = 0, afterCompletion = 0;
+            float power = 0;
+            for (long tick = 1; tick <= rules.DurationTicks; tick++)
+            {
+                var state = game.Current;
+                bool held = state.Pot.HasOrder;
+                if (!held)
+                {
+                    power = 0;
+                    secondStep = afterCompletion = 0;
+                }
+                else if (state.Order.Progress >= 1)
+                {
+                    afterCompletion++;
+                    if (!keepHeating || afterCompletion > DelayTicks) power = 0;
+                }
+                else
+                {
+                    if (state.Order.StepIndex == 1) secondStep++;
+                    if (state.Order.StepIndex == 0 || secondStep > DelayTicks)
+                        power = TargetPower(rules, state.Order);
+                }
+
+                var move = new Vector2F(held ? 1 : -1, 0);
+                bool interact = !held || afterCompletion >= DelayTicks;
+                var next = game.Step(new InputFrame(new PotInput(move, interact), new FireInput(move, power, 0))).State;
+                if (!held && next.Pot.HasOrder) pickup = tick;
+                if (singleDish != null && held && !next.Pot.HasOrder)
+                {
+                    Assert.That(state.Order.DishId, Is.EqualTo(singleDish));
+                    Assert.That(next.Statistics.SuccessCount, Is.EqualTo(1));
+                    return (next.Statistics.Score, tick - pickup, (actualSeed, keepHeating));
+                }
+            }
+            Assert.That(singleDish, Is.Null, "制限内に1品を納品できませんでした。");
+            var stats = game.Current.Statistics;
+            Assert.That(stats.PlayedTicks, Is.EqualTo(180 * GameRules.TicksPerSecond));
+            Assert.That(stats.SuccessCount, Is.Positive, $"Seed {seed}");
+            return (stats.Score, 0, (actualSeed, keepHeating));
+        }
+
+        [Test, Category("W35-03")]
+        public void RecordFullSessionWithProductionDifficulty()
+        {
+            var rules = RulesBuilder.Build(ReadProductionCore(), "normal");
+            Assert.That(rules.RandomEventPolicyId, Is.EqualTo("normal"));
+            var game = CreateGame(rules).Game;
+            var observedBugs = new HashSet<int>();
+            var failures = new List<DishFailureReason>();
+            int falls = 0;
+
+            // 比較用の操作方針。受取後は右へ運び、完成の次の Tick から火を消して納品を試みる。
+            // 妨害は避けず、次の注文を待つ間に左へ戻る。
+            for (long i = 0; i < rules.DurationTicks; i++)
+            {
+                var state = game.Current;
+                bool held = state.Pot.HasOrder;
+                bool cook = held && state.Order.Progress < 1;
+                var move = new Vector2F(held ? 1 : -1, 0);
+                float power = cook ? TargetPower(rules, state.Order) : 0;
+                var result = game.Step(new InputFrame(new PotInput(move, !cook), new FireInput(move, power, 0)));
+                ObserveBugs(result, observedBugs);
+                foreach (var e in result.Events)
+                {
+                    if (e is FallingWarned) falls++;
+                    if (e is DishFailed failed) failures.Add(failed.Reason);
+                }
+            }
+
+            var stats = game.Current.Statistics;
+            TestContext.WriteLine($"Seed 75: 成功 {stats.SuccessCount}、失敗 {stats.FailureCount}" +
+                $"（{string.Join(", ", failures)}）、{stats.Score} 点、観測した虫 {observedBugs.Count}、落下予告 {falls}");
+            Assert.That(stats.PlayedTicks, Is.EqualTo(180 * GameRules.TicksPerSecond));
+            Assert.That(stats.SuccessCount, Is.Positive);
+            Assert.That(stats.FailureCount, Is.EqualTo(failures.Count));
+            Assert.That(observedBugs.Count, Is.Positive, "Seed 75 で虫を観測できません。");
+            Assert.That(falls, Is.Positive, "Seed 75 で落下予告を確認できません。");
+        }
+
+        [Test, Category("W35-03")]
+        public void ProductionDifficultyDropsAtTheFailureThreshold()
+        {
+            var rules = RulesBuilder.Build(ReadProductionCore(), "normal");
+            var history = new OrderHistory();
+            for (int i = 1; i < rules.Difficulty.FailureThreshold; i++)
+                history = history.Record(0, false);
+            double AtMidpoint(OrderHistory h) =>
+                Difficulty.Level(rules.Difficulty, rules.DurationTicks / 2, rules.DurationTicks, h);
+            double before = AtMidpoint(history);
+            double after = AtMidpoint(history.Record(0, false));
+            TestContext.WriteLine($"営業中間点、{rules.Difficulty.FailureThreshold} 連続失敗: {before} → {after}");
+            Assert.That(after, Is.LessThan(before));
+        }
+
+        // 公開状態または接触イベントに現れた個体を一度だけ数える。
+        // 出現と同じ Tick に納品し、非接触のまま消えた虫は公開されない。
+        static void ObserveBugs(TransitionResult result, HashSet<int> observed)
+        {
+            foreach (var hazard in result.State.Hazards)
+                if (hazard.Kind == HazardKinds.Bug) observed.Add(hazard.Id);
+            foreach (var e in result.Events)
+            {
+                if (e is BugBurned burned) observed.Add(burned.BugId);
+                if (e is BugMixedIn mixed) observed.Add(mixed.BugId);
+            }
+        }
+
+        [Test, Category("W35-03")]
+        public void DeliveryCanHideANewBugFromPublicObservations()
+        {
+            // 1匹目は受取の次の Tick、2匹目は完成の次の Tick に必ず抽選する。
+            var core = ReadProductionCore();
+            foreach (var pair in core.Difficulty.Dishes)
+                pair.Value.Early = pair.Value.Late = pair.Key == "fried_rice" ? 1 : 0;
+            core.Difficulty.EarlyBugChancePct = core.Difficulty.LateBugChancePct = 100;
+            core.Difficulty.EarlyFallChancePct = core.Difficulty.LateFallChancePct = 0;
+            core.Bug.SpawnIntervalSec = core.Dishes.Single(d => d.Id == "fried_rice").Steps.Single().RequiredSec;
+            var rules = RulesBuilder.Build(core, "normal");
+            long required = rules.Dishes["fried_rice"].Steps.Single().RequiredTicks;
+
+            int Observed(bool deliver)
+            {
+                var game = CreateGame(rules).Game;
+                var observed = new HashSet<int>();
+                for (int tick = 1; tick <= rules.Difficulty.ArrivalTicks; tick++)
+                    game.Step(new InputFrame(new PotInput(default, true), default));
+                var right = new Vector2F(1, 0);
+                for (long tick = 0; tick < required; tick++)
+                {
+                    float power = TargetPower(rules, game.Current.Order);
+                    ObserveBugs(game.Step(new InputFrame(new PotInput(right, false),
+                        new FireInput(right, power, 0))), observed);
+                }
+                Assert.That(observed.Count, Is.EqualTo(1));
+                var last = game.Step(new InputFrame(new PotInput(right, deliver), new FireInput(right, 0, 0)));
+                Assert.That(last.State.Statistics.SuccessCount, Is.EqualTo(deliver ? 1 : 0));
+                ObserveBugs(last, observed);
+                return observed.Count;
+            }
+
+            Assert.That(Observed(false), Is.EqualTo(2));
+            Assert.That(Observed(true), Is.EqualTo(1));
+        }
+
+        [Test, Category("W35-03")]
+        public void ConsecutiveTimeoutsAffectTheNextOrderInGame()
+        {
+            // Seed 1 は閾値到達後の注文が補正の有無で分かれる。妨害を止め、注文だけが乱数を消費する。
+            const int seed = 1;
+            var rules = RulesBuilder.Build(ReadProductionCore(), "none");
+            var game = CreateGame(rules, seed).Game;
+            var random = new RandomState(seed);
+            var history = new OrderHistory();
+            var pickup = new InputFrame(new PotInput(default, true), default);
+            for (int i = 0; i < rules.Difficulty.FailureThreshold; i++)
+            {
+                var current = OrderDispatcher.Next(rules, game.Current.Statistics.PlayedTicks,
+                    history, 1, i == 0 ? null : 0, random);
+                Assert.That(game.Current.Order.DishId, Is.EqualTo(current.DishId));
+                random = current.Next;
+                var customer = game.Current.Customer.CustomerId;
+                var failures = new List<DishFailureReason>();
+                while (game.Current.Customer.CustomerId == customer &&
+                    game.Current.Statistics.PlayedTicks < rules.DurationTicks)
+                {
+                    var result = game.Step(pickup);
+                    foreach (var e in result.Events)
+                        if (e is DishFailed failed) failures.Add(failed.Reason);
+                }
+                Assert.That(failures, Has.Count.EqualTo(1));
+                Assert.That(failures[0], Is.EqualTo(DishFailureReason.TimeUp));
+                Assert.That(game.Current.Statistics.PlayedTicks, Is.LessThan(rules.DurationTicks));
+                Assert.That(game.Current.Statistics.FailureCount, Is.EqualTo(i + 1));
+                history = history.Record(0, false);
+            }
+
+            long tick = game.Current.Statistics.PlayedTicks;
+            var withFailures = OrderDispatcher.Next(rules, tick, history, 1, 0, random);
+            var withoutFailures = OrderDispatcher.Next(rules, tick, default, 1, 0, random);
+            Assert.That(withFailures.DishId, Is.Not.EqualTo(withoutFailures.DishId),
+                "補正の有無を識別できる Seed を選び直してください。");
+            Assert.That(game.Current.Order.DishId, Is.EqualTo(withFailures.DishId));
+        }
+
+        static CoreData ReadProductionCore()
+        {
+            var path = Path.Combine(TestContext.CurrentContext.TestDirectory, "C06", ContentFiles.Balance);
+            return ContentData.Parse<BalanceData>(ContentFiles.Balance, File.ReadAllBytes(path)).Core;
+        }
+
+        static float TargetPower(GameRules rules, OrderState order)
+        {
+            float target = (order.MinTemperature + order.MaxTemperature) / 2;
+            return (target - rules.AmbientTemperature) / (rules.MaximumTemperature - rules.AmbientTemperature);
+        }
+
+        static GameRules SingleDishRules(string id)
+        {
+            var core = ReadProductionCore();
+            Assert.That(core.Difficulty.Dishes.ContainsKey(id), Is.True, $"抽選の重みがありません: {id}");
+            foreach (var pair in core.Difficulty.Dishes)
+                pair.Value.Early = pair.Value.Late = pair.Key == id ? 1 : 0;
+            return RulesBuilder.Build(core, "none");
+        }
+
+        static (GameSimulation Game, int Seed) CreateGame(GameRules rules, int seed = 75)
+        {
+            // Movement.Step は方向を正規化するため、同じ入力で重ね続けられるのは同速の場合だけ。
+            Assert.That(rules.FireSpeedPerTick, Is.EqualTo(rules.PotSpeedPerTick),
+                "比較用操作は鍋と火が同速であることを前提とします。");
+            float width = rules.BoardWidth;
+            float depth = rules.BoardDepth;
+            var start = new Vec2(0.5f, depth / 2);
+            var layout = new LayoutRule(
+                new[] { new Vec2(0, 0), new Vec2(width, 0), new Vec2(width, depth), new Vec2(0, depth) },
+                new Dictionary<string, Vec2> { [SpawnIds.Pot] = start, [SpawnIds.Fire] = start },
+                new[] { new Vec2(0, depth / 2), new Vec2(width, depth / 2) });
+            var circle = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(circle, circle, circle, circle, circle);
+            return (new GameSimulation(rules, shapes, layout, seed), seed);
+        }
+    }
+}
