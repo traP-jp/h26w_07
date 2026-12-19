@@ -189,7 +189,7 @@ namespace Hackathon26Win07.EditorTools
             preset.SetFloat(ShaderUtilities.ID_FaceDilate, width);
             ShaderUtilities.UpdateShaderRatios(preset);
             float ratio = preset.GetFloat(ShaderUtilities.ID_ScaleRatio_C);
-            preset.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, shadow * unit / ratio);
+            preset.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, outline.ShadowDownOnly ? 0f : shadow * unit / ratio);
             preset.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -shadow * unit / ratio);
             preset.SetFloat(ShaderUtilities.ID_UnderlayDilate, edge * unit / (2f * ratio));
             preset.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0f);

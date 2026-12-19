@@ -14,6 +14,8 @@ namespace Hackathon26Win07.EditorTools
         const string CommonCharacters = Directory + "/CharacterSets/common.txt";
 
         static readonly Color Ink = new Color32(0x3A, 0x22, 0xA6, 0xFF);
+        // 開始の合図だけのふちの色（W56）
+        static readonly Color SignalInk = new Color32(0x39, 0x23, 0x9E, 0xFF);
         static readonly Color NumberFace = new Color32(0xFF, 0xD2, 0x8E, 0xFF);
 
         internal static IReadOnlyList<SharedFontDefinition> All { get; } = new[]
@@ -37,6 +39,10 @@ namespace Hackathon26Win07.EditorTools
                     new SharedFontOutline("Outline", NumberFace, Ink, 39f, 3f, 5f),          // 得点
                     new SharedFontOutline("Outline 145", NumberFace, Ink, 60.45f, 3f, 5f),   // 営業の残り時間
                     new SharedFontOutline("Outline 62", NumberFace, Ink, 25.74f, 3f, 5f),    // 注文の残り時間
+                    // 開始の合図。ふちと影は字の大きさに比例させるので、Ready?（330）と GO!（540）で共用する。
+                    // 白く光らせるため Face は白にし、色は文字側（Vertex Color）で付ける
+                    new SharedFontOutline("Outline Signal", Color.white, SignalInk, 225f, 8.1f, 15.39f,
+                        shadowDownOnly: true),
                 }),
             // 本文はふちも影も付けないので、プリセットを作らず Font Asset のマテリアルをそのまま使う。
             // \u212B（Å）は、見た目が同じ U+00C5 と取り違えないよう番号で書く
@@ -89,11 +95,12 @@ namespace Hackathon26Win07.EditorTools
     }
 
     // ふちと影のプリセット1つ。TMP のふちは字の大きさに比例して太るので、同じ太さにするために使う大きさごとに作る。
-    // 後ろの3つは 1600×900 のモックの px（3840×2160 では 2.4 倍）。影は右と下へ同じ長さだけずらし、ぼかさない
+    // 後ろの3つは 1600×900 のモックの px（3840×2160 では 2.4 倍）。影は右と下へ同じ長さだけずらし、ぼかさない。
+    // shadowDownOnly なら、影を真下にだけずらす
     internal sealed class SharedFontOutline
     {
         internal SharedFontOutline(string name, Color face, Color edge, float baseFontSize, float edgeWidth,
-            float shadowOffset)
+            float shadowOffset, bool shadowDownOnly = false)
         {
             Name = name;
             Face = face;
@@ -101,6 +108,7 @@ namespace Hackathon26Win07.EditorTools
             BaseFontSize = baseFontSize;
             EdgeWidth = edgeWidth;
             ShadowOffset = shadowOffset;
+            ShadowDownOnly = shadowDownOnly;
         }
 
         internal string Name { get; }
@@ -109,5 +117,6 @@ namespace Hackathon26Win07.EditorTools
         internal float BaseFontSize { get; }
         internal float EdgeWidth { get; }
         internal float ShadowOffset { get; }
+        internal bool ShadowDownOnly { get; }
     }
 }

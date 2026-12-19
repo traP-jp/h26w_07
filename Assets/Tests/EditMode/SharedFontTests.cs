@@ -257,8 +257,10 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(HudNumber, "Outline", 93.6f, 7.2f, 12f, "FFD28E")]
         [TestCase(HudNumber, "Outline 145", 145.1f, 7.2f, 12f, "FFD28E")]
         [TestCase(HudNumber, "Outline 62", 61.8f, 7.2f, 12f, "FFD28E")]
+        // 開始の合図（W56）。GO! の大きさで、字の高さ（388.8px）に対してふち5%、影は真下へ9.5%
+        [TestCase(HudNumber, "Outline Signal", 540f, 19.44f, 36.936f, "FFFFFF", "39239E", 0f)]
         public void PresetsKeepStyleAndAtlas(string fontName, string presetName, float size, float edge, float shadow,
-            string face)
+            string face, string edgeColor = "3A22A6", float shadowRight = float.NaN)
         {
             TMP_FontAsset fontAsset = LoadFont(fontName);
             string path = $"Assets/Fonts/Materials/{fontName} - {presetName}.mat";
@@ -270,8 +272,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(preset.IsKeywordEnabled("OUTLINE_ON"), Is.True);
             Assert.That(preset.IsKeywordEnabled("UNDERLAY_ON"), Is.True);
             Assert.That(ColorUtility.ToHtmlStringRGB(preset.GetColor("_FaceColor")), Is.EqualTo(face));
-            Assert.That(ColorUtility.ToHtmlStringRGB(preset.GetColor("_OutlineColor")), Is.EqualTo("3A22A6"));
-            Assert.That(ColorUtility.ToHtmlStringRGB(preset.GetColor("_UnderlayColor")), Is.EqualTo("3A22A6"));
+            Assert.That(ColorUtility.ToHtmlStringRGB(preset.GetColor("_OutlineColor")), Is.EqualTo(edgeColor));
+            Assert.That(ColorUtility.ToHtmlStringRGB(preset.GetColor("_UnderlayColor")), Is.EqualTo(edgeColor));
 
             float width = preset.GetFloat("_OutlineWidth");
             Assert.That(width, Is.GreaterThan(0f));
@@ -285,7 +287,9 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(2f * width * ratioA, Is.EqualTo(edge / size).Within(0.002f), "ふちの幅");
             Assert.That(width * ratioA + preset.GetFloat("_UnderlayDilate") * ratioC,
                 Is.EqualTo(edge / size).Within(0.002f), "影の太さが、ふちまで含めた形と違う");
-            Assert.That(preset.GetFloat("_UnderlayOffsetX") * ratioC, Is.EqualTo(shadow / size).Within(0.002f), "影の右へのずれ");
+            // 影は、指定がなければ右へも下と同じだけずれる
+            float right = float.IsNaN(shadowRight) ? shadow : shadowRight;
+            Assert.That(preset.GetFloat("_UnderlayOffsetX") * ratioC, Is.EqualTo(right / size).Within(0.002f), "影の右へのずれ");
             Assert.That(preset.GetFloat("_UnderlayOffsetY") * ratioC, Is.EqualTo(-shadow / size).Within(0.002f), "影の下へのずれ");
         }
 
