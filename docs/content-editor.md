@@ -187,7 +187,7 @@ flowchart LR
 | キー | 型・単位 | 範囲 | 意味 |
 |---|---|---|---|
 | `chill.flameScalePct` | % | (0, 100] | 氷で火が弱っている間の炎の大きさ |
-| `chill.flameTint` | `#RRGGBB` | | 氷で火が弱っている間に炎に掛ける色 |
+| `chill.flameTint` | `#RRGGBB` | | 氷で火が弱っている間に炎に掛ける色。弱った炎の絵（`kitchen.fire.N.ice`）があるときは掛けない |
 | `falling.warningOpacityPct` | % | (0, 100] | 落下の予告（`hazard.warning`・`hazard.warning.band`）の不透明度 |
 | `bug.warningOpacityPct` | % | (0, 100]。省略時は 50 | 虫の出現の予告で、`hazard.bug` を薄く描く不透明度 |
 | `falling.dropSec` | 秒 | (0, 10] | 落ちる直前に、落下物が落ちてくるように見せる時間 |
@@ -228,6 +228,7 @@ flowchart LR
 |---|---|---|
 | `stage.corners` | 調理台の四隅が画面のどこに来るか（ワールド座標）。手前左・手前右・奥右・奥左の順で凸の四角形 | 12.1 |
 | `stage.artAnchor` | 作画の基準点。画像と判定輪郭は、この位置に置いたときの見え方で描く（論理座標）。既定は調理台の中央 | 調理台の中 |
+| `stage.distortionPct` | 画像の歪み（12.2）の強さ（%）。100 で計算どおり、50 で半分、0 で歪めない。省略時は 100 | 0〜100 |
 | `stage.shadowOpacity` | 高さ0のときの影の濃さ。0 で影を描かない | 0〜1 |
 | `stage.shadowFadeElevation` | この高さで影が消える | (0, 100] |
 | `<カテゴリ>.<キー>.image` | art/ からの相対パス（区切りは `/`、拡張子込み）。null ならダミー | |
@@ -470,6 +471,7 @@ d = p1.y − p0.y + g·p1.y,  e = p3.y − p0.y + h·p3.y,  f = p0.y
 J(p) = 投影の微分。列は「左右に1ユニット」「奥へ1ユニット」動いたときの画面上の移動
        （モックでは ±0.01 ユニットの中心差分で求める）
 M = J(p) × J(artAnchor)⁻¹
+M' = I + k × (M − I)   （k = stage.distortionPct / 100、I は単位行列。M' を下の分解に使う）
 ```
 
 | 四隅の形と置いた位置 | 結果 |
@@ -531,7 +533,7 @@ public sealed class EntityView : MonoBehaviour
 - 画像のずれ v は `(取り込みの接地点 − pivot) × 画像の大きさ × scale + 上向き × elevation` とする。`__art` の位置は `回転θ × v`、回転は θ、拡大は `scale` にする。`__visual` の回転は φ、拡大は `(sx, sy)` にする。こうすると v と画像の両方に M がかかる。
 - Edit モードで作る子オブジェクトには `HideFlags.DontSave | HideFlags.NotEditable` を付ける。
 - 鍋の中の料理（`dish.<料理ID>.cooking`・`done`・`burnt`）は、鍋の `EntityView` の `__art` の下に SpriteRenderer をもう1つ置いて描き、鍋の画像と同じ位置・接地点・倍率・高さにする。料理の画像は鍋と同じ範囲で書き出す（[D07](design/D07_盤面の投影とイラストの合成.md)）ので、料理のスロットの `pivot`・`scale`・`elevation` は表示に使わない。重なり順は鍋の1つ手前にする。
-- 氷で火が弱っている間（Core が公開する状態で判断する）は、炎の `EntityView` に `effect.chill` を重ね、炎の大きさに `chill.flameScalePct` を掛け、色に `chill.flameTint` を掛ける。氷が鍋にだけ当たったときは、炎を変えない（D06）。
+- 氷で火が弱っている間（Core が公開する状態で判断する）は、炎の絵をその段階の `kitchen.fire.N.ice` に差し替え、炎の大きさに `chill.flameScalePct` を掛ける。`kitchen.fire.N.ice` が無いときだけ、今までどおり `effect.chill` を重ねて `chill.flameTint` を掛ける。氷が鍋にだけ当たったときは、炎を変えない（D06）。
 - 落下物は、落ちる前の `falling.dropSec` 秒の間に、`elevation` を `falling.dropElevation` から 0 まで下げて描く。表示だけの動きで、Core の判定には使わない。予告は、油（円）を `hazard.warning`、氷（帯）を `hazard.warning.band` で、`falling.warningOpacityPct` の不透明度で描く。
 
 ### 12.5 重なり順と影
