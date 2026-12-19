@@ -96,5 +96,38 @@ namespace Hackathon26Win07.Result
             sprite.name = texture.name;
             return sprite;
         }
+
+        // 白い5つ角の星（紙吹雪の紙片）。Image の大きさに合わせて伸ばして使う。作った Texture2D・Sprite は呼び出し側が破棄する。
+        // 先端を上にして、中心から外の角（半径 R）と内の角（半径 R/2）を結んだ辺からの距離で縁をなだらかにする。
+        internal static Sprite Star(int size)
+        {
+            float outer = size / 2f - 1f;
+            float inner = outer / 2f;
+            // 外の角 A と、36° 回した内の角 B を結ぶ辺の向き（正規化）
+            var a = new Vector2(0f, outer);
+            var b = new Vector2(inner * Mathf.Sin(36f * Mathf.Deg2Rad), inner * Mathf.Cos(36f * Mathf.Deg2Rad));
+            var edge = (b - a).normalized;
+            var pixels = new Color32[size * size];
+            float center = size / 2f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x + 0.5f - center, dy = y + 0.5f - center;
+                    float distance = Mathf.Sqrt(dx * dx + dy * dy);
+                    // 上を 0 とする角度を 72° ごとに折りたたみ、-36°〜36° の絶対値にする
+                    float angle = Mathf.Atan2(dx, dy);
+                    const float Slice = 72f * Mathf.Deg2Rad;
+                    angle = Mathf.Abs(angle - Mathf.Round(angle / Slice) * Slice);
+                    float px = distance * Mathf.Sin(angle), py = distance * Mathf.Cos(angle);
+                    float s = edge.x * (py - outer) - edge.y * px;
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f - s) * 255f));
+                }
+            }
+            var texture = ScreenSprites.Build(size, size, pixels, TextureWrapMode.Clamp, FilterMode.Bilinear);
+            var sprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            sprite.name = texture.name;
+            return sprite;
+        }
     }
 }

@@ -103,7 +103,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 "ui.save_failed", "ui.confirm", "ui.cancel", "ui.close", "ui.time_left", "ui.score",
                 "ui.pause", "ui.resume", "ui.return_to_title",
                 "ui.result_title", "ui.success_count", "ui.failure_count", "ui.average_quality",
-                "ui.high_score_save_failed"
+                "ui.high_score_save_failed", "ui.new_record"
             };
             foreach (var key in keys) CheckText(key, data.Text.Ui[key]);
             foreach (var key in new[] { "line.pot.done", "line.pot.burn_warning", "line.pot.failed" })
@@ -112,6 +112,13 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(lines, Is.Not.Empty, key);
                 foreach (var line in lines) CheckText(key, line);
             }
+        }
+
+        // 仕様書 3章の札の文言。全角の「！」
+        [Test]
+        public void NewRecordTextIsTheSpecifiedText()
+        {
+            Assert.That(data.Text.Ui["ui.new_record"], Is.EqualTo("新記録！"));
         }
 
         [Test]

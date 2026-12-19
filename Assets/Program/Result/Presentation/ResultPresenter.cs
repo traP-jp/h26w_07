@@ -37,7 +37,8 @@ namespace Hackathon26Win07.Result
                 failures: texts.GetText(GameUiTextKeys.FailureCount),
                 quality: texts.GetText(GameUiTextKeys.AverageQuality),
                 warning: texts.GetText(GameUiTextKeys.HighScoreSaveFailed),
-                returnToTitle: texts.GetText(GameUiTextKeys.ReturnToTitle));
+                returnToTitle: texts.GetText(GameUiTextKeys.ReturnToTitle),
+                newRecord: texts.GetText(GameUiTextKeys.NewRecord));
             Refresh();
             view.Back.onClick.AddListener(OnBack);
             onDestroy = view.destroyCancellationToken.Register(Dispose);
