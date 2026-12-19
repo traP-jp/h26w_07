@@ -115,7 +115,7 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         // W64：歪みの強さは末尾の省略できる引数。省略すると計算どおり（1）で、渡した値はほかの値に影響しない
-        [Test, Category("W42-A-03")]
+        [Test, Description("W42-A-03")]
         public void DistortionStrengthDefaultsToFull()
         {
             var rules = new GameRules(1, "none", 12, 6);

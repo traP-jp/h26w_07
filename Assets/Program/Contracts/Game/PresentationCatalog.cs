@@ -51,6 +51,7 @@ namespace Hackathon26Win07.Contracts.Game
 
         // 画像の歪み（制作データ管理設計書 12.2）の強さ k（0〜1）。1 で計算どおり、0.5 で半分、0 で歪めない。
         // ShadowOpacity と同じく、制作データの割合（%）を読み込み時に変換した値。省略すると 1。
+        // 口の絵と、氷と油の予告の絵には効かない（StageProjection.Distortion）。
         public float DistortionStrength { get; }
 
         public StageVisualRule(GameRules rules, Vector2F frontLeft, Vector2F frontRight, Vector2F backRight,
