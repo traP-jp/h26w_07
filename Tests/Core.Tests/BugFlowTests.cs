@@ -294,22 +294,26 @@ namespace Hackathon26Win07.Game.Core.Tests
             return new Vec2((float)(x * Board), (float)(z * Board));
         }
 
-        static bool IsNearPort(Vec2 point, float clearance) => Ports.Any(port =>
-            Math.Sqrt(Math.Pow((double)point.X - port.X, 2) + Math.Pow((double)point.Z - port.Z, 2)) <= clearance);
+        static bool IsNear(Vec2 point, Vec2 port, float clearance) =>
+            Math.Sqrt(Math.Pow((double)point.X - port.X, 2) + Math.Pow((double)point.Z - port.Z, 2)) <= clearance;
 
         [Test, Category("C07-08")]
         public void DrawOrderIsOrderThenBugThenRetriesThenFall()
         {
-            // Seed 4 は、Tick 5 の虫の最初の候補が口に近い。
-            const int seed = 4;
+            // Seed 97 は、Tick 5 の虫の候補が、採用するまでに左右両方の口に近くなる。片方の口だけを避ける実装では位置が変わる。
+            const int seed = 97;
             const float clearance = 3, speed = 0.1f;
             var random = new RandomState(seed);
-            int retries = 0;
+            var avoided = new HashSet<Vec2>(); // 引き直しの原因になった口
             Vec2 Candidate()
             {
-                var point = DrawPoint(ref random);
-                for (; IsNearPort(point, clearance); retries++) point = DrawPoint(ref random);
-                return point;
+                while (true)
+                {
+                    var point = DrawPoint(ref random);
+                    var near = Ports.Where(port => IsNear(point, port, clearance)).ToArray();
+                    if (near.Length == 0) return point;
+                    avoided.UnionWith(near);
+                }
             }
             void Turn(ref Vec2 at)
             {
@@ -339,9 +343,9 @@ namespace Hackathon26Win07.Game.Core.Tests
             Draw(ref random); // 虫の当たり
             Draw(ref random); // 落下の当たり
             Draw(ref random); // 落下の種類
-            retries = 0;
+            avoided.Clear();
             var second = Candidate();
-            Assert.That(retries, Is.Positive, "引き直しが起きる Seed を選ぶ");
+            Assert.That(avoided, Is.EquivalentTo(Ports), "左右両方の口で引き直しが起きる Seed を選ぶ");
             var fall = DrawPoint(ref random);
             Turn(ref first);
             var state = Tick(game).State;
