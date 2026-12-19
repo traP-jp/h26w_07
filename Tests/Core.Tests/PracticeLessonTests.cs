@@ -12,7 +12,9 @@ namespace Hackathon26Win07.Game.Core.Tests
         PracticeLesson Lesson => game.Lesson;
 
         [SetUp]
-        public void Setup()
+        public void Setup() => StartPractice(.5f);
+
+        void StartPractice(float potSpeed)
         {
             const string dish = "hamburg_steak";
             var stages = new[] { new FlameStageRule(0,false), new FlameStageRule(.25f,false),
@@ -21,7 +23,7 @@ namespace Hackathon26Win07.Game.Core.Tests
                 .75f,.25f,2,.3f,.6f,.9f,.5f,.9f,.25f,.25f,10,5,2,new IceRule(.5f,4,15,6));
             var recipe = new DishRule(dish,100,70,new[] { new StepRule("sear",10,150,195),
                 new StepRule("steam",15,60,100) });
-            var rules = new GameRules(10800,"normal",12,6,.5f,.5f,25,225,4,new[]{recipe},stages,
+            var rules = new GameRules(10800,"normal",12,6,potSpeed,.5f,25,225,4,new[]{recipe},stages,
                 10,.5f,1.8f,.1m,3,new BugRule(8,14,.2f,warningTicks:3),difficulty);
             var c = HitShape.Circle(.5f);
             var shapes = new HitShapeSet(c,c,HitShape.Circle(.2f),HitShape.Box(new Vec2(1,5)),c,HitShape.Circle(.25f));
@@ -48,6 +50,59 @@ namespace Hackathon26Win07.Game.Core.Tests
             for(int i=0;i<1200 && Lesson.Phase != PracticePhase.Action;i++) Tick();
             Assert.That(Lesson.Number, Is.EqualTo(number));
             Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Action));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PortHintMatchesInteractionAfterTwentySeconds(bool delivery)
+        {
+            // Move in tenths to straddle the scene's 0.5 + 0.25 contact distance.
+            StartPractice(.1f);
+            ToAction(2);
+            for (int i = 0; i < 5; i++) Tick(-1);
+            ToAction(3); Tick(fire: -1);
+            ToAction(4); Tick(power: 0); Tick(power: .5f);
+            ToAction(6);
+            for (int i = 0; i < 37; i++) Tick(-1);
+            if (delivery)
+            {
+                Tick(-1, press: true);
+                ToAction(8);
+                for (int i = 0; i < 12; i++) Tick(fire: -1, power: 0);
+                for (int i = 0; i < 10; i++) Tick(power: .7f);
+                ToAction(9);
+                for (int i = 0; i < 8; i++) Tick(power: .3f);
+                // Isolate the port check from the three hazard exercises.
+                for (int n = 10; n <= 12; n++)
+                {
+                    ToAction(n);
+                    Lesson.Resolve(true, default);
+                }
+                ToAction(13);
+                for (int i = 0; i < 8; i++) Tick(power: .3f);
+                ToAction(14);
+                for (int i = 0; i < 105; i++) Tick(1);
+                for (int i = 0; i < 20; i++)
+                    game.PracticeTick(new InputFrame(new PotInput(new Vector2F(0, -1), false), default), true);
+            }
+
+            var port = delivery ? new Vec2(12, 1) : new Vec2(0, 3);
+            Assert.That(PracticeLesson.Distance(game.Current.Pot.Position, port), Is.EqualTo(.8).Within(.0001));
+            for (int i = Lesson.TotalTicks; i < 1199; i++) Tick();
+            Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line(Lesson.Step.Action.Hint)));
+            Tick(press: true);
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Action));
+            string approach = Lesson.Line(delivery ? "deliver" : "help_port");
+            Assert.That(Lesson.Caption(game.Current), Is.EqualTo(approach));
+
+            int toward = delivery ? 1 : -1;
+            Tick(toward);
+            Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line("help_press")));
+            Tick(-toward);
+            Assert.That(Lesson.Caption(game.Current), Is.EqualTo(approach));
+            Tick(toward, press: true);
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
+            Assert.That(game.Current.Pot.HasOrder, Is.EqualTo(!delivery));
         }
 
         [Test]

@@ -46,6 +46,7 @@ namespace Hackathon26Win07.Game.Core
         public int TotalTicks { get; private set; }
         public int Assistance => TotalTicks >= 1800 ? 3 : TotalTicks >= 1200 ? 2 : TotalTicks >= 600 ? 1 : 0;
         public Vec2 Impact { get; internal set; }
+        internal bool TouchesSpecifiedPort { get; set; }
         public PracticeStep Step => steps[Number - 1];
         public int Visible => Phase == PracticePhase.Dialogue ? Clock / 3 : int.MaxValue;
         public string Line(string key) => lines[Dial ? key switch
@@ -71,7 +72,7 @@ namespace Hackathon26Win07.Game.Core
                 switch (Number)
                 {
                     case 2: return Line("help_pot");
-                    case 6: return Line(Distance(w.Pot.Position, new Vec2(0, 3)) < .85 ? "help_press" : "help_port");
+                    case 6: return Line(TouchesSpecifiedPort ? "help_press" : "help_port");
                     case 8: case 9: case 13:
                         if (w.Pot.Temperature > w.Order.MaxTemperature) return Line("help_wheel");
                         if (w.Pot.Temperature < w.Order.MinTemperature)
@@ -80,7 +81,7 @@ namespace Hackathon26Win07.Game.Core
                     case 10: return Line("help_bug");
                     case 11: return Line("help_ice");
                     case 12: return Line("help_oil");
-                    case 14: if (Distance(w.Pot.Position, new Vec2(12, 1)) < .85) return Line("help_press"); break;
+                    case 14: return Line(TouchesSpecifiedPort ? "help_press" : Step.Pages[0]);
                 }
             }
             return Line(Step.Action.Hint);

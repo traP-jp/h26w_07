@@ -100,6 +100,7 @@ namespace Hackathon26Win07.Game.Core
             var board = BoardDispatcher.Step(new BoardInput(Current.Pot.Position, Current.Fire.Position,
                 input.Pot.Move, input.Fire.Move, order.Dish.HasValue ? delivery : pickup),
                 layout, shapes, rules.PotSpeedPerTick, rules.FireSpeedPerTick);
+            Lesson.TouchesSpecifiedPort = board.TouchesSpecifiedPort;
             float power = CookingDispatcher.ChangePower(Current.Fire.Power, input.Fire);
             var heat = CookingDispatcher.Heat(new HeatInput(board.PotPosition, board.FirePosition,
                 power, default, false, false), rules.Difficulty.Ice, rules.AmbientTemperature,
