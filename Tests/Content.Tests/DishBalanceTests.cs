@@ -10,11 +10,18 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 {
     public sealed class DishBalanceTests
     {
-        [TestCase("fried_rice")]
-        [TestCase("keema_curry")]
-        [TestCase("kimchi_fried_rice")]
-        [TestCase("mapo_tofu")]
-        [TestCase("hamburg_steak")]
+        // 2品の切替前後とも同じ5品を両試験に渡す。欠落や片方だけの移行は許さない。
+        static string[] ProductionDishIds()
+        {
+            var ids = ReadProductionCore().Dishes.Select(d => d.Id).ToArray();
+            var current = new[] { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
+            var revised = new[] { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
+            if (!ids.SequenceEqual(current) && !ids.SequenceEqual(revised))
+                throw new InvalidDataException($"本番5品のIDと順序を確認してください: {string.Join(", ", ids)}");
+            return ids;
+        }
+
+        [TestCaseSource(nameof(ProductionDishIds))]
         [Category("W35-02")]
         public void ProductionDishCanBeDeliveredAtFullQualityBeforeTimeout(string id)
         {
@@ -48,11 +55,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 
         const int DelayTicks = GameRules.TicksPerSecond / 2;
 
-        [TestCase("fried_rice")]
-        [TestCase("keema_curry")]
-        [TestCase("kimchi_fried_rice")]
-        [TestCase("mapo_tofu")]
-        [TestCase("hamburg_steak")]
+        [TestCaseSource(nameof(ProductionDishIds))]
         [Category("W35-02")]
         public void TurningOffHeatPreservesScoreDuringDelayedDelivery(string id)
         {
@@ -314,6 +317,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         static GameRules SingleDishRules(string id)
         {
             var core = ReadProductionCore();
+            Assert.That(core.Difficulty.Dishes.ContainsKey(id), Is.True, $"抽選の重みがありません: {id}");
             foreach (var pair in core.Difficulty.Dishes)
                 pair.Value.Early = pair.Value.Late = pair.Key == id ? 1 : 0;
             return RulesBuilder.Build(core, "none");
