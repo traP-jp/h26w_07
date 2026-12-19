@@ -768,7 +768,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             Publish(new DishCompleted(4, dish, Point));
             Publish(new DeliverySucceeded(4, 200, 1f));
-            Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishDone(dish)));
+            var completed = Active.Single();
+            Assert.That(completed.SlotId, Is.EqualTo(GameSlotIds.DishDone(dish)));
+            // 納品後の鍋 (5, 3) に追従せず、完成事象の地点 (3, 2) に表示する。
+            var expected = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(Point.X, Point.Z));
+            Assert.That((Vector2)completed.transform.position, Is.EqualTo(expected));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
         }
     }
