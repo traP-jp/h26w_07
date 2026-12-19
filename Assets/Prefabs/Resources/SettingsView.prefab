@@ -1377,7 +1377,7 @@ MonoBehaviour:
   m_Navigation:
     m_Mode: 4
     m_WrapAround: 0
-    m_SelectOnUp: {fileID: 200005}
+    m_SelectOnUp: {fileID: 0}
     m_SelectOnDown: {fileID: 100126}
     m_SelectOnLeft: {fileID: 0}
     m_SelectOnRight: {fileID: 0}
@@ -7065,7 +7065,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 200001}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9c4ab081c50f436bab8b641d71f24a5c, type: 3}
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   m_Navigation:
@@ -7100,7 +7100,6 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
-  below: {fileID: 100080}
 --- !u!114 &200006
 MonoBehaviour:
   m_ObjectHideFlags: 0
