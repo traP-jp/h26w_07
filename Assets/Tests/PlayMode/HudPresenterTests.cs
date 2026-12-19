@@ -198,10 +198,21 @@ namespace Hackathon26Win07.Tests.PlayMode
                 AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
             }
 
-            // 虫が混ざった皿は客が怒るので、品質が高くても喜ばない。次の皿には持ち越さない
+            // 虫が混ざった皿は客が怒るが、得点があれば納品は成功。反応の間だけ喜び、反応の後まで延ばさない（仕様書 3・11.2・12.2）
             _handler.Events.OnNext(new BugMixedIn(10, 1, default));
+            _handler.HudValue.Value = Display(remainingTicks: 96, face: PotFace.Completed,
+                reactionId: ReactionIds.Angry, reactionQuality: 1f, showMixedBug: true);
             _handler.Events.OnNext(new DeliverySucceeded(10, 100, 1f));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
+            _handler.HudValue.Value = Display(remainingTicks: 95);
             AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+
+            // 反応が 0 Tick なら喜ぶ間が無いので、虫の皿はふだんの顔のまま
+            _handler.Events.OnNext(new BugMixedIn(11, 1, default));
+            _handler.Events.OnNext(new DeliverySucceeded(11, 100, 1f));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+
+            // 虫の印は次の皿に持ち越さない
             _handler.Events.OnNext(new DeliverySucceeded(12, 100, 1f));
             AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
         }
@@ -605,10 +616,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.Events.OnNext(new DishCompleted(8, "rice", default));
             // 出ていた台詞が消えたことを言うために、まず出たことを確かめる
             Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
-            // 虫が混ざった納品は、得点があっても客の反応は怒りになる。同じフレームでも台詞を残さない
-            _handler.HudValue.Value = Display(remainingTicks: 12, reactionId: ReactionIds.Angry);
+            // 虫が混ざった納品は、得点があっても客の反応は怒りになる。鍋側は反応の間だけ喜ぶが、同じフレームでも台詞を残さない
+            _handler.HudValue.Value = Display(remainingTicks: 12, face: PotFace.Completed,
+                reactionId: ReactionIds.Angry, reactionQuality: 0.5f, showMixedBug: true);
             _handler.Events.OnNext(new DeliverySucceeded(8, 50, 0.5f));
-            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
 
             // 前のフレームから出ている台詞も、失敗の反応が始まれば消す
