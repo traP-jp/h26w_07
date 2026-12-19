@@ -87,6 +87,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         ResultView view;
         GameObject cameraObject;
+        GameObject listenerObject;
         Sprites sprites;
 
         [SetUp]
@@ -94,6 +95,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             if (Camera.main == null)
                 cameraObject = new GameObject("Result Test Camera", typeof(Camera)) { tag = "MainCamera" };
+            // Game シーン破棄後も、リスナー不在のログで View のログ検査を妨げない。
+            if (!Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Any(listener => listener.isActiveAndEnabled))
+                listenerObject = new GameObject("Result Test Listener", typeof(AudioListener));
         }
 
         IObjectResolver Mount(Handler handler)
@@ -115,6 +119,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             if (view != null) Object.Destroy(view.gameObject);
             if (cameraObject != null) Object.Destroy(cameraObject);
+            if (listenerObject != null) Object.Destroy(listenerObject);
             yield return null;
             sprites?.DestroyAll();
             sprites = null;
