@@ -44,7 +44,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             // 料理・工程 ID の重複や重みの不整合はスロット・文言の補完では直さない。
             RulesBuilder.Build(core, "normal");
             var ids = core.Dishes.Select(d => d.Id).ToArray();
-            var sizes = SlotCatalog.GetDummySizes(ids);
+            var sizes = SlotCatalog.GetDummySizes(ids, SlotCatalog.CustomerIds(data.Visuals));
             var visuals = data.Visuals;
             SyncMap(visuals.Dish, ids, _ => new OrdinalMap<SlotData>());
             // 全料理共通の皿は不足のときだけ補い、prune では消さない。
@@ -56,7 +56,8 @@ namespace Hackathon26Win07.Infrastructure.Content
 
             var names = TextCatalog.Names(core.Dishes).ToDictionary(n => n.Key, n => n.Id, StringComparer.Ordinal);
             SyncMap(data.Text.Names, names.Keys, key => names[key]);
-            SyncMap(data.Text.Ui, TextCatalog.Ui, key => key);
+            // 無くてもよい文言は、prune では消さず、勝手に足さない。
+            SyncMap(data.Text.Ui, prune ? TextCatalog.Ui.Concat(TextCatalog.OptionalUi) : TextCatalog.Ui, key => key);
             SyncMap(data.Text.Lines, TextCatalog.Lines, key => new[] { key });
 
             void SyncSlots(string category, OrdinalMap<SlotData> slots)

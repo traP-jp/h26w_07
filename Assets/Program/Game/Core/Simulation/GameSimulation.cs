@@ -245,7 +245,15 @@ namespace Hackathon26Win07.Game.Core
                 steps[i] = new StepState(rule.Id, rule.Heat, (float)ticks / rule.RequiredTicks);
                 remaining -= ticks;
             }
-            var item = new OrderState(recipe.Id, phase.Id, (float)heated / requiredTicks,
+            // The practice checkpoint can split a heating tick on odd-duration recipes.
+            float amount = heated;
+            if (Lesson != null && dish.HasValue)
+            {
+                float fraction = (float)dish.Value.HeatCredit;
+                amount += fraction;
+                steps[step] = new StepState(phase.Id, phase.Heat, steps[step].Progress + fraction / phase.RequiredTicks);
+            }
+            var item = new OrderState(recipe.Id, phase.Id, amount / requiredTicks,
                 phase.MinTemperature, phase.MaxTemperature, dish?.RemainingTicks ?? 0, pickup, delivery,
                 order.UntilArrival == 0 && !result.HasValue, burn, dish?.Bugs ?? result?.Bugs ?? 0,
                 burn == 0 ? 0f : (float)(burn / rules.BurnLimitTicks), step, steps, heating);
@@ -254,7 +262,18 @@ namespace Hackathon26Win07.Game.Core
                 : null;
             var guest = new CustomerState(customer, reaction, order.ReactionRemainingTicks, (float?)result?.Quality);
             return new WorldState(status, stats, rules.DurationTicks - stats.PlayedTicks, pot, fire,
-                item, guest, PublishHazards(stats.PlayedTicks), openingTicks);
+                item, guest, PublishHazards(stats.PlayedTicks), openingTicks,
+                CanInteract(status, pot.Position, openingTicks));
+        }
+
+        // 次の通常 Tick で Interact が受け付けられるか。条件は OrderManagement の AwaitPickup・Decide に合わせる。
+        // 受け取った Tick では指定の口が納品口に替わるので、Tick の途中の接触ではなく、処理した後の注文と鍋の位置で調べる。
+        bool CanInteract(GameStatus status, Vec2 pot, long openingTicks)
+        {
+            if (status != GameStatus.Running || openingTicks > 0 || recipe == null || order.Result.HasValue) return false;
+            bool held = order.Dish.HasValue;
+            if (!held && order.UntilArrival > 1) return false;
+            return Geometry.Overlaps(pot, shapes.Pot, layout.Ports[held ? delivery : pickup], shapes.Port);
         }
 
         TransitionResult StepWithoutRecipes(InputFrame input)
@@ -293,7 +312,8 @@ namespace Hackathon26Win07.Game.Core
                     long opening = status == GameStatus.Running && Current.OpeningTicks > 0
                         ? rules.OpeningTicks : Current.OpeningTicks;
                     Current = new WorldState(status, Current.Statistics, Current.RemainingTicks,
-                        Current.Pot, Current.Fire, Current.Order, Current.Customer, Current.Hazards, opening);
+                        Current.Pot, Current.Fire, Current.Order, Current.Customer, Current.Hazards, opening,
+                        CanInteract(status, Current.Pot.Position, opening));
                 }
             }
             return new TransitionResult(Current, Array.Empty<GameEvent>());

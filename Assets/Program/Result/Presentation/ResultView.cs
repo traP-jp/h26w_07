@@ -17,6 +17,7 @@ namespace Hackathon26Win07.Result
 {
     // 文字の書体・大きさ・色は Prefab の TMP の文字が持ち、ここでは文字だけを書く（W47）。
     // 背景・札・ボタンの形は画像ファイルを使わず実行時に作り（W55）、数字は表示のたびに順に出て数え上がる。
+    // 背景は、絵（ui.result_backdrop）があればそれを敷く（W81）。
     public sealed class ResultView : MonoBehaviour
     {
         [Serializable]
@@ -57,6 +58,12 @@ namespace Hackathon26Win07.Result
         [SerializeField] RawImage dots;
         [SerializeField] RawImage awning;
         [SerializeField] RawImage checker;
+        // 上下の帯の下の紺の線
+        [SerializeField] Image awningLine;
+        [SerializeField] Image checkerLine;
+        // 上下の市松の帯と紺の線（awning・awningLine・checker・checkerLine の4つ）を描くか。
+        // いまは暗い厨房の背景だけにするため描かない（W86、一時的）。4つの部品と絵の作り方は残してあるので、戻すときはこれを true にするだけ。
+        [SerializeField] bool showBands;
         // 行の間の薄紫の点線
         [SerializeField] RawImage[] dashes;
         // 見出しの下のピンクの点線2本
@@ -106,6 +113,21 @@ namespace Hackathon26Win07.Result
 
         internal Button Back => back;
 
+        // 上下の市松の帯と紺の線を描いているか（試験が読む）
+        internal bool BandsVisible => showBands;
+
+        // 帯と線を描く・描かないを替える。部品の順番と大きさは変えず、描くかどうかだけを替える（試験が使う）
+        internal void SetBandsVisible(bool visible)
+        {
+            showBands = visible;
+            ApplyBands();
+        }
+
+        void ApplyBands()
+        {
+            awning.enabled = awningLine.enabled = checker.enabled = checkerLine.enabled = showBands;
+        }
+
         // 角丸の半径（Canvas の単位）。形を持たない部品は -1（試験が見る）
         internal int RadiusOf(Image image)
         {
@@ -134,6 +156,7 @@ namespace Hackathon26Win07.Result
             dots.texture = Keep(ResultArt.Dots());
             awning.texture = Keep(ResultArt.Awning());
             checker.texture = Keep(ResultArt.Checker());
+            ApplyBands();
             // 点線は横に繰り返す。左端は線の真ん中から始まる（Figma の点線と同じ）
             var dashTexture = Keep(ScreenSprites.Dashes(RowDash, RowGap));
             foreach (var dash in dashes) dash.texture = dashTexture;
@@ -187,6 +210,20 @@ namespace Hackathon26Win07.Result
         {
             potStanding.sprite = pot;
             fireStanding.sprite = fire;
+        }
+
+        // 背景の絵を、グラデーションの代わりに画面いっぱいに敷く。null（絵が無い）なら何も変えない。
+        // 縦横比は絵のまま、余りを切って覆う。点の模様は背景の一部なので、絵があるときは出さない。
+        // 共有画像を入れるだけ。generated には入れず、破棄しない（寿命は Root が持つ）。
+        internal void ShowBackdrop(Sprite sprite)
+        {
+            if (sprite == null) return;
+            paper.texture = sprite.texture;
+            dots.enabled = false;
+            var fitter = paper.GetComponent<AspectRatioFitter>();
+            if (fitter == null) fitter = paper.gameObject.AddComponent<AspectRatioFitter>();
+            fitter.aspectRatio = sprite.rect.width / sprite.rect.height;
+            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
         }
 
         internal void ShowLabels(string title, string current, string best, string successes, string failures,

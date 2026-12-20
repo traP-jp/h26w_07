@@ -6,12 +6,15 @@ using Cysharp.Threading.Tasks;
 using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Infrastructure;
+using Hackathon26Win07.Infrastructure.Content;
 using Hackathon26Win07.Settings;
 using Hackathon26Win07.Start;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -22,14 +25,19 @@ namespace Hackathon26Win07.Tests.PlayMode
 {
     public sealed class StartSceneTests
     {
+        // 次の Prefab テストの方向入力をこのシーンの StartView が受け取らないようにする。
+        [UnityTearDown]
+        public IEnumerator CloseScenes() => GameSceneSteps.CloseScenes();
+
         sealed class Navigation : ISceneNavigator
         {
             public int Requests { get; private set; }
+            public SceneTransitionResult Result = SceneTransitionResult.Success;
 
             public UniTask<SceneTransitionResult> GoToGameAsync(CancellationToken ct)
             {
                 Requests++;
-                return UniTask.FromResult(SceneTransitionResult.Success);
+                return UniTask.FromResult(Result);
             }
 
             public UniTask<SceneTransitionResult> GoToStartAsync(CancellationToken ct) =>
@@ -71,19 +79,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(hits, Is.Not.Empty, $"{name} center={center}, camera={camera.pixelRect}, depth={graphic.depth}");
             var target = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
             Assert.That(target, Is.SameAs(button.gameObject), name);
+            ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerDownHandler);
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(target), name);
+            ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerUpHandler);
             ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerClickHandler);
         }
 
         // 登場の動きが終わり、タイトルのボタンにポインターが届くようになるまで待つ（実時間の固定待ちにしない）。
-        static IEnumerator WaitForTitleButtons()
+        internal static IEnumerator WaitForTitleButtons()
         {
-            float limit = Time.realtimeSinceStartup + 30f;
-            while (!new[] { "Play", "Settings" }.All(name =>
-                       Control<StartView, Button>(name).GetComponentInParent<CanvasGroup>().blocksRaycasts))
-            {
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(limit), "タイトルのボタンが押せる状態になりません。");
-                yield return null;
-            }
+            var buttons = new[] { "Play", "Settings", "HowToPlay" }.Select(Control<StartView, Button>).ToArray();
+            return GameSceneSteps.WaitUntil(() => buttons.All(button => button.IsInteractable() &&
+                button.GetComponentInParent<CanvasGroup>().blocksRaycasts), "タイトルのボタンが押せる状態になりません。");
         }
 
         static IEnumerator LoadTitle(Navigation navigation)
@@ -91,6 +98,181 @@ namespace Hackathon26Win07.Tests.PlayMode
             using (LifetimeScope.Enqueue(builder => builder.RegisterInstance<ISceneNavigator>(navigation)))
                 yield return SceneManager.LoadSceneAsync("Start");
             yield return null;
+            yield return WaitForTitleButtons();
+        }
+
+        [Test]
+        public void ValidatedLessonCanOnlyBeUsedOnce()
+        {
+            var repository = new PracticeRepository();
+            Assert.That(repository.Consume(), Is.Null);
+            repository.Request.Validate();
+            repository.Request.Pending = true;
+            var first = repository.Consume();
+            Assert.That(first, Is.Not.Null);
+            Assert.That(repository.Consume(), Is.Null);
+            repository.Request.Validate();
+            repository.Request.Pending = true;
+            repository.Request.Pending = false;
+            Assert.That(repository.Consume(), Is.Null);
+            repository.Request.Validate();
+            repository.Request.Pending = true;
+            Assert.That(repository.Consume(), Is.Not.SameAs(first));
+        }
+
+        [TestCase(6, "controls", "pot")]
+        [TestCase(8, "pages", "sear temperature burn")]
+        [TestCase(10, "pages", "bug pause")]
+        [TestCase(13, "pages", "resume recap")]
+        [TestCase(14, "controls", "pot interact interact")]
+        public void RejectBrokenPracticeStep(int number, string field, string keys)
+        {
+            var ex = Assert.Throws<System.FormatException>(() =>
+                PracticeRepository.Parse(ChangedStep(number, field, keys)));
+            Assert.That(ex.Message, Does.Contain($"S{number:00}").And.Contain(field));
+        }
+
+        static string ChangedStep(int number, string field, string keys)
+        {
+            string data = Resources.Load<TextAsset>("Tutorial/scenario").text;
+            int index = data.IndexOf($"\"S{number:00}\"", System.StringComparison.Ordinal);
+            int start = data.IndexOf('[', data.IndexOf($"\"{field}\"", index, System.StringComparison.Ordinal));
+            int end = data.IndexOf(']', start);
+            return data.Substring(0, start) + "[\"" + keys.Replace(" ", "\",\"") + "\"]" + data.Substring(end + 1);
+        }
+
+        [UnityTest]
+        public IEnumerator RetryPracticeOnSameTitleAfterInvalidScenario()
+        {
+            int reads = 0;
+            var navigation = new Navigation();
+            var request = new PracticeRequest(() =>
+            {
+                if (++reads == 1) PracticeRepository.Parse(ChangedStep(6, "controls", "pot"));
+                else PracticeRepository.Load();
+            });
+            using (LifetimeScope.Enqueue(builder => builder.RegisterInstance(request)))
+                yield return LoadTitle(navigation);
+            yield return WaitForTitleButtons();
+            var button = Control<StartView, Button>("Practice");
+            LogAssert.Expect(LogType.Warning, "[Practice] Tutorial/scenario S06.controls");
+            ClickAtCenter<StartView>("Practice");
+            yield return null;
+            Assert.That(request.Pending, Is.False);
+            Assert.That(navigation.Requests, Is.Zero);
+            Assert.That(button.IsInteractable(), Is.True);
+            ClickAtCenter<StartView>("Practice");
+            Assert.That(reads, Is.EqualTo(2));
+            Assert.That(navigation.Requests, Is.EqualTo(1));
+            Assert.That(request.Pending, Is.True);
+            Assert.That(button.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ちゅーとりある"));
+        }
+
+        [UnityTest]
+        public IEnumerator PracticeUsesTheReservedCapsuleAndOnlyItsButtonTakesClicks()
+        {
+            yield return LoadTitle(new Navigation());
+            yield return WaitForTitleButtons();
+            Canvas.ForceUpdateCanvases();
+            var practice = Control<StartView, Button>("Practice");
+            var rect = (RectTransform)practice.transform;
+            var face = (Image)practice.targetGraphic;
+            Assert.That(((RectTransform)rect.parent).anchoredPosition, Is.EqualTo(new Vector2(1156, -1400)));
+            Assert.That(rect.rect.size, Is.EqualTo(new Vector2(700, 184)));
+            Assert.That(face.sprite.rect.width, Is.EqualTo(rect.rect.width));
+            Assert.That(face.raycastTarget, Is.False);
+            Assert.That(practice.spriteState.pressedSprite.rect.width, Is.EqualTo(rect.rect.width));
+            var label = practice.GetComponentInChildren<TMP_Text>();
+            label.ForceMeshUpdate();
+            Assert.That(label.text, Is.EqualTo("ちゅーとりある"));
+            Assert.That(label.characterSpacing, Is.EqualTo(5f));
+            Assert.That(label.isTextOverflowing, Is.False);
+
+            // 左右の内側と直下の影を、実際の EventSystem に通して調べる。
+            var events = EventSystem.current;
+            var camera = practice.GetComponentInParent<Canvas>().rootCanvas.worldCamera;
+            GameObject Hit(float x, float y)
+            {
+                var point = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(new Vector3(x, y)));
+                var hits = new List<RaycastResult>();
+                events.RaycastAll(new PointerEventData(events) { position = point }, hits);
+                return hits.Count == 0 ? null : ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
+            }
+            Assert.That(Hit(-340, 0), Is.SameAs(practice.gameObject));
+            Assert.That(Hit(340, 0), Is.SameAs(practice.gameObject));
+            Assert.That(Hit(-368, 0), Is.Null, "設定との隙間");
+            Assert.That(Hit(0, -100), Is.Null, "影");
+        }
+
+        [UnityTest]
+        public IEnumerator SettingsBlockPracticeAndClosingRestoresItsPointer()
+        {
+            var navigation = new Navigation();
+            yield return LoadTitle(navigation);
+            yield return WaitForTitleButtons();
+            var practice = Control<StartView, Button>("Practice");
+            ClickAtCenter<StartView>("Settings");
+            yield return null;
+            Assert.That(practice.IsInteractable(), Is.False);
+            Assert.That(practice.transition, Is.EqualTo(Selectable.Transition.None));
+            ClickAtCenter<SettingsView>("Close");
+            yield return null;
+            Assert.That(practice.transition, Is.EqualTo(Selectable.Transition.SpriteSwap));
+            Assert.That(navigation.Requests, Is.Zero);
+            var route = Object.FindFirstObjectByType<RootLifetimeScope>().Container.Resolve<PracticeRequest>();
+            try
+            {
+                ClickAtCenter<StartView>("Practice");
+                Assert.That(route.Pending, Is.True);
+                Assert.That(navigation.Requests, Is.EqualTo(1));
+                Assert.That(practice.IsInteractable(), Is.False);
+            }
+            finally { route.Pending = false; }
+        }
+
+        [UnityTest]
+        public IEnumerator KnobEndsKeepTheSettingsPlayRoundTripAndReachPractice()
+        {
+            yield return LoadTitle(new Navigation());
+            yield return WaitForTitleButtons();
+            var settings = Control<StartView, Button>("Settings");
+            var play = Control<StartView, Button>("Play");
+            var practice = Control<StartView, Button>("Practice");
+            var joystick = InputSystem.AddDevice<Joystick>();
+            try
+            {
+                InputSystem.EnableDevice(joystick);
+                foreach (float end in new[] { -1f, 1f })
+                {
+                    yield return KnobUiNavigationTests.CheckStick(joystick, settings, play, end);
+                    // 横軸は火力のつまみなので、上下だけでも設定から練習へ行ける。
+                    InputState.Change(joystick.stick, new Vector2(end, 1f), InputUpdateType.Dynamic);
+                    yield return null;
+                    Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(practice.gameObject));
+                }
+                Assert.That(settings.FindSelectableOnRight(), Is.SameAs(practice));
+                Assert.That(practice.FindSelectableOnLeft(), Is.SameAs(settings));
+                Assert.That(practice.FindSelectableOnDown(), Is.SameAs(play));
+            }
+            finally { InputSystem.RemoveDevice(joystick); }
+        }
+
+        [UnityTest]
+        public IEnumerator FailedPracticeDoesNotTurnTheNextPlayIntoPractice()
+        {
+            var navigation = new Navigation { Result = SceneTransitionResult.Failed };
+            yield return LoadTitle(navigation);
+            yield return WaitForTitleButtons();
+            var route = Object.FindFirstObjectByType<RootLifetimeScope>().Container.Resolve<PracticeRequest>();
+            ClickAtCenter<StartView>("Practice");
+            yield return null;
+            Assert.That(navigation.Requests, Is.EqualTo(1));
+            Assert.That(route.Pending, Is.False);
+            Assert.That(Control<StartView, Button>("Practice").IsInteractable(), Is.True);
+            navigation.Result = SceneTransitionResult.Success;
+            ClickAtCenter<StartView>("Play");
+            Assert.That(navigation.Requests, Is.EqualTo(2));
+            Assert.That(route.Pending, Is.False);
         }
 
         [UnityTest, Description("W32-03")]
@@ -98,8 +280,16 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var navigation = new Navigation();
             yield return LoadTitle(navigation);
-            // ポインターで押すので、登場の途中ではなく、出きるまで待つ。
-            yield return WaitForTitleButtons();
+            var root = Object.FindFirstObjectByType<RootLifetimeScope>().Container;
+            var store = (IsolateRootStorage.InMemoryStorage)root.Resolve<ISettingsStore>();
+            int saves = store.SettingsSaves;
+            ClickAtCenter<StartView>("HowToPlay");
+            yield return null;
+            Assert.That(Control<StartView, TMP_Text>("Title").text, Is.EqualTo("操作方法"));
+            ClickAtCenter<StartView>("Close");
+            Assert.That(EventSystem.current.currentSelectedGameObject,
+                Is.SameAs(Control<StartView, Button>("HowToPlay").gameObject));
+            Assert.That(store.SettingsSaves, Is.EqualTo(saves));
             ClickAtCenter<StartView>("Settings");
             yield return null;
             ClickAtCenter<SettingsView>("Close");
@@ -109,18 +299,62 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(navigation.Requests, Is.EqualTo(1));
         }
 
+        [UnityTest]
+        public IEnumerator KeyboardAndGamepadCanOpenHowToPlayAfterPointerClosesSettings()
+        {
+            var navigation = new Navigation();
+            yield return LoadTitle(navigation);
+            var events = EventSystem.current;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var gamepad = InputSystem.AddDevice<Gamepad>();
+            try
+            {
+                InputSystem.EnableDevice(keyboard);
+                InputSystem.EnableDevice(gamepad);
+                foreach (bool useGamepad in new[] { false, true })
+                {
+                    IEnumerator Press(Key key, GamepadButton button) => useGamepad
+                        ? StartViewTests.PressAndRelease(gamepad, new GamepadState().WithButton(button))
+                        : StartViewTests.PressAndRelease(keyboard, new KeyboardState(key));
+
+                    ClickAtCenter<StartView>("Settings");
+                    yield return null;
+                    var close = Control<SettingsView, Button>("Close");
+                    ClickAtCenter<SettingsView>("Close");
+                    yield return null;
+                    Assert.That(close.gameObject.activeInHierarchy, Is.False);
+
+                    // 非表示になった Close の選択はテスト側で解除しない。
+                    yield return Press(Key.UpArrow, GamepadButton.DpadUp);
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Settings").gameObject));
+                    yield return Press(Key.RightArrow, GamepadButton.DpadRight);
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("HowToPlay").gameObject));
+                    yield return Press(Key.Enter, GamepadButton.South);
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Close").gameObject));
+                    yield return Press(Key.Escape, GamepadButton.East);
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("HowToPlay").gameObject));
+                }
+                Assert.That(navigation.Requests, Is.Zero);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(gamepad);
+                InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
         [UnityTest, Category("W67"), Description("W67-03")]
         public IEnumerator SettingsCoverTheVisibleTitleAndTakeThePointer()
         {
             var navigation = new Navigation();
             yield return LoadTitle(navigation);
-            yield return WaitForTitleButtons();
             ClickAtCenter<StartView>("Settings");
             yield return null;
 
             // タイトルは消えずに残り、押せない。設定の覆いが前にあり、ポインターを受ける。
             var play = Control<StartView, Button>("Play");
             Assert.That(play.IsInteractable(), Is.False);
+            Assert.That(Control<StartView, Button>("HowToPlay").IsInteractable(), Is.False);
             Canvas.ForceUpdateCanvases();
             var rect = (RectTransform)play.transform;
             var camera = play.GetComponentInParent<Canvas>().rootCanvas.worldCamera;
@@ -135,6 +369,29 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             ClickAtCenter<SettingsView>("Close");
             yield return null;
+            ClickAtCenter<StartView>("Play");
+            Assert.That(navigation.Requests, Is.EqualTo(1));
+        }
+
+        [UnityTest, Description("W32-02")]
+        public IEnumerator ReloadRemovesOpenPanelListenersAndCancelReturnsToTheNewTitle()
+        {
+            var navigation = new Navigation();
+            yield return LoadTitle(navigation);
+            ClickAtCenter<StartView>("HowToPlay");
+            var oldOpen = Control<StartView, Button>("HowToPlay").onClick;
+            var oldClose = Control<StartView, Button>("Close").onClick;
+            yield return LoadTitle(navigation);
+            oldOpen.Invoke();
+            ClickAtCenter<StartView>("HowToPlay");
+            oldClose.Invoke();
+            var events = EventSystem.current;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Close").gameObject));
+            var cancel = new BaseEventData(events);
+            ExecuteEvents.Execute(events.currentSelectedGameObject, cancel, ExecuteEvents.cancelHandler);
+            Assert.That(cancel.used, Is.True);
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("HowToPlay").gameObject));
+            Assert.That(navigation.Requests, Is.Zero);
             ClickAtCenter<StartView>("Play");
             Assert.That(navigation.Requests, Is.EqualTo(1));
         }

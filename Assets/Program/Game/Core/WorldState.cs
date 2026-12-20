@@ -182,10 +182,13 @@ namespace Hackathon26Win07.Game.Core
         public OrderState Order { get; }
         public CustomerState Customer { get; }
         public IReadOnlyList<HazardState> Hazards { get; }
+        // 今の鍋の位置のまま、次の通常 Tick で Interact を押せば、受け取り（皿なし）か納品（皿あり）が受け付けられる。
+        // 強制失敗が同じ Tick に起きる場合は予測しない。
+        public bool CanInteract { get; }
 
         public WorldState(GameStatus status, GameStatistics statistics, long remainingTicks,
             PotState pot, FireState fire, OrderState order, CustomerState customer, IEnumerable<HazardState> hazards,
-            long openingTicks = 0)
+            long openingTicks = 0, bool canInteract = false)
         {
             Status = status;
             Statistics = statistics ?? throw new ArgumentNullException(nameof(statistics));
@@ -196,6 +199,7 @@ namespace Hackathon26Win07.Game.Core
             Order = order;
             Customer = customer;
             Hazards = new SnapshotList<HazardState>(hazards);
+            CanInteract = canInteract;
         }
     }
 }

@@ -17,7 +17,6 @@ namespace Hackathon26Win07.Start
     public sealed class StartView : MonoBehaviour
     {
         // 色と形は Figma「v2 カプセル統一」（1920×1080）。Canvas の単位はその2倍。
-        static readonly Color Ink = new Color32(0x3A, 0x22, 0xA6, 255);
         // 1 フレームで進める時間の上限（秒）。
         const float MaxStep = 0.05f;
 
@@ -36,10 +35,12 @@ namespace Hackathon26Win07.Start
         [SerializeField] TMP_Text highScoreLabel;
         [SerializeField] Button play;
         [SerializeField] Button settings;
+        [SerializeField] Button howToPlay;
 
         [Header("文字")]
-        // 「最高得点」とその数字は共通フォント Pop SDF（Mochiy Pop One、W72）、開始・設定のボタンの文字は Body SDF（Zen Maru Gothic、W78）。元の ttf は参照しない。
+        // 「最高得点」とその数字は共通フォント Pop SDF（Mochiy Pop One、W72）、タイトルのボタンは Heading SDF、操作方法の本文は Body SDF。元の ttf は参照しない。
         [SerializeField] TMP_FontAsset popFont;
+        [SerializeField] TMP_FontAsset headingFont;
         [SerializeField] TMP_FontAsset bodyFont;
 
         [Header("背景と飾り")]
@@ -59,6 +60,7 @@ namespace Hackathon26Win07.Start
         [SerializeField] CanvasGroup scorePanel;
         [SerializeField] CanvasGroup playPop;
         [SerializeField] CanvasGroup settingsPop;
+        [SerializeField] CanvasGroup howToPlayPop;
 
         // 登場が済んだ後の位置。登場はここへ向かって終わる。
         Vector2 fireRest, potRest, logoRest, fireBobRest, potBobRest;
@@ -66,9 +68,51 @@ namespace Hackathon26Win07.Start
         readonly List<Object> generated = new List<Object>();
         float elapsed;
         bool introFinished;
+        HowToPlayPanel panel;
+
+        Button practice;
+        const string PracticeTitle = "ちゅーとりある";
+        CanvasGroup practicePop;
+        internal event Action PracticeSelected;
+        internal Hackathon26Win07.Contracts.Common.PracticeRequest PracticeRoute { get; private set; }
+        internal void EnablePractice(Hackathon26Win07.Contracts.Common.PracticeRequest route)
+        {
+            PracticeRoute = route;
+            // v2 の予約枠 (403,654) 350×92。Canvas は 2 倍で、影を含まない外形が当たり判定。
+            var copy = Instantiate(settingsPop.gameObject, settingsPop.transform.parent);
+            copy.name = "PracticePop";
+            practicePop = copy.GetComponent<CanvasGroup>();
+            practice = copy.GetComponentInChildren<Button>(true);
+            practice.name = "Practice";
+            var pop = (RectTransform)copy.transform;
+            // 3段（#380 の決定）：上の段に横長の練習、中の段に設定・操作方法、下の段に開始。
+            pop.anchoredPosition = new Vector2(904, -1318);
+            pop.sizeDelta = new Vector2(1204, 160);
+            foreach (var row in new[] { (RectTransform)settingsPop.transform, (RectTransform)howToPlayPop.transform })
+                row.anchoredPosition = new Vector2(row.anchoredPosition.x, -1500);
+            ((RectTransform)practice.transform).sizeDelta = pop.sizeDelta;
+            DrawCapsule(practice);
+            var label = practice.GetComponentInChildren<TMP_Text>(true);
+            if (label == null) Caption(practice.transform, PracticeTitle, 74);
+            else SetPracticeLabel(PracticeTitle);
+
+            // 選ぶ順番は UpdateNavigation でまとめて決める（開始→上で設定、中の段→上で練習）。
+            practice.onClick.AddListener(() => PracticeSelected?.Invoke());
+        }
+
+        internal void ShowPracticeError() => SetPracticeLabel("読込失敗　もう一度");
+        internal void RestorePracticeLabel() => SetPracticeLabel(PracticeTitle);
+
+        void SetPracticeLabel(string text)
+        {
+            var label = practice.GetComponentInChildren<TMP_Text>();
+            label.text = text;
+            label.characterSpacing = ButtonSpacing(text);
+        }
 
         internal Button Play => play;
         internal Button Settings => settings;
+        internal Button HowToPlay => howToPlay;
 
         void Awake()
         {
@@ -78,7 +122,7 @@ namespace Hackathon26Win07.Start
                 var events = new GameObject("Title Events", typeof(EventSystem), typeof(InputSystemUIInputModule));
                 events.transform.SetParent(transform, false);
             }
-            ConfigureNavigation();
+            ConfigureMoveInput();
 
             SetFonts();
             DrawDecoration();
@@ -89,7 +133,7 @@ namespace Hackathon26Win07.Start
 
         void SetFonts()
         {
-            // 「最高得点」とその数字だけ Pop SDF にする。ボタンの文字（Caption が実行時に作る）は Body SDF のまま触らない。
+            // 「最高得点」とその数字だけ Pop SDF にする。ボタンの文字（Caption が実行時に作る）は Heading SDF で、Caption の中で渡す。
             UseFont(highScoreLabel, popFont);
             UseFont(score, popFont);
         }
@@ -133,10 +177,11 @@ namespace Hackathon26Win07.Start
 
             DrawCapsule(play);
             DrawCapsule(settings);
+            DrawCapsule(howToPlay);
         }
 
         // ボタンの絵。大きさは Button の RectTransform（外形、Canvas の単位）で、状態ごとの絵を実際の大きさで作って Selectable に渡す。
-        // 絵は外形の下に影の余白を足した大きさなので、絵を映す Face だけが余白の分だけ下へはみ出す。当たり判定は外形の Button だけが持つ。
+        // 影は選択中・押下で伸び縮みするので、絵に含めず別の部品（面の後ろの Shadow）にする。当たり判定は外形の Button だけが持つ。
         void DrawCapsule(Button button)
         {
             var size = ((RectTransform)button.transform).sizeDelta;
@@ -145,8 +190,7 @@ namespace Hackathon26Win07.Start
             var rect = face.rectTransform;
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(0f, -TitleArt.CapsuleShadowRoom);
-            rect.offsetMax = Vector2.zero;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
             face.type = Image.Type.Simple;
             face.preserveAspect = false;
             face.raycastTarget = false;
@@ -163,6 +207,23 @@ namespace Hackathon26Win07.Start
                 disabledSprite = Keep(TitleArt.Capsule(width, height, CapsuleState.Disabled))
             };
             button.transition = Selectable.Transition.SpriteSwap;
+
+            // Awake 後に設定ボタンを複製するときは、すでに付いている影を使う。
+            var shadow = button.transform.Find("Shadow")?.GetComponent<Image>();
+            if (shadow == null)
+            {
+                shadow = new GameObject("Shadow", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                shadow.transform.SetParent(button.transform, false);
+                shadow.transform.SetAsFirstSibling();
+            }
+            shadow.rectTransform.anchorMin = Vector2.zero;
+            shadow.rectTransform.anchorMax = Vector2.one;
+            shadow.rectTransform.offsetMin = shadow.rectTransform.offsetMax = Vector2.zero;
+            shadow.sprite = Keep(TitleArt.RoundedRect(height / 2));
+            shadow.type = Image.Type.Sliced;
+            shadow.color = TitleArt.Look(CapsuleState.Normal).ShadowColor;
+            shadow.raycastTarget = false;
+            button.GetComponent<TitleButtonMotion>().Bind(shadow);
         }
 
         // Awake の時点では親の大きさが決まっていないことがある。ここで使う面は中央固定の大きさなので sizeDelta で足りる。
@@ -214,6 +275,27 @@ namespace Hackathon26Win07.Start
             ApplyIdle(elapsed);
         }
 
+        void LateUpdate()
+        {
+            if (panel != null && panel.Visible)
+            {
+                panel.KeepFocus();
+                return;
+            }
+
+            // 背景クリックで選択が外れた場合や、閉じた設定のボタンに選択が残った場合も復帰する。
+            var events = EventSystem.current;
+            if (events == null || !play.IsInteractable()) return;
+            var selected = events.currentSelectedGameObject;
+            if (selected != null && selected.activeInHierarchy) return;
+            if (!(events.currentInputModule is InputSystemUIInputModule input) ||
+                input.move?.action?.WasPerformedThisFrame() != true) return;
+            var direction = input.move.action.ReadValue<Vector2>();
+            if (direction == Vector2.zero) return;
+            if (direction.y > 0 && settings.IsInteractable()) settings.Select();
+            else play.Select();
+        }
+
         void ApplyIntro(float t)
         {
             TitleMotion.Dash(t - TitleMotion.FireStart, out var x, out var angle);
@@ -234,8 +316,12 @@ namespace Hackathon26Win07.Start
             }
 
             Pop(scorePanel, t - TitleMotion.ScoreStart, TitleMotion.ScoreDuration, TitleMotion.EaseOut);
-            Pop(playPop, t - TitleMotion.PlayStart, TitleMotion.PlayDuration, TitleMotion.PopEase);
-            Pop(settingsPop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase);
+            Pop(playPop, t - TitleMotion.PlayStart, TitleMotion.PlayDuration, TitleMotion.PopEase, play);
+            Pop(settingsPop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase, settings);
+            Pop(howToPlayPop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase, howToPlay);
+            if (practicePop != null)
+                Pop(practicePop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase, practice);
+            UpdateNavigation();
         }
 
         static void Place(RectTransform target, Vector2 rest, float x, float angle)
@@ -244,13 +330,18 @@ namespace Hackathon26Win07.Start
             target.localRotation = Quaternion.Euler(0f, 0f, angle);
         }
 
-        static void Pop(CanvasGroup target, float seconds, float duration, Vector4 curve)
+        static void Pop(CanvasGroup target, float seconds, float duration, Vector4 curve, Button button = null)
         {
             TitleMotion.Pop(seconds, duration, curve, out var scale, out var alpha);
             target.transform.localScale = new Vector3(scale, scale, 1f);
             target.alpha = alpha;
             // 出る前（透明・縮小中・行き過ぎて戻る間）は押せない。見える姿が出きった（不透明で元の大きさ）ら押せる。
             target.blocksRaycasts = alpha >= 1f && scale == 1f;
+            if (button == null) return;
+            // Submit も止めるが、登場の途中で無効状態の灰色の絵にはしない。
+            if (!target.blocksRaycasts) button.transition = Selectable.Transition.None;
+            target.interactable = target.blocksRaycasts;
+            if (button.IsInteractable()) button.transition = Selectable.Transition.SpriteSwap;
         }
 
         void ApplyIdle(float t)
@@ -279,11 +370,12 @@ namespace Hackathon26Win07.Start
             image.preserveAspect = true;
         }
 
-        internal void ShowLabels(string highScore, string start, string openSettings)
+        internal void ShowLabels(string highScore, string start, string openSettings, string instructions)
         {
             highScoreLabel.text = highScore;
-            Caption(play.transform, start, 128);
-            Caption(settings.transform, openSettings, 64);
+            Caption(play.transform, start, 147);
+            Caption(settings.transform, openSettings, 74);
+            Caption(howToPlay.transform, instructions, 74);
         }
 
         void Caption(Transform parent, string value, int maxSize)
@@ -295,7 +387,7 @@ namespace Hackathon26Win07.Start
             label.rectTransform.anchorMax = new Vector2(0.94f, 1f);
             label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
             // Scope が View の Awake より先に呼ぶことがあるので、書体は直に渡す。
-            UseFont(label, bodyFont);
+            UseFont(label, headingFont);
             label.fontStyle = FontStyles.Normal;
             label.alignment = TextAlignmentOptions.Center;
             label.textWrappingMode = TextWrappingModes.NoWrap;
@@ -304,7 +396,7 @@ namespace Hackathon26Win07.Start
             label.enableAutoSizing = true;
             label.fontSizeMin = 8;
             label.fontSizeMax = maxSize;
-            label.color = Ink;
+            label.color = TitleArt.LabelColor(CapsuleState.Normal);
             label.raycastTarget = false;
             // 字間は文字数で決める。Prefab の固定値には頼らない。
             label.characterSpacing = ButtonSpacing(value);
@@ -324,29 +416,85 @@ namespace Hackathon26Win07.Start
 
         internal void ShowScore(int value) => score.text = value.ToString();
 
-        // 設定を上に重ねている間、開始・設定ボタンの操作だけを止める。見た目は変えない。
+        internal void ShowHowToPlay(Func<string, string> text, UnityEngine.Events.UnityAction close)
+        {
+            panel ??= new HowToPlayPanel(transform, popFont, bodyFont, text, Keep);
+            SetCovered(true);
+            panel.Show(close);
+        }
+
+        internal void HideHowToPlay()
+        {
+            panel.Hide();
+            SetCovered(false);
+            if (howToPlay.isActiveAndEnabled && howToPlay.IsInteractable()) howToPlay.Select();
+        }
+
+        // 設定・操作方法を重ねている間、タイトルの操作だけを止める。見た目は変えない。
         // 無効の絵に替わらないよう、止めるときは transition を先に None にし、戻すときは interactable を先に戻す。
         // 戻すときに transition を SpriteSwap に戻すと、そのときの状態（通常・選択中など）の絵が当たる。
-        internal void SetCoveredBySettings(bool covered)
+        // ボタンの姿勢も同じ順で、止める前に今の姿のまま保ち、戻した後に状態を決め直す。
+        internal void SetCovered(bool covered)
         {
             if (covered)
             {
-                play.transition = settings.transition = Selectable.Transition.None;
-                play.interactable = settings.interactable = false;
+                play.GetComponent<TitleButtonMotion>().SetCovered(true);
+                settings.GetComponent<TitleButtonMotion>().SetCovered(true);
+                howToPlay.GetComponent<TitleButtonMotion>().SetCovered(true);
+                play.transition = settings.transition = howToPlay.transition = Selectable.Transition.None;
+                if (practice != null)
+                {
+                    practice.GetComponent<TitleButtonMotion>().SetCovered(true);
+                    practice.transition = Selectable.Transition.None;
+                }
+                SetInteractable(false);
             }
             else
             {
-                play.interactable = settings.interactable = true;
-                play.transition = settings.transition = Selectable.Transition.SpriteSwap;
+                SetInteractable(true);
+                play.transition = settings.transition = howToPlay.transition = Selectable.Transition.SpriteSwap;
+                play.GetComponent<TitleButtonMotion>().SetCovered(false);
+                settings.GetComponent<TitleButtonMotion>().SetCovered(false);
+                howToPlay.GetComponent<TitleButtonMotion>().SetCovered(false);
+                if (practice != null)
+                {
+                    practice.transition = Selectable.Transition.SpriteSwap;
+                    practice.GetComponent<TitleButtonMotion>().SetCovered(false);
+                }
             }
         }
 
         internal void SetInteractable(bool enabled)
         {
-            play.interactable = settings.interactable = enabled;
+            play.interactable = settings.interactable = howToPlay.interactable = enabled;
+            if (practice != null) practice.interactable = enabled;
+            UpdateNavigation();
         }
 
-        void ConfigureNavigation()
+        void UpdateNavigation()
+        {
+            // uGUI の明示移動は移動先の CanvasGroup.interactable を調べない。登場前のボタンは接続しない。
+            var settingsTarget = settings.IsInteractable() ? settings : null;
+            var playTarget = play.IsInteractable() ? play : null;
+            play.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = settingsTarget };
+            settings.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnRight = howToPlay.IsInteractable() ? howToPlay : null,
+                selectOnDown = playTarget
+            };
+            howToPlay.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit, selectOnLeft = settingsTarget, selectOnDown = playTarget
+            };
+            if (practice == null) return;
+            var practiceTarget = practice.IsInteractable() ? practice : null;
+            var settingsNav = settings.navigation; settingsNav.selectOnUp = practiceTarget; settings.navigation = settingsNav;
+            var howNav = howToPlay.navigation; howNav.selectOnUp = practiceTarget; howToPlay.navigation = howNav;
+            practice.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = settingsTarget };
+        }
+
+        void ConfigureMoveInput()
         {
             var events = EventSystem.current;
             if (events == null || events.gameObject.scene != gameObject.scene ||
@@ -468,6 +616,7 @@ namespace Hackathon26Win07.Start
 
         void OnDestroy()
         {
+            panel?.Hide();
             foreach (var asset in generated) DestroyGenerated(asset);
             generated.Clear();
         }

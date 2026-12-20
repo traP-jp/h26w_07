@@ -44,7 +44,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         public void EverySlotHasAnImageOrADummy()
         {
             var v = data.Visuals;
-            var sizes = SlotCatalog.GetDummySizes(DishIds);
+            var sizes = SlotCatalog.GetDummySizes(DishIds, v.Customers);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             void Check(string group, OrdinalMap<SlotData> slots)
             {
@@ -114,11 +114,53 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             }
         }
 
+        [TestCase("ui.how_to_play", "操作方法")]
+        [TestCase("ui.how_to_play_pan_role", "フライパン担当")]
+        [TestCase("ui.how_to_play_fire_role", "炎・火力担当")]
+        [TestCase("ui.how_to_play_move_pan", "フライパンの移動")]
+        [TestCase("ui.how_to_play_move_pan_description", "キーボード W・A・S・D で上下左右に移動")]
+        [TestCase("ui.how_to_play_transfer", "受け取り・受け渡し")]
+        [TestCase("ui.how_to_play_transfer_description", "受け取り口で受け取り ／ 納品口で受け渡し")]
+        [TestCase("ui.how_to_play_move_fire", "炎の移動")]
+        [TestCase("ui.how_to_play_move_fire_description", "矢印キー または 物理デバイスのスティック")]
+        [TestCase("ui.how_to_play_adjust_heat", "火力の調整")]
+        [TestCase("ui.how_to_play_adjust_heat_description", "マウススクロール または 物理デバイスの可変抵抗")]
+        [TestCase("ui.how_to_play_stick", "スティック")]
+        [TestCase("ui.how_to_play_scroll", "スクロール")]
+        [TestCase("ui.how_to_play_knob", "つまみ")]
+        [TestCase("ui.how_to_play_or", "または")]
+        [TestCase("ui.how_to_play_key_w", "W")]
+        [TestCase("ui.how_to_play_key_a", "A")]
+        [TestCase("ui.how_to_play_key_s", "S")]
+        [TestCase("ui.how_to_play_key_d", "D")]
+        [TestCase("ui.how_to_play_key_shift", "左 Shift")]
+        [TestCase("ui.how_to_play_key_up", "↑")]
+        [TestCase("ui.how_to_play_key_left", "←")]
+        [TestCase("ui.how_to_play_key_down", "↓")]
+        [TestCase("ui.how_to_play_key_right", "→")]
+        public void HowToPlayTextMatchesTheControls(string key, string expected)
+        {
+            Assert.That(data.Text.Ui[key], Is.EqualTo(expected), key);
+        }
+
         // 仕様書 3章の札の文言。全角の「！」
         [Test]
         public void NewRecordTextIsTheSpecifiedText()
         {
             Assert.That(data.Text.Ui["ui.new_record"], Is.EqualTo("新記録！"));
+        }
+
+        // 営業中の操作の案内（W87、#218）
+        [Test, Category("W87")]
+        public void ProductionHintTexts()
+        {
+            var ui = data.Text.Ui;
+            Assert.That(ui["ui.hint.pickup"], Is.EqualTo("Shift で受け取る"));
+            Assert.That(ui["ui.hint.delivery"], Is.EqualTo("Shift で納品"));
+            Assert.That(ui["ui.hint.pot_move"], Is.EqualTo("WASD で移動"));
+            Assert.That(ui["ui.hint.fire_move"], Is.EqualTo("矢印キーで移動"));
+            Assert.That(ui["ui.hint.power_knob"], Is.EqualTo("で火力操作"));
+            Assert.That(ui["ui.hint.power_mouse"], Is.EqualTo("ホイールで火力操作"));
         }
 
         [Test]

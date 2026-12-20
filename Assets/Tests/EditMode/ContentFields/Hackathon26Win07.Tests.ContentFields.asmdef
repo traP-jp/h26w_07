@@ -1,0 +1,18 @@
+{
+  "name": "Hackathon26Win07.Tests.ContentFields",
+  "rootNamespace": "Hackathon26Win07.Tests.ContentFields",
+  "references": [
+    "Hackathon26Win07.EditorTools",
+    "Hackathon26Win07.Infrastructure.Content",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": ["Editor"],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "Newtonsoft.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

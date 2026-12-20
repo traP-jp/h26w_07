@@ -10,9 +10,12 @@ namespace Hackathon26Win07.Game.TypeIII
     public sealed class HudUseCase
     {
         readonly PresentationCatalog _catalog;
+        readonly CustomerSequence _customers;
 
-        public HudUseCase(PresentationCatalog catalog)
+        // customers を省くと客を出さない
+        public HudUseCase(PresentationCatalog catalog, CustomerSequence customers = null)
         {
+            _customers = customers;
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         }
 
@@ -59,7 +62,8 @@ namespace Hackathon26Win07.Game.TypeIII
                 showMixedBug: world.Customer.ReactionId == ReactionIds.Angry &&
                     world.Customer.Quality > 0f && order.Bugs > 0,
                 reactionRemainingTicks: world.Customer.ReactionRemainingTicks,
-                beforeOpening: world.OpeningTicks > 0);
+                beforeOpening: world.OpeningTicks > 0,
+                customerId: _customers?.For(world.Customer.CustomerId));
         }
 
         MenuCardDisplay Card(PotState pot, OrderState order)

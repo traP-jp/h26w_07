@@ -27,6 +27,7 @@ namespace Hackathon26Win07.Game.TypeII
             this.simulation = simulation;
             this.input = input;
             this.output = output;
+            if (simulation.Lesson != null) output.Finished += FinishPractice;
         }
 
         // 表示側の Initialize / Start で初期状態を購読してから通常更新を許可する。
@@ -77,7 +78,13 @@ namespace Hackathon26Win07.Game.TypeII
                 while (elapsedTicks >= 1 && !stopped)
                 {
                     elapsedTicks--;
-                    if (input.TryTake(out var frame) && !stopped)
+                    bool available = input.TryTake(out var frame);
+                    if (simulation.Lesson != null && !stopped)
+                    {
+                        var change = simulation.PracticeTick(frame, available);
+                        if (change != null) output.Publish(change);
+                    }
+                    else if (available && !stopped)
                     {
                         var change = simulation.Step(frame);
                         if (change.State.Status == GameStatus.Finished) Stop();
@@ -109,7 +116,7 @@ namespace Hackathon26Win07.Game.TypeII
                 elapsedTicks = 0;
                 if (!pause) input.Resume();
                 var change = simulation.Apply(request);
-                if (pause) input.Suspend();
+                if (pause) { simulation.Lesson?.Suspend(); input.Suspend(); }
                 output.Publish(change);
             }
             return changed;
@@ -122,7 +129,17 @@ namespace Hackathon26Win07.Game.TypeII
             // 遷移失敗後も停止を維持したまま再試行を受け付ける。
             ExitRequested?.Invoke();
         }
-        public void Dispose() => Stop();
+        public bool StartAfterPractice { get; private set; }
+        void FinishPractice(bool play)
+        {
+            StartAfterPractice = play;
+            Exit();
+        }
+        public void Dispose()
+        {
+            output.Finished -= FinishPractice;
+            Stop();
+        }
 
         public void Stop()
         {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 
@@ -8,7 +9,7 @@ namespace Hackathon26Win07.Infrastructure.Content
 {
     public static class SlotCatalog
     {
-        // UI の飾り用（W48）と、氷の帯の予告（W54）、納品の皿（W69）。visuals.json に無くても既定値で補う。寸法は採用したモックの画像の大きさ。
+        // UI の飾り用（W48）と、氷の帯の予告（W54）、納品の皿（W69）、氷で弱った炎（W66）、操作の案内（W87）。visuals.json に無くても既定値で補う。寸法は採用したモックの画像の大きさ。
         static readonly Dictionary<string, (int Width, int Height)> OptionalSizes =
             new Dictionary<string, (int Width, int Height)>(StringComparer.Ordinal)
             {
@@ -50,12 +51,45 @@ namespace Hackathon26Win07.Infrastructure.Content
                 [CommonSlotIds.PotStandingSad] = (720, 1060),
                 [CommonSlotIds.FireStandingHappy] = (720, 1060),
                 [CommonSlotIds.FireStandingSad] = (720, 1060),
+                // 結果画面の背景の絵（W81）。
+                [CommonSlotIds.ResultBackdrop] = (3840, 2160),
+                // 火力の案内の絵（W87）。無ければ HUD が実行時に描いた簡単な形を出す。
+                [GameSlotIds.HintController] = (96, 96),
+                [GameSlotIds.HintMouse] = (96, 96),
                 // 納品した料理を載せる、全料理共通の皿（W69）。visuals.json では dish の直下の plate。
                 [GameSlotIds.DishPlate] = (700, 260),
+                // 氷で弱った炎（W66）。寸法は通常の炎と同じ。
+                [GameSlotIds.FireIce(0)] = (220, 270),
+                [GameSlotIds.FireIce(1)] = (220, 270),
+                [GameSlotIds.FireIce(2)] = (220, 270),
+                [GameSlotIds.FireIce(3)] = (220, 270),
             };
 
+        // customer の既存のキー（body・reaction.great など）と紛れるので、客 ID には使えない。
+        static readonly string[] ReservedCustomerIds = { "body", "reaction" };
+
+        // 客の見た目の一覧を検査して返す（W66）。客 ID はスロット ID の一部になる。
+        internal static string[] CustomerIds(VisualsData data)
+        {
+            var ids = data.Customers ?? throw ContentIssue.Invalid("customers", "visuals.json: customers は配列で指定します");
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < ids.Length; i++)
+            {
+                var id = ids[i];
+                if (id == null || !Regex.IsMatch(id, @"\A[a-z0-9_]+\z"))
+                    throw ContentIssue.Invalid($"customers[{i}]", $"visuals.json: 客 ID は英小文字・数字・_ で指定します: {id ?? "null"}");
+                if (ReservedCustomerIds.Contains(id))
+                    throw ContentIssue.Invalid($"customers[{i}]", $"visuals.json: 客 ID に {id} は使えません（customer.{id} は別のスロットの名前です）");
+                if (!seen.Add(id))
+                    throw ContentIssue.Invalid($"customers[{i}]", $"visuals.json: 客 ID が重複しています: {id}");
+            }
+            return ids;
+        }
+
         // グラフィック発注書 4・5章「サイズの目安」。単位は原画のピクセル。
-        public static IReadOnlyDictionary<string, (int Width, int Height)> GetDummySizes(IEnumerable<string> dishIds)
+        // customerIds は客の見た目の一覧。省くと客なし。
+        public static IReadOnlyDictionary<string, (int Width, int Height)> GetDummySizes(IEnumerable<string> dishIds,
+            IEnumerable<string> customerIds = null)
         {
             var sizes = new Dictionary<string, (int Width, int Height)>
             {
@@ -104,6 +138,14 @@ namespace Hackathon26Win07.Infrastructure.Content
                 sizes.Add(GameSlotIds.DishCooking(id), pot);
                 sizes.Add(GameSlotIds.DishDone(id), pot);
                 sizes.Add(GameSlotIds.DishBurnt(id), pot);
+            }
+            // 一覧に並べた客は4枚とも必須。
+            foreach (var id in customerIds ?? Enumerable.Empty<string>())
+            {
+                sizes.Add(GameSlotIds.CustomerCalm(id), (600, 712));
+                sizes.Add(GameSlotIds.CustomerHappy(id), (600, 712));
+                sizes.Add(GameSlotIds.CustomerMeh(id), (600, 712));
+                sizes.Add(GameSlotIds.CustomerAngry(id), (600, 712));
             }
             foreach (var optional in OptionalSizes)
                 sizes.Add(optional.Key, optional.Value);
@@ -164,7 +206,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             IEnumerable<string> dishIds, VisualsData data)
         {
             var dishes = new HashSet<string>(dishIds, StringComparer.Ordinal);
-            var sizes = GetDummySizes(dishes);
+            var sizes = GetDummySizes(dishes, CustomerIds(data));
             var slots = new Dictionary<string, (SlotData, int, int)>(StringComparer.Ordinal);
             var images = new Dictionary<string, (string SlotId, string Image)>(StringComparer.OrdinalIgnoreCase);
             void Add(string category, OrdinalMap<SlotData> group)

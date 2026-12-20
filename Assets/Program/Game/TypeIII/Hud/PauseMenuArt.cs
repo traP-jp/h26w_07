@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
-    // 停止メニューの見え方（ボタンの状態）。Figma「v2 カプセル統一」の components にある4つ。
+    // 停止メニューの見え方（ボタンの状態）。Figma の components にある4つ。v3（W84）は ふだん と 選択中だけ描かれている。
     internal enum PauseButtonLook
     {
         Normal = 0,
@@ -11,14 +11,14 @@ namespace Hackathon26Win07.Game.TypeIII
         Disabled = 3
     }
 
-    // 停止メニューの絵（W74、#218）を、画像ファイルを使わず実行時に作る。停止メニュー専用で、ほかの Package の絵は使わない。
-    // 値は Figma の dump（1920×1080）の2倍。Canvas の参照解像度が 3840×2160 なので、1画素が Canvas の1になる。
+    // 停止メニューの絵（W74・W84、#218）を、画像ファイルを使わず実行時に作る。停止メニュー専用で、ほかの Package の絵は使わない。
+    // 値は Figma「停止メニュー v3」の dump（1920×1080）の2倍。Canvas の参照解像度が 3840×2160 なので、1画素が Canvas の1になる。
     // 作った Texture2D・Sprite は呼び出し側（PauseMenuView）が破棄する。
     internal static class PauseMenuArt
     {
         const string AssetName = "PauseMenu Generated";
 
-        // ---- パネル：白の面、#3A22A6 の枠 6px（外形は変えず内側へ）、右下へ 10px の影 ----
+        // ---- パネル：白の面、#3A22A6 の枠 6px（外形は変えず内側へ）、右下へ 10px の影（v2 と同じ） ----
         internal const int PanelRadius = 56;
         internal const int PanelBorder = 12;
         internal const int PanelShadow = 20;
@@ -27,19 +27,25 @@ namespace Hackathon26Win07.Game.TypeIII
         // 伸ばす中央の大きさ。縦横どちらも同じ面と直線だけが並ぶ
         const int PanelCenter = 8;
 
-        // ---- ボタン：幅 592 のカプセル。絵は影の置き場（下へ 20）を含む ----
+        // ---- 見出しの帯：#6564BD。上の左右の角だけ、パネルの枠の内側に沿って丸める（Figma の帯は角が四角） ----
+        // 枠の内側の角の半径 = パネルの角 56 − 枠 12 = 44（Canvas）。下の角は四角のまま
+        internal const int HeaderRadius = PanelRadius - PanelBorder;
+        // 伸ばす中央の大きさ。縦横どちらも同じ面だけが並ぶ
+        const int HeaderCenter = 8;
+
+        // ---- ボタン：幅 592 のカプセル。絵は影の置き場（右と下へ 20 ずつ）を含む ----
         internal const int ButtonWidth = 1184;
         internal const int ButtonShadowRoom = 20;
 
-        // 縞：幅 24、54 おき、26° 傾けた12本。dump の縞の左上の角を軸に回してあるので、その角を原点にして並べる
-        const int StripeCount = 12;
-        const float StripeWidth = 48f;
-        const float StripeLength = 632f;
-        const float StripePitch = 108f;
-        const float StripeOriginX = 158.8f;
-        // 縞の原点は、ボタンの縦の中心より 171 上（dump の3つのボタンの平均）
-        const float StripeOriginAboveCenter = 342f;
-        const float StripeAngle = 26f * Mathf.Deg2Rad;
+        // 縞：幅 52、96 おき、38° 傾けた11本、長さ 560。dump の縞の左上の角を軸に回してあるので、その角を原点にして並べる
+        const int StripeCount = 11;
+        const float StripeWidth = 52f;
+        const float StripeLength = 560f;
+        const float StripePitch = 96f;
+        const float StripeOriginX = 128f;
+        // 縞の原点は、ボタンの縦の中心より 133 上（dump の3つのボタンの平均）。Canvas では 266
+        const float StripeOriginAboveCenter = 266f;
+        const float StripeAngle = 38f * Mathf.Deg2Rad;
         static readonly float StripeCos = Mathf.Cos(StripeAngle);
         static readonly float StripeSin = Mathf.Sin(StripeAngle);
 
@@ -54,10 +60,11 @@ namespace Hackathon26Win07.Game.TypeIII
             public float Stripe;
             public Color Border;
             public int BorderWidth;
-            // 真下へずらす影の長さ。0 なら影なし
+            // 右と下へずらす影の長さ（右も下も同じ）。0 なら影なし
             public int Shadow;
         }
 
+        // 枠は #3A22A6 の 14（Figma の 7）。影は #3A22A6、ぼかしなし。押下と無効は v3 に描かれていないので、今までの値を残す
         static ButtonStyle StyleOf(PauseButtonLook look)
         {
             switch (look)
@@ -65,14 +72,14 @@ namespace Hackathon26Win07.Game.TypeIII
                 case PauseButtonLook.Selected:
                     return new ButtonStyle
                     {
-                        Left = Rgb(0xFF, 0xD8, 0xAA), Right = Rgb(0xFF, 0xA8, 0xBF), Stripe = 0.28f,
-                        Border = Rgb(0x00, 0x9D, 0xAB), BorderWidth = 14, Shadow = 20
+                        Left = Rgb(0xFF, 0xD8, 0xA8), Right = Rgb(0xFF, 0x9E, 0xB8), Stripe = 0.20f,
+                        Border = Ink, BorderWidth = 14, Shadow = 20
                     };
                 case PauseButtonLook.Pressed:
                     return new ButtonStyle
                     {
                         Left = Rgb(0xF0, 0xB5, 0x7D), Right = Rgb(0xE8, 0x82, 0x9C), Stripe = 0.14f,
-                        Border = Ink, BorderWidth = 12, Shadow = 4
+                        Border = Ink, BorderWidth = 14, Shadow = 4
                     };
                 case PauseButtonLook.Disabled:
                     return new ButtonStyle
@@ -83,8 +90,8 @@ namespace Hackathon26Win07.Game.TypeIII
                 default:
                     return new ButtonStyle
                     {
-                        Left = Rgb(0xFF, 0xCA, 0x96), Right = Rgb(0xF9, 0x9B, 0xB3), Stripe = 0.22f,
-                        Border = Ink, BorderWidth = 12, Shadow = 16
+                        Left = Rgb(0xFF, 0xCA, 0x96), Right = Rgb(0xF9, 0x9B, 0xB3), Stripe = 0.14f,
+                        Border = Ink, BorderWidth = 14, Shadow = 16
                     };
             }
         }
@@ -114,12 +121,35 @@ namespace Hackathon26Win07.Game.TypeIII
             return ToSprite(Build(size, size, pixels), border);
         }
 
-        // 高さ height（Canvas の単位）のカプセルのボタン1つぶん。幅は ButtonWidth、高さは影の置き場を足した height + ButtonShadowRoom。
-        // 上の height が本体（面・縞・枠）で、その下へ影が出る。
+        // 見出しの帯。Image の Sliced（境目は四方とも HeaderRadius）で使う。上の左右の角だけ丸く、下の角は四角
+        internal static Sprite HeaderBand()
+        {
+            int size = HeaderRadius * 2 + HeaderCenter;
+            var color = Rgb(0x65, 0x64, 0xBD);
+            var pixels = new Color32[size * size];
+            for (int row = 0; row < size; row++)
+            {
+                for (int col = 0; col < size; col++)
+                {
+                    float px = col + 0.5f;
+                    float py = row + 0.5f;
+                    // 上半分の角だけ丸め、下半分は半径 0（四角）にする
+                    float radius = py < size * 0.5f ? HeaderRadius : 0f;
+                    float alpha = Coverage(RoundedBox(px, py, 0f, 0f, size, size, radius));
+                    pixels[(size - 1 - row) * size + col] = Over(color, alpha, color, 0f, color);
+                }
+            }
+            var border = new Vector4(HeaderRadius, HeaderRadius, HeaderRadius, HeaderRadius);
+            return ToSprite(Build(size, size, pixels), border);
+        }
+
+        // 高さ height（Canvas の単位）のカプセルのボタン1つぶん。絵の大きさは、幅 ButtonWidth + ButtonShadowRoom、高さ height + ButtonShadowRoom。
+        // 左上の ButtonWidth × height が本体（面・縞・枠）で、その右と下へ、右下へずらした同じ形の影が出る。
         internal static Sprite Button(int height, PauseButtonLook look)
         {
             var style = StyleOf(look);
-            int width = ButtonWidth;
+            int body = ButtonWidth;
+            int width = body + ButtonShadowRoom;
             int total = height + ButtonShadowRoom;
             float radius = height * 0.5f;
             var pixels = new Color32[width * total];
@@ -129,25 +159,26 @@ namespace Hackathon26Win07.Game.TypeIII
                 {
                     float px = col + 0.5f;
                     float py = row + 0.5f;
-                    float outer = RoundedBox(px, py, 0f, 0f, width, height, radius);
+                    float outer = RoundedBox(px, py, 0f, 0f, body, height, radius);
                     float bodyAlpha = Coverage(outer);
                     // 枠は外形の内側へ BorderWidth だけ。カプセルを内側へ削った形も、半径の違うカプセルになる
                     float borderMix = 1f - Coverage(outer + style.BorderWidth);
-                    var face = Color.Lerp(style.Left, style.Right, px / width);
+                    // 面のグラデーションは本体の幅で決める（影の置き場は含めない）
+                    var face = Color.Lerp(style.Left, style.Right, Mathf.Clamp01(px / body));
                     // 縞は面の上だけ（枠は上から塗り、外は透明）なので、見える画素だけ計算する
                     if (style.Stripe > 0f && bodyAlpha > 0f && borderMix < 1f)
                         face = Color.Lerp(face, White, style.Stripe * StripeCoverage(px, py, height));
-                    var body = Color.Lerp(face, style.Border, borderMix);
+                    var bodyColor = Color.Lerp(face, style.Border, borderMix);
                     float shadowAlpha = style.Shadow > 0
-                        ? Coverage(RoundedBox(px, py - style.Shadow, 0f, 0f, width, height, radius))
+                        ? Coverage(RoundedBox(px - style.Shadow, py - style.Shadow, 0f, 0f, body, height, radius))
                         : 0f;
-                    pixels[(total - 1 - row) * width + col] = Over(body, bodyAlpha, Ink, shadowAlpha, style.Border);
+                    pixels[(total - 1 - row) * width + col] = Over(bodyColor, bodyAlpha, Ink, shadowAlpha, style.Border);
                 }
             }
             return ToSprite(Build(width, total, pixels), Vector4.zero);
         }
 
-        // 縞の覆う割合（0〜1）。縞 i は、原点 O + (i×ピッチ, 0) を左上の角にして 26° 回した 幅×長さ の長方形
+        // 縞の覆う割合（0〜1）。縞 i は、原点 O + (i×ピッチ, 0) を左上の角にして 38° 回した 幅×長さ の長方形
         static float StripeCoverage(float px, float py, int height)
         {
             float cos = StripeCos;

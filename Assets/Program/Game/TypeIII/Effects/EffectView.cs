@@ -16,6 +16,12 @@ namespace Hackathon26Win07.Game.TypeIII
         const float ShakeDuration = 1f;
         const float DishDuration = 1.5f;
         const float SmokeScale = 1.5f;
+        // 納品の料理が箱の絵の裏に隠れ始める、飛行の進み（0〜1）。箱の縁に掛かる少し手前から切り抜く。
+        // 切り抜きは箱の形のところだけを隠すので、箱に重ならないうちは見た目が変わらない
+        const float EnterBoxFrom = 0.6f;
+        // 縮んで消える範囲（飛行の進み）。納品は箱の裏で見えなくなるまで縮まず、着地の間際だけ縮める
+        const float PickupShrinkFrom = 0.72f;
+        const float DeliveryShrinkFrom = 0.9f;
         const float FadeDuration = 0.3f;
         // 納品の星。箱の口の高さから出し、口が左を向いているので全体を左に傾ける（真上から左へ何度か）
         const float StarHeight = 0.65f;
@@ -71,6 +77,9 @@ namespace Hackathon26Win07.Game.TypeIII
             // 料理の下に敷く皿（納品の成功だけ）。残像にも同じ皿を付ける
             public EntityVisual? Plate;
             public string SlotId;
+            // 納品で箱の絵の裏に隠す切り抜き（箱の絵の子）。箱が盤面になければ null。打ち切りでも消す
+            public SpriteMask Mask;
+            public bool Hidden;
         }
 
         public EffectView(BoardView board, PresentationCatalog catalog, ISpriteResolver sprites)
@@ -154,7 +163,8 @@ namespace Hackathon26Win07.Game.TypeIII
                 if (delivery && board.TryGetFixed(GameSlotIds.RightBelt, out _) &&
                     catalog.Slots.TryGetValue(GameSlotIds.RightBelt, out var beltSlot))
                 {
-                    playing.Belt = BeltMotion.Dish(beltSlot.Scale, projection.ToWorld(logical));
+                    playing.Belt = BeltMotion.Dish(beltSlot.Scale, projection.ToWorld(logical),
+                        BeltMotion.Fit(catalog, projection, logical).Lift);
                 }
                 AnimateTransfer(playing, pot);
             }
@@ -303,7 +313,10 @@ namespace Hackathon26Win07.Game.TypeIII
             // 描画順は今いる位置の奥行きに合わせる（制作データ管理設計書 12.5）。
             food.SetSortingOrder(SortingLayers.OrderFor(SortingLayers.Effect, point.y, flight.Elevation, flight.Order));
             food.transform.localRotation = Quaternion.Euler(0f, 0f, -18f * Mathf.Sin(2f * Mathf.PI * t));
-            float disappear = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.72f, 1f, t));
+            // 箱に入る所から、皿と料理のうち箱の絵と重なる部分を箱の裏に隠す
+            if (!flight.Pickup && t >= EnterBoxFrom) HideBehindBox(playing);
+            float shrinkFrom = flight.Pickup ? PickupShrinkFrom : DeliveryShrinkFrom;
+            float disappear = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(shrinkFrom, 1f, t));
             float pop = flight.Pickup ? 0f : 0.15f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(playing.Elapsed / 0.11f));
             food.transform.localScale = Vector3.one * ((1f + pop + 0.22f * arc) * (1f - disappear));
 
@@ -338,8 +351,11 @@ namespace Hackathon26Win07.Game.TypeIII
                 playing.BeltStarted = true;
                 PoseBox(flight, 0f);
                 PosePot(0f);
+                // 飛行の途中を飛ばして運搬に入っても、箱の裏から出てくる形にそろえる
+                HideBehindBox(playing);
                 playing.Blur = new BeltBlur(board, projection);
-                playing.Blur.Begin(playing.SlotId, playing.Visual, playing.Content, flight.Order, playing.Plate);
+                playing.Blur.Begin(playing.SlotId, playing.Visual, playing.Content, flight.Order, playing.Plate,
+                    playing.Mask != null ? SpriteMaskInteraction.VisibleOutsideMask : SpriteMaskInteraction.None);
             }
             float seconds = playing.Elapsed - TransferDuration;
             var food = playing.Entity;
@@ -348,6 +364,17 @@ namespace Hackathon26Win07.Game.TypeIII
             food.transform.localScale = Vector3.one * scale;
             // ease-in で、はじめゆっくり。速くなるほど進む向きに伸びて、後ろに残像がつく
             playing.Blur.Pose(food, playing.Belt, BeltMotion.DishProgress(seconds), BeltMotion.DishSpeed(seconds), scale);
+        }
+
+        // 納品口の箱の絵の形で、皿・料理（と運ぶときの残像）を切り抜く。箱と重なる部分だけが消え、箱の外へ出た部分は
+        // ベルトの上に見える。箱が盤面になければ何もしない（今までどおり手前に見える）。重なり順は変えない
+        void HideBehindBox(Playing playing)
+        {
+            if (playing.Hidden) return;
+            playing.Hidden = true;
+            if (!board.Entities.TryGetValue(playing.Flight.PortKey, out var box) || box == null) return;
+            playing.Mask = box.CreateMask();
+            if (playing.Mask != null) playing.Entity.SetMaskInteraction(SpriteMaskInteraction.VisibleOutsideMask);
         }
 
         void PoseBox(Transfer flight, float amount)
@@ -433,6 +460,12 @@ namespace Hackathon26Win07.Game.TypeIII
             }
             if (active[index].Burnt && board != null) board.SetShake(Vector2.zero);
             active[index].Blur?.End();
+            var mask = active[index].Mask;
+            if (mask != null)
+            {
+                mask.gameObject.SetActive(false);
+                Object.Destroy(mask.gameObject);
+            }
             var entity = active[index].Entity;
             active.RemoveAt(index);
             if (entity == null) return;

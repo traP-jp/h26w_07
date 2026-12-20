@@ -105,6 +105,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 1 Tick ずつ本番 Driver で進める。終了後の Core は自力で止まるため、Tick 数だけでは
             // Driver の停止漏れを検出できない。Scope 破棄より前、Finished 配信時点の入力停止を調べる。
             new GamePlayer(first.Scope.Container).RunUntilRemaining(0);
+            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("Game"));
+            var finish = first.Scope.Container.Resolve<EndSignalView>().FinishText;
+            Assert.That(finish.isActiveAndEnabled, Is.True);
+            Assert.That(finish.text, Is.EqualTo("Finish!"));
+            Assert.That(Object.FindFirstObjectByType<ResultView>() == null, Is.True);
+            Assert.That(query.TryGetLatest(out var atFinish), Is.True);
             Assert.That(first.StoppedAtFinish, Is.True, "終了を配信する前に入力の取得が止まっていません。");
             yield return GameSceneSteps.WaitUntil(() => Object.FindFirstObjectByType<ResultView>() != null,
                 "営業終了後に結果画面が開きません。");
@@ -114,6 +120,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             first.AssertClosed();
             Assert.That(result.Container.Resolve<IResultQuery>(), Is.SameAs(query));
             Assert.That(query.TryGetLatest(out var snapshot), Is.True);
+            Assert.That(snapshot, Is.SameAs(atFinish));
             Assert.That(snapshot.Result.Statistics.PlayedTicks, Is.EqualTo(rules.DurationTicks));
             Assert.That(snapshot.Result.Statistics.Score, Is.EqualTo(first.Last.Statistics.Score));
 
@@ -126,7 +133,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var joystick = InputSystem.AddDevice<Joystick>();
             _subscriptions.Add(Disposable.Create(() => InputSystem.RemoveDevice(joystick)));
             InputSystem.EnableDevice(joystick);
-            // Figma v2（W73）のタイトルは、設定（とちゅーとりある）の段の下に開始がある。
+            // タイトルは設定・操作方法の段の下に開始がある。
             foreach (float end in new[] { -1f, 1f })
                 yield return KnobUiNavigationTests.CheckStick(joystick, settings, play, end);
 
@@ -142,7 +149,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return GameSceneSteps.OpenPauseMenu(game);
             var menu = game.Resolve<PauseMenuView>();
             foreach (float end in new[] { -1f, 1f })
-                yield return KnobUiNavigationTests.CheckStick(joystick, menu.ResumeButton, menu.SettingsButton, end);
+                yield return KnobUiNavigationTests.CheckStick(joystick, menu.SettingsButton, menu.ExitButton, end);
             var paused = second.Simulation.Current;
             GameSceneSteps.ClickAtCenter(menu.ExitButton);
             yield return WaitForTitle(root);
@@ -216,6 +223,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return GameSceneSteps.WaitUntil(() => Object.FindFirstObjectByType<StartView>() != null,
                 "タイトル画面が開きません。");
             yield return null;
+            yield return StartSceneTests.WaitForTitleButtons();
             AssertScene<StartLifetimeScope>("Start", root);
         }
 

@@ -23,7 +23,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                 BuildSlots(rules, data.Visuals),
                 text.Names, text.Ui, text.Lines.ToDictionary(pair => pair.Key,
                     pair => (IReadOnlyList<string>)pair.Value, StringComparer.Ordinal),
-                rules.BugBurnThreshold);
+                rules.BugBurnThreshold, data.Visuals.Customers);
         }
 
         public GameRules GetRules() => rules;
@@ -44,7 +44,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 overheatDisplayThreshold,
                 bugWarningOpacity: data.Bug.WarningOpacityPct / 100f,
                 startReadySeconds: (float)data.StartSignal.ReadySec, startGoSeconds: (float)data.StartSignal.GoSec,
-                resultHappyScore: data.Result.HappyScore, resultSadScore: data.Result.SadScore);
+                resultHappyScore: data.Result.HappyScore, resultSadScore: data.Result.SadScore,
+                endFinishSeconds: (float)data.EndSignal.FinishSec);
         }
 
         static StageVisualRule BuildStage(GameRules rules, StageData stage)

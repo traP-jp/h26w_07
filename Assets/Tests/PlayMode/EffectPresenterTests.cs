@@ -56,13 +56,15 @@ namespace Hackathon26Win07.Tests.PlayMode
         sealed class Services : IAudioPlayer, ISpriteResolver
         {
             public readonly List<string> Sounds = new List<string>();
+            // BGM は効果音の列に混ぜず、別に記録する
+            public readonly List<string> Bgm = new List<string>();
             public Sprite Sprite;
             public Sprite GetSprite(string slotId) => Sprite;
             public void PlaySe(string id) => Sounds.Add(id);
             public void StartLoopSe(string id) => Sounds.Add("+" + id);
             public void StopLoopSe(string id) => Sounds.Add("-" + id);
-            public void PlayBgm(string id) => Assert.Fail();
-            public void StopBgm() => Assert.Fail();
+            public void PlayBgm(string id) => Bgm.Add("+" + id);
+            public void StopBgm() => Bgm.Add("-");
         }
 
         static readonly Vec2 Point = new Vec2(3, 2);
@@ -192,7 +194,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active, Is.Empty);
             source.State.Value = GameStatus.Finished;
             var id = EffectSeIds.CookingLoop;
-            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + id, "-" + id, "+" + id, "-" + id }));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + id, "-" + id, "+" + id, "-" + id, AudioIds.BusinessEnded }));
+            Assert.That(services.Bgm, Is.Empty, "効果音の担当は BGM を触らない");
         }
 
         LifetimeScope BuildScope(HitShapeSet shapes = null) => LifetimeScope.Create(builder =>
@@ -232,6 +235,25 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.Heating.Dispose();
             Publish(new OilHitFire(2, 3, Point));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + AudioIds.Cooking, "-" + AudioIds.Cooking }));
+            string bgm = "+" + AudioIds.KitchenBgm;
+            Assert.That(services.Bgm, Is.EqualTo(new[] { bgm, "-", bgm }));
+        }
+
+        [Test, Category("W91"), Description("W91-06")]
+        public void W91_06_営業の状態が変わってもBGMを止めず鳴らし直さない()
+        {
+            presenter.Dispose();
+            string bgm = "+" + AudioIds.KitchenBgm;
+            using (BuildScope())
+            {
+                Assert.That(services.Bgm, Is.EqualTo(new[] { bgm }));
+                foreach (var status in new[] { GameStatus.Paused, GameStatus.Running, GameStatus.Finished })
+                {
+                    source.State.Value = status;
+                    Assert.That(services.Bgm, Is.EqualTo(new[] { bgm }), status.ToString());
+                }
+            }
+            Assert.That(services.Bgm, Is.EqualTo(new[] { bgm, "-" }));
         }
 
         [Test]
@@ -714,7 +736,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.State.Value = GameStatus.Finished;
             Publish(new DishCompleted(4, dish, Point));
             Deliver(ReactionKind.Great);
-            var both = new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded };
+            var both = new[] { AudioIds.BusinessEnded, AudioIds.DishCompleted, AudioIds.DeliverySucceeded };
             Assert.That(services.Sounds, Is.EqualTo(both));
             presenter.Advance(DeliveryTiming.LandingSeconds);
             Assert.That(services.Sounds, Is.EqualTo(both), "着地でもう一度鳴らさない");
@@ -732,10 +754,33 @@ namespace Hackathon26Win07.Tests.PlayMode
             presenter.Advance(0.1f);
             Assert.That(services.Sounds, Is.Empty);
             source.State.Value = GameStatus.Finished;
-            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+            var endedAfterDelivery = new[] { AudioIds.DeliverySucceeded, AudioIds.BusinessEnded };
+            Assert.That(services.Sounds, Is.EqualTo(endedAfterDelivery));
             presenter.Advance(1f);
             presenter.Dispose();
-            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+            Assert.That(services.Sounds, Is.EqualTo(endedAfterDelivery));
+        }
+
+        [Test]
+        public void BusinessEndSoundPlaysOnceOnFinishAndNeverOnPauseExitOrResubscription()
+        {
+            source.State.Value = GameStatus.Paused;
+            source.State.Value = GameStatus.Running;
+            Assert.That(services.Sounds, Is.Empty);
+            presenter.Dispose();
+            Assert.That(services.Sounds, Is.Empty);
+
+            presenter = new EffectPresenter(source, source, source, view, services);
+            presenter.Initialize();
+            source.State.Value = GameStatus.Finished;
+            source.State.ForceNotify();
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.BusinessEnded }));
+            presenter.Dispose();
+
+            presenter = new EffectPresenter(source, source, source, view, services);
+            presenter.Initialize();
+            source.State.ForceNotify();
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.BusinessEnded }));
         }
 
         SpriteRenderer[] Smoke() => board.GetComponentsInChildren<SpriteRenderer>()
@@ -987,6 +1032,33 @@ namespace Hackathon26Win07.Tests.PlayMode
                 view.Clear();
                 sprites.Dispose();
             }
+        }
+
+        [Test]
+        public void 同じTickで完成した料理は事象の地点に現れ納品時の鍋から指定口へ飛ぶ()
+        {
+            // 完成事象と納品時の盤面で位置の取り違えを検出できるよう、異なる座標を与える。
+            var pot = new Vec2(5, 3);
+            var target = new Vec2(12, 3);
+            source.SetBoard(new BoardDisplay(new BoardItem(pot, GameSlotIds.Pot), null,
+                new BoardItem(new Vec2(4, 3), GameSlotIds.Fire(1)), false, null,
+                new[] { new PortDisplay(new Vec2(0, 1), true), new PortDisplay(target, true) },
+                Array.Empty<HazardDisplay>()));
+            var projection = new StageProjection(content.Catalog.Stage);
+            Vector2 World(Vec2 p) => projection.ToWorld(new Vector2(p.X, p.Z));
+            Vector2 FoodPosition() => Active.Single(e => e.SlotId == GameSlotIds.DishDone(dish)).transform.position;
+
+            Publish(new DishCompleted(4, dish, Point));
+            Assert.That(FoodPosition(), Is.EqualTo(World(Point)));
+
+            // Publish は保持中の注文を渡さないため、納品要求には料理と右の口を明示する。
+            source.Requests.OnNext(new EffectRequest(EffectKind.DeliverySucceeded, 4, null, null,
+                AudioIds.DeliverySucceeded, dishId: dish, portIndex: 1));
+            Assert.That(FoodPosition(), Is.EqualTo(World(pot)));
+            view.Advance(0.125f);
+            Assert.That(FoodPosition().x, Is.GreaterThan(World(pot).x).And.LessThan(World(target).x));
+            view.Advance(0.125f);
+            Assert.That(Vector2.Distance(FoodPosition(), World(target)), Is.LessThan(0.001f));
         }
 
         [Test]

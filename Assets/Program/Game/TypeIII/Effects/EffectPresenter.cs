@@ -19,6 +19,8 @@ namespace Hackathon26Win07.Game.TypeIII
             // 食材が届く前に、左のベルトで運んでくる動き（納品後に右のベルトで運ぶ動きは EffectView が出す）
             builder.Register<BeltView>(Lifetime.Scoped);
             builder.RegisterEntryPoint<BeltPresenter>(Lifetime.Scoped).AsSelf();
+            // 営業中の BGM
+            builder.RegisterEntryPoint<GameBgmPresenter>(Lifetime.Scoped);
         }
     }
 
@@ -33,6 +35,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // 着地を待つ納品。料理の絵が次の皿で打ち切られても、音と星は予定の時刻に出す。捨てるのは退出のときだけ
         readonly List<Landing> landings = new List<Landing>();
         bool looping;
+        bool businessEndPlayed;
         bool disposed;
 
         // 納品の要求を受けた時点の値。着地のときに今の公開状態を見ない
@@ -59,6 +62,8 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             handler.Effects.Subscribe(Play).AddTo(subscriptions);
             handler.CookingLoop.Subscribe(_ => RefreshLoop(), _ => Dispose()).AddTo(subscriptions);
+            // 購読開始時に営業終了済みなら、過去の終了音は再生しない。
+            businessEndPlayed = game.Status.CurrentValue == GameStatus.Finished;
             game.Status.Subscribe(OnStatus).AddTo(subscriptions);
         }
 
@@ -68,6 +73,9 @@ namespace Hackathon26Win07.Game.TypeIII
             if (disposed || status != GameStatus.Finished) return;
             // 結果画面への移動は着地を待たないので、音だけは先に鳴らし切る。星は予定の時刻のままにする
             foreach (var landing in landings) PlayLandingSe(landing);
+            if (businessEndPlayed) return;
+            businessEndPlayed = true;
+            audio.PlaySe(AudioIds.BusinessEnded);
         }
 
         // World の変化でループ条件が届いたあとに Status が届く。順序によらず両方が揃ったときだけ鳴らす。

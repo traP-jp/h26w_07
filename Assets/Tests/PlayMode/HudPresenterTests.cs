@@ -37,6 +37,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         PauseMenuView _menu;
         HudPresenter _hudPresenter;
         PauseMenuPresenter _menuPresenter;
+        RecordingSePlayer _audio;
         GameObject _eventSystem;
         float _timeScale;
 
@@ -98,6 +99,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject), "開き直しても再開が選ばれる");
             yield return null;
             Assert.That(_handler.ResumeCount, Is.Zero);
+        }
+
+        // 見た目の並びは上から 設定・タイトルへ戻る・再開（W84、v3）。キーボードやコントローラの上下の移動も、この並びに合う。
+        // 開いたときに選ばれるのは、いちばん下の再開
+        [UnityTest, Category("W84")]
+        public IEnumerator W84_停止メニューの上下の移動は見た目の並びに合い_最初は一番下の再開が選ばれる()
+        {
+            var events = _eventSystem.GetComponent<EventSystem>();
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject), "最初は再開");
+
+            Assert.That(_menu.ResumeButton.FindSelectableOnUp(), Is.SameAs(_menu.ExitButton), "再開の上はタイトルへ戻る");
+            Assert.That(_menu.ExitButton.FindSelectableOnUp(), Is.SameAs(_menu.SettingsButton), "タイトルへ戻るの上は設定");
+            Assert.That(_menu.SettingsButton.FindSelectableOnDown(), Is.SameAs(_menu.ExitButton), "設定の下はタイトルへ戻る");
+            Assert.That(_menu.ExitButton.FindSelectableOnDown(), Is.SameAs(_menu.ResumeButton), "タイトルへ戻るの下は再開");
         }
 
         [Test, Category("W74")]
@@ -948,7 +965,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             _menu = Instantiate<PauseMenuView>(PauseMenuPrefabPath);
             _eventSystem = new GameObject("EventSystem", typeof(EventSystem));
             _hudPresenter = CreateHudPresenter();
-            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts(), _images);
+            _audio = new RecordingSePlayer();
+            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts(), _images, _audio);
             _hudPresenter.Initialize();
             _menuPresenter.Initialize();
         }
@@ -1695,7 +1713,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var previous = balloon.anchoredPosition;
             Assert.That(_hud.Reaction.activeSelf, Is.False);
             Assert.That(balloon.parent.GetComponent<Image>().enabled, Is.False);
-            Assert.That(balloon.parent.Find("CustomerBody").GetComponent<Image>().enabled, Is.False);
+            Assert.That(_hud.CustomerBodyImage.enabled, Is.False);
             var next = Card(0, null, new[] { Row("fry", HeatLevel.High, 0f, true) });
             _handler.HudValue.Value = Display(card: next);
             _handler.HudValue.Value = Display(face: PotFace.Completed, reactionId: ReactionIds.Success, reactionQuality: 1f);
@@ -1704,7 +1722,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.FaceImage.rectTransform.localScale.x, Is.GreaterThan(1f));
             var panel = (RectTransform)balloon.parent;
             Assert.That(panel.GetComponent<Image>().enabled, Is.False);
-            Assert.That(panel.Find("CustomerBody").GetComponent<Image>().enabled, Is.False);
+            Assert.That(_hud.CustomerBodyImage.enabled, Is.False);
             Assert.That(balloon.Find("Balloon").GetComponent<Image>().isActiveAndEnabled, Is.True);
             var corners = new Vector3[4];
             balloon.GetWorldCorners(corners);
@@ -2235,6 +2253,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_handler.ResumeCount, Is.EqualTo(0), "設定画面の裏から再開しない");
             Assert.That(_handler.ExitCount, Is.EqualTo(0), "設定画面の裏からタイトルへ戻らない");
             Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1), "設定画面を重ねて開かない");
+            Assert.That(_audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
 
             _handler.SettingsOpenValue.Value = false;
             yield return null;
@@ -2260,6 +2279,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1));
             Assert.That(_handler.ResumeCount, Is.EqualTo(1));
             Assert.That(Time.timeScale, Is.EqualTo(0f), "メニューは timeScale を変えない");
+            Assert.That(_audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 3)));
 
             _handler.MenuOpenValue.Value = false;
             yield return null;
@@ -2289,6 +2309,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Click(_menu.SettingsButton);
             Click(_menu.ExitButton);
             Assert.That(_handler.ResumeCount + _handler.OpenSettingsCount + _handler.ExitCount, Is.EqualTo(0));
+            Assert.That(_audio.Played, Is.Empty);
 
             Assert.DoesNotThrow(() => _hudPresenter.Dispose(), "2回目の Dispose で例外を出さない");
             Assert.DoesNotThrow(() => _menuPresenter.Dispose());
@@ -2504,6 +2525,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 builder.RegisterInstance<IHudHandler>(handler);
                 builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
                 builder.RegisterInstance<ISpriteResolver>(images);
+                builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
                 builder.RegisterInstance<IGameOutput>(new SpeechOutput(handler.Events, world));
                 builder.RegisterInstance(Catalog());
                 builder.RegisterHudView();
@@ -2513,6 +2535,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Resolve<HudView>(), Is.SameAs(_hud));
             Assert.That(Resolve<PauseMenuView>(), Is.SameAs(_menu));
             Assert.That(Resolve<HudPresenter>(), Is.Not.Null);
+            Assert.That(Resolve<EndSignalView>(), Is.SameAs(_hud.GetComponentInChildren<EndSignalView>()));
+            Assert.That(Resolve<EndSignalPresenter>(), Is.Not.Null);
             Assert.That(Resolve<PauseMenuPresenter>(), Is.Not.Null);
             Assert.That(_hud.ScoreText.text, Is.EqualTo("7"), "Initialize で購読を始める");
             handler.Events.OnNext(new DishCompleted(8, "rice", default));

@@ -143,6 +143,9 @@ MonoBehaviour:
   dots: {fileID: 100007}
   awning: {fileID: 100019}
   checker: {fileID: 100011}
+  awningLine: {fileID: 100023}
+  checkerLine: {fileID: 100015}
+  showBands: 0
   dashes:
   - {fileID: 100079}
   - {fileID: 100089}
@@ -3401,15 +3404,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   control: {fileID: 100118}
-  body: {fileID: 100115}
   shadow: {fileID: 100122}
   face: {fileID: 100126}
   faceTint: {fileID: 100128}
   stripes: {fileID: 100131}
   border: {fileID: 100135}
   label: {fileID: 100139}
-  hoverScale: 1.055
-  pressScale: 0.96
 --- !u!1 &100120
 GameObject:
   m_ObjectHideFlags: 0

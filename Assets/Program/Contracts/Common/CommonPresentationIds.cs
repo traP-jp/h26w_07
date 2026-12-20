@@ -20,6 +20,8 @@ namespace Hackathon26Win07.Contracts.Common
         public const string PotStandingSad = "character.pot.standing.sad";
         public const string FireStandingHappy = "character.fire.standing.happy";
         public const string FireStandingSad = "character.fire.standing.sad";
+        // 結果画面の背景の絵（W81）。
+        public const string ResultBackdrop = "ui.result_backdrop";
     }
 
     public static class CommonUiTextKeys
@@ -38,10 +40,43 @@ namespace Hackathon26Win07.Contracts.Common
         public const string Cancel = "ui.cancel";
         public const string Close = "ui.close";
 
+        public const string HowToPlay = "ui.how_to_play";
+        public const string HowToPlayPanRole = "ui.how_to_play_pan_role";
+        public const string HowToPlayFireRole = "ui.how_to_play_fire_role";
+        public const string HowToPlayMovePan = "ui.how_to_play_move_pan";
+        public const string HowToPlayMovePanDescription = "ui.how_to_play_move_pan_description";
+        public const string HowToPlayTransfer = "ui.how_to_play_transfer";
+        public const string HowToPlayTransferDescription = "ui.how_to_play_transfer_description";
+        public const string HowToPlayMoveFire = "ui.how_to_play_move_fire";
+        public const string HowToPlayMoveFireDescription = "ui.how_to_play_move_fire_description";
+        public const string HowToPlayAdjustHeat = "ui.how_to_play_adjust_heat";
+        public const string HowToPlayAdjustHeatDescription = "ui.how_to_play_adjust_heat_description";
+        public const string HowToPlayStick = "ui.how_to_play_stick";
+        public const string HowToPlayScroll = "ui.how_to_play_scroll";
+        public const string HowToPlayKnob = "ui.how_to_play_knob";
+        public const string HowToPlayOr = "ui.how_to_play_or";
+        public const string HowToPlayKeyW = "ui.how_to_play_key_w";
+        public const string HowToPlayKeyA = "ui.how_to_play_key_a";
+        public const string HowToPlayKeyS = "ui.how_to_play_key_s";
+        public const string HowToPlayKeyD = "ui.how_to_play_key_d";
+        public const string HowToPlayKeyShift = "ui.how_to_play_key_shift";
+        public const string HowToPlayKeyUp = "ui.how_to_play_key_up";
+        public const string HowToPlayKeyLeft = "ui.how_to_play_key_left";
+        public const string HowToPlayKeyDown = "ui.how_to_play_key_down";
+        public const string HowToPlayKeyRight = "ui.how_to_play_key_right";
+
         public static IReadOnlyList<string> Required { get; } = Array.AsReadOnly(new[]
         {
             Start, Settings, HighScore, BgmVolume, SeVolume, WheelSensitivity,
-            ResetHighScore, ConfirmReset, ResetFailed, SaveFailed, Confirm, Cancel, Close
+            ResetHighScore, ConfirmReset, ResetFailed, SaveFailed, Confirm, Cancel, Close,
+            HowToPlay, HowToPlayPanRole, HowToPlayFireRole,
+            HowToPlayMovePan, HowToPlayMovePanDescription, HowToPlayTransfer,
+            HowToPlayTransferDescription, HowToPlayMoveFire, HowToPlayMoveFireDescription,
+            HowToPlayAdjustHeat, HowToPlayAdjustHeatDescription, HowToPlayStick,
+            HowToPlayScroll, HowToPlayKnob, HowToPlayOr,
+            HowToPlayKeyW, HowToPlayKeyA, HowToPlayKeyS,
+            HowToPlayKeyD, HowToPlayKeyShift, HowToPlayKeyUp,
+            HowToPlayKeyLeft, HowToPlayKeyDown, HowToPlayKeyRight
         });
     }
 
