@@ -301,14 +301,17 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(caption.characterSpacing, Is.EqualTo(12f), caption.text);
                 caption.ForceMeshUpdate();
                 Assert.That(caption.textInfo.lineCount, Is.EqualTo(1), caption.text);
-                Assert.That(caption.textBounds.size.x, Is.LessThanOrEqualTo(caption.rectTransform.rect.width + 0.01f), caption.text);
+                // TMP の textBounds は最後の字の後ろの字間も含むので、その1つ分は枠の外に出てよい。
+                Assert.That(caption.textBounds.size.x,
+                    Is.LessThanOrEqualTo(caption.rectTransform.rect.width + caption.characterSpacing * 0.01f * caption.fontSize + 0.01f),
+                    caption.text);
                 // 書体・大きさの設定・色は変えない。
                 Assert.That(caption.enableAutoSizing, Is.True);
                 Assert.That(caption.fontSizeMax, Is.EqualTo(caption.text == "開始" ? 128f : 64f), caption.text);
                 Assert.That((Color32)caption.color, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), caption.text);
             }
             // ボタン以外の文字（「最高得点」とその数字）は、Prefab のままにする。
-            foreach (var name in new[] { "Score", "HighScoreLabel" })
+            foreach (var name in new[] { "Score", "High Score" })
             {
                 var shown = view.GetComponentsInChildren<TMP_Text>(true).Single(label => label.name == name);
                 var original = prefab.GetComponentsInChildren<TMP_Text>(true).Single(label => label.name == name);
@@ -331,7 +334,10 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(caption.characterSpacing, Is.EqualTo(5f), caption.text);
                 caption.ForceMeshUpdate();
                 Assert.That(caption.textInfo.lineCount, Is.EqualTo(1), caption.text);
-                Assert.That(caption.textBounds.size.x, Is.LessThanOrEqualTo(caption.rectTransform.rect.width + 0.01f), caption.text);
+                // TMP の textBounds は最後の字の後ろの字間も含むので、その1つ分は枠の外に出てよい。
+                Assert.That(caption.textBounds.size.x,
+                    Is.LessThanOrEqualTo(caption.rectTransform.rect.width + caption.characterSpacing * 0.01f * caption.fontSize + 0.01f),
+                    caption.text);
             }
         }
 
