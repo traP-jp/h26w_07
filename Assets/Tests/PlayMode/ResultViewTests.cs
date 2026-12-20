@@ -634,6 +634,124 @@ namespace Hackathon26Win07.Tests.PlayMode
             CheckRect(fire, new Vector2(1f, 0f), 2f * (1396f + 271f - 1920f), new Vector2(1084f, 1264f));
         }
 
+        // W81：営業結果の背景。絵（ui.result_backdrop）があればグラデーションの代わりに全面へ敷き、点の模様は出さない。
+        const string BackdropName = "kitchen_background_closed";
+
+        // 名前が絵のファイル名の Sprite（スロット ID と違う名前なので、ダミーとは見なされない）
+        static Sprite BackdropSprite()
+        {
+            var texture = new Texture2D(32, 18) { name = BackdropName };
+            var sprite = Sprite.Create(texture, new Rect(0, 0, 32, 18), new Vector2(0.5f, 0.5f));
+            sprite.name = BackdropName;
+            return sprite;
+        }
+
+        RawImage Raw(string name) => view.transform.Find(name).GetComponent<RawImage>();
+
+        [Test, Description("W81-03")]
+        public void BackdropArtReplacesThePaperAndDots()
+        {
+            var art = BackdropSprite();
+            sprites = new Sprites();
+            sprites.Made[CommonSlotIds.ResultBackdrop] = art;
+            using var scope = Mount(new Handler { Latest = First() });
+            scope.Resolve<IInitializable>().Initialize();
+
+            Assert.That(Raw("Paper").texture, Is.SameAs(art.texture));
+            Assert.That(Raw("Dots").enabled, Is.False, "点の模様は背景の一部なので、絵の上に残さない");
+            var fitter = Raw("Paper").GetComponent<AspectRatioFitter>();
+            Assert.That(fitter, Is.Not.Null);
+            Assert.That(fitter.aspectMode, Is.EqualTo(AspectRatioFitter.AspectMode.EnvelopeParent));
+            Assert.That(fitter.aspectRatio, Is.EqualTo(32f / 18f).Within(1e-4f));
+            // ほかの飾りは変えない
+            Assert.That(Raw("Awning").enabled, Is.True);
+            Assert.That(Raw("Checker").enabled, Is.True);
+            Assert.That(view.transform.Find("Receipt").gameObject.activeSelf, Is.True);
+            Assert.That(view.transform.Find("Clip").gameObject.activeSelf, Is.True);
+            Assert.That(Standing("PotStanding").enabled, Is.True);
+            Assert.That(Standing("FireStanding").enabled, Is.True);
+            CheckStandings(CommonSlotIds.PotStanding, CommonSlotIds.FireStanding);
+        }
+
+        // 絵が無い（GetSprite が null）か、ダミー（名前がスロット ID）のときは、今のグラデーションと点の模様のまま
+        [TestCase(true)]
+        [TestCase(false)]
+        [Description("W81-04")]
+        public void MissingBackdropKeepsThePaperAndDots(bool resolverReturnsNull)
+        {
+            sprites = new Sprites();
+            if (resolverReturnsNull) sprites.Made[CommonSlotIds.ResultBackdrop] = null;
+            using var scope = Mount(new Handler { Latest = First() });
+            scope.Resolve<IInitializable>().Initialize();
+
+            Assert.That(Raw("Paper").texture != null, Is.True);
+            Assert.That(Raw("Paper").texture.name, Is.EqualTo("ResultView Generated"));
+            Assert.That(Raw("Dots").enabled, Is.True);
+            Assert.That(Raw("Paper").GetComponent<AspectRatioFitter>() == null, Is.True);
+        }
+
+        public static readonly Vector2Int[] BackdropScreens =
+            { new Vector2Int(3840, 2160), new Vector2Int(2560, 1080), new Vector2Int(1600, 1200) };
+
+        // 画面比が 16:9 でなくても、隙間も歪みも出ない（縦横比は絵のまま、余りは画面の外へ切れる）
+        [UnityTest, Description("W81-05")]
+        public IEnumerator BackdropCoversTheScreenWithoutDistortion([ValueSource(nameof(BackdropScreens))] Vector2Int size)
+        {
+            sprites = new Sprites();
+            sprites.Made[CommonSlotIds.ResultBackdrop] = BackdropSprite();
+            using var scope = Mount(new Handler { Latest = First() });
+            scope.Resolve<IInitializable>().Initialize();
+            yield return ShowAt(size.x, size.y);
+
+            var root = ((RectTransform)view.transform).rect;
+            var paper = InView(view.transform, view.transform.Find("Paper"));
+            const float Tolerance = 0.5f;
+            Assert.That(paper.xMin, Is.LessThanOrEqualTo(root.xMin + Tolerance), "左に隙間");
+            Assert.That(paper.xMax, Is.GreaterThanOrEqualTo(root.xMax - Tolerance), "右に隙間");
+            Assert.That(paper.yMin, Is.LessThanOrEqualTo(root.yMin + Tolerance), "下に隙間");
+            Assert.That(paper.yMax, Is.GreaterThanOrEqualTo(root.yMax - Tolerance), "上に隙間");
+            Assert.That(paper.width / paper.height, Is.EqualTo(16f / 9f).Within(0.001f), "縦横比は絵のまま");
+            Assert.That(paper.width - root.width < Tolerance || paper.height - root.height < Tolerance, Is.True,
+                "必要以上に拡大しない（幅か高さのどちらかは画面と同じ）");
+            Assert.That(paper.center.x, Is.EqualTo(root.center.x).Within(Tolerance), "中心");
+            Assert.That(paper.center.y, Is.EqualTo(root.center.y).Within(Tolerance), "中心");
+            Assert.That(Raw("Paper").uvRect, Is.EqualTo(new Rect(0f, 0f, 1f, 1f)));
+        }
+
+        // 共有の絵は Root が持つので、View を破棄しても残す。View が作ったグラデーションは破棄する
+        [UnityTest, Description("W81-06")]
+        public IEnumerator DestroyingTheViewKeepsTheSharedBackdrop()
+        {
+            int before = GeneratedArt();
+            var art = BackdropSprite();
+            sprites = new Sprites();
+            sprites.Made[CommonSlotIds.ResultBackdrop] = art;
+            using (var scope = Mount(new Handler { Latest = First() }))
+            {
+                scope.Resolve<IInitializable>().Initialize();
+                Assert.That(GeneratedArt(), Is.GreaterThan(before));
+                Object.Destroy(view.gameObject);
+                yield return null;
+            }
+            yield return null;
+            Assert.That(view == null, Is.True);
+            Assert.That(art != null, Is.True, "共有の Sprite を View と一緒に破棄しない");
+            Assert.That(art.texture != null, Is.True, "共有の Texture2D を View と一緒に破棄しない");
+            Assert.That(GeneratedArt(), Is.EqualTo(before), "作ったグラデーションなどは破棄する");
+        }
+
+        // 本物の絵は縮まず 3840×2160 で読め、ダミーとは見なされない（取り込み設定と名前の確認）
+        [Test, Description("W81-07")]
+        public void ClosedKitchenArtLoadsAtFullSizeAndIsNotTakenForADummy()
+        {
+            var sprite = Resources.Load<Sprite>("art/ui/" + BackdropName);
+            Assert.That(sprite != null, Is.True);
+            Assert.That(sprite.rect.width, Is.EqualTo(3840f));
+            Assert.That(sprite.rect.height, Is.EqualTo(2160f));
+            Assert.That(ResultPresenter.IsArt(sprite, CommonSlotIds.ResultBackdrop), Is.True);
+            Assert.That(ResultPresenter.IsArt(null, CommonSlotIds.ResultBackdrop), Is.False);
+        }
+
         // W68：最高得点を更新したときの演出（札・光る縁・紙吹雪）
         const string StampPath = "Receipt/NewRecordStamp";
         const string ScoreGlowPath = "Receipt/Total/ScoreGlow";
@@ -900,8 +1018,17 @@ namespace Hackathon26Win07.Tests.PlayMode
         // -nographics では描画先付きのカメラで描くと Unity が落ちるため、カメラは必ず enabled = false
         IEnumerator ShowAt4K()
         {
+            yield return ShowAt(3840, 2160);
+            var rect = ((RectTransform)view.transform).rect;
+            Assert.That(rect.width, Is.EqualTo(3840f).Within(0.5f), "画面の幅");
+            Assert.That(rect.height, Is.EqualTo(2160f).Within(0.5f), "画面の高さ");
+        }
+
+        // 指定の大きさの描画先を持つカメラに置いて、1 フレーム待つ（W81 の画面比の確認でも使う）
+        IEnumerator ShowAt(int width, int height)
+        {
             if (view == null) view = Object.Instantiate(Resources.Load<ResultView>("ResultView"));
-            screen = new RenderTexture(3840, 2160, 0);
+            screen = new RenderTexture(width, height, 0);
             measure = new GameObject("Result Measure Camera", typeof(Camera)).GetComponent<Camera>();
             measure.enabled = false;
             measure.targetTexture = screen;
@@ -909,9 +1036,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             view.GetComponent<Canvas>().worldCamera = measure;
             yield return null;
             Canvas.ForceUpdateCanvases();
-            var rect = ((RectTransform)view.transform).rect;
-            Assert.That(rect.width, Is.EqualTo(3840f).Within(0.5f), "画面の幅");
-            Assert.That(rect.height, Is.EqualTo(2160f).Within(0.5f), "画面の高さ");
         }
 
         // ShowAt4K で置いた画面の中での部品の矩形

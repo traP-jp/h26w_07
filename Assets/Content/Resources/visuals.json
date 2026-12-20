@@ -910,6 +910,17 @@
       "elevation": 0,
       "shadow": false
     },
+    "result_backdrop": {
+      "image": "ui/kitchen_background_closed.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "select_marker": {
       "image": "ui/select_marker_mock.png",
       "scale": 1,
