@@ -30,8 +30,10 @@ namespace Hackathon26Win07.Game.TypeIII
 
         // 本体と同じ絵の残像を、隠した状態で作る。slotId は歪みを決めるスロット、visual は本体の見た目、
         // content は鍋の中の料理（食材は null）、order はスロットの重なり順、
-        // plate は料理の下に敷く皿（なければ null）。残像にも付けて、皿だけが取り残されて見えないようにする
-        public void Begin(string slotId, EntityVisual visual, Sprite content, int order, EntityVisual? plate = null)
+        // plate は料理の下に敷く皿（なければ null）。残像にも付けて、皿だけが取り残されて見えないようにする。
+        // mask は残像にも当てる切り抜き（納品の料理が箱の裏に隠れる間。食材は None のまま）
+        public void Begin(string slotId, EntityVisual visual, Sprite content, int order, EntityVisual? plate = null,
+            SpriteMaskInteraction mask = SpriteMaskInteraction.None)
         {
             End();
             this.slotId = slotId;
@@ -50,6 +52,10 @@ namespace Hackathon26Win07.Game.TypeIII
                 if (plate.HasValue)
                 {
                     ghost.ShowPlate(plate.Value);
+                }
+                if (mask != SpriteMaskInteraction.None)
+                {
+                    ghost.SetMaskInteraction(mask);
                 }
                 ghost.gameObject.SetActive(false);
                 ghosts.Add(ghost);
