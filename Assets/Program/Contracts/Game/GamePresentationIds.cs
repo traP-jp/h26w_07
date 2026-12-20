@@ -13,6 +13,7 @@ namespace Hackathon26Win07.Contracts.Game
         public const string PortHighlight = "field.port_highlight";
         public const string PortMarker = "field.port_marker";
         public const string PortMarkerLeft = "field.port_marker_left";
+        public const string PortLeft = "field.port_left";
         public const string Backdrop = "field.backdrop";
         public const string Pot = "kitchen.pot";
         public const string Bug = "hazard.bug";
@@ -30,6 +31,7 @@ namespace Hackathon26Win07.Contracts.Game
         public const string ReactionGood = "customer.reaction.good";
         public const string ReactionMeh = "customer.reaction.meh";
         public const string ReactionAngry = "customer.reaction.angry";
+        // 表示では使わない。客は見た目ごとの4枚（CustomerCalm など）で出す（W66）
         public const string CustomerBody = "customer.body";
         public const string Thermometer = "ui.thermometer";
         public const string Knob = "ui.knob";
@@ -58,8 +60,17 @@ namespace Hackathon26Win07.Contracts.Game
         public const string ThermometerBracket = "ui.thermometer.bracket";
         public const string ThermometerLiquid = "ui.thermometer.liquid";
         public const string ThermometerMark = "ui.thermometer.mark";
+        // 納品した料理を載せる、全料理共通の皿（W69）。
+        public const string DishPlate = "dish.plate";
 
         public static string Fire(int stage) => "kitchen.fire." + stage.ToString(CultureInfo.InvariantCulture);
+        // 氷で火が弱っている間に、その段階の炎と差し替える青い炎（W66）。
+        public static string FireIce(int stage) => Fire(stage) + ".ice";
+        // 客の見た目1種類につき4枚。客 ID は PresentationCatalog.Customers にあるもの（W66）。
+        public static string CustomerCalm(string customerId) => $"customer.{customerId}.calm";
+        public static string CustomerHappy(string customerId) => $"customer.{customerId}.happy";
+        public static string CustomerMeh(string customerId) => $"customer.{customerId}.meh";
+        public static string CustomerAngry(string customerId) => $"customer.{customerId}.angry";
         public static string DishIngredients(string dishId) => $"dish.{dishId}.ingredients";
         public static string DishCooking(string dishId) => $"dish.{dishId}.cooking";
         public static string DishDone(string dishId) => $"dish.{dishId}.done";
@@ -80,13 +91,14 @@ namespace Hackathon26Win07.Contracts.Game
         public const string HighScoreSaveFailed = "ui.high_score_save_failed";
         public const string SignalReady = "ui.signal_ready";
         public const string SignalGo = "ui.signal_go";
+        public const string NewRecord = "ui.new_record";
 
         public static IReadOnlyList<string> Required { get; } =
             Array.AsReadOnly(new[]
             {
                 TimeLeft, Score, Pause, Resume, ReturnToTitle,
                 ResultTitle, SuccessCount, FailureCount, AverageQuality, HighScoreSaveFailed,
-                SignalReady, SignalGo
+                SignalReady, SignalGo, NewRecord
             });
     }
 

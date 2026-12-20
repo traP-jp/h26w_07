@@ -677,6 +677,9 @@
         },
         "startSignal": {
           "$ref": "#/definitions/StartSignalData"
+        },
+        "result": {
+          "$ref": "#/definitions/ResultData"
         }
       },
       "required": [
@@ -684,7 +687,8 @@
         "reactionTiers",
         "nearBurnSmokePct",
         "chill",
-        "falling"
+        "falling",
+        "result"
       ],
       "additionalProperties": false
     },
@@ -789,6 +793,28 @@
         }
       },
       "required": [],
+      "additionalProperties": false
+    },
+    "ResultData": {
+      "type": "object",
+      "properties": {
+        "happyScore": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "結果画面の立ち絵が喜ぶ得点の下限（点、境界を含む）"
+        },
+        "sadScore": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "結果画面の立ち絵が悲しむ得点の上限（点、境界を含まない。happyScore 以下）"
+        }
+      },
+      "required": [
+        "happyScore",
+        "sadScore"
+      ],
       "additionalProperties": false
     }
   }

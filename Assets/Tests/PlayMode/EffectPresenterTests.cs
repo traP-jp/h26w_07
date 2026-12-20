@@ -486,7 +486,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Is.EqualTo(SortingLayers.OrderFor(SortingLayers.Effect, 4f, slot.Elevation, slot.Order)));
         }
 
-        [Test]
+        [Test, Category("W65"), Description("W65-04")]
         public void 同時完成と納品は料理を二重に描かず指定口に運び音を順番に鳴らす()
         {
             const string id = "hamburg_steak";
@@ -498,16 +498,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(food.SlotId, Is.EqualTo(GameSlotIds.DishDone(id)));
             Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(5, 3))),
                 Is.LessThan(0.001f));
-            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted }), "納品音は着地まで鳴らさない");
             var origin = food.transform.position;
-            view.Advance(0.05f, new Vec2(10, 5));
+            // 納品の後に空の鍋が動いても、料理は納品した地点から飛ぶ
+            source.SetBoard(new BoardDisplay(new BoardItem(new Vec2(10, 5), GameSlotIds.Pot), null,
+                new BoardItem(new Vec2(4, 3), GameSlotIds.Fire(1)), false, null,
+                new[] { new PortDisplay(new Vec2(0, 1), true) }, Array.Empty<HazardDisplay>()));
+            presenter.Advance(0.05f);
             Assert.That(food.transform.position, Is.EqualTo(origin));
             Assert.That(food.transform.localScale.x, Is.GreaterThan(1f));
-            view.Advance(0.20f, new Vec2(10, 5));
+            presenter.Advance(0.20f);
             Assert.That(Vector2.Distance(food.transform.position, projection.ToWorld(new Vector2(0, 1))),
                 Is.LessThan(0.001f));
-            view.Advance(0.12f);
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
+            presenter.Advance(0.12f);
             Assert.That(Active, Is.Empty);
+            Assert.That(services.Sounds.Count, Is.EqualTo(2));
         }
 
         [Test]
@@ -520,34 +526,271 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishIngredients("hamburg_steak")));
         }
 
+        void Deliver(ReactionKind? reaction, int port = 0) => source.Requests.OnNext(new EffectRequest(
+            EffectKind.DeliverySucceeded, 4, null, null, AudioIds.DeliverySucceeded, "hamburg_steak", port, reaction: reaction));
+
+        // 星の入れ物（納品口の上に置く）と、今見えている星
+        EntityView[] StarRoots() => Active.Where(entity => entity.name == "Effect.DeliveryStars").ToArray();
+
+        SpriteRenderer[] Stars() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Where(r => r.name == "DeliveryStar" && r.enabled).ToArray();
+
+        static readonly string[] DeliverySound = { AudioIds.DeliverySucceeded };
+
+        [Test, Category("W65"), Description("W65-01")]
+        public void W65_01_納品成功の音は着地で一度だけ鳴る()
+        {
+            Deliver(ReactionKind.Great);
+            Assert.That(services.Sounds, Is.Empty, "要求と同時には鳴らさない");
+            presenter.Advance(0.24f);
+            Assert.That(services.Sounds, Is.Empty, "着地の直前");
+            presenter.Advance(0.02f);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+            for (int i = 0; i < 3; i++) presenter.Advance(1f);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound), "着地の後に鳴らし直さない");
+        }
+
+        [Test, Category("W65"), Description("W65-02")]
+        public void W65_02_待っている納品音は一時停止で止まり再開で一度だけ鳴る()
+        {
+            Deliver(ReactionKind.Great);
+            presenter.Advance(0.1f);
+            source.State.Value = GameStatus.Paused;
+            for (int i = 0; i < 3; i++) presenter.Advance(1f);
+            Assert.That(services.Sounds, Is.Empty);
+            Assert.That(StarRoots(), Is.Empty);
+
+            source.State.Value = GameStatus.Running;
+            Assert.That(services.Sounds, Is.Empty, "再開した瞬間には鳴らさない");
+            presenter.Advance(0.1f);
+            Assert.That(services.Sounds, Is.Empty, "停止の前と合わせて 0.2 秒");
+            presenter.Advance(0.06f);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound), "停止の前の続きから進む");
+            Assert.That(StarRoots(), Has.Length.EqualTo(1));
+
+            // 星が出ている途中の停止でも、星は止まったまま残る
+            presenter.Advance(0.1f);
+            var positions = Stars().Select(star => star.transform.position).ToArray();
+            Assert.That(positions, Is.Not.Empty);
+            source.State.Value = GameStatus.Paused;
+            presenter.Advance(1f);
+            Assert.That(Stars().Select(star => star.transform.position), Is.EqualTo(positions));
+        }
+
+        [Test, Category("W65"), Description("W65-03")]
+        public void W65_03_着地の前に退出すると納品音も星も出ず入り直しても出ない()
+        {
+            Deliver(ReactionKind.Great);
+            presenter.Advance(0.1f);
+            presenter.Dispose();
+            presenter.Advance(1f);
+            Assert.That(services.Sounds, Is.Empty);
+            Assert.That(Active, Is.Empty);
+
+            presenter = new EffectPresenter(source, source, source, view, services);
+            presenter.Initialize();
+            presenter.Advance(1f);
+            Assert.That(services.Sounds, Is.Empty, "前の画面の音を持ち越さない");
+            Assert.That(Active, Is.Empty);
+
+            // 星が出ている途中の退出でも、星を残さない
+            Deliver(ReactionKind.Great);
+            presenter.Advance(0.3f);
+            Assert.That(StarRoots(), Has.Length.EqualTo(1));
+            presenter.Dispose();
+            Assert.That(Active, Is.Empty);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+        }
+
+        [Test, Category("W65"), Description("W65-05")]
+        public void W65_05_星は着地の時刻に指定の納品口から外へ飛び終わると消える()
+        {
+            BoardDisplay WithPorts(params PortDisplay[] ports) => new BoardDisplay(
+                new BoardItem(new Vec2(5, 3), GameSlotIds.Pot), null, new BoardItem(new Vec2(4, 3), GameSlotIds.Fire(1)),
+                false, null, ports, Array.Empty<HazardDisplay>());
+            source.SetBoard(WithPorts(new PortDisplay(new Vec2(0, 1), true), new PortDisplay(new Vec2(12, 3), true)));
+            Deliver(ReactionKind.Great, port: 1);
+            // 着地の前に公開状態の口が替わっても、納品した口から出す
+            source.SetBoard(WithPorts(new PortDisplay(new Vec2(0, 1), true), new PortDisplay(new Vec2(3, 5), true)));
+            presenter.Advance(0.24f);
+            Assert.That(StarRoots(), Is.Empty, "着地より先に出さない");
+
+            presenter.Advance(0.02f);
+            var root = StarRoots().Single();
+            Assert.That(root.SlotId, Is.EqualTo(GameSlotIds.Star));
+            var port = new StageProjection(content.Catalog.Stage).ToWorld(new Vector2(12, 3));
+            Assert.That(Vector2.Distance(root.transform.position, port + Vector2.up * 0.65f), Is.LessThan(0.001f));
+            var first = Stars().Single();
+            Assert.That(first.sprite, Is.SameAs(services.Sprite));
+            Assert.That(first.sortingLayerName, Is.EqualTo(SortingLayers.Effect));
+            float near = first.transform.localPosition.magnitude;
+            presenter.Advance(0.15f);
+            Assert.That(first.transform.localPosition.magnitude, Is.GreaterThan(near + 0.5f), "口から離れていく");
+
+            presenter.Advance(0.16f + 0.36f);
+            Assert.That(StarRoots(), Is.Empty);
+            Assert.That(Stars(), Is.Empty);
+        }
+
+        [TestCase(ReactionKind.Great, 1, 5)]
+        [TestCase(ReactionKind.Good, 3, 3)]
+        [TestCase(ReactionKind.Meh, 0, 0)]
+        [TestCase(ReactionKind.Angry, 0, 0)]
+        [Category("W65"), Description("W65-06")]
+        public void W65_06_星の数は段で変わり大満足だけ少しずつずれて出る(ReactionKind reaction, int early, int all)
+        {
+            Deliver(reaction);
+            presenter.Advance(DeliveryTiming.LandingSeconds);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound), "音は段で変えない");
+            presenter.Advance(0.02f);
+            Assert.That(Stars(), Has.Length.EqualTo(early));
+            presenter.Advance(0.15f);
+            Assert.That(Stars(), Has.Length.EqualTo(all));
+            presenter.Advance(1f);
+            Assert.That(Stars(), Is.Empty);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+        }
+
+        [TestCase(EffectKind.DishPickedUp)]
+        [TestCase(EffectKind.DishFailed)]
+        [Category("W65"), Description("W65-06b")]
+        public void W65_06b_次の皿の受け取りと失敗で料理は打ち切っても納品音と星は残る(EffectKind next)
+        {
+            const string id = "hamburg_steak";
+            Deliver(ReactionKind.Good);
+            presenter.Advance(0.1f);
+            source.Requests.OnNext(next == EffectKind.DishPickedUp
+                ? new EffectRequest(next, 5, null, null, null, id, 0)
+                : new EffectRequest(next, 5, null, Point, null, id, failureReason: DishFailureReason.TimeUp));
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.DishDone(id)), Is.False, "納品の料理は打ち切る");
+            Assert.That(services.Sounds, Is.Empty, "打ち切りで早めない");
+            presenter.Advance(0.15f);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+            presenter.Advance(0.02f);
+            Assert.That(Stars(), Has.Length.EqualTo(3));
+
+            // 星が出ている途中に打ち切りが来ても、星は最後まで流す
+            source.Requests.OnNext(new EffectRequest(EffectKind.DishPickedUp, 6, null, null, null, id, 0));
+            Assert.That(Stars(), Has.Length.EqualTo(3));
+            presenter.Advance(1f);
+            Assert.That(Stars(), Is.Empty);
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+        }
+
+        [Test, Category("W65"), Description("W65-12")]
+        public void W65_12_納品の始めに鍋が沈んで跳ね打ち切りで元に戻る()
+        {
+            var shape = HitShape.Circle(0.5f);
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services,
+                new HitShapeSet(shape, shape, shape, shape, shape, shape));
+            scene.Initialize();
+            Assert.That(scene.TryGetView("pot", out var pot), Is.True);
+            var art = pot.transform.Find(EntityView.VisualName);
+            var foot = pot.transform.position;
+            var scale = art.localScale;
+
+            Deliver(ReactionKind.Good);
+            presenter.Advance(0.03f);
+            Assert.That(art.localPosition.y, Is.Negative, "0.06 秒まで沈む");
+            presenter.Advance(0.09f);
+            Assert.That(art.localPosition.y, Is.Positive, "その後に跳ねる");
+            Assert.That(pot.transform.position, Is.EqualTo(foot), "足元は動かさない");
+            presenter.Advance(0.08f);
+            Assert.That(art.localPosition, Is.EqualTo(Vector3.zero));
+            Assert.That(art.localScale, Is.EqualTo(scale));
+
+            Deliver(ReactionKind.Good);
+            presenter.Advance(0.12f);
+            Assert.That(art.localPosition.y, Is.Positive);
+            presenter.Stop();
+            Assert.That(art.localPosition, Is.EqualTo(Vector3.zero));
+            Assert.That(art.localScale, Is.EqualTo(scale));
+        }
+
+        [Test, Category("W65"), Description("W65-14")]
+        public void W65_14_営業終了では着地を待たずに納品音を一度だけ鳴らす()
+        {
+            // 最後の Tick は、Finished が届いた後に事象が届く。結果画面へ移る前に鳴らし切る
+            source.State.Value = GameStatus.Finished;
+            Publish(new DishCompleted(4, dish, Point));
+            Deliver(ReactionKind.Great);
+            var both = new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded };
+            Assert.That(services.Sounds, Is.EqualTo(both));
+            presenter.Advance(DeliveryTiming.LandingSeconds);
+            Assert.That(services.Sounds, Is.EqualTo(both), "着地でもう一度鳴らさない");
+            Assert.That(StarRoots(), Has.Length.EqualTo(1), "星は予定の時刻に出す");
+            presenter.Advance(1f);
+            presenter.Dispose();
+            Assert.That(services.Sounds, Is.EqualTo(both));
+
+            // 着地を待つ間に営業が終わったときも、その場で鳴らす
+            services.Sounds.Clear();
+            source.State.Value = GameStatus.Running;
+            presenter = new EffectPresenter(source, source, source, view, services);
+            presenter.Initialize();
+            Deliver(ReactionKind.Great);
+            presenter.Advance(0.1f);
+            Assert.That(services.Sounds, Is.Empty);
+            source.State.Value = GameStatus.Finished;
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+            presenter.Advance(1f);
+            presenter.Dispose();
+            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+        }
+
         SpriteRenderer[] Smoke() => board.GetComponentsInChildren<SpriteRenderer>()
             .Where(r => r.name == "BurnSmoke" && r.enabled).ToArray();
 
-        [TestCase(GameSlotIds.LeftBelt, 0.25f)]
-        [TestCase(GameSlotIds.RightBelt, 0.75f)]
-        public void 焦げの揺れでベルトの外端が画面内へ入り込まず内端は盤面に追従する(string slot, float pivot)
+        [Test]
+        public void W80_11_焦げの揺れの間も口ごとのベルトは盤面と一緒に動き_絵の大きさは変わらない()
         {
-            var belt = board.CreateEntity(slot);
-            belt.SlotId = slot;
-            ((List<EntityView>)board.FixedViews).Add(belt);
-            belt.Show(new EntityVisual(services.Sprite, 200f, new Vector2(pivot, 0f), 0f, SortingLayers.Field));
-            var art = belt.GetComponentsInChildren<SpriteRenderer>().Single(r => r.sprite != null);
-            var initial = art.bounds;
-            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
-            CheckEdges();
-            view.Advance(0.28f);
-            CheckEdges();
-            view.Clear();
-            Assert.That(art.bounds, Is.EqualTo(initial));
-
-            void CheckEdges()
+            // シーンのベルトは、その側にベルトがある印。絵は口ごとに BoardPresenter が出す
+            foreach (var slot in new[] { GameSlotIds.LeftBelt, GameSlotIds.RightBelt })
             {
-                var x = board.transform.position.x;
-                Assert.That(art.bounds.min.x, Is.EqualTo(initial.min.x +
-                    (slot == GameSlotIds.LeftBelt ? Mathf.Min(0f, x) : x)).Within(0.0001f));
-                Assert.That(art.bounds.max.x, Is.EqualTo(initial.max.x +
-                    (slot == GameSlotIds.RightBelt ? Mathf.Max(0f, x) : x)).Within(0.0001f));
+                var marker = board.CreateEntity(slot);
+                marker.SlotId = slot;
+                ((List<EntityView>)board.FixedViews).Add(marker);
             }
+            var shape = HitShape.Circle(0.3f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
+            var display = new BoardDisplay(new BoardItem(new Vec2(5, 3), GameSlotIds.Pot), null,
+                new BoardItem(new Vec2(4, 3), GameSlotIds.Fire(1)), false, null,
+                new[] { new PortDisplay(new Vec2(0, 1), false), new PortDisplay(new Vec2(12, 3), false) },
+                Array.Empty<HazardDisplay>());
+            source.SetBoard(display);
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(scene.TryGetView("belt.0", out var left), Is.True);
+            Assert.That(scene.TryGetView("belt.1", out var right), Is.True);
+            var belts = new[] { left, right };
+            var rest = belts.Select(belt => belt.transform.position).ToArray();
+            SpriteRenderer Art(EntityView belt) => belt.GetComponentsInChildren<SpriteRenderer>().Single(r => r.sprite != null);
+            var size = belts.Select(belt => Art(belt).bounds.size).ToArray();
+            var origin = board.transform.position;
+
+            void CheckFollowing(string label)
+            {
+                var shift = board.transform.position - origin;
+                for (var i = 0; i < belts.Length; i++)
+                {
+                    Assert.That(Vector3.Distance(belts[i].transform.position, rest[i] + shift), Is.LessThan(1e-4f),
+                        $"{label}: belt.{i} は盤面と同じだけ動く");
+                    Assert.That(Vector3.Distance(Art(belts[i]).bounds.size, size[i]), Is.LessThan(1e-4f),
+                        $"{label}: belt.{i} の絵の大きさは変わらない");
+                }
+            }
+
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            Assert.That(board.transform.position.x, Is.Not.EqualTo(origin.x), "揺れている");
+            CheckFollowing("揺れの直後");
+            view.Advance(0.28f);
+            CheckFollowing("揺れの途中");
+            source.SetBoard(display); // 揺れの途中に描き直しても、揺れの分だけずれない
+            CheckFollowing("揺れの途中の描き直し");
+            view.Clear();
+            Assert.That(board.transform.position, Is.EqualTo(origin));
+            for (var i = 0; i < belts.Length; i++)
+                Assert.That(Vector3.Distance(belts[i].transform.position, rest[i]), Is.LessThan(1e-4f), $"belt.{i} は元の位置に戻る");
         }
 
         [UnityTest]
@@ -763,13 +1006,156 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.StepAdvanced }));
         }
 
-        [Test]
+        // W69: 納品した料理を皿（dish.plate）に載せて見せる（仕様書 12.2）。
+        SpriteRenderer[] Plates() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Where(r => r.name == EntityView.PlateName).ToArray();
+
+        [Test, Category("W69"), Description("W69-05")]
+        public void W69_05_納品した料理の後ろに皿が出て箱へ飛び込む間いっしょに動く()
+        {
+            Deliver(ReactionKind.Good);
+            foreach (float seconds in new[] { 0f, 0.15f })
+            {
+                presenter.Advance(seconds);
+                var food = Active.Single(entity => entity.name == "Effect.DeliverySucceeded");
+                var root = food.transform.Find(EntityView.VisualName);
+                var art = root.Find(EntityView.ArtName);
+                var plate = root.Find(EntityView.PlateName);
+                Assert.That(plate, Is.Not.Null, seconds + " 秒の皿");
+                var plateRenderer = plate.GetComponent<SpriteRenderer>();
+                var contentRenderer = art.Find(EntityView.ContentName).GetComponent<SpriteRenderer>();
+                Assert.That(plateRenderer.enabled, Is.True, seconds + " 秒の皿");
+                Assert.That(plateRenderer.sortingLayerName, Is.EqualTo(contentRenderer.sortingLayerName));
+                Assert.That(plateRenderer.sortingOrder, Is.LessThan(contentRenderer.sortingOrder), "料理より後ろ");
+                Assert.That(Quaternion.Angle(plate.localRotation, art.localRotation), Is.LessThan(0.01f),
+                    seconds + " 秒でも料理と同じ歪みの回転");
+            }
+        }
+
+        [Test, Category("W69"), Description("W69-06")]
+        public void W69_06_受け取りと失敗と炎上では皿を出さない()
+        {
+            const string id = "hamburg_steak";
+            var shape = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
+            source.SetBoard(new BoardDisplay(new BoardItem(Point, GameSlotIds.Pot),
+                new BoardItem(Point, GameSlotIds.DishDone(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
+                false, null, new[] { new PortDisplay(new Vec2(0, 1), true) }, Array.Empty<HazardDisplay>()));
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(board.GetComponentsInChildren<SpriteRenderer>()
+                .Any(r => r.name == EntityView.ContentName && r.enabled), Is.True, "鍋の中に料理がある");
+            Assert.That(Plates(), Is.Empty, "盤面の鍋の中身には皿を付けない");
+
+            source.Requests.OnNext(new EffectRequest(EffectKind.DishPickedUp, 1, null, null, null, id, 0));
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.DishIngredients(id)), Is.True);
+            Assert.That(Plates(), Is.Empty, "受け取り");
+            foreach (var reason in new[]
+                { DishFailureReason.Burn, DishFailureReason.Oil, DishFailureReason.Overcook, DishFailureReason.TimeUp })
+            {
+                view.Clear();
+                Publish(new DishFailed(1, id, Point, reason));
+                Assert.That(Active.Any(entity => entity.name.StartsWith("Effect.", StringComparison.Ordinal)), Is.True,
+                    reason.ToString());
+                Assert.That(Plates(), Is.Empty, "失敗 " + reason);
+            }
+            view.Clear();
+            Publish(new OilHitFire(1, 3, Point));
+            Assert.That(Active.Any(entity => entity.name == "Effect.OilHitFire"), Is.True);
+            Assert.That(Plates(), Is.Empty, "炎上");
+
+            // 皿を探す検査が空振りしていないことを、納品で確かめる
+            view.Clear();
+            Deliver(ReactionKind.Good);
+            Assert.That(Plates().Where(plate => plate.enabled).ToArray(), Has.Length.EqualTo(1), "納品には皿が出る");
+        }
+
+        public enum PlateSetup { NoImage, MissingFile, Omitted }
+
+        // 本物の ISpriteResolver（PresentationService）で皿の絵を解決する Scope。catalog の皿の指定を setup で変える
+        LifetimeScope PlateScope(PlateSetup setup, string image, out EffectView plateView)
+        {
+            var data = ContentData.Read(file => Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes);
+            switch (setup)
+            {
+                case PlateSetup.NoImage: data.Visuals.Dish.Plate.Image = image; break;
+                case PlateSetup.MissingFile: data.Visuals.Dish.Plate.Image = "dish/w69_missing.png"; break;
+                default: data.Visuals.Dish.Plate = null; break;
+            }
+            var catalog = new GameContent(data, "normal").Catalog;
+            var scope = LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance(catalog);
+                builder.RegisterPresentationServices();
+            });
+            plateView = new EffectView(board, catalog, scope.Container.Resolve<ISpriteResolver>());
+            return scope;
+        }
+
+        static readonly Vec2 PlatePort = new Vec2(12, 3);
+
+        EffectRequest PlateDelivery() => new EffectRequest(EffectKind.DeliverySucceeded, 2, null, null,
+            AudioIds.DeliverySucceeded, "hamburg_steak", 1);
+
+        Sprite PlateSprite() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Single(r => r.name == EntityView.PlateName && r.enabled).sprite;
+
+        [UnityTest, Category("W69"), Description("W69-09")]
+        public IEnumerator W69_09_皿の絵が無くても白い楕円が出て使い回され最後に捨てられる([Values] PlateSetup setup)
+        {
+            var scope = PlateScope(setup, null, out var plateView);
+            Sprite first;
+            Texture2D texture;
+            try
+            {
+                plateView.Play(PlateDelivery(), PlatePort, Point);
+                first = PlateSprite();
+                texture = first.texture;
+                Assert.That(first.name, Is.EqualTo(GameSlotIds.DishPlate));
+                Assert.That(texture.GetPixel(0, 0).a, Is.EqualTo(0f), "四隅は透明");
+                Assert.That(texture.GetPixel(texture.width - 1, texture.height - 1).a, Is.EqualTo(0f), "四隅は透明");
+                Assert.That(texture.GetPixel(texture.width / 2, texture.height / 2), Is.EqualTo(Color.white), "中央は不透明の白");
+
+                plateView.Play(PlateDelivery(), PlatePort, Point);
+                Assert.That(PlateSprite(), Is.SameAs(first), "次の納品でも同じ絵を使い回す");
+            }
+            finally
+            {
+                plateView.Clear();
+                scope.Dispose();
+            }
+            yield return null;
+            Assert.That(first == null, Is.True, "Scope を破棄すると絵が消える");
+            Assert.That(texture == null, Is.True, "画像も消える");
+        }
+
+        [Test, Category("W69"), Description("W69-10")]
+        public void W69_10_皿に画像を割り当てるとその画像が出る()
+        {
+            var scope = PlateScope(PlateSetup.NoImage, "w41_shared.png", out var plateView);
+            try
+            {
+                plateView.Play(PlateDelivery(), PlatePort, Point);
+                Assert.That(PlateSprite(), Is.SameAs(Resources.Load<Sprite>("art/w41_shared")));
+            }
+            finally
+            {
+                plateView.Clear();
+                scope.Dispose();
+            }
+        }
+
+        [Test, Category("W65"), Description("W65-04")]
         public void 同じTickで完成と納品の両方を順に再生する()
         {
             Publish(new DishCompleted(4, dish, Point));
             Publish(new DeliverySucceeded(4, 200, 1f));
             Assert.That(Active.Single().SlotId, Is.EqualTo(GameSlotIds.DishDone(dish)));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted }));
+            presenter.Advance(DeliveryTiming.LandingSeconds);
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded }));
+            presenter.Advance(1f);
+            Assert.That(services.Sounds.Count, Is.EqualTo(2));
         }
     }
 }

@@ -114,6 +114,22 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(stage.BackRight, Is.EqualTo(new Vector2F(4, 2)));
         }
 
+        // W64：歪みの強さは末尾の省略できる引数。省略すると計算どおり（1）で、渡した値はほかの値に影響しない
+        [Test, Description("W42-A-03")]
+        public void DistortionStrengthDefaultsToFull()
+        {
+            var rules = new GameRules(1, "none", 12, 6);
+            var omitted = new StageVisualRule(rules, new Vector2F(-6, -3), new Vector2F(6, -3),
+                new Vector2F(4, 2), new Vector2F(-4, 2), new Vec2(6, 3), 0.35f, 3);
+            var given = new StageVisualRule(rules, new Vector2F(-6, -3), new Vector2F(6, -3),
+                new Vector2F(4, 2), new Vector2F(-4, 2), new Vec2(6, 3), 0.35f, 3, distortionStrength: 0.5f);
+
+            Assert.That(omitted.DistortionStrength, Is.EqualTo(1f));
+            Assert.That(given.DistortionStrength, Is.EqualTo(0.5f));
+            Assert.That(given.ShadowOpacity, Is.EqualTo(0.35f));
+            Assert.That(given.ShadowFadeElevation, Is.EqualTo(3f));
+        }
+
         [Test]
         public void MissingImageCanUseOriginalDummySizeBeforeScaling()
         {

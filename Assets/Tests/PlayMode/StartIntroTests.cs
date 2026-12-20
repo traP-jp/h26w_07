@@ -190,18 +190,23 @@ namespace Hackathon26Win07.Tests.PlayMode
             Mount(true, handler);
             yield return WaitForIntroEnd();
 
-            // 実際に設定を開き、閉じたときと同じ入口（最高得点が届く → ShowScore）で表示を戻す。
+            // 実際に設定を開き、閉じたときと同じ入口（最高得点が届く）で操作を戻す。タイトルは設定中も消えない。
             Press("Settings");
             Assert.That(handler.OpenCalls, Is.EqualTo(1));
-            Assert.That(Part("Menu").gameObject.activeSelf, Is.False);
-            yield return null;
+            for (int i = 0; i < 3; i++)
+            {
+                yield return null;
+                Assert.That(Part("Menu").gameObject.activeInHierarchy, Is.True);
+                AssertFinalLayout();
+            }
             handler.Score.ForceNotify();
-            Assert.That(Part("Menu").gameObject.activeSelf, Is.True);
             for (int i = 0; i < 3; i++)
             {
                 yield return null;
                 AssertFinalLayout();
             }
+            Press("Play");
+            Assert.That(handler.StartCalls, Is.EqualTo(1));
         }
 
         [UnityTest]

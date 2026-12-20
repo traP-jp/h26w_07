@@ -4,10 +4,11 @@ using UnityEngine;
 namespace Hackathon26Win07.Game.TypeIII
 {
     // 左右のベルトで運ぶ動き（仕様書 12.2「食材が届く」「納品に成功した後」）の、道すじと時間配分。
-    // 左のベルトは、画面の左の外から上の横の帯を右へ進み、調理台の左の縁の斜めの帯を手前へ下って受け取り口に着く。
-    // 右のベルトは、納品口の箱から斜めの帯を奥へ上り、上の横の帯を右の外へ進む。
-    // 道すじは、ベルトの絵（932×1209px）の帯の中心を結んだ線で、絵の位置と倍率に付いて動く。
-    // ベルトの絵を差し替えて帯の位置が変わったら、ここの px を直す
+    // ベルトは受け取り口・納品口ごとにまっすぐな絵を1本ずつ置く（W80）。
+    // 食材は、画面の左の外から、その口と同じ高さの水平な帯を右へ進んで受け取り口に着く。
+    // 料理は、納品口の箱から、同じ高さの水平な帯を右の外へ進む。
+    // 道すじは、ベルトの絵（1135×327px）の帯の中心線で、口の足元に合わせて置いた絵に付いて動く。
+    // ベルトの絵を差し替えて帯の位置が変わったら、ここの px と visuals.json の pivot を直す
     public static class BeltMotion
     {
         // 食材が運ばれてくる時間。注文が決まってから食材が届くまでの時間（balance.json の difficulty.arrivalSec）に合わせる。
@@ -27,52 +28,33 @@ namespace Hackathon26Win07.Game.TypeIII
         // 料理が箱から出てくる時間
         public const float DishPopSeconds = 0.12f;
 
-        // ベルトの絵の大きさ（px）。ピボットは中心、1ユニット = 100px
-        public const float ImageWidthPx = 932f;
-        public const float ImageHeightPx = 1209f;
+        // ベルトの絵の大きさ（px）。1ユニット = 100px
+        public const float ImageWidthPx = 1135f;
+        public const float ImageHeightPx = 327f;
         public const float PixelsPerUnit = 100f;
 
-        // 左のベルトの帯の中心線（絵の左上を原点とした px）。右のベルトは左右反転した形
-        // 上の帯の中心の高さ、画面の外の始点、帯が曲がる角、斜めの帯の手前の端
-        const float BeamY = 170f;
-        const float StartX = -90f;
-        const float CornerX = 770f;
-        static readonly Vector2 LeftCorner = new Vector2(CornerX, BeamY);
-        static readonly Vector2 LeftBottom = new Vector2(320f, 1060f);
+        // 左のベルトの絵で、口の足元に合わせる点の、左からの px（口側の先端）。右の絵は左右反転なので右からの px
+        public const float PortPx = 1094f;
 
-        // 絵の px を、ベルトの中心のワールド座標 center と倍率 scale からワールド座標にする。right は右のベルト（左右反転）
-        public static Vector2 ToWorld(Vector2 center, float scale, Vector2 px, bool right)
+        // 帯の中心線の、絵の上からの px。口の足元の高さにそろえる
+        public const float TreadPx = 128f;
+
+        // 運ぶ絵が画面に見えないよう、道すじの外側の端を絵の外へ延ばす px
+        public const float OutsidePx = 90f;
+
+        // 口の足元から外側の端までの道すじの長さ（ワールド単位）
+        static float Length(float beltScale) => (PortPx + OutsidePx) / PixelsPerUnit * beltScale;
+
+        // 食材が受け取り口 port（足元のワールド座標）まで運ばれる道すじ。始点は画面の左の外で、口と同じ高さ
+        public static Route Ingredient(float beltScale, Vector2 port)
         {
-            var x = right ? ImageWidthPx - px.x : px.x;
-            return center + new Vector2((x - ImageWidthPx / 2f) / PixelsPerUnit,
-                (ImageHeightPx / 2f - px.y) / PixelsPerUnit) * scale;
+            return new Route(new[] { port + Vector2.left * Length(beltScale), port });
         }
 
-        // 斜めの帯の中心線のうち、高さがワールドの y になる点（帯の外では端に寄せる）
-        static Vector2 OnDiagonal(Vector2 center, float scale, float y, bool right)
+        // 納品した料理が、納品口 port（足元のワールド座標）から運ばれる道すじ。終点は画面の右の外で、口と同じ高さ
+        public static Route Dish(float beltScale, Vector2 port)
         {
-            var corner = ToWorld(center, scale, LeftCorner, right);
-            var bottom = ToWorld(center, scale, LeftBottom, right);
-            var t = Mathf.Approximately(corner.y, bottom.y) ? 0f : Mathf.Clamp01((corner.y - y) / (corner.y - bottom.y));
-            return Vector2.Lerp(corner, bottom, t);
-        }
-
-        // 食材が受け取り口 port（足元のワールド座標）まで運ばれる道すじ。始点は画面の左の外
-        public static Route Ingredient(Vector2 beltCenter, float beltScale, Vector2 port)
-        {
-            var start = ToWorld(beltCenter, beltScale, new Vector2(StartX, BeamY), false);
-            var corner = ToWorld(beltCenter, beltScale, LeftCorner, false);
-            var down = OnDiagonal(beltCenter, beltScale, port.y, false);
-            return new Route(new[] { start, corner, down, port });
-        }
-
-        // 納品した料理が、納品口 port（足元のワールド座標）から奥へ運ばれる道すじ。終点は画面の右の外
-        public static Route Dish(Vector2 beltCenter, float beltScale, Vector2 port)
-        {
-            var up = OnDiagonal(beltCenter, beltScale, port.y, true);
-            var corner = ToWorld(beltCenter, beltScale, LeftCorner, true);
-            var end = ToWorld(beltCenter, beltScale, new Vector2(StartX, BeamY), true);
-            return new Route(new[] { port, up, corner, end });
+            return new Route(new[] { port, port + Vector2.right * Length(beltScale) });
         }
 
         // 食材の運ぶ動きの、経過 seconds での道すじの進み具合（0〜1）。届くときの ease-out（OutCubic）で、

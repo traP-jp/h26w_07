@@ -18,6 +18,11 @@
     },
     "dish": {
       "type": "object",
+      "properties": {
+        "plate": {
+          "$ref": "#/definitions/SlotData"
+        }
+      },
       "additionalProperties": {
         "type": "object",
         "additionalProperties": {
@@ -48,6 +53,13 @@
       "additionalProperties": {
         "$ref": "#/definitions/SlotData"
       }
+    },
+    "customers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "客の見た目の一覧（客 ID）。並べた客は customer に calm・happy・meh・angry の4枚が要る"
     },
     "customer": {
       "type": "object",
@@ -97,6 +109,12 @@
             "maximum": 3.4028234663852886E+38
           },
           "description": "作画の基準点（論理座標の[x,z]）"
+        },
+        "distortionPct": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "画像の歪みの強さ（%）。100で計算どおり、50で半分、0で歪めない（0〜100）"
         },
         "shadowOpacity": {
           "type": "number",

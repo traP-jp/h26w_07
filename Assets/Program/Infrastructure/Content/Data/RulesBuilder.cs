@@ -38,6 +38,9 @@ namespace Hackathon26Win07.Infrastructure.Content
                 var dish = core.Dishes[i];
                 string path = $"dishes[{i}]";
                 Require(dish != null && Regex.IsMatch(dish.Id, @"\A[a-z]+(_[a-z]+)*\z"), $"{path}.id");
+                if (dish.Id == DishSlots.PlateKey)
+                    throw ContentIssue.Invalid($"core.{path}.id",
+                        $"balance.json: core.{path}.id に {DishSlots.PlateKey} は使えません（dish.plate は全料理共通の皿のスロット）");
                 if (dishes.ContainsKey(dish.Id))
                     throw ContentIssue.Invalid($"core.{path}.id", $"balance.json: core.{path}.id {dish.Id} 重複");
                 Require(dish.BaseScore >= 0 && dish.BaseScore <= 100000, $"{path}.baseScore");

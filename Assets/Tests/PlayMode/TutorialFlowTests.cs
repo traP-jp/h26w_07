@@ -8,6 +8,8 @@ using Hackathon26Win07.Game.TypeII;
 using Hackathon26Win07.Game.TypeIII;
 using Hackathon26Win07.Start;
 using NUnit.Framework;
+using R3;
+using Hackathon26Win07.Infrastructure;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -113,14 +115,18 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var stopped = sim.Lesson.Clock;
                 yield return null;
                 Assert.That(sim.Lesson.Clock, Is.EqualTo(stopped));
-                driver.Request(ControlRequest.Resume);
+                var menu = Object.FindFirstObjectByType<PauseMenuView>();
+                Assert.That(menu.IsVisible && menu.ResumeButton.IsInteractable(), Is.True);
+                Shot("pause");
+                menu.ResumeButton.onClick.Invoke();
                 yield return null;
                 yield return null;
                 Assert.That(sim.Current.Status, Is.EqualTo(GameStatus.Running));
                 driver.Request(ControlRequest.Pause);
                 yield return null;
                 yield return null;
-                driver.Exit();
+                Assert.That(menu.IsVisible && menu.ExitButton.IsInteractable(), Is.True);
+                menu.ExitButton.onClick.Invoke();
                 yield return WaitFor("Start");
                 Click("Practice");
                 yield return WaitFor("Game");
@@ -128,7 +134,15 @@ namespace Hackathon26Win07.Tests.PlayMode
                 sim = scope.Container.Resolve<GameSimulation>();
                 driver = scope.Container.Resolve<FixedTickDriver>();
                 var lesson = sim.Lesson;
-                var practice = (IPracticeOutput)scope.Container.Resolve<IGameOutput>();
+                var output = scope.Container.Resolve<IGameOutput>();
+                var practice = (IPracticeOutput)output;
+                var store = (IsolateRootStorage.InMemoryStorage)scope.Container.Resolve<IHighScoreStore>();
+                int saves = store.ScoreSaves;
+                int deliveries = 0;
+                using var subscription = output.Events.Subscribe(item =>
+                {
+                    if (item is DeliverySucceeded) deliveries++;
+                });
                 Assert.That(lesson.Number, Is.EqualTo(1));
                 var writer = scope.Container.Resolve<IInputSessionWriter>();
                 var previews = new Dictionary<int, HazardState>();
@@ -138,7 +152,13 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var retries = new HashSet<int>();
                 var seen = new HashSet<string>();
                 var hud = Object.FindFirstObjectByType<HudView>();
+                Assert.That(hud.Card.transform.parent.Find("CustomerPanel").gameObject.activeInHierarchy, Is.False);
                 var effects = scope.Container.Resolve<IEffectHandler>();
+                var deliveryPorts = new List<int?>();
+                using var landings = effects.Effects.Subscribe(request =>
+                {
+                    if (request.Kind == EffectKind.DeliverySucceeded) deliveryPorts.Add(request.PortIndex);
+                });
                 bool sawPause = false, sawResume = false;
                 for (int frame=0; frame<7800 && lesson.Phase != PracticePhase.Finished; frame++)
                 {
@@ -254,6 +274,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(started.Count, Is.EqualTo(3));
                 Assert.That(success.Count, Is.EqualTo(11));
                 Assert.That(retries.Count, Is.EqualTo(3));
+                Assert.That(deliveries, Is.EqualTo(1));
+                Assert.That(deliveryPorts, Is.EqualTo(new int?[] { 5 }), "Use the port held before S14 clears the order");
+                Assert.That(store.ScoreSaves, Is.EqualTo(saves));
                 Assert.That(sim.Current.Statistics.Score, Is.Zero);
                 Assert.That(sim.Current.Order.DishId, Is.Null);
                 yield return null;

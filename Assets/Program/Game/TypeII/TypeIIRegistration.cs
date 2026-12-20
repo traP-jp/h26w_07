@@ -23,12 +23,8 @@ namespace Hackathon26Win07.Game.TypeII
             {
                 var simulation = new GameSimulation(resolver.Resolve<IGameRulesProvider>().GetRules(),
                     resolver.Resolve<HitShapeSet>(), resolver.Resolve<LayoutRule>(), seed);
-                if (resolver.TryResolve<Hackathon26Win07.Contracts.Common.PracticeRequest>(out var request)
-                    && request.Pending)
-                {
-                    request.Pending = false;
-                    simulation.BeginPractice(PracticeData.Load());
-                }
+                if (resolver.TryResolve<IPracticeEntry>(out var entry) && entry.Consume() is PracticeLesson lesson)
+                    simulation.BeginPractice(lesson);
                 return simulation;
             }, Lifetime.Scoped);
             builder.RegisterGameOutput(sessionId);

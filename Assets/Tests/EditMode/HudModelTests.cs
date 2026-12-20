@@ -46,10 +46,10 @@ namespace Hackathon26Win07.Tests.EditMode
 
         static WorldState World(PotState pot = default, FireState fire = default, OrderState order = default,
             CustomerState customer = default, GameStatus status = GameStatus.Running, int score = 0,
-            long remainingTicks = 6000)
+            long remainingTicks = 6000, long openingTicks = 0)
         {
             return new WorldState(status, new GameStatistics(score, 0, 0, null, 0), remainingTicks,
-                pot, fire, order, customer, Array.Empty<HazardState>());
+                pot, fire, order, customer, Array.Empty<HazardState>(), openingTicks: openingTicks);
         }
 
         static PotState Pot(bool hasOrder, float temperature = 25f) => new PotState(new Vec2(6, 3), hasOrder, temperature);
@@ -98,6 +98,22 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(handler.Hud.CurrentValue.SetPower, Is.EqualTo(0.8f));
                 Assert.That(handler.Hud.CurrentValue.EffectivePower, Is.EqualTo(0.8f));
             }
+        }
+
+        [Test, Category("W56"), Description("W56-24")]
+        public void W56_開店前の間だけ開店前の印が付き_到着と受け取り口はそのまま写す()
+        {
+            var useCase = UseCase();
+            var order = Order("fried_rice", 0, new[] { 0f, 0f }, arrived: true);
+
+            var before = useCase.Build(World(pot: Pot(false), order: order, openingTicks: 1));
+            var opened = useCase.Build(World(pot: Pot(false), order: order, openingTicks: 0));
+
+            Assert.That(before.BeforeOpening, Is.True);
+            Assert.That(opened.BeforeOpening, Is.False);
+            Assert.That(before.PortsHighlighted, Is.True);
+            Assert.That(before.Card, Is.Not.Null);
+            Assert.That(before.Card.DishRemainingTicks, Is.Null, "受け取るまで残り時間を出さない");
         }
 
         [Test]
@@ -251,6 +267,21 @@ namespace Hackathon26Win07.Tests.EditMode
                 order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, bugs: bugs),
                 customer: new CustomerState("c1", reaction, 30, quality)));
             Assert.That(hud.ShowMixedBug, Is.EqualTo(show));
+        }
+
+        // 虫が混入すると客は怒るが、得点があれば納品は成功（仕様書 3・11.2・12.2）。0点の品質は必ず 0
+        [TestCase(ReactionIds.Angry, 0.70f, 1, PotFace.Completed)]
+        [TestCase(ReactionIds.Angry, 0f, 1, PotFace.Normal)]
+        [TestCase(ReactionIds.Success, 0.90f, 0, PotFace.Completed)]
+        [TestCase(null, 0.70f, 1, PotFace.Normal)]
+        public void 鍋側は客が怒っても得点のある納品なら反応の間だけ喜ぶ(string reaction, float quality, int bugs, PotFace expected)
+        {
+            var hud = UseCase().Build(World(pot: Pot(false),
+                order: Order("fried_rice", 1, new[] { 1f, 1f }, 1f, bugs: bugs),
+                customer: new CustomerState("c1", reaction, 30, quality)));
+
+            Assert.That(hud.Face, Is.EqualTo(expected));
+            Assert.That(hud.ReactionId, Is.EqualTo(reaction));
         }
 
         [Test]

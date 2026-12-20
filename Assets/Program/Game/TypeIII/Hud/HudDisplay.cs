@@ -94,12 +94,19 @@ namespace Hackathon26Win07.Game.TypeIII
         public bool ShowMixedBug { get; }
         public long ReactionRemainingTicks { get; }
 
+        // 開店前か（Core の OpeningTicks が残っている間）。最初の注文をベルトで運ばない判定に使う（仕様書 12.3）
+        public bool BeforeOpening { get; }
+
+        // 今の客の見た目（PresentationCatalog.Customers の客 ID）。客がいなければ null
+        public string CustomerId { get; }
+
         public HudDisplay(long remainingTicks, int score,
             float temperature, float thermometerMinTemperature, float thermometerMaxTemperature,
             bool hasTargetBand, float targetMinTemperature, float targetMaxTemperature, PotFace face,
             float setPower, float effectivePower, bool fireWeakened, int flameStage, float burnMark,
             MenuCardDisplay card, bool portsHighlighted, int pickupPortIndex, int deliveryPortIndex,
-            string reactionId, float? reactionQuality, bool showMixedBug = false, long reactionRemainingTicks = 0)
+            string reactionId, float? reactionQuality, bool showMixedBug = false, long reactionRemainingTicks = 0,
+            bool beforeOpening = false, string customerId = null)
         {
             RemainingTicks = remainingTicks;
             Score = score;
@@ -123,6 +130,8 @@ namespace Hackathon26Win07.Game.TypeIII
             ReactionQuality = reactionQuality;
             ShowMixedBug = showMixedBug;
             ReactionRemainingTicks = reactionRemainingTicks;
+            BeforeOpening = beforeOpening;
+            CustomerId = customerId;
         }
     }
 }

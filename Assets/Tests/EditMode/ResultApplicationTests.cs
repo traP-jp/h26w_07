@@ -10,6 +10,7 @@ using Hackathon26Win07.Result;
 using NUnit.Framework;
 using VContainer;
 using VContainer.Unity;
+using UnityEngine;
 using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Tests.EditMode
@@ -26,6 +27,8 @@ namespace Hackathon26Win07.Tests.EditMode
                 builder.RegisterInstance<IHighScoreWriter>(scores);
                 builder.RegisterInstance<ISceneNavigator>(scenes);
                 builder.RegisterInstance<IUiTextReader>(new Texts());
+                builder.RegisterInstance<ISpriteResolver>(new NoSprites());
+                builder.RegisterInstance(Presentation());
                 builder.RegisterResultApplication();
             });
             ResultLifetimeScope result = null;
@@ -207,6 +210,23 @@ namespace Hackathon26Win07.Tests.EditMode
                     new[] { new Vec2(0, 3), new Vec2(16, 3) }), seed: 1);
             var final = simulation.Step(new InputFrame(new PotInput(default, true), default));
             return new GameOutcome(Guid.NewGuid(), final.Result);
+        }
+
+        // 立ち絵の仮の登録。Root が本物を持つので、ここでは境目と画像のないものだけを渡す。
+        static PresentationCatalog Presentation()
+        {
+            var stage = new StageVisualRule(new GameRules(1, "none", 16, 6), default, new Vector2F(16, 0),
+                new Vector2F(16, 6), new Vector2F(0, 6), new Vec2(8, 3), 0.35f, 3);
+            var rules = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 250,
+                overheatDisplayThreshold: 1f, resultHappyScore: 1200, resultSadScore: 400);
+            return new PresentationCatalog(stage, rules, new Dictionary<string, SlotVisual>(),
+                new Dictionary<string, string>(), new Dictionary<string, string>(),
+                new Dictionary<string, IReadOnlyList<string>>());
+        }
+
+        sealed class NoSprites : ISpriteResolver
+        {
+            public Sprite GetSprite(string slotId) => null;
         }
 
         sealed class Texts : IUiTextReader

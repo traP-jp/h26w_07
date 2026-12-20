@@ -362,6 +362,191 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(composed.M11, Is.EqualTo(m11).Within(MatrixTolerance));
         }
 
+        // W64：歪みの強さ k（stage.distortionPct / 100）。M' = I + k × (M − I)（12.2）
+        static readonly Vector2[] DistortionPoints =
+        {
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 3f), new Vector2(11.5f, 3f), new Vector2(3f, 5.5f)
+        };
+
+        static StageProjection TrapezoidWith(float strength)
+        {
+            return new StageProjection(Board, FrontLeft, FrontRight, BackRight, BackLeft, Center, strength);
+        }
+
+        static StageProjection AsymmetricWith(float strength)
+        {
+            return new StageProjection(Board, new Vector2(-6f, -3f), new Vector2(6f, -3f),
+                new Vector2(4f, 4f), new Vector2(-5f, 2f), Center, strength);
+        }
+
+        static void AssertSame(Linear2 expected, Linear2 actual, string message)
+        {
+            Assert.That(actual.M00, Is.EqualTo(expected.M00).Within(MatrixTolerance), message + " M00");
+            Assert.That(actual.M01, Is.EqualTo(expected.M01).Within(MatrixTolerance), message + " M01");
+            Assert.That(actual.M10, Is.EqualTo(expected.M10).Within(MatrixTolerance), message + " M10");
+            Assert.That(actual.M11, Is.EqualTo(expected.M11).Within(MatrixTolerance), message + " M11");
+        }
+
+        [Test]
+        public void W14_01_歪みの強さを省略すると計算どおりの歪みになる()
+        {
+            foreach (var (omitted, full) in new[]
+                     {
+                         (Trapezoid(), TrapezoidWith(1f)),
+                         (Asymmetric(), AsymmetricWith(1f))
+                     })
+            {
+                Assert.That(omitted.DistortionStrength, Is.EqualTo(1f));
+                Assert.That(full.DistortionStrength, Is.EqualTo(1f));
+                var anchorInverse = omitted.Jacobian(Center).Inverse();
+                foreach (var point in DistortionPoints)
+                {
+                    var expected = omitted.Jacobian(point) * anchorInverse;
+                    AssertSame(expected, omitted.Distortion(point), $"省略 {point}");
+                    AssertSame(expected, full.Distortion(point), $"強さ1 {point}");
+                }
+            }
+        }
+
+        [Test]
+        public void W14_01_歪みの強さが0ならどこに置いても単位行列になる()
+        {
+            foreach (var projection in new[] { TrapezoidWith(0f), AsymmetricWith(0f) })
+            {
+                Assert.That(projection.DistortionStrength, Is.EqualTo(0f));
+                foreach (var point in DistortionPoints)
+                {
+                    AssertIdentity(projection.Distortion(point));
+                }
+            }
+        }
+
+        [Test]
+        public void W14_01_歪みの強さが半分なら単位行列からの差も半分になる()
+        {
+            foreach (var (half, full) in new[]
+                     {
+                         (TrapezoidWith(0.5f), TrapezoidWith(1f)),
+                         (AsymmetricWith(0.5f), AsymmetricWith(1f))
+                     })
+            {
+                // 前提：1 のとき、左手前の隅は単位行列から十分に離れている（半分にしたことが数値で見分けられる）
+                var corner = full.Distortion(new Vector2(0.5f, 0.5f));
+                var distance = Mathf.Max(Mathf.Abs(corner.M00 - 1f), Mathf.Abs(corner.M01),
+                    Mathf.Abs(corner.M10), Mathf.Abs(corner.M11 - 1f));
+                Assert.That(distance, Is.GreaterThan(0.1f));
+
+                foreach (var point in DistortionPoints)
+                {
+                    var m = full.Distortion(point);
+                    var halved = half.Distortion(point);
+                    Assert.That(halved.M00 - 1f, Is.EqualTo((m.M00 - 1f) / 2f).Within(MatrixTolerance), $"M00 {point}");
+                    Assert.That(halved.M01, Is.EqualTo(m.M01 / 2f).Within(MatrixTolerance), $"M01 {point}");
+                    Assert.That(halved.M10, Is.EqualTo(m.M10 / 2f).Within(MatrixTolerance), $"M10 {point}");
+                    Assert.That(halved.M11 - 1f, Is.EqualTo((m.M11 - 1f) / 2f).Within(MatrixTolerance), $"M11 {point}");
+
+                    // 口と予告のほかの絵は、どれも同じ M' になる（落下中の氷と油・虫・煙・炎・料理も含む）
+                    foreach (var slotId in new[]
+                             {
+                                 GameSlotIds.Pot, GameSlotIds.Bug, GameSlotIds.Ice, GameSlotIds.Oil,
+                                 GameSlotIds.Smoke, GameSlotIds.Fire(0), GameSlotIds.DishDone("fried_rice")
+                             })
+                    {
+                        AssertSame(halved, half.Distortion(slotId, point), $"{slotId} {point}");
+                    }
+                }
+            }
+        }
+
+        // 氷と油の予告は落ちる範囲を示す絵なので、強さによらず M = J(p) × J(artAnchor)⁻¹ で歪める（判定の投影と重ねる）
+        [Test]
+        public void W64_氷と油の予告の絵は歪みの強さによらず計算どおりに歪む()
+        {
+            foreach (var strength in new[] { 0f, 0.5f, 1f })
+            {
+                foreach (var projection in new[] { TrapezoidWith(strength), AsymmetricWith(strength) })
+                {
+                    var anchorInverse = projection.Jacobian(Center).Inverse();
+                    foreach (var point in DistortionPoints)
+                    {
+                        var expected = projection.Jacobian(point) * anchorInverse;
+                        foreach (var slotId in new[] { GameSlotIds.Warning, GameSlotIds.WarningBand })
+                        {
+                            AssertSame(expected, projection.Distortion(slotId, point), $"{slotId} 強さ{strength} {point}");
+                        }
+                    }
+                }
+            }
+
+            // 前提：強さ 0.5 の台形の (0.5, 0.5) では、M と M' が見分けられるほど違う
+            var half = TrapezoidWith(0.5f);
+            var corner = new Vector2(0.5f, 0.5f);
+            Assert.That(Mathf.Abs(half.Distortion(GameSlotIds.Warning, corner).M01 - half.Distortion(corner).M01),
+                Is.GreaterThan(0.01f));
+        }
+
+        [Test]
+        public void W14_01_歪みの強さは投影と判定の輪郭と口の絵を変えない()
+        {
+            var outline = new List<Vector2>(EllipseOutline(new Vector2(2f, 1f), new Vector2(0.25f, -0.4f)));
+            var slots = new[] { GameSlotIds.Port, GameSlotIds.PortHighlight, GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft };
+
+            var reference = AsymmetricWith(1f);
+            foreach (var strength in new[] { 0f, 0.5f })
+            {
+                var projection = AsymmetricWith(strength);
+                foreach (var point in DistortionPoints)
+                {
+                    Assert.That(projection.ToWorld(point), Is.EqualTo(reference.ToWorld(point)), $"ToWorld {strength} {point}");
+                    var world = reference.ToWorld(point);
+                    Assert.That(projection.FromWorld(world), Is.EqualTo(reference.FromWorld(world)), $"FromWorld {strength} {point}");
+                    foreach (var slotId in slots)
+                    {
+                        Assert.That(projection.Distortion(slotId, point), Is.EqualTo(reference.Distortion(slotId, point)),
+                            $"口 {slotId} {strength} {point}");
+                    }
+                }
+                var foot = reference.ToWorld(new Vector2(2f, 4.5f));
+                foreach (var prefab in new[] { false, true })
+                {
+                    foreach (var point in outline)
+                    {
+                        var expected = reference.LocalToWorld(point, foot, prefab);
+                        Assert.That(projection.LocalToWorld(point, foot, prefab), Is.EqualTo(expected), $"LocalToWorld {strength} {prefab}");
+                        Assert.That(projection.WorldToLocal(expected, foot, prefab),
+                            Is.EqualTo(reference.WorldToLocal(expected, foot, prefab)), $"WorldToLocal {strength} {prefab}");
+                    }
+                }
+            }
+        }
+
+        [TestCase(-0.01f)]
+        [TestCase(1.01f)]
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NegativeInfinity)]
+        public void W14_01_不正な歪みの強さを拒否する(float strength)
+        {
+            Assert.Throws<ArgumentException>(() => TrapezoidWith(strength));
+        }
+
+        [Test]
+        public void W14_01_制作データの表示定義の歪みの強さを使う()
+        {
+            var stage = new StageVisualRule(new GameRules(1, "none", 12f, 6f),
+                new Vector2F(-6f, -3f), new Vector2F(6f, -3f), new Vector2F(4f, 4f), new Vector2F(-5f, 2f),
+                new Vec2(6f, 3f), 0.35f, 3f, distortionStrength: 0.5f);
+
+            var fromStage = new StageProjection(stage);
+            var direct = AsymmetricWith(0.5f);
+
+            Assert.That(fromStage.DistortionStrength, Is.EqualTo(0.5f));
+            foreach (var point in DistortionPoints)
+            {
+                AssertSame(direct.Distortion(point), fromStage.Distortion(point), $"{point}");
+            }
+        }
+
         // 判定に使う楕円の24角形と同じ点の取り方で、ずれを含む輪郭の点を作る
         static IEnumerable<Vector2> EllipseOutline(Vector2 size, Vector2 offset)
         {

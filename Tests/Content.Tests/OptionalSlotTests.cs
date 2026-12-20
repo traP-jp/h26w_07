@@ -10,7 +10,7 @@ using NUnit.Framework;
 
 namespace Hackathon26Win07.Infrastructure.Content.Tests
 {
-    // UI の飾り用スロット（W48）と、氷の帯の予告（W54）。visuals.json に無くても既定値で補う。
+    // UI の飾り用スロット（W48）と、氷の帯の予告（W54）、納品の皿（W69）。visuals.json に無くても既定値で補う。
     [Category("W41-01")]
     public sealed class OptionalSlotTests
     {
@@ -23,23 +23,53 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             GameSlotIds.KnobGrip, GameSlotIds.Check, GameSlotIds.Star,
             GameSlotIds.LabelTime, GameSlotIds.LabelScore, GameSlotIds.StepRowDone, GameSlotIds.GaugeSmallFrame,
             GameSlotIds.GaugeSmallFillDone, GameSlotIds.KnobLit, GameSlotIds.ThermometerBracket,
-            GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft,
-            GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark, GameSlotIds.WarningBand
+            GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft, GameSlotIds.PortLeft,
+            GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark, GameSlotIds.WarningBand,
+            CommonSlotIds.PotStandingHappy, CommonSlotIds.PotStandingSad,
+            CommonSlotIds.FireStandingHappy, CommonSlotIds.FireStandingSad,
+            CommonSlotIds.ResultBackdrop,
+            GameSlotIds.DishPlate
         };
 
         static readonly string[] DishIds = { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
 
         static string W38Directory => Path.Combine(TestContext.CurrentContext.TestDirectory, "W38");
 
-        static JObject ReadVisuals() =>
-            JObject.Parse(Encoding.UTF8.GetString(ContentFiles.ReadFrom(W38Directory)(ContentFiles.Visuals)));
+        // W38 の見本は変えられず field.port_left・ui.result_backdrop が無いので、無ければ field.port・ui.panel.window の複製を足して返す（W80・W81）。
+        static JObject ReadVisuals()
+        {
+            var visuals = JObject.Parse(Encoding.UTF8.GetString(ContentFiles.ReadFrom(W38Directory)(ContentFiles.Visuals)));
+            var field = (JObject)visuals["field"];
+            if (!field.ContainsKey("port_left"))
+                field.Add("port_left", field["port"].DeepClone());
+            var ui = (JObject)visuals["ui"];
+            if (!ui.ContainsKey("result_backdrop"))
+                ui.Add("result_backdrop", ui["panel.window"].DeepClone());
+            return visuals;
+        }
 
         // ID は最初のドットまでがカテゴリ、残りが辞書の1キー。
         static OrdinalMap<SlotData> GroupOf(VisualsData visuals, string id) =>
             id.StartsWith("title.", StringComparison.Ordinal) ? visuals.Title
             : id.StartsWith("field.", StringComparison.Ordinal) ? visuals.Field
             : id.StartsWith("hazard.", StringComparison.Ordinal) ? visuals.Hazard
+            : id.StartsWith("character.", StringComparison.Ordinal) ? visuals.Character
             : visuals.Ui;
+
+        // 皿（dish.plate）は料理ごとの2段の辞書ではなく、dish の直下の1つ（W69）。
+        static bool HasSlot(VisualsData visuals, string id) =>
+            id == GameSlotIds.DishPlate
+                ? visuals.Dish.Plate != null
+                : GroupOf(visuals, id).ContainsKey(id.Substring(id.IndexOf('.') + 1));
+
+        static bool RemoveSlot(VisualsData visuals, string id)
+        {
+            if (id != GameSlotIds.DishPlate)
+                return GroupOf(visuals, id).Remove(id.Substring(id.IndexOf('.') + 1));
+            bool had = visuals.Dish.Plate != null;
+            visuals.Dish.Plate = null;
+            return had;
+        }
 
         static bool RemoveSlot(JObject visuals, string id)
         {
@@ -88,9 +118,16 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(GameSlotIds.ThermometerBracket, "ui.thermometer.bracket", 35, 155)]
         [TestCase(GameSlotIds.PortMarker, "field.port_marker", 350, 384)]
         [TestCase(GameSlotIds.PortMarkerLeft, "field.port_marker_left", 350, 384)]
+        [TestCase(GameSlotIds.PortLeft, "field.port_left", 566, 470)]
         [TestCase(GameSlotIds.ThermometerLiquid, "ui.thermometer.liquid", 432, 1198)]
         [TestCase(GameSlotIds.ThermometerMark, "ui.thermometer.mark", 432, 1198)]
         [TestCase(GameSlotIds.WarningBand, "hazard.warning.band", 971, 902)]
+        [TestCase(CommonSlotIds.PotStandingHappy, "character.pot.standing.happy", 720, 1060)]
+        [TestCase(CommonSlotIds.PotStandingSad, "character.pot.standing.sad", 720, 1060)]
+        [TestCase(CommonSlotIds.FireStandingHappy, "character.fire.standing.happy", 720, 1060)]
+        [TestCase(CommonSlotIds.FireStandingSad, "character.fire.standing.sad", 720, 1060)]
+        [TestCase(CommonSlotIds.ResultBackdrop, "ui.result_backdrop", 3840, 2160)]
+        [TestCase(GameSlotIds.DishPlate, "dish.plate", 700, 260)]
         public void DefinesTheIdAndDummySize(string constant, string id, int width, int height)
         {
             Assert.That(constant, Is.EqualTo(id));
@@ -109,7 +146,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(read);
             var catalog = new GameContent(data, "normal").Catalog;
             var sizes = SlotCatalog.GetDummySizes(DishIds);
-            Assert.That(catalog.Slots.Count, Is.EqualTo(70));
+            Assert.That(catalog.Slots.Count, Is.EqualTo(81));
             foreach (var id in removed)
             {
                 var slot = catalog.Slots[id];
@@ -121,9 +158,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(slot.Elevation, Is.EqualTo(0f), id);
                 Assert.That(slot.Shadow, Is.False, id);
                 Assert.That((slot.DummyWidthPx, slot.DummyHeightPx), Is.EqualTo(sizes[id]), id);
-                int dot = id.IndexOf('.');
-                var group = GroupOf(data.Visuals, id);
-                Assert.That(group.ContainsKey(id.Substring(dot + 1)), Is.False, "data に書き足さない: " + id);
+                Assert.That(HasSlot(data.Visuals, id), Is.False, "data に書き足さない: " + id);
             }
         }
 
@@ -132,8 +167,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(ContentFiles.ReadFrom(source));
             foreach (var id in OptionalIds)
             {
-                var group = GroupOf(data.Visuals, id);
-                Assert.That(group.Remove(id.Substring(id.IndexOf('.') + 1)), Is.True, id);
+                // W38 の見本には field.port_left（W80）と ui.result_backdrop（W81）が無い
+                bool absentInSample = id == GameSlotIds.PortLeft || id == CommonSlotIds.ResultBackdrop;
+                Assert.That(RemoveSlot(data.Visuals, id), Is.EqualTo(source != W38Directory || !absentInSample), id);
             }
             File.WriteAllBytes(Path.Combine(directory, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
             File.WriteAllBytes(Path.Combine(directory, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
@@ -204,7 +240,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 // 書式を固定する4件。
                 var paths = new List<string>
                     { "ui['panel.window']", "ui.tape", "title['button.selected']", "hazard['warning.band']" };
-                // 29個すべて。
+                // 36個すべて。
                 paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
                 foreach (var key in paths.Distinct())
                 {
@@ -248,6 +284,54 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var issue = ContentValidator.ValidateCatalog(WithVisuals(visuals)).Single();
             Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
             Assert.That(issue.Key, Is.EqualTo(group[key].Path));
+        }
+
+        // 左用の箱の絵が無いとき（image が null）は、検証が通り、絵は無いものとして読む。BoardPresenter は右の絵に戻す（W80）。
+        [Test]
+        public void W80_LeftPortImageCanBeNull()
+        {
+            var visuals = ReadVisuals();
+            visuals["field"]["port_left"]["image"] = JValue.CreateNull();
+            var read = WithVisuals(visuals);
+
+            Assert.That(ContentValidator.ValidateCatalog(read), Is.Empty);
+
+            var catalog = new GameContent(ContentData.Read(read), "normal").Catalog;
+            Assert.That(catalog.Slots[GameSlotIds.PortLeft].Image, Is.Null);
+        }
+
+        [Test]
+        public void W80_ProductionLeftPortUsesTheLeftBoxArt()
+        {
+            var catalog = new GameContent(ContentData.Read(ContentFiles.ReadFrom(
+                Path.Combine(TestContext.CurrentContext.TestDirectory, "Production"))), "normal").Catalog;
+            Assert.That(catalog.Slots[GameSlotIds.PortLeft].Image, Is.EqualTo("field/belt_box_left.png"));
+            Assert.That(catalog.Slots[GameSlotIds.LeftBelt].Image, Is.EqualTo("field/belt_left_straight.png"));
+            Assert.That(catalog.Slots[GameSlotIds.RightBelt].Image, Is.EqualTo("field/belt_right_straight.png"));
+        }
+
+        // 結果画面の背景の絵が無いとき（image が null）は、検証が通り、絵は無いものとして読む。ResultPresenter は今のグラデーションのままにする（W81）。
+        [Test]
+        public void W81_ResultBackdropImageCanBeNull()
+        {
+            var visuals = ReadVisuals();
+            visuals["ui"]["result_backdrop"]["image"] = JValue.CreateNull();
+            var read = WithVisuals(visuals);
+
+            Assert.That(ContentValidator.ValidateCatalog(read), Is.Empty);
+
+            var catalog = new GameContent(ContentData.Read(read), "normal").Catalog;
+            Assert.That(catalog.Slots[CommonSlotIds.ResultBackdrop].Image, Is.Null);
+        }
+
+        [Test]
+        public void W81_ProductionResultBackdropUsesTheClosedKitchen()
+        {
+            var catalog = new GameContent(ContentData.Read(ContentFiles.ReadFrom(
+                Path.Combine(TestContext.CurrentContext.TestDirectory, "Production"))), "normal").Catalog;
+            Assert.That(catalog.Slots[CommonSlotIds.ResultBackdrop].Image, Is.EqualTo("ui/kitchen_background_closed.png"));
+            // 盤面の背景は今までの絵のまま。
+            Assert.That(catalog.Slots[GameSlotIds.Backdrop].Image, Is.EqualTo("field/kitchen_background.png"));
         }
 
         [Test]

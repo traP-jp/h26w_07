@@ -13,8 +13,9 @@ namespace Hackathon26Win07.CompositionRoot
     {
         protected override void Configure(IContainerBuilder builder)
         {
-            builder.RegisterInstance(new Hackathon26Win07.Contracts.Common.PracticeRequest(
-                () => Game.TypeII.PracticeData.Load()));
+            var practice = new PracticeRepository();
+            builder.RegisterInstance(practice.Request);
+            builder.RegisterInstance<Hackathon26Win07.Contracts.Game.IPracticeEntry>(practice);
             builder.RegisterInfrastructure();
             builder.RegisterContent();
             builder.RegisterPresentationServices();

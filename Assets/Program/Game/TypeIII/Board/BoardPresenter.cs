@@ -175,9 +175,11 @@ namespace Hackathon26Win07.Game.TypeIII
             }
 
             var rules = _catalog.Rules;
+            // 青い炎の絵（FireIce）には色を掛けない。掛けるのは、絵が無くて弱体の絵を重ねるときだけ（仕様書 12.2）
+            var tinted = display.FireChilled && display.Fire.OverlaySlotId == GameSlotIds.Chill;
             _entries.Add(new Entry("fire", display.Fire, shadow: _shapes.Fire,
                 scale: display.FireChilled ? rules.ChillFlameScale : 1f,
-                color: display.FireChilled ? _chillTint : (Color?)null));
+                color: tinted ? _chillTint : (Color?)null));
             if (display.Fire.OverlaySlotId != null)
             {
                 _entries.Add(new Entry("fire.overlay", Overlay(display.Fire)));
@@ -191,11 +193,17 @@ namespace Hackathon26Win07.Game.TypeIII
             for (var i = 0; i < display.Ports.Count; i++)
             {
                 var port = display.Ports[i];
-                _entries.Add(new Entry("port." + i, new BoardItem(port.Position, port.SlotId)));
+                var left = _projection.IsLeftHalf(new Vector2(port.Position.X, port.Position.Z));
+                // 口ごとにまっすぐなベルトを1本、口の足元に置く（W80）。その側のベルトがシーンにあるときだけ出す
+                var beltSlot = left ? GameSlotIds.LeftBelt : GameSlotIds.RightBelt;
+                if (_view.TryGetFixed(beltSlot, out _))
+                {
+                    _entries.Add(new Entry("belt." + i, new BoardItem(port.Position, beltSlot), flat: true));
+                }
+                _entries.Add(new Entry("port." + i, new BoardItem(port.Position, PortSlot(port.Position))));
                 if (port.IsHighlighted)
                 {
                     // 箱には光を重ねず、左右の口に対応する▼だけを出す。
-                    var left = _projection.IsLeftHalf(new Vector2(port.Position.X, port.Position.Z));
                     _entries.Add(new Entry("port." + i + ".marker",
                         new BoardItem(port.Position, left ? GameSlotIds.PortMarkerLeft : GameSlotIds.PortMarker),
                         marker: true, completedDish: port.CompletedDish));
@@ -212,6 +220,16 @@ namespace Hackathon26Win07.Game.TypeIII
                         shadow: ShapeFor(hazard.Falling.Value.SlotId)));
                 }
             }
+        }
+
+        // 口の箱の絵。左半分の口は、左用の絵（port_left）があればそれ、無ければ右の絵（port）を裏返して使う。
+        // 左用の項目が無い・image が null のときも、今までどおり port に戻す（Slot() は項目が無いと例外になるので使わない）
+        string PortSlot(Vec2 position)
+        {
+            var left = _projection.IsLeftHalf(new Vector2(position.X, position.Z));
+            return left && _catalog.Slots.TryGetValue(GameSlotIds.PortLeft, out var slot) && slot.Image != null
+                ? GameSlotIds.PortLeft
+                : GameSlotIds.Port;
         }
 
         static BoardItem Overlay(BoardItem owner) => new BoardItem(owner.Position, owner.OverlaySlotId);
@@ -243,7 +261,8 @@ namespace Hackathon26Win07.Game.TypeIII
 
             var logical = new Vector2(item.Position.X, item.Position.Z);
             var foot = _projection.ToWorld(logical);
-            var distortion = _projection.Distortion(item.SlotId, logical);
+            // ベルトは奥行きによる変形をかけず、絵のまま口の足元に置く（D07 1章）
+            var distortion = entry.Flat ? Linear2.Identity : _projection.Distortion(item.SlotId, logical);
             var position = foot;
             if (entry.Marker && sprite != null)
             {
@@ -274,12 +293,17 @@ namespace Hackathon26Win07.Game.TypeIII
                 logical, foot, elevation, false);
         }
 
-        // シーン所有者がシーンに置いた固定の絵（調理台・ベルト・背景）。変形させず、置いた位置のまま描く
+        // シーン所有者がシーンに置いた固定の絵（調理台・背景）。変形させず、置いた位置のまま描く。
+        // 左右のベルトは、シーンではその側にベルトがある印としてだけ使い、絵は口ごとに Collect が出す（W80）ので、ここでは描かない
         void ShowFixedViews()
         {
             foreach (var view in _view.FixedViews)
             {
                 if (view == null || string.IsNullOrEmpty(view.SlotId))
+                {
+                    continue;
+                }
+                if (view.SlotId == GameSlotIds.LeftBelt || view.SlotId == GameSlotIds.RightBelt)
                 {
                     continue;
                 }
@@ -314,8 +338,9 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             public Entry(string key, BoardItem item, HitShape shadow = null, string contentSlotId = null,
                 float extraElevation = 0f, float scale = 1f, Color? color = null, bool marker = false,
-                bool completedDish = false)
+                bool completedDish = false, bool flat = false)
             {
+                Flat = flat;
                 Marker = marker;
                 CompletedDish = completedDish;
                 Key = key;
@@ -334,6 +359,9 @@ namespace Hackathon26Win07.Game.TypeIII
             public float ExtraElevation { get; }
             public float Scale { get; }
             public Color? Color { get; }
+
+            // 奥行きの歪みをかけずに置く（口ごとのベルト）
+            public bool Flat { get; }
 
             // 指定口の▼。動きの時間を持つ
             public bool Marker { get; }

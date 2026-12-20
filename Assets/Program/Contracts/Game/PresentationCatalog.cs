@@ -49,8 +49,14 @@ namespace Hackathon26Win07.Contracts.Game
         public float ShadowOpacity { get; }
         public float ShadowFadeElevation { get; }
 
+        // 画像の歪み（制作データ管理設計書 12.2）の強さ k（0〜1）。1 で計算どおり、0.5 で半分、0 で歪めない。
+        // ShadowOpacity と同じく、制作データの割合（%）を読み込み時に変換した値。省略すると 1。
+        // 口の絵と、氷と油の予告の絵には効かない（StageProjection.Distortion）。
+        public float DistortionStrength { get; }
+
         public StageVisualRule(GameRules rules, Vector2F frontLeft, Vector2F frontRight, Vector2F backRight,
-            Vector2F backLeft, Vec2 artAnchor, float shadowOpacity, float shadowFadeElevation)
+            Vector2F backLeft, Vec2 artAnchor, float shadowOpacity, float shadowFadeElevation,
+            float distortionStrength = 1f)
         {
             this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
             FrontLeft = frontLeft;
@@ -60,6 +66,7 @@ namespace Hackathon26Win07.Contracts.Game
             ArtAnchor = artAnchor;
             ShadowOpacity = shadowOpacity;
             ShadowFadeElevation = shadowFadeElevation;
+            DistortionStrength = distortionStrength;
         }
     }
 
@@ -86,6 +93,9 @@ namespace Hackathon26Win07.Contracts.Game
         // 0 秒の「Ready?」は出さない。いつ開店するかは Core（WorldState.OpeningTicks と ShopOpened）が決める。
         public float StartReadySeconds { get; }
         public float StartGoSeconds { get; }
+        // 得点が ResultHappyScore 以上なら喜ぶ、ResultSadScore 未満なら悲しむ。指定しない契約では常にふだん。
+        public int ResultHappyScore { get; }
+        public int ResultSadScore { get; }
 
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation)
@@ -101,7 +111,8 @@ namespace Hackathon26Win07.Contracts.Game
         public PresentationRules(float greatThreshold, float goodThreshold, float nearBurnSmokeThreshold,
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation,
             float thermometerMinTemp, float thermometerMaxTemp, float overheatDisplayThreshold,
-            float bugWarningOpacity = 0.5f, float startReadySeconds = 0f, float startGoSeconds = 0.8f)
+            float bugWarningOpacity = 0.5f, float startReadySeconds = 0f, float startGoSeconds = 0.8f,
+            int resultHappyScore = int.MaxValue, int resultSadScore = int.MinValue)
         {
             GreatThreshold = greatThreshold;
             GoodThreshold = goodThreshold;
@@ -117,6 +128,8 @@ namespace Hackathon26Win07.Contracts.Game
             BugWarningOpacity = bugWarningOpacity;
             StartReadySeconds = startReadySeconds;
             StartGoSeconds = startGoSeconds;
+            ResultHappyScore = resultHappyScore;
+            ResultSadScore = resultSadScore;
         }
     }
 
@@ -130,6 +143,8 @@ namespace Hackathon26Win07.Contracts.Game
         public IReadOnlyDictionary<string, IReadOnlyList<string>> Lines { get; }
         // 虫を焼却できる炎の段階の下限（0〜1）。焼却判定と同じ GameRules の値を使う。
         public float BugBurnThreshold { get; }
+        // 客の見た目の一覧（客 ID）。並べた客は CustomerCalm などの4枚のスロットを持つ（W66）。一覧が無ければ空。
+        public IReadOnlyList<string> Customers { get; }
 
         public PresentationCatalog(StageVisualRule stage, PresentationRules rules,
             IReadOnlyDictionary<string, SlotVisual> slots, IReadOnlyDictionary<string, string> names,
@@ -139,9 +154,10 @@ namespace Hackathon26Win07.Contracts.Game
         public PresentationCatalog(StageVisualRule stage, PresentationRules rules,
             IReadOnlyDictionary<string, SlotVisual> slots, IReadOnlyDictionary<string, string> names,
             IReadOnlyDictionary<string, string> uiTexts, IReadOnlyDictionary<string, IReadOnlyList<string>> lines,
-            float bugBurnThreshold)
+            float bugBurnThreshold, IReadOnlyList<string> customers = null)
         {
             BugBurnThreshold = bugBurnThreshold;
+            Customers = new SnapshotList<string>(customers ?? Array.Empty<string>());
             Stage = stage ?? throw new ArgumentNullException(nameof(stage));
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
             Slots = new SnapshotDictionary<SlotVisual>(slots);

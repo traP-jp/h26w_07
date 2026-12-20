@@ -23,7 +23,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 entity.SetTransferPose(height, stretch, contentAlpha);
         }
 
-        // シーンに置いた固定の絵のうち、スロット slotId のもの。ベルトの運ぶ動きが、絵の位置から道すじを求めるのに使う
+        // シーンに置いた固定の絵のうち、スロット slotId のもの。その側のベルトがシーンにあるかを確かめるのに使う
         internal bool TryGetFixed(string slotId, out EntityView view)
         {
             view = fixedViews.Find(fixedView => fixedView != null && fixedView.SlotId == slotId);
@@ -50,12 +50,6 @@ namespace Hackathon26Win07.Game.TypeIII
             transform.position = restPosition + (Vector3)offset;
             // 背景はカメラ幅ぴったりなので、揺れの開始時の位置に固定する。
             if (backdrop != null) backdrop.position = backdropPosition;
-            foreach (var view in fixedViews)
-            {
-                if (view == null) continue;
-                if (view.SlotId == GameSlotIds.LeftBelt) view.ExtendBelt(Mathf.Max(0f, offset.x));
-                if (view.SlotId == GameSlotIds.RightBelt) view.ExtendBelt(Mathf.Min(0f, offset.x));
-            }
         }
 
         // 揺れの途中に再描画した絵も、親と同じ変位を保つ。

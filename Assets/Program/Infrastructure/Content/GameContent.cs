@@ -23,7 +23,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                 BuildSlots(rules, data.Visuals),
                 text.Names, text.Ui, text.Lines.ToDictionary(pair => pair.Key,
                     pair => (IReadOnlyList<string>)pair.Value, StringComparer.Ordinal),
-                rules.BugBurnThreshold);
+                rules.BugBurnThreshold, data.Visuals.Customers);
         }
 
         public GameRules GetRules() => rules;
@@ -43,14 +43,16 @@ namespace Hackathon26Win07.Infrastructure.Content
                 // 加熱しすぎの演出の境目は、Core の品質の境目（core.overcook.gracePct）と同じ値にする。
                 overheatDisplayThreshold,
                 bugWarningOpacity: data.Bug.WarningOpacityPct / 100f,
-                startReadySeconds: (float)data.StartSignal.ReadySec, startGoSeconds: (float)data.StartSignal.GoSec);
+                startReadySeconds: (float)data.StartSignal.ReadySec, startGoSeconds: (float)data.StartSignal.GoSec,
+                resultHappyScore: data.Result.HappyScore, resultSadScore: data.Result.SadScore);
         }
 
         static StageVisualRule BuildStage(GameRules rules, StageData stage)
         {
             var (anchor, points) = ContentValidator.CheckStage(rules, stage);
             return new StageVisualRule(rules, points[0], points[1], points[2], points[3],
-                new Vec2(anchor.X, anchor.Y), stage.ShadowOpacity, stage.ShadowFadeElevation);
+                new Vec2(anchor.X, anchor.Y), stage.ShadowOpacity, stage.ShadowFadeElevation,
+                distortionStrength: stage.DistortionPct / 100f);
         }
 
         static Dictionary<string, SlotVisual> BuildSlots(GameRules rules, VisualsData data)

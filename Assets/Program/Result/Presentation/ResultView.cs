@@ -17,6 +17,7 @@ namespace Hackathon26Win07.Result
 {
     // 文字の書体・大きさ・色は Prefab の TMP の文字が持ち、ここでは文字だけを書く（W47）。
     // 背景・札・ボタンの形は画像ファイルを使わず実行時に作り（W55）、数字は表示のたびに順に出て数え上がる。
+    // 背景は、絵（ui.result_backdrop）があればそれを敷く（W81）。
     public sealed class ResultView : MonoBehaviour
     {
         [Serializable]
@@ -30,6 +31,12 @@ namespace Hackathon26Win07.Result
 
         // 1 フレームで進める時間の上限（秒）。読み込み直後の長いフレームで、動きの前半を飛ばさない。
         const float MaxStep = 0.05f;
+
+        // 点線の線と間の長さ（Canvas の単位）。行の間は 16・16、見出しの下は 20・16
+        internal const int RowDash = 16;
+        internal const int RowGap = 16;
+        internal const int HeadingDash = 20;
+        internal const int HeadingGap = 16;
 
         [SerializeField] TMP_Text titleLabel;
         [SerializeField] TMP_Text successLabel;
@@ -51,9 +58,23 @@ namespace Hackathon26Win07.Result
         [SerializeField] RawImage dots;
         [SerializeField] RawImage awning;
         [SerializeField] RawImage checker;
-        [SerializeField] Image ticketStripe;
+        // 上下の帯の下の紺の線
+        [SerializeField] Image awningLine;
+        [SerializeField] Image checkerLine;
+        // 上下の市松の帯と紺の線（awning・awningLine・checker・checkerLine の4つ）を描くか。
+        // いまは暗い厨房の背景だけにするため描かない（W86、一時的）。4つの部品と絵の作り方は残してあるので、戻すときはこれを true にするだけ。
+        [SerializeField] bool showBands;
+        // 行の間の薄紫の点線
         [SerializeField] RawImage[] dashes;
+        // 見出しの下のピンクの点線2本
+        [SerializeField] RawImage[] headingDashes;
         [SerializeField] Shape[] shapes;
+        // 金具の輪と留め具の楕円（大きさは Image の大きさ）
+        [SerializeField] Image[] ovals;
+
+        [Header("立ち絵")]
+        [SerializeField] Image potStanding;
+        [SerializeField] Image fireStanding;
 
         // 数え上げの途中の数字は、TMP の textPreprocessor で表示だけを差し替える。
         // text（Presenter・テストが読む値）は、数え上げの間も最終の値のまま変えない。
@@ -85,8 +106,35 @@ namespace Hackathon26Win07.Result
         Counter[] counters;
         Motion motion;
         float elapsed;
+        // 最高得点を更新したときの演出（W68）。更新ありの Show が初めて来たときに作り、使い回す
+        string newRecordText = string.Empty;
+        bool record;
+        ResultCelebration celebration;
 
         internal Button Back => back;
+
+        // 上下の市松の帯と紺の線を描いているか（試験が読む）
+        internal bool BandsVisible => showBands;
+
+        // 帯と線を描く・描かないを替える。部品の順番と大きさは変えず、描くかどうかだけを替える（試験が使う）
+        internal void SetBandsVisible(bool visible)
+        {
+            showBands = visible;
+            ApplyBands();
+        }
+
+        void ApplyBands()
+        {
+            awning.enabled = awningLine.enabled = checker.enabled = checkerLine.enabled = showBands;
+        }
+
+        // 角丸の半径（Canvas の単位）。形を持たない部品は -1（試験が見る）
+        internal int RadiusOf(Image image)
+        {
+            foreach (var shape in shapes)
+                if (shape.image == image) return shape.radius;
+            return -1;
+        }
 
         void Awake()
         {
@@ -108,12 +156,22 @@ namespace Hackathon26Win07.Result
             dots.texture = Keep(ResultArt.Dots());
             awning.texture = Keep(ResultArt.Awning());
             checker.texture = Keep(ResultArt.Checker());
-            var dashTexture = Keep(ScreenSprites.Dashes());
+            ApplyBands();
+            // 点線は横に繰り返す。左端は線の真ん中から始まる（Figma の点線と同じ）
+            var dashTexture = Keep(ScreenSprites.Dashes(RowDash, RowGap));
             foreach (var dash in dashes) dash.texture = dashTexture;
+            var headingTexture = Keep(ScreenSprites.Dashes(HeadingDash, HeadingGap));
+            foreach (var dash in headingDashes) dash.texture = headingTexture;
 
-            // 札の上端の縞は、札の内側の幅・丸みに合わせた大きさの絵にする（Prefab の置き方と同じ値）
-            ticketStripe.sprite = Keep(ResultArt.TicketStripe(1895, 50, 42));
-            ticketStripe.type = Image.Type.Simple;
+            var ovalCache = new Dictionary<Vector2Int, Sprite>();
+            foreach (var oval in ovals)
+            {
+                var size = Vector2Int.RoundToInt(oval.rectTransform.sizeDelta);
+                if (!ovalCache.TryGetValue(size, out var sprite))
+                    ovalCache[size] = sprite = Keep(ScreenSprites.Oval(size.x, size.y));
+                oval.sprite = sprite;
+                oval.type = Image.Type.Simple;
+            }
 
             var cache = new Dictionary<(int, RoundedCorners), Sprite>();
             foreach (var shape in shapes)
@@ -147,8 +205,29 @@ namespace Hackathon26Win07.Result
             }
         }
 
+        // 共有画像を入れるだけ。generated には入れず、破棄しない（寿命は Root が持つ）。
+        internal void ShowStandings(Sprite pot, Sprite fire)
+        {
+            potStanding.sprite = pot;
+            fireStanding.sprite = fire;
+        }
+
+        // 背景の絵を、グラデーションの代わりに画面いっぱいに敷く。null（絵が無い）なら何も変えない。
+        // 縦横比は絵のまま、余りを切って覆う。点の模様は背景の一部なので、絵があるときは出さない。
+        // 共有画像を入れるだけ。generated には入れず、破棄しない（寿命は Root が持つ）。
+        internal void ShowBackdrop(Sprite sprite)
+        {
+            if (sprite == null) return;
+            paper.texture = sprite.texture;
+            dots.enabled = false;
+            var fitter = paper.GetComponent<AspectRatioFitter>();
+            if (fitter == null) fitter = paper.gameObject.AddComponent<AspectRatioFitter>();
+            fitter.aspectRatio = sprite.rect.width / sprite.rect.height;
+            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        }
+
         internal void ShowLabels(string title, string current, string best, string successes, string failures,
-            string quality, string warning, string returnToTitle)
+            string quality, string warning, string returnToTitle, string newRecord)
         {
             titleLabel.text = title;
             successLabel.text = successes;
@@ -157,7 +236,21 @@ namespace Hackathon26Win07.Result
             saveWarning.text = warning;
             scoreLabel.text = current;
             highScoreLabel.text = best;
+            backLabel.characterSpacing = ButtonSpacing(returnToTitle);
             backLabel.text = returnToTitle;
+            newRecordText = newRecord;
+            celebration?.SetLabel(newRecord);
+        }
+
+        // ボタンの文字の字間（TMP の characterSpacing。1 = 字の大きさの 1%）を、表示する文字の数で決める（W82、#218）。
+        // 2〜3字は 12、4字は 8、5字以上は 5。0〜1字は決まりが無いので 0。記号 ⚠ は絵の代わりなので数えない。
+        // Package ごとに同じ決まりの関数を1つずつ置く（Package どうしは参照しない）。
+        internal static float ButtonSpacing(string value)
+        {
+            int count = 0;
+            foreach (char c in value ?? string.Empty)
+                if (c != '\u26A0' && c != '\uFE0F' && !char.IsLowSurrogate(c)) count++;
+            return count >= 5 ? 5f : count == 4 ? 8f : count >= 2 ? 12f : 0f;
         }
 
         internal void Show(ResultDisplay display)
@@ -169,6 +262,7 @@ namespace Hackathon26Win07.Result
             failure.text = stats?.FailureCount.ToString() ?? "--";
             averageQuality.text = display?.AverageQualityText ?? "--%";
             saveWarning.gameObject.SetActive(display?.HighScore.SaveFailed == true);
+            record = display?.HighScore.IsNewRecord == true;
             BeginMotion();
         }
 
@@ -187,9 +281,18 @@ namespace Hackathon26Win07.Result
             elapsed = 0f;
             motion = Motion.Held;
             for (int i = 0; i < counters.Length; i++) Place(i, -1f, false);
+            if (record && celebration == null)
+            {
+                celebration = new ResultCelebration((RectTransform)score.transform.parent, highScoreLabel.rectTransform, highScore.rectTransform,
+                    fireStanding.transform, titleLabel, sprite => Keep(sprite));
+                celebration.SetLabel(newRecordText);
+            }
+            celebration?.Hide();
         }
 
-        void Update()
+        void Update() => Step(Time.unscaledDeltaTime);
+
+        internal void Step(float delta)
         {
             if (motion == Motion.Idle) return;
             if (motion == Motion.Held)
@@ -197,7 +300,14 @@ namespace Hackathon26Win07.Result
                 motion = Motion.Running;
                 return;
             }
-            elapsed += Mathf.Min(Time.unscaledDeltaTime, MaxStep);
+            // 更新したときだけ、画面を押すと最後の状態へ飛ぶ（マウス・タッチ・ペン。キーボードとつまみは今までどおり）
+            var pointer = UnityEngine.InputSystem.Pointer.current;
+            if (record && pointer != null && pointer.press.wasPressedThisFrame)
+            {
+                FinishMotion();
+                return;
+            }
+            elapsed += Mathf.Min(delta, MaxStep);
             ApplyMotion(elapsed);
         }
 
@@ -205,12 +315,15 @@ namespace Hackathon26Win07.Result
         internal void ApplyMotion(float seconds)
         {
             if (counters == null) return;
-            if (seconds >= ResultMotion.End(counters.Length))
+            float numbersEnd = ResultMotion.End(counters.Length);
+            if (seconds >= (record ? ResultRecordMotion.End(counters.Length) : numbersEnd))
             {
                 FinishMotion();
                 return;
             }
-            for (int i = 0; i < counters.Length; i++) Place(i, seconds - i * ResultMotion.Stagger, true);
+            if (seconds >= numbersEnd) SettleCounters();
+            else for (int i = 0; i < counters.Length; i++) Place(i, seconds - i * ResultMotion.Stagger, true);
+            if (record) celebration?.Apply(seconds - numbersEnd);
         }
 
         void Place(int index, float x, bool writeText)
@@ -237,6 +350,12 @@ namespace Hackathon26Win07.Result
         {
             if (motion == Motion.Idle) return;
             motion = Motion.Idle;
+            SettleCounters();
+            if (record) celebration?.Finish();
+        }
+
+        void SettleCounters()
+        {
             foreach (var counter in counters)
             {
                 // 数え上げの途中で止めても、最後は必ず最終の値（text そのまま）の表示に戻す

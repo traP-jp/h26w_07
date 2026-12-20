@@ -277,6 +277,68 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(received.Single().PortIndex, Is.EqualTo(3));
         }
 
+        // 段の境目（0.9 と 0.7）ちょうどは上の段。星の数はこの段で決まる（仕様書 12.2）
+        [TestCase(1f, ReactionKind.Great)]
+        [TestCase(0.9f, ReactionKind.Great)]
+        [TestCase(0.89f, ReactionKind.Good)]
+        [TestCase(0.7f, ReactionKind.Good)]
+        [TestCase(0.69f, ReactionKind.Meh)]
+        [Category("W65"), Description("W65-07")]
+        public void W65_07_納品の要求は品質から決めた反応の段を持つ(float quality, ReactionKind expected)
+        {
+            var useCase = UseCase();
+            Assert.That(useCase.Translate(new DeliverySucceeded(1, 100, quality)).Single().Reaction, Is.EqualTo(expected));
+            foreach (var other in OneOfEachEvent().Where(e => !(e is DeliverySucceeded)))
+            {
+                Assert.That(useCase.Translate(other).Single().Reaction, Is.Null, other.GetType().Name);
+            }
+        }
+
+        [Test, Category("W65"), Description("W65-07b")]
+        public void W65_07b_反応が0Tickでも直前の皿の虫の混入を見て怒りの段にする()
+        {
+            using var output = new FakeGameOutput(Cooking());
+            using var handler = new EffectHandler(output, UseCase());
+            var received = new List<EffectRequest>();
+            using var subscription = handler.Effects
+                .Where(request => request.Kind == EffectKind.DeliverySucceeded).Subscribe(received.Add);
+
+            // 混入と納品が同じ Tick。公開状態は先に次の注文へ替わり、混入も客の反応も残っていない
+            output.WorldProperty.Value = World(dishId: "mapo_tofu");
+            output.Publish(new BugMixedIn(10, 3, SamplePoint), new DeliverySucceeded(10, 100, 1f));
+            Assert.That(received[0].Reaction, Is.EqualTo(ReactionKind.Angry), "同じ Tick の混入");
+
+            // 次の皿には持ち越さない
+            output.WorldProperty.Value = Cooking(dishId: "mapo_tofu");
+            output.WorldProperty.Value = World(dishId: "fried_rice");
+            output.Publish(new DeliverySucceeded(20, 100, 1f));
+            Assert.That(received[1].Reaction, Is.EqualTo(ReactionKind.Great), "次の皿には混入がない");
+
+            // 前の Tick までの混入は、直前の皿の数で分かる
+            output.WorldProperty.Value = WithBugs(1);
+            output.WorldProperty.Value = World(dishId: "mapo_tofu");
+            output.Publish(new DeliverySucceeded(30, 100, 1f));
+            Assert.That(received[2].Reaction, Is.EqualTo(ReactionKind.Angry), "直前の皿の虫の数");
+
+            // 混入した皿が失敗で終わったときも、次の皿に持ち越さない
+            output.Publish(new BugMixedIn(40, 4, SamplePoint), new DishFailed(40, "mapo_tofu", SamplePoint, DishFailureReason.TimeUp));
+            output.WorldProperty.Value = Cooking();
+            output.WorldProperty.Value = World(dishId: "mapo_tofu");
+            output.Publish(new DeliverySucceeded(50, 100, 1f));
+            Assert.That(received[3].Reaction, Is.EqualTo(ReactionKind.Great), "失敗した皿の混入は残らない");
+        }
+
+        static WorldState WithBugs(int bugs)
+        {
+            var source = Cooking();
+            var order = source.Order;
+            return new WorldState(source.Status, source.Statistics, source.RemainingTicks, source.Pot, source.Fire,
+                new OrderState(order.DishId, order.StepId, order.Progress, order.MinTemperature, order.MaxTemperature,
+                    order.RemainingTicks, order.PickupPortIndex, order.DeliveryPortIndex, order.Arrived, order.BurnPoints,
+                    bugs, order.BurnRatio, order.StepIndex, order.Steps, order.Heating),
+                source.Customer, source.Hazards);
+        }
+
         [Test]
         public void W17_02_納品成功の後に同じWorldを再配信しても納品演出とSEは1回ずつ()
         {

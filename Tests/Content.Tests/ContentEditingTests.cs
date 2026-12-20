@@ -3,6 +3,7 @@ extern alias ContentCli;
 using System;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Cli = ContentCli::Hackathon26Win07.Infrastructure.Content.Tool.Program;
 
@@ -126,6 +127,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             foreach (var group in SlotCatalog.Groups(data.Visuals))
                 group.Slots.Clear();
             data.Visuals.Dish.Clear();
+            data.Visuals.Dish.Plate = null;
             WriteFixture(data);
 
             var edit = new ContentEditing(directory);
@@ -133,7 +135,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             edit.Save();
             var ids = data.Balance.Core.Dishes.Select(d => d.Id).ToArray();
             var slots = SlotCatalog.GetSlots(ids, ReadValid().Visuals);
-            Assert.That(slots.Keys, Is.EquivalentTo(SlotCatalog.GetDummySizes(ids).Keys));
+            Assert.That(slots.Keys, Is.EquivalentTo(SlotCatalog.GetDummySizes(ids, data.Visuals.Customers).Keys));
             foreach (var (id, entry) in slots)
             {
                 var slot = entry.Data;
@@ -144,6 +146,77 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(slot.Elevation, Is.Zero, id);
                 Assert.That(slot.Order, Is.Zero, id);
             }
+        }
+
+        // W69: 全料理共通の皿（dish.plate）は dish の直下に1つある。料理の編集で消えず、壊れない。
+        [Test]
+        [Category("W69")]
+        public void W69_03_PlateSurvivesDishEditsAndKeepsCanonicalOrder()
+        {
+            var data = UseTestDishes();
+            data.Visuals.Dish.Plate = new SlotData
+            {
+                Image = "dish/plate.png", Scale = 0.5f, Pivot = new[] { 0.25f, 0.75f },
+                Order = 2, Elevation = 0.3f, Shadow = true
+            };
+            WriteFixture(data);
+            var before = Snapshot();
+            var soup = new DishData { Id = "soup", BaseScore = 120, TimeLimitSec = 12, Steps = new[] { NewStep("boil") } };
+
+            // 改名・追加・削除を戻すと、3ファイルが元と同じバイト列になる。
+            var edit = new ContentEditing(directory);
+            edit.RenameDish("toast", "apple");
+            edit.AddDish(soup, new DishWeightData { Early = 7, Late = 9 });
+            edit.RemoveDish("soup");
+            edit.RenameDish("apple", "toast");
+            edit.Save();
+            ReadValid();
+            Assert.That(Snapshot(), Is.EqualTo(before));
+
+            edit.RenameDish("toast", "apple");
+            edit.AddDish(soup, new DishWeightData { Early = 7, Late = 9 });
+            edit.RemoveDish("stew");
+            edit.Prune();
+            edit.Save();
+            var plate = ReadValid().Visuals.Dish.Plate;
+            Assert.That(plate, Is.Not.Null);
+            Assert.That(plate.Image, Is.EqualTo("dish/plate.png"));
+            Assert.That(plate.Scale, Is.EqualTo(0.5f));
+            Assert.That(plate.Pivot, Is.EqualTo(new[] { 0.25f, 0.75f }));
+            Assert.That(plate.Order, Is.EqualTo(2));
+            Assert.That(plate.Elevation, Is.EqualTo(0.3f));
+            Assert.That(plate.Shadow, Is.True);
+
+            // dish のキーは文字コード順。皿は料理 ID の並びの中に入る。
+            var keys = ((JObject)JObject.Parse(File.ReadAllText(PathOf(ContentFiles.Visuals)))["dish"])
+                .Properties().Select(property => property.Name).ToArray();
+            Assert.That(keys, Is.EqualTo(new[] { "apple", "plate", "salad", "soup" }));
+        }
+
+        // W69: plate は皿のスロットの名前なので、料理 ID には使えない。編集でも手書きの balance.json でも止める。
+        [Test]
+        [Category("W69")]
+        public void W69_04_PlateIsReservedAndCannotBeADishId()
+        {
+            var before = Snapshot();
+            var edit = new ContentEditing(directory);
+            Assert.Throws<InvalidDataException>(() => edit.AddDish(new DishData
+            {
+                Id = "plate", BaseScore = 120, TimeLimitSec = 12, Steps = new[] { NewStep("boil") }
+            }, new DishWeightData { Early = 7, Late = 9 }));
+            Assert.Throws<InvalidDataException>(() => edit.RenameDish("fried_rice", "plate"));
+            Assert.That(edit.Save(), Is.Empty);
+            Assert.That(Snapshot(), Is.EqualTo(before));
+
+            var balance = JObject.Parse(File.ReadAllText(PathOf(ContentFiles.Balance)));
+            balance.SelectToken("core.dishes[0].id").Replace("plate");
+            var read = ContentFiles.ReadFrom(directory);
+            var issue = ContentValidator.ValidateCatalog(file => file == ContentFiles.Balance
+                ? System.Text.Encoding.UTF8.GetBytes(balance.ToString()) : read(file)).Single();
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issue.File, Is.EqualTo(ContentFiles.Balance));
+            Assert.That(issue.Key, Is.EqualTo("core.dishes[0].id"));
+            Assert.That(issue.Message, Does.Contain("plate"));
         }
 
         [Test]

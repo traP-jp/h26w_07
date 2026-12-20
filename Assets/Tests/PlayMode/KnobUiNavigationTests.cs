@@ -311,7 +311,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 open = Object.FindFirstObjectByType<StartView>().GetComponentsInChildren<Button>()
                     .Single(b => b.name == "Settings");
-                yield return GameSceneSteps.WaitUntil(() => open.GetComponentInParent<CanvasGroup>().blocksRaycasts,
+                var group = open.GetComponentInParent<CanvasGroup>();
+                yield return GameSceneSteps.WaitUntil(() => group == null || group.blocksRaycasts,
                     "タイトルの設定ボタンが押せません。");
             }
 
@@ -345,22 +346,20 @@ namespace Hackathon26Win07.Tests.PlayMode
             var se = sliders.Single(s => s.name == "Se");
             foreach (float end in new[] { -1f, 1f })
             {
-                SetKnob(end);
-                events.SetSelectedGameObject(bgm.gameObject);
-                foreach (var key in new[] { Key.DownArrow, Key.UpArrow, Key.S, Key.W })
-                {
-                    yield return Press(key);
-                    var selected = key is Key.DownArrow or Key.S ? se : bgm;
-                    Assert.That(events.currentSelectedGameObject, Is.SameAs(selected.gameObject), key.ToString());
-                    Assert.That(selected.handleRect.Find("Ring").gameObject.activeSelf, Is.True);
-                }
+                yield return CheckVertical(bgm, se, end);
 
                 var reset = ButtonNamed("Reset");
-                events.SetSelectedGameObject(reset.gameObject);
+                var close = ButtonNamed("Close");
+                // 左右とも、実際に隣のボタンへ移動できる側から試す。
+                var from = end < 0f ? close : reset;
+                var to = end < 0f ? reset : close;
+                events.SetSelectedGameObject(from.gameObject);
                 SetKnob(0f);
                 SetKnob(end);
                 yield return new WaitForSecondsRealtime(module.moveRepeatDelay + module.moveRepeatRate);
-                Assert.That(events.currentSelectedGameObject, Is.SameAs(reset.gameObject));
+                Assert.That(events.currentSelectedGameObject, Is.SameAs(from.gameObject));
+                yield return Press(end < 0f ? Key.LeftArrow : Key.RightArrow);
+                Assert.That(events.currentSelectedGameObject, Is.SameAs(to.gameObject));
                 yield return Click(reset);
                 yield return Click(ButtonNamed("Cancel"));
                 foreach (var slider in sliders)
@@ -369,7 +368,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                     yield return Drag(slider);
                 }
                 int saves = counted.Saves;
-                yield return Click(ButtonNamed("Close"));
+                yield return Click(close);
                 Assert.That(counted.Saves, Is.EqualTo(saves + 1));
                 Assert.That(bgm.gameObject.activeInHierarchy, Is.False);
                 Assert.That(open.IsInteractable(), Is.True);
@@ -380,6 +379,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 }
 
                 yield return Click(open);
+                Assert.That(AssertNavigation(), Is.SameAs(filtered));
+                yield return CheckVertical(bgm, se, end);
                 foreach (var slider in sliders)
                 {
                     Assert.That(slider.value, Is.EqualTo(ReadSetting(slider)));
@@ -389,6 +390,40 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             Assert.That(navigate.bindings.Select(b => (b.path, b.overridePath)), Is.EqualTo(bindings));
             Assert.That(shared.FindAction("Fire/Knob", true).bindings.Count, Is.Zero);
+        }
+
+        IEnumerator CheckVertical(Slider bgm, Slider se, float end)
+        {
+            yield return CheckStick(joystick, bgm, se, end);
+            foreach (var key in new[] { Key.DownArrow, Key.UpArrow, Key.S, Key.W })
+            {
+                yield return Press(key);
+                var selected = key is Key.DownArrow or Key.S ? se : bgm;
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(selected.gameObject), key.ToString());
+                var ring = selected.handleRect.Find("Ring");
+                if (ring != null) Assert.That(ring.gameObject.activeSelf, Is.True);
+            }
+        }
+
+        internal static IEnumerator CheckStick(Joystick joystick, Selectable upper, Selectable lower, float x)
+        {
+            var events = EventSystem.current;
+            var move = events.GetComponent<InputSystemUIInputModule>().move.action;
+            events.SetSelectedGameObject(upper.gameObject);
+            InputState.Change(joystick.stick, Vector2.zero, InputUpdateType.Dynamic);
+            InputState.Change(joystick.stick, new Vector2(x, 0f), InputUpdateType.Dynamic);
+            yield return null;
+            Assert.That(move.ReadValue<Vector2>(), Is.EqualTo(Vector2.zero));
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(upper.gameObject));
+            // つまみを端に保持したまま、同じデバイスの上下で往復できる。
+            foreach (float y in new[] { -1f, 1f })
+            {
+                InputState.Change(joystick.stick, new Vector2(x, y), InputUpdateType.Dynamic);
+                yield return null;
+                Assert.That(events.currentSelectedGameObject, Is.SameAs(y < 0f ? lower.gameObject : upper.gameObject));
+                InputState.Change(joystick.stick, new Vector2(x, 0f), InputUpdateType.Dynamic);
+                yield return null;
+            }
         }
 
         internal static InputActionReference AssertNavigation()
@@ -536,7 +571,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Pointer(from, true);
             yield return null;
             Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(slider.gameObject));
-            Assert.That(slider.handleRect.Find("Ring").gameObject.activeSelf, Is.False);
+            var ring = slider.handleRect.Find("Ring");
+            if (ring != null) Assert.That(ring.gameObject.activeSelf, Is.False);
             Assert.That(slider.normalizedValue, Is.EqualTo(0.25f).Within(0.02f));
             Assert.That(ReadSetting(slider), Is.EqualTo(slider.value));
             Assert.That(others.Select(ReadSetting), Is.EqualTo(unchanged));

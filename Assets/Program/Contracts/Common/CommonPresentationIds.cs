@@ -15,6 +15,13 @@ namespace Hackathon26Win07.Contracts.Common
         public const string TitleButtonSelected = "title.button.selected";
         public const string TitleButtonPressed = "title.button.pressed";
         public const string TitleButtonDisabled = "title.button.disabled";
+        // 結果画面の立ち絵の表情（W58）。
+        public const string PotStandingHappy = "character.pot.standing.happy";
+        public const string PotStandingSad = "character.pot.standing.sad";
+        public const string FireStandingHappy = "character.fire.standing.happy";
+        public const string FireStandingSad = "character.fire.standing.sad";
+        // 結果画面の背景の絵（W81）。
+        public const string ResultBackdrop = "ui.result_backdrop";
     }
 
     public static class CommonUiTextKeys

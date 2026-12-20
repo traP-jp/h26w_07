@@ -1383,6 +1383,49 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(EditorPreview.UpdatePlacements(), Is.False, "変わっていなければ描き直さない");
         }
 
+        // W64：歪みの強さ（stage.distortionPct）の未保存の編集も、実行時と同じ歪みで表示に効く。影と足元は変わらない
+        [Test, Description("B14-07")]
+        public void 未保存の歪みの強さの編集が実行時と同じ歪みで表示に反映される()
+        {
+            var logical = new Vector2(1f, 5f);
+            var pot = Place(GameSlotIds.Pot, logical);
+            EditorPreview.Refresh();
+            var position = pot.transform.position;
+            AssertDistortion(pot, Sample.Distortion(logical));
+
+            ContentStore.Edit(data => data.Visuals.Stage.DistortionPct = 50f);
+            EditorPreview.Refresh();
+
+            var half = new StageProjection(new Vector2(12f, 6f), new Vector2(0f, 0f), new Vector2(16f, 0f),
+                new Vector2(13.6f, 3.6f), new Vector2(2.4f, 3.6f), new Vector2(6f, 3f), 0.5f);
+            var expected = half.Distortion(logical);
+            Assert.That(expected, Is.Not.EqualTo(Sample.Distortion(logical)), "前提: 強さを変えると歪みが変わる");
+            AssertDistortion(pot, expected);
+            AssertDistortion(pot, EditorStage.Current(out _).Distortion(logical));
+            AssertDistortion(pot, new StageProjection(new GameContent(ContentStore.Current, "normal").Catalog.Stage).Distortion(logical));
+            Assert.That(pot.transform.position, Is.EqualTo(position), "足元は変えない");
+            AssertShadow(pot, 0.5f, pot.transform.position);
+            Assert.That(ContentStore.AnyDirty, Is.True, "保存はしない");
+        }
+
+        // W64：氷と油の予告の絵は落ちる範囲を示すので、強さを下げても実行時と同じく計算どおり（100%）の歪みのまま
+        [Test, Description("B14-07")]
+        [TestCase(GameSlotIds.Warning, 1f, 5f)]
+        [TestCase(GameSlotIds.WarningBand, 11f, 3f)]
+        public void 歪みの強さを下げても氷と油の予告の絵は計算どおりの歪みのまま(string slotId, float x, float z)
+        {
+            var logical = new Vector2(x, z);
+            var view = Place(slotId, logical);
+            EditorPreview.Refresh();
+            AssertDistortion(view, Sample.Distortion(logical));
+
+            ContentStore.Edit(data => data.Visuals.Stage.DistortionPct = 50f);
+            EditorPreview.Refresh();
+
+            AssertDistortion(view, Sample.Distortion(logical));
+            Assert.That(EditorStage.Current(out _).DistortionStrength, Is.EqualTo(0.5f), "前提: 強さの編集が効いている");
+        }
+
         [Test, Description("B14-22")]
         public void 判定形状を変えると影が付いてくる()
         {

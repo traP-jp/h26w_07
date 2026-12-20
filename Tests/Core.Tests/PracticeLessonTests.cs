@@ -9,12 +9,14 @@ namespace Hackathon26Win07.Game.Core.Tests
     public sealed class PracticeLessonTests
     {
         GameSimulation game;
+        GameRules rules;
+        int deliveries;
         PracticeLesson Lesson => game.Lesson;
 
         [SetUp]
         public void Setup() => StartPractice(.5f);
 
-        void StartPractice(float potSpeed)
+        void StartPractice(float potSpeed, CookingToleranceRule tolerance = default)
         {
             const string dish = "hamburg_steak";
             var stages = new[] { new FlameStageRule(0,false), new FlameStageRule(.25f,false),
@@ -23,8 +25,9 @@ namespace Hackathon26Win07.Game.Core.Tests
                 .75f,.25f,2,.3f,.6f,.9f,.5f,.9f,.25f,.25f,10,5,2,new IceRule(.5f,4,15,6));
             var recipe = new DishRule(dish,100,70,new[] { new StepRule("sear",10,150,195),
                 new StepRule("steam",15,60,100) });
-            var rules = new GameRules(10800,"normal",12,6,potSpeed,.5f,25,225,4,new[]{recipe},stages,
-                10,.5f,1.8f,.1m,3,new BugRule(8,14,.2f,warningTicks:3),difficulty);
+            deliveries = 0;
+            rules = new GameRules(10800,"normal",12,6,potSpeed,.5f,25,225,4,new[]{recipe},stages,
+                10,.5f,1.8f,.1m,3,new BugRule(8,14,.2f,warningTicks:3),difficulty, cookingTolerance: tolerance);
             var c = HitShape.Circle(.5f);
             var shapes = new HitShapeSet(c,c,HitShape.Circle(.2f),HitShape.Box(new Vec2(1,5)),c,HitShape.Circle(.25f));
             var layout = new LayoutRule(new[]{new Vec2(.5f,.5f),new Vec2(11.5f,.5f),new Vec2(11.5f,5.5f),new Vec2(.5f,5.5f)},
@@ -42,6 +45,14 @@ namespace Hackathon26Win07.Game.Core.Tests
         {
             var change = game.PracticeTick(new InputFrame(new PotInput(new Vector2F(pot,0),press),
                 new FireInput(new Vector2F(fire,0),power,0)),true);
+            if (change != null)
+                foreach (var item in change.Events)
+                    if (item is DeliverySucceeded delivery)
+                    {
+                        Assert.That(delivery.Score, Is.Zero);
+                        Assert.That(delivery.Tick, Is.EqualTo(change.State.Statistics.PlayedTicks));
+                        deliveries++;
+                    }
             if (change?.Result != null) Assert.Fail("Practice submitted a result");
         }
 
@@ -50,6 +61,38 @@ namespace Hackathon26Win07.Game.Core.Tests
             for(int i=0;i<1200 && Lesson.Phase != PracticePhase.Action;i++) Tick();
             Assert.That(Lesson.Number, Is.EqualTo(number));
             Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Action));
+        }
+
+        [TestCase(149, 0, 1)]
+        [TestCase(150, 2, 2)]
+        [TestCase(195, 2, 2)]
+        [TestCase(196, 0, 2)]
+        public void PracticeRequiresExactBandButBusinessKeepsTolerance(int temperature, int practice, int business)
+        {
+            StartPractice(.5f, new CookingToleranceRule(15, .5m, 10));
+            ToAction(2); Tick(-1);
+            ToAction(3); Tick(fire: -1);
+            ToAction(4); Tick(power: 0); Tick(power: .5f);
+            ToAction(6);
+            for (int i = 0; i < 8; i++) Tick(-1);
+            Tick(press: true);
+            ToAction(8);
+            for (int i = 0; i < 12; i++) Tick(fire: -1, power: 0);
+
+            var dish = rules.Dishes["hamburg_steak"];
+            long heated = 0;
+            decimal credit = 0;
+            for (int i = 0; i < 2; i++)
+            {
+                Tick(power: (temperature - 25f) / 200f);
+                Assert.That(game.Current.Pot.Temperature, Is.EqualTo(temperature).Within(.001f));
+                var normal = Cooking.CookingDispatcher.Advance(dish, heated, credit, 0m, temperature, rules);
+                heated = normal.HeatedTicks;
+                credit = normal.HeatCredit;
+            }
+            Assert.That(heated, Is.EqualTo(business));
+            Assert.That(game.Current.Order.Progress, Is.EqualTo(practice / 25f).Within(.0001f));
+            Assert.That(game.Current.Order.Heating, Is.EqualTo(practice != 0));
         }
 
         [TestCase(false)]
@@ -100,9 +143,18 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line("help_press")));
             Tick(-toward);
             Assert.That(Lesson.Caption(game.Current), Is.EqualTo(approach));
+            int previousPort = game.Current.Order.DeliveryPortIndex;
             Tick(toward, press: true);
             Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
             Assert.That(game.Current.Pot.HasOrder, Is.EqualTo(!delivery));
+            if (!delivery) return;
+            Assert.That(previousPort, Is.EqualTo(5));
+            Assert.That(Lesson.Impact, Is.EqualTo(port));
+            Assert.That(deliveries, Is.EqualTo(1), "S14 must notify at the delivery tick");
+            for (int i = 0; i < 80; i++) Tick(press: true);
+            Assert.That(deliveries, Is.EqualTo(1));
+            Assert.That(game.Current.Statistics.Score, Is.Zero);
+            Assert.That(game.Current.Statistics.SuccessCount, Is.Zero);
         }
 
         [Test]

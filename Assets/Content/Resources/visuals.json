@@ -23,6 +23,7 @@
       6,
       3
     ],
+    "distortionPct": 50,
     "shadowOpacity": 0.35,
     "shadowFadeElevation": 3
   },
@@ -39,24 +40,24 @@
       "shadow": false
     },
     "belt.left": {
-      "image": "field/belt_left.png",
-      "scale": 1,
+      "image": "field/belt_left_straight.png",
+      "scale": 0.82,
       "pivot": [
-        0.5,
-        0.5
+        0.9639,
+        0.6086
       ],
-      "order": -2,
+      "order": 0,
       "elevation": 0,
       "shadow": false
     },
     "belt.right": {
-      "image": "field/belt_right.png",
-      "scale": 1,
+      "image": "field/belt_right_straight.png",
+      "scale": 0.82,
       "pivot": [
-        0.5,
-        0.5
+        0.0361,
+        0.6086
       ],
-      "order": -2,
+      "order": 0,
       "elevation": 0,
       "shadow": false
     },
@@ -90,6 +91,17 @@
         0.0495
       ],
       "order": 2,
+      "elevation": 0,
+      "shadow": false
+    },
+    "port_left": {
+      "image": "field/belt_box_left.png",
+      "scale": 0.48,
+      "pivot": [
+        0.5671,
+        0.1319
+      ],
+      "order": 1,
       "elevation": 0,
       "shadow": false
     },
@@ -346,6 +358,17 @@
         "elevation": 0,
         "shadow": false
       }
+    },
+    "plate": {
+      "image": "dish/dish_plate.png",
+      "scale": 0.74,
+      "pivot": [
+        0.487,
+        0.511
+      ],
+      "order": 0,
+      "elevation": 0.45,
+      "shadow": false
     }
   },
   "kitchen": {
@@ -354,6 +377,17 @@
       "scale": 1,
       "pivot": [
         0.4818,
+        0.1333
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "fire.0.ice": {
+      "image": "kitchen/kitchen_fire_0_ice.png",
+      "scale": 1,
+      "pivot": [
+        0.475,
         0.1333
       ],
       "order": 0,
@@ -371,12 +405,34 @@
       "elevation": 0,
       "shadow": false
     },
+    "fire.1.ice": {
+      "image": "kitchen/kitchen_fire_1_ice.png",
+      "scale": 1,
+      "pivot": [
+        0.5273,
+        0.1593
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "fire.2": {
       "image": "kitchen/kitchen_fire_2.png",
       "scale": 1,
       "pivot": [
         0.4795,
         0.1111
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "fire.2.ice": {
+      "image": "kitchen/kitchen_fire_2_ice.png",
+      "scale": 1,
+      "pivot": [
+        0.4795,
+        0.1148
       ],
       "order": 0,
       "elevation": 0,
@@ -393,12 +449,23 @@
       "elevation": 0,
       "shadow": false
     },
+    "fire.3.ice": {
+      "image": "kitchen/kitchen_fire_3_ice.png",
+      "scale": 1,
+      "pivot": [
+        0.4932,
+        0.1185
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "pot": {
       "image": "kitchen/kitchen_pot.png",
       "scale": 0.66,
       "pivot": [
         0.4154,
-        0.5455
+        0.47
       ],
       "order": 0,
       "elevation": 0.2,
@@ -475,11 +542,11 @@
       "shadow": false
     },
     "flare": {
-      "image": "effect/flare_mock.png",
-      "scale": 0.92,
+      "image": "effect/effect_flare.png",
+      "scale": 1.59,
       "pivot": [
-        0.478,
-        0.052
+        0.48,
+        0.041
       ],
       "order": 0,
       "elevation": 0,
@@ -500,6 +567,28 @@
   "character": {
     "fire.standing": {
       "image": "character/characters_fire_calm.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "fire.standing.happy": {
+      "image": "character/characters_fire_happy.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "fire.standing.sad": {
+      "image": "character/characters_fire_sad.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -552,11 +641,215 @@
       "order": 0,
       "elevation": 0,
       "shadow": false
+    },
+    "pot.standing.happy": {
+      "image": "character/characters_pot_happy.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "pot.standing.sad": {
+      "image": "character/characters_pot_sad.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
     }
   },
+  "customers": [
+    "c1",
+    "c2",
+    "c3",
+    "c4"
+  ],
   "customer": {
     "body": {
       "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c1.angry": {
+      "image": "customer/customer_1_angry.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c1.calm": {
+      "image": "customer/customer_1_calm.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c1.happy": {
+      "image": "customer/customer_1_happy.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c1.meh": {
+      "image": "customer/customer_1_meh.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c2.angry": {
+      "image": "customer/customer_2_angry.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c2.calm": {
+      "image": "customer/customer_2_calm.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c2.happy": {
+      "image": "customer/customer_2_happy.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c2.meh": {
+      "image": "customer/customer_2_meh.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c3.angry": {
+      "image": "customer/customer_3_angry.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c3.calm": {
+      "image": "customer/customer_3_calm.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c3.happy": {
+      "image": "customer/customer_3_happy.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c3.meh": {
+      "image": "customer/customer_3_meh.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c4.angry": {
+      "image": "customer/customer_4_angry.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c4.calm": {
+      "image": "customer/customer_4_calm.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c4.happy": {
+      "image": "customer/customer_4_happy.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "c4.meh": {
+      "image": "customer/customer_4_meh.png",
       "scale": 1,
       "pivot": [
         0.5,
@@ -834,6 +1127,17 @@
     },
     "panel.window": {
       "image": "ui/panel_window_kurabe_mock.png",
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "result_backdrop": {
+      "image": "ui/kitchen_background_closed.png",
       "scale": 1,
       "pivot": [
         0.5,

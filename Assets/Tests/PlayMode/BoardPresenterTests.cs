@@ -41,6 +41,18 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 左の口用の▼の絵は初めから左向きに描いてあるので、接地点も左右が逆になる
         static readonly Vector2F MirroredPortPivot = new Vector2F(0.7f, 0.1f);
 
+        // 口ごとのベルト（W80）。倍率と接地点は本番に近い値で、重なり順は他と区別できる値にする。左右で接地点を変える
+        const float BeltScale = 0.82f;
+        const int BeltOrder = 7;
+        static readonly Vector2F LeftBeltPivot = new Vector2F(0.9639f, 0.6086f);
+        static readonly Vector2F RightBeltPivot = new Vector2F(0.0361f, 0.6086f);
+
+        // 奥・中央・手前の左3口と右3口
+        static readonly Vec2[] SixPorts =
+        {
+            new Vec2(0, 5), new Vec2(0, 3), new Vec2(0, 1), new Vec2(12, 5), new Vec2(12, 3), new Vec2(12, 1)
+        };
+
         ReactiveProperty<BoardDisplay> _board;
         StubHandler _handler;
         StubStatus _game;
@@ -657,6 +669,102 @@ namespace Hackathon26Win07.Tests.PlayMode
             AssertArt("hazard.1", new Vec2(0.5f, 3), DefaultPivot, mirrored: false);
         }
 
+        [Test, Description("W80-01")]
+        public void W80_01_左の口は左用の箱の絵を裏返さずに使い_右の口は今の絵を使う()
+        {
+            UsePresenter(Catalog(portLeft: Slot(pivot: MirroredPortPivot, image: "field/belt_box_left.png")));
+            _board.Value = Display(ports: SixPorts.Select(position => new PortDisplay(position, false)));
+
+            for (var i = 0; i < SixPorts.Length; i++)
+            {
+                var slotId = i < 3 ? GameSlotIds.PortLeft : GameSlotIds.Port;
+                Assert.That(View($"port.{i}").SlotId, Is.EqualTo(slotId), $"口{i} のスロット");
+                Assert.That(Art(View($"port.{i}")).sprite, Is.SameAs(_sprites.Get(slotId)), $"口{i} の絵");
+                // 左用の絵は初めから左向きで、接地点の左右も逆。どちらも裏返さず、傾けず、奥行きの倍率だけをかける
+                AssertArt($"port.{i}", SixPorts[i], i < 3 ? MirroredPortPivot : PortPivot, mirrored: false, upright: true);
+            }
+        }
+
+        // 左用の箱の項目が無い、または image が null のときは、今までどおり右の絵を左右反転して左にも使う
+        [TestCase(false, TestName = "W80_02_左用の箱の項目か絵が無ければ今の絵を左右反転して使う(項目なし)")]
+        [TestCase(true, TestName = "W80_02_左用の箱の項目か絵が無ければ今の絵を左右反転して使う(imageがnull)")]
+        [Description("W80-02")]
+        public void W80_02_左用の箱の項目か絵が無ければ今の絵を左右反転して使う(bool entryWithNullImage)
+        {
+            UsePresenter(Catalog(portLeft: entryWithNullImage ? Slot(pivot: MirroredPortPivot) : null));
+            var left = new Vec2(0, 3);
+            var right = new Vec2(12, 3);
+            _board.Value = Display(ports: new[] { new PortDisplay(left, false), new PortDisplay(right, false) });
+
+            Assert.That(View("port.0").SlotId, Is.EqualTo(GameSlotIds.Port));
+            Assert.That(View("port.1").SlotId, Is.EqualTo(GameSlotIds.Port));
+            Assert.That(_sprites.Requested, Does.Not.Contain(GameSlotIds.PortLeft), "ダミーの四角を左に出さない");
+            AssertArt("port.0", left, PortPivot, mirrored: true, upright: true);
+            AssertArt("port.1", right, PortPivot, mirrored: false, upright: true);
+        }
+
+        [Test, Description("W80-04")]
+        public void W80_04_ベルトは口ごとに1本ずつ_口の足元に歪まずに出る()
+        {
+            UsePresenter(Catalog(belts: true), GameSlotIds.LeftBelt, GameSlotIds.RightBelt);
+            _board.Value = Display(ports: SixPorts.Select(position => new PortDisplay(position, false)));
+
+            AssertBelts();
+            // シーンのベルト2つは、その側にベルトがある印としてだけ使い、絵を持たない
+            foreach (var fixedView in _view.FixedViews)
+            {
+                var visual = fixedView.transform.Find(EntityView.VisualName);
+                Assert.That(visual == null || visual.Find(EntityView.ArtName).GetComponent<SpriteRenderer>().sprite == null,
+                    Is.True, fixedView.SlotId + " は絵を出さない");
+            }
+
+            var first = View("belt.0");
+            _board.Value = Display(ports: SixPorts.Select(position => new PortDisplay(position, true)));
+            AssertBelts();
+            Assert.That(View("belt.0"), Is.SameAs(first), "再通知で作り直さない");
+        }
+
+        void AssertBelts()
+        {
+            Assert.That(_presenter.Keys.Where(key => key.StartsWith("belt.", StringComparison.Ordinal)),
+                Is.EquivalentTo(Enumerable.Range(0, 6).Select(i => $"belt.{i}")));
+            for (var i = 0; i < SixPorts.Length; i++)
+            {
+                var left = i < 3;
+                var view = View($"belt.{i}");
+                var pivot = left ? LeftBeltPivot : RightBeltPivot;
+                Assert.That(view.SlotId, Is.EqualTo(left ? GameSlotIds.LeftBelt : GameSlotIds.RightBelt), $"ベルト{i}");
+                var logical = new Vector2(SixPorts[i].X, SixPorts[i].Z);
+                var foot = Projection().ToWorld(logical);
+                var art = Art(view).transform;
+                var pivotPoint = art.TransformPoint(new Vector2(pivot.X, pivot.Y) - new Vector2(0.5f, 0.5f)); // 取り込みの接地点は中央
+                Assert.That(Vector2.Distance(pivotPoint, foot), Is.LessThan(1e-3f), $"ベルト{i} の接地点は口の足元");
+                // 回転も歪みもなく、縦横ともスロットの倍率だけ
+                Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
+                Assert.That(right.x, Is.EqualTo(BeltScale).Within(1e-3f), $"ベルト{i} の横の大きさ");
+                Assert.That(up.y, Is.EqualTo(BeltScale).Within(1e-3f), $"ベルト{i} の縦の大きさ");
+                Assert.That(right.y, Is.EqualTo(0f).Within(1e-4f), $"ベルト{i} 横軸は水平");
+                Assert.That(up.x, Is.EqualTo(0f).Within(1e-4f), $"ベルト{i} 縦軸は垂直");
+                Assert.That(SortingOrder($"belt.{i}"), Is.EqualTo(BeltOrder), $"ベルト{i} の重なり順");
+            }
+        }
+
+        [Test, Description("W80-05")]
+        public void W80_05_シーンにその側のベルトが無ければ口ごとのベルトも出さない()
+        {
+            IEnumerable<string> Belts() => _presenter.Keys.Where(key => key.StartsWith("belt.", StringComparison.Ordinal));
+            var ports = SixPorts.Select(position => new PortDisplay(position, false));
+
+            // ベルトの固定の絵も、ベルトのスロットも持たない盤面
+            _board.Value = Display(ports: ports);
+            Assert.That(Belts(), Is.Empty);
+
+            // 左のベルトだけがある盤面
+            UsePresenter(Catalog(belts: true), GameSlotIds.LeftBelt);
+            _board.Value = Display(ports: ports);
+            Assert.That(Belts(), Is.EquivalentTo(new[] { "belt.0", "belt.1", "belt.2" }));
+        }
+
         // 100×100 px（1×1 ユニット）の絵の接地点と四隅が、足元を基準に「裏返し → 歪み M」をかけた位置にあること。
         // 接地点は中央から外してあるので、画像の中心を軸に反転したときは足元からずれて落ちる。
         // upright の絵（受け渡し口の箱と▼）は、傾きもせん断もかけず、左右の大きさの比だけを縦横同じにかける
@@ -733,6 +841,40 @@ namespace Hackathon26Win07.Tests.PlayMode
                 $"足元から画像までの位置が M × ずれ と合う。期待 {expected}、実際 {actual}");
         }
 
+        // W64：stage.distortionPct は画像の歪みだけを変える。足元・影の位置と大きさと濃さ（12.3・12.5）は変えない
+        [Test]
+        public void W64_歪みの強さは絵だけに効き影と足元は変わらない()
+        {
+            var logical = new Vector2(1f, 5f);
+            _board.Value = Display(hazards: new[] { Bug(1, logical.x, logical.y) });
+            var fullFoot = Snapshot("hazard.1");
+            var fullPot = Snapshot("pot");
+            var fullCenter = (Vector2)Art(View("hazard.1")).transform.position;
+
+            _presenter.Dispose();
+            Object.Destroy(_view.gameObject);
+            _view = new GameObject("BoardView").AddComponent<BoardView>();
+            var catalog = Catalog(distortionStrength: 0.5f);
+            _presenter = new BoardPresenter(_handler, _game, _view, catalog, _sprites, Shapes());
+            _presenter.Initialize();
+
+            Assert.That(Snapshot("hazard.1"), Is.EqualTo(fullFoot), "虫の足元と影");
+            Assert.That(Snapshot("pot"), Is.EqualTo(fullPot), "鍋の足元と影");
+            // 虫の絵の中心は、足元から接地点 (0.5, 0) と中心 (0.5, 0.5) の差 (0, 0.5) だけ、強さ 0.5 の歪みで動いた所にある
+            var half = new StageProjection(catalog.Stage);
+            var foot = (Vector2)View("hazard.1").transform.position;
+            var expected = foot + half.Distortion(logical).Apply(new Vector2(0f, 0.5f));
+            var center = (Vector2)Art(View("hazard.1")).transform.position;
+            Assert.That(Vector2.Distance(center, expected), Is.LessThan(Tolerance));
+            Assert.That(Vector2.Distance(center, fullCenter), Is.GreaterThan(0.01f), "強さ 1 のときから絵だけが動く");
+        }
+
+        (Vector3 Foot, Bounds Shadow, float Alpha) Snapshot(string key)
+        {
+            var view = View(key);
+            return (view.transform.position, Shadow(view).bounds, Shadow(view).color.a);
+        }
+
         [UnityTest]
         public IEnumerator 地平線の手前でも投影結果が非有限なら影を消す()
         {
@@ -755,6 +897,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Shadow(bug).enabled, Is.False);
             AssertFinite(bug.transform);
             AssertFinite(Shadow(bug).transform);
+        }
+
+        // カタログと固定の絵を差し替えた Presenter にする。fixedSlots は、シーンに置いた固定の絵のスロット
+        void UsePresenter(PresentationCatalog catalog, params string[] fixedSlots)
+        {
+            _presenter.Dispose();
+            Object.Destroy(_view.gameObject);
+            _view = new GameObject("BoardView").AddComponent<BoardView>();
+            foreach (var slotId in fixedSlots)
+            {
+                var fixedView = _view.CreateEntity("Fixed." + slotId);
+                fixedView.SlotId = slotId;
+                ((List<EntityView>)_view.FixedViews).Add(fixedView);
+            }
+            _presenter = new BoardPresenter(_handler, _game, _view, catalog, _sprites, Shapes());
+            _presenter.Initialize();
         }
 
         // 奥ほど狭い台形の盤面（調理台の絵は 14×9 ユニット）で、虫の判定を bug にした Presenter に差し替える。
@@ -843,7 +1001,9 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         static HazardDisplay Bug(int id, float x, float z) => new HazardDisplay(id, HazardKinds.Bug, new BoardItem(new Vec2(x, z), GameSlotIds.Bug));
 
-        static PresentationCatalog Catalog(Vector2F[] corners = null, bool fallShadow = false)
+        // portLeft は左用の箱のスロット（null なら項目が無い）。belts はベルト2スロットを入れるか
+        static PresentationCatalog Catalog(Vector2F[] corners = null, bool fallShadow = false,
+            float distortionStrength = 1f, SlotVisual portLeft = null, bool belts = false)
         {
             corners = corners ?? new[] { new Vector2F(-8, -4), new Vector2F(8, -4), new Vector2F(5.6f, 0.4f), new Vector2F(-5.6f, 0.4f) };
             var slots = new Dictionary<string, SlotVisual>
@@ -866,18 +1026,28 @@ namespace Hackathon26Win07.Tests.PlayMode
                 [GameSlotIds.WarningBand] = Slot(),
                 [IngredientsSlot] = Slot(scale: IngredientsScale, pivot: new Vector2F(0.25f, 0.1f)),
             };
+            if (portLeft != null)
+            {
+                slots[GameSlotIds.PortLeft] = portLeft;
+            }
+            if (belts)
+            {
+                slots[GameSlotIds.LeftBelt] = Slot(order: BeltOrder, pivot: LeftBeltPivot, scale: BeltScale);
+                slots[GameSlotIds.RightBelt] = Slot(order: BeltOrder, pivot: RightBeltPivot, scale: BeltScale);
+            }
             var empty = new Dictionary<string, string>();
             return new PresentationCatalog(
                 new StageVisualRule(new GameRules(1, "none", 12, 6), corners[0], corners[1],
-                    corners[2], corners[3], new Vec2(6, 3), ShadowOpacity, ShadowFadeElevation),
+                    corners[2], corners[3], new Vec2(6, 3), ShadowOpacity, ShadowFadeElevation,
+                    distortionStrength),
                 new PresentationRules(0.9f, 0.7f, 0.8f, ChillFlameScale, "#0080FF", 0.5f, 0.5f, 3f),
                 slots, empty, empty, new Dictionary<string, IReadOnlyList<string>>());
         }
 
         static SlotVisual Slot(bool shadow = false, float elevation = 0f, int order = 0, Vector2F? pivot = null,
-            float scale = 1f)
+            float scale = 1f, string image = null)
         {
-            return new SlotVisual(null, scale, pivot ?? DefaultPivot, order, elevation, shadow, 100, 100);
+            return new SlotVisual(image, scale, pivot ?? DefaultPivot, order, elevation, shadow, 100, 100);
         }
 
         static HitShapeSet Shapes(HitShape bug = null, HitShape ice = null, HitShape oil = null)

@@ -122,8 +122,9 @@ namespace Hackathon26Win07.Game.Core
                     break;
                 case 8: case 9: case 13:
                     var plate = order.Dish.Value;
+                    // W51 の許容幅は営業専用。練習は適温の両端を含み、帯外では端数も進めない。
                     var cooked = CookingDispatcher.Advance(recipe, plate.HeatedTicks, plate.HeatCredit,
-                        plate.BurnPoints, heat.Temperature, rules);
+                        plate.BurnPoints, heat.Temperature, rules, default);
                     long first = recipe.Steps[0].RequiredTicks;
                     decimal target = n == 8 ? first : n == 9 ? first + recipe.Steps[1].RequiredTicks / 2m : requiredTicks;
                     decimal amount = Math.Min(target, cooked.HeatedTicks + cooked.HeatCredit);
@@ -160,6 +161,8 @@ namespace Hackathon26Win07.Game.Core
                     ok = input.Pot.Interact && board.TouchesSpecifiedPort && order.Dish?.HeatedTicks == requiredTicks;
                     if (ok)
                     {
+                        // 更新前の納品口で達成。結果や得点は記録せず、通知はこの Tick だけ。
+                        events.Add(new DeliverySucceeded(tick, 0, 1f));
                         order = OrderProgress.Waiting(0);
                         recipe = null;
                     }

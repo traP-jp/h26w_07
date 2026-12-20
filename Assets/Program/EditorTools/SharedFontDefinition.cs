@@ -48,6 +48,12 @@ namespace Hackathon26Win07.EditorTools
             // \u212B（Å）は、見た目が同じ U+00C5 と取り違えないよう番号で書く
             new SharedFontDefinition("Body SDF", Directory + "/Source/ZenMaruGothic-Bold.ttf", CommonCharacters,
                 68, 6, 4096, 4096, "―\u212Bゕゖ剝塡頰＄－～", null, HeadingName, new SharedFontOutline[0]),
+            // ボタン・見出し・項目名（W72、v1.1 の「v2 カプセル統一」の画面）。ふちも影も付けない。
+            // 書体に無い75字（記号）は見出しの書体で補う
+            new SharedFontDefinition("Pop SDF", Directory + "/Source/MochiyPopOne-Regular.ttf", CommonCharacters,
+                60, 6, 4096, 4096,
+                "‖†‡‰※℃\u212B⇒⇔∀∂∃∇∈∋√∝∞∠∧∨∩∪∫∬∴∵∽≒≠≡≦≧≪≫⊂⊃⊆⊇⊥⌒■□▲△▼▽◆◇○◎●◯★☆♭♯〒〓゛゜＂＃＄＇＊－＜＞＾＿｀｜￣￥",
+                null, HeadingName, new SharedFontOutline[0]),
         };
 
         internal SharedFontDefinition(string assetName, string sourcePath, string characterListPath,

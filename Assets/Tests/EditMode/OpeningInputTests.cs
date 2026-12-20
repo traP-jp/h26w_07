@@ -21,7 +21,7 @@ namespace Hackathon26Win07.Tests.EditMode
         GameOutput _output;
         FixedTickDriver _driver;
 
-        // 口の判定が広く、注文は最初の Tick で届くので、押下が残っていれば開店した次の Tick で受け取ってしまう
+        // 口の判定が広く、最初の注文は開店前から届いているので、押下が残っていれば開店した次の Tick で受け取ってしまう
         [SetUp]
         public void SetUp()
         {
@@ -71,6 +71,8 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(World.Pot.Position, Is.EqualTo(new Vec2(5, 5)));
                 Assert.That(World.Fire.Position, Is.EqualTo(new Vec2(6, 5)));
                 Assert.That(World.Fire.Power, Is.Zero);
+                Assert.That(World.Order.Arrived, Is.True);
+                Assert.That(World.Pot.HasOrder, Is.False);
             }
         }
 

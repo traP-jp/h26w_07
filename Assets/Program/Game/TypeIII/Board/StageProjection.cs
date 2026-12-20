@@ -33,20 +33,28 @@ namespace Hackathon26Win07.Game.TypeIII
                 ToVector(stage.FrontRight),
                 ToVector(stage.BackRight),
                 ToVector(stage.BackLeft),
-                new Vector2(stage.ArtAnchor.X, stage.ArtAnchor.Z))
+                new Vector2(stage.ArtAnchor.X, stage.ArtAnchor.Z),
+                stage.DistortionStrength)
         {
         }
 
         // board は調理台の幅と奥行き（ユニット）、artAnchor は画像と判定の輪郭を描いた前提の位置（論理座標）。
-        // 不正な寸法・基準点、非有限値、凸な反時計回りの四角形にならない四隅、逆変換できない四隅では ArgumentException
+        // distortionStrength は画像の歪み（12.2）の強さ k（0〜1、省略すると 1 で計算どおり）。投影・逆投影・判定の輪郭は k で変わらない。
+        // 不正な寸法・基準点、非有限値、凸な反時計回りの四角形にならない四隅、逆変換できない四隅、0〜1 の外の強さでは ArgumentException
         public StageProjection(
             Vector2 board,
             Vector2 frontLeft,
             Vector2 frontRight,
             Vector2 backRight,
             Vector2 backLeft,
-            Vector2 artAnchor)
+            Vector2 artAnchor,
+            float distortionStrength = 1f)
         {
+            if (!(distortionStrength >= 0f && distortionStrength <= 1f))
+            {
+                throw new ArgumentException($"歪みの強さは 0〜1 の有限値にする: {distortionStrength}");
+            }
+
             if (!IsFinite(board) || !(board.x > 0f) || !(board.y > 0f))
             {
                 throw new ArgumentException($"調理台の幅と奥行きは正の有限値にする: {board}");
@@ -84,6 +92,7 @@ namespace Hackathon26Win07.Game.TypeIII
             BackRight = backRight;
             BackLeft = backLeft;
             ArtAnchor = artAnchor;
+            DistortionStrength = distortionStrength;
 
             var dx1 = p1x - p2x;
             var dx2 = p3x - p2x;
@@ -147,6 +156,9 @@ namespace Hackathon26Win07.Game.TypeIII
         // 画像と判定の輪郭を描いた前提の位置（論理座標）
         public Vector2 ArtAnchor { get; }
 
+        // 画像の歪み（12.2）の強さ k（0〜1）。1 で計算どおり、0.5 で半分、0 で歪めない。口の絵と、氷と油の予告の絵には効かない
+        public float DistortionStrength { get; }
+
         // 論理座標 → ワールド座標
         public Vector2 ToWorld(Vector2 logical)
         {
@@ -209,12 +221,19 @@ namespace Hackathon26Win07.Game.TypeIII
                 (float)(dydu / _width), (float)(dydv / _depth));
         }
 
-        // 位置 logical に置いた画像にかける歪み M = J(p) × J(artAnchor)⁻¹（12.2）。
-        // artAnchor では単位行列、四隅が平行四辺形ならどこでも単位行列になる
+        // 位置 logical に置いた画像にかける歪み M' = I + k × (M − I)（12.2）。M = J(p) × J(artAnchor)⁻¹、k は DistortionStrength。
+        // k = 1 なら M そのまま、k = 0 なら単位行列。
+        // artAnchor では単位行列、四隅が平行四辺形ならどこでも単位行列になる。
+        // 歪めるのは画像だけで、投影・逆投影・判定の輪郭・影（12.3・12.5）は k によらない
         public Linear2 Distortion(Vector2 logical)
         {
-            return Jacobian(logical) * _anchorJacobianInverse;
+            var m = FullDistortion(logical);
+            var k = DistortionStrength;
+            return new Linear2(1f - k + k * m.M00, k * m.M01, k * m.M10, 1f - k + k * m.M11);
         }
+
+        // 強さ k をかける前の歪み M = J(p) × J(artAnchor)⁻¹（12.2）
+        Linear2 FullDistortion(Vector2 logical) => Jacobian(logical) * _anchorJacobianInverse;
 
         // スロット slotId の絵を位置 logical に置くときの歪み。盤面に絵を描くところは、これを使う。
         //
@@ -224,11 +243,19 @@ namespace Hackathon26Win07.Game.TypeIII
         // 拡大率は、作画の基準位置と置いた位置での、右へ1ユニットの画面上の長さの比（左右方向の大きさの変化）。
         // 箱と強調は1種類で右の納品口の向きに描いてある（D07 5章）。左半分に置いた口では、接地点を軸に横だけ裏返す。
         // ▼だけの絵は、左の受け取り口用に初めから左向きの別の絵を描いてあるので、裏返さない。
-        // 口以外の絵は、位置の歪み M（12.2）をそのままかける
+        // 左の受け取り口の箱の絵（port_left、W80）も、初めから左向きに描いてあるので、裏返さず倍率だけをかける。
+        //
+        // 氷と油の予告（warning・warning.band）は落ちる範囲を示す絵なので、判定の投影（12.3）と重なるように、強さ k をかけない M をかける。
+        // そのほかの絵は、強さ k をかけた M'（12.2）をかける。
         public Linear2 Distortion(string slotId, Vector2 logical)
         {
+            if (slotId == GameSlotIds.Warning || slotId == GameSlotIds.WarningBand)
+            {
+                return FullDistortion(logical);
+            }
             var mirroredArt = slotId == GameSlotIds.Port || slotId == GameSlotIds.PortHighlight;
-            if (!mirroredArt && slotId != GameSlotIds.PortMarker && slotId != GameSlotIds.PortMarkerLeft)
+            if (!mirroredArt && slotId != GameSlotIds.PortLeft
+                && slotId != GameSlotIds.PortMarker && slotId != GameSlotIds.PortMarkerLeft)
             {
                 return Distortion(logical);
             }
