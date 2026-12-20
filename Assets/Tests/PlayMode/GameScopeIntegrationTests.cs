@@ -36,7 +36,7 @@ namespace Hackathon26Win07.Tests.PlayMode
     public sealed class GameScopeIntegrationTests
     {
         // 画面遷移と記録の副作用だけを捕捉し、結果の受理判定は実際の W21 に通す。
-        sealed class RootProbe : IGameSessionRegistry, ISceneNavigator, IHighScoreWriter
+        sealed class RootProbe : IGameSessionRegistry, ISceneNavigator, IHighScoreWriter, IDisposable
         {
             public readonly ResultApplication Results;
             public readonly List<Guid> Begun = new List<Guid>();
@@ -49,7 +49,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             public UniTaskCompletionSource<SceneTransitionResult> PendingResult;
             public readonly Queue<SceneTransitionResult> Transitions = new();
 
-            public RootProbe() => Results = new ResultApplication(this, this);
+            public RootProbe(float seconds = 0f) => Results = new ResultApplication(this, this, seconds);
+
+            public void Dispose() => Results.Dispose();
 
             public void Begin(Guid id)
             {
@@ -107,6 +109,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             foreach (var scene in scenes)
                 if (scene.isLoaded) yield return SceneManager.UnloadSceneAsync(scene);
             scenes.Clear();
+            root.Dispose();
         }
 
         T Get<T>() => scope.Container.Resolve<T>();
@@ -794,8 +797,18 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator W33_ResultRetryUsesInteractWithoutRecordingTwice()
+        public IEnumerator W33_ResultRetryUsesInteractWithoutRecordingTwice() => CheckResultRetry(0f);
+
+        [UnityTest]
+        public IEnumerator FinishBlocksInteractUntilTheFirstTransitionFails() => CheckResultRetry(1.5f);
+
+        IEnumerator CheckResultRetry(float seconds)
         {
+            if (seconds > 0f)
+            {
+                root.Dispose();
+                root = new RootProbe(seconds);
+            }
             // 本番 Game の UI が参照する機器を入れ替えず、再試行用のキーボードだけを追加する。
             var keyboard = InputSystem.AddDevice<Keyboard>();
             try
@@ -841,6 +854,20 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var finished = simulation.Current;
                 Assert.That(finished.Status, Is.EqualTo(GameStatus.Finished));
                 int atFinish = writer.Writes;
+                if (seconds > 0f)
+                {
+                    Assert.That(Get<PresentationCatalog>().Rules.EndFinishSeconds, Is.EqualTo(seconds));
+                    var finish = Get<EndSignalView>().FinishText;
+                    Assert.That(finish.isActiveAndEnabled, Is.True);
+                    Assert.That(finish.text, Is.EqualTo("Finish!"));
+                    Assert.That(root.Results.TryGetLatest(out _), Is.True);
+                    Assert.That(root.Records, Is.EqualTo(1));
+                    Interact();
+                    Assert.That(root.ResultScenes, Is.Zero);
+                    Assert.That(writer.Writes, Is.EqualTo(atFinish));
+                    yield return GameSceneSteps.WaitUntil(() => root.ResultScenes > 0, "終了の合図の後に遷移しない");
+                    Assert.That(finish.isActiveAndEnabled, Is.False);
+                }
                 Interact();
                 Assert.That(root.ResultScenes, Is.EqualTo(1), "遷移中は再試行しない");
                 Assert.That(writer.Writes, Is.EqualTo(atFinish), "遷移待ち");

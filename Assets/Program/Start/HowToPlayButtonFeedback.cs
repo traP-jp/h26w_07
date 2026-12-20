@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace Hackathon26Win07.Start
 {
-    // 設定画面の PopFeedback と同じ反応を、操作方法の閉じるボタンに付ける。
+    // 操作方法の「閉じる」と × はポインターでのみ拡大・縮小し、選択だけでは等倍を保つ。
     [RequireComponent(typeof(Button), typeof(CanvasGroup))]
     sealed class HowToPlayButtonFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         IPointerDownHandler, IPointerUpHandler

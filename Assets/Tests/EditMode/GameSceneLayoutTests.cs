@@ -356,12 +356,107 @@ namespace Hackathon26Win07.Tests.EditMode
                 else
                     Assert.That(foot.x + (1f - box.Pivot.X) * boxWidth, Is.GreaterThan(foot.x), $"口{i} の箱の外側の端");
 
-                // 運ぶ道すじの外側の端も画面の外
+                // 運ぶ道すじの外側の端も画面の外。道すじは、ベルトの帯の高さへ持ち上げても、横の位置と長さは変わらない（W86）
+                var lift = BeltMotion.Fit(catalog, projection, ports[i]).Lift;
                 if (isLeft)
-                    Assert.That(BeltMotion.Ingredient(belt.Scale, foot).Start.x, Is.LessThan(leftEdge), $"口{i} の食材の始点");
+                    Assert.That(BeltMotion.Ingredient(belt.Scale, foot, lift).Start.x, Is.LessThan(leftEdge), $"口{i} の食材の始点");
                 else
-                    Assert.That(BeltMotion.Dish(belt.Scale, foot).End.x, Is.GreaterThan(rightEdge), $"口{i} の料理の終点");
+                    Assert.That(BeltMotion.Dish(belt.Scale, foot, lift).End.x, Is.GreaterThan(rightEdge), $"口{i} の料理の終点");
             }
+        }
+
+        // W86：まっすぐなベルトの太さを、つながる箱の口の幅に合わせる。
+        // 絵の不透明な画素から、箱のベルト側の縦の辺の上下の幅（斜めの受け皿は含めない）とベルト全体の太さ（上の面・横の面・枠の線を含む）を測り、
+        // 実際の倍率（スロットの倍率と、箱の奥行きによる拡大、ベルトの縦の倍率）をかけた画面上の長さを、6口それぞれで比べる。
+        // 太さの差は箱の口の幅の 2% まで、中心の高さの差は 0.03 ユニット（3px）まで許す
+        [Test]
+        public void W86_01_ベルトの太さは6口とも箱の口の幅に合い_ベルトの中心は箱の口の中心にそろう()
+        {
+            const float widthTolerance = 0.02f;
+            const float centerTolerance = 0.03f;
+            const float minimumSquash = 0.6f; // 丸いローラーのつぶれ（縦÷横）の下限。これを下回るなら絵の描き直しを相談する
+            const int faceSearchPx = 40; // 箱のベルト側の端から、縦の辺の下の端を探す横の幅
+
+            var catalog = Catalog();
+            var projection = new StageProjection(catalog.Stage);
+            var ports = Only<StageLayout>().Ports;
+
+            // 絵から測った値が、BeltMotion の定数と同じであること（絵を差し替えたらここで気づく）
+            var beltArt = ReadArt(catalog.Slots[GameSlotIds.LeftBelt].Image);
+            var beltRows = RowsOf(beltArt, 0, beltArt.Width);
+            Assert.That(beltRows.Top, Is.EqualTo(BeltMotion.BeltTopPx), "ベルトの上の端");
+            Assert.That(beltRows.Bottom, Is.EqualTo(BeltMotion.BeltBottomPx), "ベルトの下の端");
+            foreach (var isLeft in new[] { true, false })
+            {
+                var art = ReadArt(catalog.Slots[isLeft ? GameSlotIds.PortLeft : GameSlotIds.Port].Image);
+                Assert.That(art.Height, Is.EqualTo(BeltMotion.BoxImageHeightPx), "箱の絵の高さ");
+                var face = FaceRows(art, isLeft, faceSearchPx);
+                Assert.That(face.Top, Is.EqualTo(BeltMotion.BoxFaceTopPx), (isLeft ? "左" : "右") + "の箱の口の上の端");
+                Assert.That(face.Bottom, Is.EqualTo(BeltMotion.BoxFaceBottomPx), (isLeft ? "左" : "右") + "の箱の口の下の端");
+            }
+
+            var report = new List<string>();
+            for (int i = 0; i < ports.Count; i++)
+            {
+                var isLeft = projection.IsLeftHalf(ports[i]);
+                var belt = catalog.Slots[isLeft ? GameSlotIds.LeftBelt : GameSlotIds.RightBelt];
+                var boxId = isLeft ? GameSlotIds.PortLeft : GameSlotIds.Port;
+                var box = catalog.Slots[boxId];
+                var boxArt = ReadArt(box.Image);
+                var face = FaceRows(boxArt, isLeft, faceSearchPx);
+                var fit = BeltMotion.Fit(catalog, projection, ports[i]);
+                var foot = projection.ToWorld(ports[i]);
+
+                // 箱は左右の大きさの比だけを縦横同じにかけて描く
+                float boxDraw = Mathf.Abs(projection.Distortion(boxId, ports[i]).M11);
+                float faceHeight = (face.Bottom - face.Top) / 100f * box.Scale * boxDraw;
+                float beltThickness = (beltRows.Bottom - beltRows.Top) / 100f * belt.Scale * fit.Squash;
+                Assert.That(beltThickness, Is.EqualTo(faceHeight).Within(faceHeight * widthTolerance), $"口{i} のベルトの太さ");
+
+                // 足元から上向きの高さ。箱の口の中心と、ベルト全体の中心（接地点は帯の中心線）
+                float faceCenter = foot.y + (boxArt.Height * (1f - box.Pivot.Y) - (face.Top + face.Bottom) / 2f) / 100f * box.Scale * boxDraw;
+                float tread = beltArt.Height * (1f - belt.Pivot.Y);
+                float beltCenter = foot.y + fit.Lift - ((beltRows.Top + beltRows.Bottom) / 2f - tread) / 100f * belt.Scale * fit.Squash;
+                Assert.That(beltCenter, Is.EqualTo(faceCenter).Within(centerTolerance), $"口{i} のベルトの中心");
+
+                Assert.That(fit.Squash, Is.GreaterThanOrEqualTo(minimumSquash), $"口{i} のローラーのつぶれ（縦÷横）");
+                report.Add($"口{i}: 箱の口 {faceHeight:0.000}、ベルト {beltThickness:0.000}、縦÷横 {fit.Squash:0.00}、持ち上げ {fit.Lift:0.000}");
+            }
+            TestContext.WriteLine(string.Join("\n", report));
+        }
+
+        // 絵のうち、x が [from, to) の列にある不透明な画素の、絵の上からの行の範囲（上の端と、下の端。その行は含まない）
+        static (int Top, int Bottom) RowsOf((int Width, int Height, System.Func<int, int, bool> IsOpaque) art, int from, int to)
+        {
+            int top = int.MaxValue, bottom = -1;
+            for (int row = 0; row < art.Height; row++)
+            for (int x = from; x < to; x++)
+            {
+                if (!art.IsOpaque(x, art.Height - 1 - row)) continue;
+                top = Mathf.Min(top, row);
+                bottom = Mathf.Max(bottom, row + 1);
+            }
+            return (top, bottom);
+        }
+
+        // 箱の絵で、ベルトが入る側（左の箱は左端、右の箱は右端）の縦の辺の上下の幅。
+        // 上の端は、いちばん外側の列の不透明な画素のいちばん上。下の端は、そこから searchPx 列の内側までの不透明な画素のいちばん下。
+        // 箱の上の面は内側ほど高く、斜めの受け皿は反対側にあるので、含まない
+        static (int Top, int Bottom) FaceRows((int Width, int Height, System.Func<int, int, bool> IsOpaque) art, bool beltOnLeft, int searchPx)
+        {
+            int edge = -1;
+            for (int n = 0; n < art.Width && edge < 0; n++)
+            {
+                int x = beltOnLeft ? n : art.Width - 1 - n;
+                for (int y = 0; y < art.Height; y++)
+                    if (art.IsOpaque(x, y)) { edge = x; break; }
+            }
+            Assert.That(edge, Is.GreaterThanOrEqualTo(0), "箱の絵に不透明な画素がある");
+            int top = -1;
+            for (int row = 0; row < art.Height && top < 0; row++)
+                if (art.IsOpaque(edge, art.Height - 1 - row)) top = row;
+            var bottom = RowsOf(art, beltOnLeft ? edge : edge - searchPx + 1, beltOnLeft ? edge + searchPx : edge + 1).Bottom;
+            return (top, bottom);
         }
 
         [Test]

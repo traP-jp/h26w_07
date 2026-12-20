@@ -100,6 +100,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_handler.ResumeCount, Is.Zero);
         }
 
+        // 見た目の並びは上から 設定・タイトルへ戻る・再開（W84、v3）。キーボードやコントローラの上下の移動も、この並びに合う。
+        // 開いたときに選ばれるのは、いちばん下の再開
+        [UnityTest, Category("W84")]
+        public IEnumerator W84_停止メニューの上下の移動は見た目の並びに合い_最初は一番下の再開が選ばれる()
+        {
+            var events = _eventSystem.GetComponent<EventSystem>();
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject), "最初は再開");
+
+            Assert.That(_menu.ResumeButton.FindSelectableOnUp(), Is.SameAs(_menu.ExitButton), "再開の上はタイトルへ戻る");
+            Assert.That(_menu.ExitButton.FindSelectableOnUp(), Is.SameAs(_menu.SettingsButton), "タイトルへ戻るの上は設定");
+            Assert.That(_menu.SettingsButton.FindSelectableOnDown(), Is.SameAs(_menu.ExitButton), "設定の下はタイトルへ戻る");
+            Assert.That(_menu.ExitButton.FindSelectableOnDown(), Is.SameAs(_menu.ResumeButton), "タイトルへ戻るの下は再開");
+        }
+
         [Test, Category("W74")]
         public void W74_停止メニューを開く入力は決定の入力と重ならない()
         {
@@ -1695,7 +1711,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var previous = balloon.anchoredPosition;
             Assert.That(_hud.Reaction.activeSelf, Is.False);
             Assert.That(balloon.parent.GetComponent<Image>().enabled, Is.False);
-            Assert.That(balloon.parent.Find("CustomerBody").GetComponent<Image>().enabled, Is.False);
+            Assert.That(_hud.CustomerBodyImage.enabled, Is.False);
             var next = Card(0, null, new[] { Row("fry", HeatLevel.High, 0f, true) });
             _handler.HudValue.Value = Display(card: next);
             _handler.HudValue.Value = Display(face: PotFace.Completed, reactionId: ReactionIds.Success, reactionQuality: 1f);
@@ -1704,7 +1720,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.FaceImage.rectTransform.localScale.x, Is.GreaterThan(1f));
             var panel = (RectTransform)balloon.parent;
             Assert.That(panel.GetComponent<Image>().enabled, Is.False);
-            Assert.That(panel.Find("CustomerBody").GetComponent<Image>().enabled, Is.False);
+            Assert.That(_hud.CustomerBodyImage.enabled, Is.False);
             Assert.That(balloon.Find("Balloon").GetComponent<Image>().isActiveAndEnabled, Is.True);
             var corners = new Vector3[4];
             balloon.GetWorldCorners(corners);
@@ -2513,6 +2529,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Resolve<HudView>(), Is.SameAs(_hud));
             Assert.That(Resolve<PauseMenuView>(), Is.SameAs(_menu));
             Assert.That(Resolve<HudPresenter>(), Is.Not.Null);
+            Assert.That(Resolve<EndSignalView>(), Is.SameAs(_hud.GetComponentInChildren<EndSignalView>()));
+            Assert.That(Resolve<EndSignalPresenter>(), Is.Not.Null);
             Assert.That(Resolve<PauseMenuPresenter>(), Is.Not.Null);
             Assert.That(_hud.ScoreText.text, Is.EqualTo("7"), "Initialize で購読を始める");
             handler.Events.OnNext(new DishCompleted(8, "rice", default));

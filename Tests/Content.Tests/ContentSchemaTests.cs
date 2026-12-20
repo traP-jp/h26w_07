@@ -163,6 +163,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(ContentFiles.Balance, "presentation.reactionTiers.greatPct", "100", null)]
         [TestCase(ContentFiles.Balance, "presentation.reactionTiers.greatPct", "100.0001", "presentation.reactionTiers.greatPct")]
         [TestCase(ContentFiles.Balance, "presentation.chill.flameTint", "'#12345'", "presentation.chill.flameTint")]
+        [TestCase(ContentFiles.Balance, "presentation.endSignal.finishSec", "-0.0001", "presentation.endSignal.finishSec")]
+        [TestCase(ContentFiles.Balance, "presentation.endSignal.finishSec", "0", null)]
+        [TestCase(ContentFiles.Balance, "presentation.endSignal.finishSec", "5", null)]
+        [TestCase(ContentFiles.Balance, "presentation.endSignal.finishSec", "5.0001", "presentation.endSignal.finishSec")]
         // W58: 結果画面の立ち絵の境目（W38 は happyScore 1200・sadScore 400）。
         [TestCase(ContentFiles.Balance, "presentation.result.happyScore", "-1", "presentation.result.happyScore")]
         [TestCase(ContentFiles.Balance, "presentation.result.happyScore", "100001", "presentation.result.happyScore")]

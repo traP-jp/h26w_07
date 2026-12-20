@@ -297,6 +297,53 @@ namespace Hackathon26Win07.Tests.PlayMode
             AssertReactionFits(Get<HudView>().ReactionScale);
         }
 
+        // W94（#218）：横に広げた客カードの枠（影を含む）は、画面に収まり、注文カード・時計・得点・温度計・火力の表示・
+        // 6か所の受け渡し口と▼に重ならない。吹き出しは枠からはみ出してよい（上の W48 の2件が別に測る）
+        [UnityTest, Description("W94-08")]
+        public IEnumerator W94_08_客カードの枠は3840x2160で画面に収まり他のHUDと受け渡し口に重ならない()
+        {
+            yield return LoadGameAt(3840, 2160);
+            AssertCustomerFrameFits();
+        }
+
+        [UnityTest, Description("W94-08")]
+        public IEnumerator W94_08_客カードの枠は1920x1080でも画面に収まり他のHUDと受け渡し口に重ならない()
+        {
+            yield return LoadGameAt(1920, 1080);
+            AssertCustomerFrameFits();
+        }
+
+        void AssertCustomerFrameFits()
+        {
+            var hud = Get<HudView>();
+            var screen = new Rect(0, 0, _screen.width, _screen.height);
+            var frame = ScreenRect((RectTransform)hud.CustomerFrameImage.transform);
+            var others = new List<(string name, Rect area)>
+            {
+                ("注文カード", ScreenRect((RectTransform)hud.Card.transform)),
+                ("時計", ScreenRect(hud.RemainingTimeText.rectTransform)),
+                ("得点", ScreenRect(hud.ScoreText.rectTransform)),
+                ("温度計", ScreenRect((RectTransform)hud.transform.Find("Thermometer"))),
+                ("火力の表示", ScreenRect((RectTransform)hud.transform.Find("PowerGauge"))),
+            };
+            var presenter = Get<BoardPresenter>();
+            var ports = Get<LayoutRule>().Ports;
+            Assert.That(ports, Has.Count.EqualTo(6));
+            for (int i = 0; i < ports.Count; i++)
+            {
+                Assert.That(presenter.TryGetView("port." + i, out var port), Is.True, $"口{i}");
+                var logical = new Vector2(ports[i].X, ports[i].Z);
+                others.Add(($"口{i}", ArtOnBoard(GameSlotIds.Port, logical, port.transform.position)));
+                others.Add(($"口{i}の▼", VisibleArrowOnBoard(logical, port.transform.position)));
+            }
+
+            var problems = new List<string>();
+            if (!Contains(screen, frame)) problems.Add($"画面 {screen} の外に出る {frame}");
+            foreach (var (name, area) in others)
+                if (frame.Overlaps(area)) problems.Add($"{name} {area} と重なる {frame}");
+            Assert.That(problems, Is.Empty);
+        }
+
         void AssertReactionFits(params float[] scales)
         {
             var hud = Get<HudView>();

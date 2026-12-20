@@ -108,6 +108,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var store = (IsolateRootStorage.InMemoryStorage)root.Resolve<ISettingsStore>();
             int saves = store.SettingsSaves;
             ClickAtCenter<StartView>("HowToPlay");
+            yield return null;
             Assert.That(Control<StartView, TMP_Text>("Title").text, Is.EqualTo("操作方法"));
             ClickAtCenter<StartView>("Close");
             Assert.That(EventSystem.current.currentSelectedGameObject,

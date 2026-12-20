@@ -19,6 +19,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public const string ArtName = "__art";
         public const string ContentName = "__content";
         public const string PlateName = "__plate";
+        public const string MaskName = "__mask";
         public const string ShadowName = "__shadow";
 
         [SerializeField] string slotId;
@@ -36,6 +37,8 @@ namespace Hackathon26Win07.Game.TypeIII
         EntityVisual _plateValue;
         bool _hasVisual;
         float _stretch;
+        // 納品の演出で、箱の絵の形に切り抜かれるか。あとから作る皿にも同じ値を当てる
+        SpriteMaskInteraction _maskInteraction = SpriteMaskInteraction.None;
 
         // 足元と影を固定し、投影した絵だけを上下に弾ませる。再描画でも伸縮を保つ。
         internal void SetTransferPose(float height, float stretch, float contentAlpha)
@@ -101,6 +104,29 @@ namespace Hackathon26Win07.Game.TypeIII
             _plate.enabled = plate.Sprite != null;
             _plate.sortingLayerName = plate.SortingLayer;
             if (_hasVisual) ApplyTransforms();
+        }
+
+        // 納品の演出で、この絵（本体・料理・皿）を SpriteMask の外だけに見せる（箱の絵の裏に隠れて見える）。
+        // None に戻すと切り抜かない。あとから作る子にも同じ値を当てる
+        internal void SetMaskInteraction(SpriteMaskInteraction interaction)
+        {
+            EnsureChildren();
+            _maskInteraction = interaction;
+            _renderer.maskInteraction = interaction;
+            _content.maskInteraction = interaction;
+            if (_plate != null) _plate.maskInteraction = interaction;
+        }
+
+        // 箱の絵と同じ形の SpriteMask を、箱の絵（__art）の子に作る。箱の姿勢（弾み・伸縮・歪み）と一緒に動く。
+        // 絵が無ければ null。後始末は呼んだ側が、この GameObject を破棄して行う
+        internal SpriteMask CreateMask()
+        {
+            EnsureChildren();
+            if (_renderer.sprite == null) return null;
+            var mask = new GameObject(MaskName).AddComponent<SpriteMask>();
+            mask.transform.SetParent(_art, false);
+            mask.sprite = _renderer.sprite;
+            return mask;
         }
 
         internal void SetContentAlpha(float alpha)
@@ -267,6 +293,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 renderer.sharedMaterial = spriteMaterial;
             }
+            renderer.maskInteraction = _maskInteraction;
             return renderer;
         }
 
