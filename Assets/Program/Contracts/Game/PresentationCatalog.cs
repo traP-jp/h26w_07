@@ -93,6 +93,7 @@ namespace Hackathon26Win07.Contracts.Game
         // 0 秒の「Ready?」は出さない。いつ開店するかは Core（WorldState.OpeningTicks と ShopOpened）が決める。
         public float StartReadySeconds { get; }
         public float StartGoSeconds { get; }
+        public float EndFinishSeconds { get; }
         // 得点が ResultHappyScore 以上なら喜ぶ、ResultSadScore 未満なら悲しむ。指定しない契約では常にふだん。
         public int ResultHappyScore { get; }
         public int ResultSadScore { get; }
@@ -112,7 +113,7 @@ namespace Hackathon26Win07.Contracts.Game
             float chillFlameScale, string chillFlameTint, float warningOpacity, float dropSeconds, float dropElevation,
             float thermometerMinTemp, float thermometerMaxTemp, float overheatDisplayThreshold,
             float bugWarningOpacity = 0.5f, float startReadySeconds = 0f, float startGoSeconds = 0.8f,
-            int resultHappyScore = int.MaxValue, int resultSadScore = int.MinValue)
+            int resultHappyScore = int.MaxValue, int resultSadScore = int.MinValue, float endFinishSeconds = 0f)
         {
             GreatThreshold = greatThreshold;
             GoodThreshold = goodThreshold;
@@ -128,6 +129,7 @@ namespace Hackathon26Win07.Contracts.Game
             BugWarningOpacity = bugWarningOpacity;
             StartReadySeconds = startReadySeconds;
             StartGoSeconds = startGoSeconds;
+            EndFinishSeconds = endFinishSeconds;
             ResultHappyScore = resultHappyScore;
             ResultSadScore = resultSadScore;
         }
@@ -143,6 +145,8 @@ namespace Hackathon26Win07.Contracts.Game
         public IReadOnlyDictionary<string, IReadOnlyList<string>> Lines { get; }
         // 虫を焼却できる炎の段階の下限（0〜1）。焼却判定と同じ GameRules の値を使う。
         public float BugBurnThreshold { get; }
+        // 客の見た目の一覧（客 ID）。並べた客は CustomerCalm などの4枚のスロットを持つ（W66）。一覧が無ければ空。
+        public IReadOnlyList<string> Customers { get; }
 
         public PresentationCatalog(StageVisualRule stage, PresentationRules rules,
             IReadOnlyDictionary<string, SlotVisual> slots, IReadOnlyDictionary<string, string> names,
@@ -152,9 +156,10 @@ namespace Hackathon26Win07.Contracts.Game
         public PresentationCatalog(StageVisualRule stage, PresentationRules rules,
             IReadOnlyDictionary<string, SlotVisual> slots, IReadOnlyDictionary<string, string> names,
             IReadOnlyDictionary<string, string> uiTexts, IReadOnlyDictionary<string, IReadOnlyList<string>> lines,
-            float bugBurnThreshold)
+            float bugBurnThreshold, IReadOnlyList<string> customers = null)
         {
             BugBurnThreshold = bugBurnThreshold;
+            Customers = new SnapshotList<string>(customers ?? Array.Empty<string>());
             Stage = stage ?? throw new ArgumentNullException(nameof(stage));
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
             Slots = new SnapshotDictionary<SlotVisual>(slots);

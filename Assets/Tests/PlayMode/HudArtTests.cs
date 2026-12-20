@@ -115,7 +115,6 @@ namespace Hackathon26Win07.Tests.PlayMode
         [TestCase(GameSlotIds.Check, Small + "/Check")]
         [TestCase(GameSlotIds.Star, Small + "/Check/Star")]
         [TestCase(GameSlotIds.PanelCustomer, "CustomerPanel")]
-        [TestCase(GameSlotIds.CustomerBody, "CustomerPanel/CustomerBody")]
         [TestCase(GameSlotIds.Balloon, "CustomerPanel/Reaction/Balloon")]
         public void W48_HUDの絵はスロットごとに決まった場所へ入る(string slotId, string path)
         {
@@ -149,7 +148,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(glow.sprite, Is.SameAs(_images.GetSprite(GameSlotIds.GaugeFrame)));
         }
 
-        // ---- 停止メニュー（W74、#218）：Figma「v2 カプセル統一」の停止メニュー ----
+        // ---- 停止メニュー（W74・W84、#218）：Figma「停止メニュー v3」（pause-v3） ----
         // Figma と dump は 1920×1080。Canvas は 3840×2160 なので、長さと文字の大きさはすべて2倍
 
         const int ButtonWidth = 1184;
@@ -191,28 +190,39 @@ namespace Hackathon26Win07.Tests.PlayMode
             (byte)Mathf.RoundToInt(Mathf.Lerp(from.r, to.r, t)), (byte)Mathf.RoundToInt(Mathf.Lerp(from.g, to.g, t)),
             (byte)Mathf.RoundToInt(Mathf.Lerp(from.b, to.b, t)), 255);
 
-        [Test, Category("W74")]
-        public void W74_停止メニューの暗幕とパネルとボタンの大きさと位置はFigmaの値の2倍()
+        [Test, Category("W84")]
+        public void W84_停止メニューの暗幕とパネルと帯とボタンの大きさと位置はFigma_v3の値の2倍()
         {
             var dim = _menu.transform.Find("Panel").GetComponent<Image>();
             Assert.That(dim.color, Is.EqualTo(new Color(0f, 0f, 0f, 0.6f)), "暗幕は黒 60%");
             Assert.That(dim.raycastTarget, Is.True, "後ろの画面を押させない");
 
-            // パネル (425,233) 1070×550。中心は画面の中心より 32 上（Canvas では 64）
+            // パネル (425,231) 1070×651。中心は画面の中心より 16.5 下（Canvas では 33 下）
             var box = (RectTransform)_menu.transform.Find("Panel/Box");
             Assert.That(box.anchorMin, Is.EqualTo(new Vector2(0.5f, 0.5f)));
             Assert.That(box.anchorMax, Is.EqualTo(new Vector2(0.5f, 0.5f)));
             Assert.That(box.pivot, Is.EqualTo(new Vector2(0.5f, 0.5f)));
-            Assert.That(box.sizeDelta, Is.EqualTo(new Vector2(2140f, 1100f)));
-            Assert.That(box.anchoredPosition, Is.EqualTo(new Vector2(0f, 64f)));
+            Assert.That(box.sizeDelta, Is.EqualTo(new Vector2(2140f, 1302f)));
+            Assert.That(box.anchoredPosition, Is.EqualTo(new Vector2(0f, -33f)));
             Assert.That(box.GetComponent<Graphic>() == null, Is.True, "面は枠の絵（Frame）が持つ");
 
-            // ボタン x664、y305/455/604、592×106・592×105・592×107（高さの端数は dump のまま）
+            // 見出しの帯 (431,237) 1058×116。パネルの枠の内側（枠 6 の内側）にぴったり入る
+            var band = (RectTransform)box.Find("Header");
+            Assert.That(band != null, Is.True, "見出しの帯がある");
+            Assert.That(band.anchorMin, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+            Assert.That(band.anchorMax, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+            Assert.That(band.pivot, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+            Assert.That(band.sizeDelta, Is.EqualTo(new Vector2(2116f, 232f)));
+            Assert.That(band.anchoredPosition, Is.EqualTo(new Vector2(0f, 523f)));
+            Assert.That(FigmaRect(box, band).left, Is.EqualTo(431f).Within(0.01f), "帯");
+            Assert.That(FigmaRect(box, band).top, Is.EqualTo(237f).Within(0.01f), "帯");
+
+            // ボタン x664、y409/559/708、592×106・592×105・592×107（高さの端数は dump のまま）
             var expected = new[]
             {
-                (button: _menu.ResumeButton, top: 305f, height: 212f),
-                (button: _menu.SettingsButton, top: 455f, height: 210f),
-                (button: _menu.ExitButton, top: 604f, height: 214f)
+                (button: _menu.SettingsButton, top: 409f, height: 212f),
+                (button: _menu.ExitButton, top: 559f, height: 210f),
+                (button: _menu.ResumeButton, top: 708f, height: 214f)
             };
             foreach (var (button, top, height) in expected)
             {
@@ -222,28 +232,115 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(rect.anchorMax, Is.EqualTo(new Vector2(0.5f, 0.5f)), button.name);
                 Assert.That(rect.pivot, Is.EqualTo(new Vector2(0.5f, 0.5f)), button.name);
                 Assert.That(rect.sizeDelta, Is.EqualTo(new Vector2(ButtonWidth, height)), button.name);
-                // 画面の左上を原点にした Figma の座標（1920×1080）へ戻して、図の値と見比べる
-                float left = (3840f / 2f + box.anchoredPosition.x + rect.anchoredPosition.x - ButtonWidth / 2f) / 2f;
-                float figmaTop = (2160f / 2f - (box.anchoredPosition.y + rect.anchoredPosition.y + height / 2f)) / 2f;
-                Assert.That(left, Is.EqualTo(664f).Within(0.01f), button.name);
-                Assert.That(figmaTop, Is.EqualTo(top).Within(0.01f), button.name);
+                var figma = FigmaRect(box, rect);
+                Assert.That(figma.left, Is.EqualTo(664f).Within(0.01f), button.name);
+                Assert.That(figma.top, Is.EqualTo(top).Within(0.01f), button.name);
             }
         }
 
-        [Test, Category("W74")]
-        public void W74_停止メニューに見出しの帯は無く_上から再開_設定_タイトルへ戻るの順に並ぶ()
+        // 箱（Box）の中の部品を、画面の左上を原点にした Figma の座標（1920×1080）へ戻して、図の値と見比べる
+        static (float left, float top) FigmaRect(RectTransform box, RectTransform part)
+        {
+            float left = (3840f / 2f + box.anchoredPosition.x + part.anchoredPosition.x - part.sizeDelta.x / 2f) / 2f;
+            float top = (2160f / 2f - (box.anchoredPosition.y + part.anchoredPosition.y + part.sizeDelta.y / 2f)) / 2f;
+            return (left, top);
+        }
+
+        [Test, Category("W84")]
+        public void W84_停止メニューには見出しの帯があり_上から設定_タイトルへ戻る_再開の順に並ぶ()
         {
             var box = _menu.transform.Find("Panel/Box");
             Assert.That(Enumerable.Range(0, box.childCount).Select(i => box.GetChild(i).name),
-                Is.EqualTo(new[] { "Frame", "ResumeButton", "SettingsButton", "ExitButton" }), "枠の絵とボタン3つだけ");
-            Assert.That(_menu.GetComponentsInChildren<TMP_Text>(true), Has.Length.EqualTo(3), "文字はボタンの3つだけ");
+                Is.EqualTo(new[] { "Frame", "Header", "SettingsButton", "ExitButton", "ResumeButton" }),
+                "枠の絵・見出しの帯・ボタン3つ。見た目の並びと子の順が同じ");
+            Assert.That(_menu.GetComponentsInChildren<TMP_Text>(true), Has.Length.EqualTo(4), "文字は見出しとボタン3つ");
 
             float Y(Button button) => ((RectTransform)button.transform).anchoredPosition.y;
-            Assert.That(Y(_menu.ResumeButton), Is.GreaterThan(Y(_menu.SettingsButton)));
             Assert.That(Y(_menu.SettingsButton), Is.GreaterThan(Y(_menu.ExitButton)));
-            Assert.That(_menu.ResumeButton.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("再開"));
+            Assert.That(Y(_menu.ExitButton), Is.GreaterThan(Y(_menu.ResumeButton)));
             Assert.That(_menu.SettingsButton.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("設定"));
             Assert.That(_menu.ExitButton.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("タイトルへ戻る"));
+            Assert.That(_menu.ResumeButton.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("再開"));
+        }
+
+        [Test, Category("W84")]
+        public void W84_見出しの帯は紫で上の角だけ丸く_白い見出しが中央に出て_入力は受け取らない()
+        {
+            var band = _menu.transform.Find("Panel/Box/Header");
+            var image = band.GetComponent<Image>();
+            Assert.That(image.type, Is.EqualTo(Image.Type.Sliced));
+            Assert.That(image.raycastTarget, Is.False, "帯は入力を受け取らない");
+            Assert.That(image.color, Is.EqualTo(Color.white), "絵を色で染めない");
+
+            // 絵は #6564BD。上の左右の角だけ半径 44 で丸く、下の角は四角
+            Assert.That(image.sprite.border, Is.EqualTo(new Vector4(44f, 44f, 44f, 44f)));
+            var raster = new Raster(image.sprite);
+            AssertColor(raster.At(raster.Width / 2, raster.Height / 2), Hex("6564BD"), "帯の面");
+            Assert.That(raster.At(raster.Width / 2, raster.Height / 2).a, Is.EqualTo(255));
+            Assert.That(raster.At(0, 0).a, Is.Zero, "左上の角は丸く欠ける");
+            Assert.That(raster.At(raster.Width - 1, 0).a, Is.Zero, "右上の角は丸く欠ける");
+            Assert.That(raster.At(0, raster.Height - 1).a, Is.EqualTo(255), "左下の角は四角");
+            Assert.That(raster.At(raster.Width - 1, raster.Height - 1).a, Is.EqualTo(255), "右下の角は四角");
+            AssertColor(raster.At(raster.Width - 1, raster.Height - 1), Hex("6564BD"), "下の角も同じ色");
+
+            // 見出しは帯の真ん中。白、Pop SDF、縁取りなし、自動縮小なし。文言は ui.pause から来る
+            var label = band.GetComponentInChildren<TMP_Text>();
+            Assert.That(label.text, Is.EqualTo("ゲームを中断中"));
+            Assert.That(label.raycastTarget, Is.False, "見出しの文字は入力を受け取らない");
+            Assert.That(label.font.name, Is.EqualTo("Pop SDF"));
+            Assert.That(label.fontSize, Is.EqualTo(80f));
+            Assert.That(label.characterSpacing, Is.EqualTo(12f));
+            Assert.That(label.enableAutoSizing, Is.False);
+            Assert.That(ColorUtility.ToHtmlStringRGB(label.color), Is.EqualTo("FFFFFF"));
+            Assert.That(label.horizontalAlignment, Is.EqualTo(HorizontalAlignmentOptions.Center));
+            Assert.That(label.verticalAlignment, Is.EqualTo(VerticalAlignmentOptions.Middle));
+            var outlineWidth = Shader.PropertyToID("_OutlineWidth");
+            Assert.That(label.fontSharedMaterial.GetFloat(outlineWidth), Is.Zero, "見出しに縁取りは付けない");
+            // 描いた幅は、Figma の文字の横幅（約 314）の2倍に近い。非表示の文字はメッシュを作らないので、開いてから測る
+            _menu.SetVisible(true);
+            Canvas.ForceUpdateCanvases();
+            label.ForceMeshUpdate();
+            Assert.That(label.textInfo.lineCount, Is.EqualTo(1));
+            Assert.That(label.textBounds.size.x, Is.EqualTo(628f).Within(80f));
+            Assert.That(label.textBounds.size.x, Is.LessThan(image.rectTransform.rect.width));
+        }
+
+        // 見出しの文言は契約の定数 ui.pause で読む。ほかの文言を取り違えない
+        sealed class RecordingTexts : IUiTextReader
+        {
+            public readonly List<string> Keys = new List<string>();
+
+            public string GetText(string key)
+            {
+                Keys.Add(key);
+                return key;
+            }
+        }
+
+        [Test, Category("W84")]
+        public void W84_見出しの文言はGameUiTextKeysのPauseで読む()
+        {
+            var texts = new RecordingTexts();
+            var view = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
+            var presenter = new PauseMenuPresenter(_handler, view, texts, _images);
+            try
+            {
+                presenter.Initialize();
+                Assert.That(texts.Keys, Is.EquivalentTo(new[]
+                {
+                    GameUiTextKeys.Pause, GameUiTextKeys.Resume, CommonUiTextKeys.Settings, GameUiTextKeys.ReturnToTitle
+                }));
+                var band = view.transform.Find("Panel/Box/Header").GetComponentInChildren<TMP_Text>();
+                Assert.That(band.text, Is.EqualTo(GameUiTextKeys.Pause));
+                Assert.That(view.ResumeButton.GetComponentInChildren<TMP_Text>().text, Is.EqualTo(GameUiTextKeys.Resume));
+                Assert.That(view.SettingsButton.GetComponentInChildren<TMP_Text>().text, Is.EqualTo(CommonUiTextKeys.Settings));
+                Assert.That(view.ExitButton.GetComponentInChildren<TMP_Text>().text, Is.EqualTo(GameUiTextKeys.ReturnToTitle));
+            }
+            finally
+            {
+                presenter.Dispose();
+                Object.Destroy(view.gameObject);
+            }
         }
 
         [Test, Category("W74")]
@@ -282,55 +379,89 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(raster.At(5, 150).a, Is.Zero, "影は左へははみ出さない");
         }
 
-        // 横のグラデーションと斜めの縞は9分割で伸ばすと崩れるので、ボタンの絵は実際の大きさで作る
-        [TestCase(Look.Normal, "FFCA96", "F99BB3", 0.22f, "3A22A6", 16)]
-        [TestCase(Look.Selected, "FFD8AA", "FFA8BF", 0.28f, "009DAB", 20)]
-        [TestCase(Look.Pressed, "F0B57D", "E8829C", 0.14f, "3A22A6", 4)]
-        public void W74_ボタンの絵は状態ごとに面_縞_枠_影が替わる(Look look, string left, string right, float stripe, string border,
-            int shadow)
+        // 横のグラデーションと斜めの縞は9分割で伸ばすと崩れるので、ボタンの絵は実際の大きさで作る。
+        // 値は Figma v3 の2倍。枠は 14（Figma の 7）。影は右下へ (shadow, shadow)。絵は右と下へ 20 ずつの置き場を含む
+        [TestCase(Look.Normal, "FFCA96", "F99BB3", 0.14f, 16)]
+        [TestCase(Look.Selected, "FFD8A8", "FF9EB8", 0.20f, 20)]
+        [TestCase(Look.Pressed, "F0B57D", "E8829C", 0.14f, 4)]
+        public void W84_ボタンの絵は状態ごとに面_縞_枠_影が替わる(Look look, string left, string right, float stripe, int shadow)
         {
             foreach (var button in new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton })
             {
                 int height = Mathf.RoundToInt(((RectTransform)button.transform).rect.height);
                 var raster = new Raster(SpriteOf(button, look));
                 var label = $"{button.name} {look}";
-                Assert.That((raster.Width, raster.Height), Is.EqualTo((ButtonWidth, height + ButtonShadowRoom)), label);
+                Assert.That((raster.Width, raster.Height), Is.EqualTo((ButtonWidth + ButtonShadowRoom, height + ButtonShadowRoom)), label);
 
-                // 面は左から右へ横のグラデーション。縞に当たらない画素（x=70）と、縞の上の画素（x=20）を見る
+                // 面は左から右へ横のグラデーション（本体の幅 1184 で計算する）。縦の中心の行で、縞の間の画素（x=97）を見る
                 int middle = height / 2;
                 Color32 FaceAt(float x) => Mix(Hex(left), Hex(right), (x + 0.5f) / ButtonWidth);
-                AssertColor(raster.At(70, middle), FaceAt(70), label + " 面");
-                AssertColor(raster.At(20, middle), Mix(FaceAt(20), Hex("FFFFFF"), stripe), label + " 縞の上の面");
-                Assert.That(raster.At(70, middle).a, Is.EqualTo(255), label);
-                Assert.That(StripeEdges(raster, middle), Is.GreaterThanOrEqualTo(10), label + " 縞の数");
+                AssertColor(raster.At(97, middle), FaceAt(97), label + " 面");
+                Assert.That(raster.At(97, middle).a, Is.EqualTo(255), label);
+                AssertColor(raster.At(ButtonWidth - 150, middle), FaceAt(ButtonWidth - 150), label + " 右寄りの面（本体の幅で計算）");
 
-                // 枠は内側へ 6（選択中は 7）の太さ
-                int borderWidth = look == Look.Selected ? 14 : 12;
-                AssertColor(raster.At(1, middle), Hex(border), label + " 枠（左端）");
-                AssertColor(raster.At(borderWidth - 3, middle), Hex(border), label + " 枠の内側の端");
-                Assert.That(Distance(raster.At(borderWidth + 4, middle), Hex(border)), Is.GreaterThan(30), label + " 枠より内側は面");
+                // 縞：幅 52、間隔 96、角度 38°、長さ 560、11本。縞の中心は色が白へ寄り、縞の間は面のまま、12本目は無い。
+                // 縞 0 は左の丸い端の外に出てしまうので、縦の中心の行で見える縞 1〜10 を見る
+                for (var i = 1; i <= 10; i++)
+                {
+                    int x = StripeX(i, 26f);
+                    AssertColor(raster.At(x, middle), Mix(FaceAt(x), Hex("FFFFFF"), stripe), $"{label} 縞 {i}");
+                }
+                for (var i = 1; i <= 9; i++)
+                {
+                    int x = StripeX(i, 52f + (96f * Mathf.Cos(StripeAngle) - 52f) / 2f);
+                    AssertColor(raster.At(x, middle), FaceAt(x), $"{label} 縞 {i} と {i + 1} の間");
+                }
+                int twelfth = StripeX(11, 26f);
+                AssertColor(raster.At(twelfth, middle), FaceAt(twelfth), label + " 12本目の縞は無い");
 
-                // 影は真下（ぼかさない）。枠と同じ #3A22A6
+                // 枠は #3A22A6、内側へ 14
+                AssertColor(raster.At(1, middle), PauseInk, label + " 枠（左端）");
+                AssertColor(raster.At(11, middle), PauseInk, label + " 枠の内側の端");
+                Assert.That(Distance(raster.At(18, middle), PauseInk), Is.GreaterThan(30), label + " 枠より内側は面");
+
+                // 影は右下へ (shadow, shadow)。枠と同じ #3A22A6 で、ぼかさない
                 int center = ButtonWidth / 2;
-                AssertColor(raster.At(center, height + shadow / 2), Hex("3A22A6"), label + " 影");
-                Assert.That(raster.At(center, height + shadow / 2).a, Is.EqualTo(255), label + " 影");
+                AssertColor(raster.At(center, height + shadow / 2), PauseInk, label + " 下の影");
+                Assert.That(raster.At(center, height + shadow / 2).a, Is.EqualTo(255), label + " 下の影");
+                AssertColor(raster.At(ButtonWidth + shadow / 2, middle + shadow), PauseInk, label + " 右の影");
+                Assert.That(raster.At(ButtonWidth + shadow / 2, middle + shadow).a, Is.EqualTo(255), label + " 右の影");
+                // 影の長さが置き場いっぱい（20）のときは、影の外側の画素が絵の中に無い
                 if (shadow + 2 < ButtonShadowRoom)
+                {
                     Assert.That(raster.At(center, height + shadow + 2).a, Is.Zero, label + " 影の下");
-                Assert.That(raster.At(5, height + shadow / 2).a, Is.Zero, label + " 影は両端の丸みの外へ出ない");
+                    Assert.That(raster.At(ButtonWidth + shadow + 2, middle + shadow).a, Is.Zero, label + " 影の右");
+                }
+                // 左と上には影が出ない：本体の外の、影より手前の画素は透明
+                Assert.That(raster.At(5, height + shadow / 2).a, Is.Zero, label + " 影は左の丸みの外へ出ない");
+                Assert.That(raster.At(ButtonWidth + shadow / 2, shadow / 2).a, Is.Zero, label + " 影は上へはみ出さない");
+                Assert.That(raster.At(center, 0).a, Is.EqualTo(255), label + " 上の端は本体の枠");
 
-                AssertCapsule(raster, height, label);
+                AssertCapsule(raster, height, label, shadow > 0);
             }
         }
 
-        [Test, Category("W74")]
-        public void W74_無効のボタンは薄い紫の面と細い枠で_影も縞も無い()
+        // 縞 i のなかの、ボタンの縦の中心の行にある点の x。across は縞の幅の向きの位置（0〜52）。
+        // 縞は、原点（ボタンの左端から 128、縦の中心より 266 上）から i×96 右の角を軸に 38° 回してある（dump のとおり）。
+        // 中心の行は、角から見て真下へ 266 なので、長さの向きの位置 along は (266 − across×sin) ÷ cos で決まる
+        const float StripeAngle = 38f * Mathf.Deg2Rad;
+
+        static int StripeX(int index, float across)
+        {
+            float along = (266f - across * Mathf.Sin(StripeAngle)) / Mathf.Cos(StripeAngle);
+            float x = 128f + index * 96f + across * Mathf.Cos(StripeAngle) - along * Mathf.Sin(StripeAngle);
+            return Mathf.FloorToInt(x);
+        }
+
+        [Test, Category("W84")]
+        public void W84_無効のボタンは薄い紫の面と細い枠で_影も縞も無い()
         {
             foreach (var button in new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton })
             {
                 int height = Mathf.RoundToInt(((RectTransform)button.transform).rect.height);
                 var raster = new Raster(SpriteOf(button, Look.Disabled));
                 var label = button.name;
-                Assert.That((raster.Width, raster.Height), Is.EqualTo((ButtonWidth, height + ButtonShadowRoom)), label);
+                Assert.That((raster.Width, raster.Height), Is.EqualTo((ButtonWidth + ButtonShadowRoom, height + ButtonShadowRoom)), label);
                 foreach (var x in new[] { 20, 70, 300, 600, 900, 1100 })
                     AssertColor(raster.At(x, height / 2), Hex("EAE7F4"), $"{label} 面 x={x}");
                 Assert.That(StripeEdges(raster, height / 2), Is.Zero, label + " 縞なし");
@@ -339,12 +470,15 @@ namespace Hackathon26Win07.Tests.PlayMode
                 AssertColor(raster.At(14, height / 2), Hex("EAE7F4"), label + " 枠の内側");
                 for (var row = height; row < height + ButtonShadowRoom; row++)
                     Assert.That(raster.At(ButtonWidth / 2, row).a, Is.Zero, $"{label} 影なし 行 {row}");
-                AssertCapsule(raster, height, label);
+                for (var x = ButtonWidth; x < ButtonWidth + ButtonShadowRoom; x++)
+                    Assert.That(raster.At(x, height / 2 + 10).a, Is.Zero, $"{label} 影なし 列 {x}");
+                AssertCapsule(raster, height, label, false);
             }
         }
 
         // 角の半径 = 高さ ÷ 2（両端が半円）。円の 45° の方向で、半径の外 2 は透明、内 2 は枠で埋まる
-        static void AssertCapsule(Raster raster, int height, string label)
+        // 影は右下へずれるので、右上の角の外側は影が近く、影があるときは「内」だけを見る
+        static void AssertCapsule(Raster raster, int height, string label, bool hasShadow)
         {
             float r = height / 2f;
             foreach (var (distance, opaque) in new[] { (r + 2f, false), (r - 2f, true) })
@@ -353,7 +487,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 int x = Mathf.FloorToInt(r - offset);
                 int row = Mathf.FloorToInt(r - offset);
                 Assert.That(raster.At(x, row).a, opaque ? Is.EqualTo(255) : Is.Zero, $"{label} 左上の角 半径 {distance}");
-                Assert.That(raster.At(ButtonWidth - 1 - x, row).a, opaque ? Is.EqualTo(255) : Is.Zero, $"{label} 右上の角 半径 {distance}");
+                if (opaque || !hasShadow)
+                    Assert.That(raster.At(ButtonWidth - 1 - x, row).a, opaque ? Is.EqualTo(255) : Is.Zero, $"{label} 右上の角 半径 {distance}");
             }
             Assert.That(raster.At(0, 0).a, Is.Zero, label + " 角は丸く欠ける");
         }
@@ -404,8 +539,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
-        [Test, Category("W74")]
-        public void W74_当たり判定はカプセル本体だけで_影_縞_文字は入力を受け取らない()
+        [Test, Category("W84")]
+        public void W84_当たり判定はカプセル本体だけで_帯_影_縞_文字は入力を受け取らない()
         {
             foreach (var button in new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton })
             {
@@ -414,13 +549,13 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(hit.color.a, Is.Zero, button.name);
                 var rect = (RectTransform)button.transform;
 
-                // 絵は本体より下へ影の分だけはみ出す。はみ出した所は当たりにならない
+                // 絵は本体より右と下へ影の分だけはみ出す。はみ出した所は当たりにならない
                 var art = (RectTransform)button.image.transform;
                 Assert.That(art.parent, Is.SameAs(rect), button.name);
                 Assert.That(art.anchorMin, Is.EqualTo(Vector2.zero), button.name);
                 Assert.That(art.anchorMax, Is.EqualTo(Vector2.one), button.name);
                 Assert.That(art.offsetMin, Is.EqualTo(new Vector2(0f, -ButtonShadowRoom)), button.name);
-                Assert.That(art.offsetMax, Is.EqualTo(Vector2.zero), button.name);
+                Assert.That(art.offsetMax, Is.EqualTo(new Vector2(ButtonShadowRoom, 0f)), button.name);
                 Assert.That(button.image.raycastTarget, Is.False, button.name + " の絵");
                 Assert.That(art.GetSiblingIndex(), Is.Zero, "絵は文字の下");
 
@@ -434,29 +569,60 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(textRect.offsetMax, Is.EqualTo(Vector2.zero));
             }
             Assert.That(_menu.transform.Find("Panel/Box/Frame").GetComponent<Graphic>().raycastTarget, Is.False);
+            Assert.That(_menu.transform.Find("Panel/Box/Header").GetComponent<Graphic>().raycastTarget, Is.False, "見出しの帯");
+            Assert.That(_menu.transform.Find("Panel/Box/Header").GetComponentInChildren<TMP_Text>().raycastTarget, Is.False, "見出しの文字");
             var raycasting = _menu.GetComponentsInChildren<Graphic>(true).Where(graphic => graphic.raycastTarget)
                 .Select(graphic => graphic.name);
             Assert.That(raycasting, Is.EquivalentTo(new[] { "Panel", "ResumeButton", "SettingsButton", "ExitButton" }));
         }
 
-        [UnityTest, Category("W74")]
-        public IEnumerator W74_ボタンの文字はPop_SDFで色は3A22A6_ふちも影も無く_使えない間は薄くなる()
+        // 縁取りは、Canvas で外側へ 6。Pop SDF はサンプリング 60・余白 6 なので、TMP の値は 6÷72×60÷(2×6)≒0.417。
+        // ただし太字の分（_WeightBold 0.75 ÷ 4 = 0.1875）と、字を太らせる分（同じ値）と合わせて 1 を超えると TMP が全体を縮めるので、
+        // 切れない最大 (1 − 0.1875) ÷ 2 = 0.40625（Canvas で約 5.85）に抑える
+        const float OutlineWidthLimit = 0.40625f;
+
+        [UnityTest, Category("W84")]
+        public IEnumerator W84_ボタンの文字はPop_SDFで色は3A22A6_FFFAF1の縁取りが付き_使えない間は薄くなる()
         {
             var outlineWidth = Shader.PropertyToID("_OutlineWidth");
+            var faceDilate = Shader.PropertyToID("_FaceDilate");
+            var outlineColor = Shader.PropertyToID("_OutlineColor");
+            var faceColor = Shader.PropertyToID("_FaceColor");
             var underlayDilate = Shader.PropertyToID("_UnderlayDilate");
-            var buttons = new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton };
+            var underlayColor = Shader.PropertyToID("_UnderlayColor");
+            var buttons = new[] { _menu.SettingsButton, _menu.ExitButton, _menu.ResumeButton };
+            var materials = new List<Material>();
             foreach (var button in buttons)
             {
                 var text = button.GetComponentInChildren<TMP_Text>();
                 Assert.That(text.font.name, Is.EqualTo("Pop SDF"), button.name);
-                Assert.That(AssetDatabase.GetAssetPath(text.fontSharedMaterial), Is.EqualTo("Assets/Fonts/Pop SDF.asset"), button.name);
-                Assert.That(text.fontSharedMaterial.GetFloat(outlineWidth), Is.Zero, button.name + " ふち");
-                Assert.That(text.fontSharedMaterial.GetFloat(underlayDilate), Is.Zero, button.name + " 影");
-                Assert.That(text.fontSharedMaterial.IsKeywordEnabled("UNDERLAY_ON"), Is.False, button.name);
+                var material = text.fontSharedMaterial;
+                materials.Add(material);
+                Assert.That(AssetDatabase.Contains(material), Is.False, button.name + " 材質は実行時の複製で、共通フォントの材質ではない");
+                Assert.That(material.IsKeywordEnabled("OUTLINE_ON"), Is.True, button.name);
+                Assert.That(ColorUtility.ToHtmlStringRGB(material.GetColor(outlineColor)), Is.EqualTo("FFFAF1"), button.name + " 縁取りの色");
+                Assert.That(material.GetFloat(outlineWidth), Is.EqualTo(OutlineWidthLimit).Within(1e-4f), button.name + " 縁取りの太さ");
+                Assert.That(material.GetFloat(faceDilate), Is.EqualTo(material.GetFloat(outlineWidth)).Within(1e-6f),
+                    button.name + " 字を同じだけ太らせて、縁取りを外側だけに出す（字の本体は細らない）");
+                Assert.That(ColorUtility.ToHtmlStringRGB(material.GetColor(faceColor)), Is.EqualTo("FFFFFF"), button.name + " 字の色は文字の色で決める");
+                // 影は付けない。共通の縁取りの材質と同じキーワードの組（OUTLINE_ON と UNDERLAY_ON）にして、影の色は透明
+                Assert.That(material.IsKeywordEnabled("UNDERLAY_ON"), Is.True, button.name + " 書き出しで残るシェーダーの組み合わせにそろえる");
+                Assert.That(material.GetColor(underlayColor).a, Is.Zero, button.name + " 影は透明");
+                Assert.That(material.GetFloat(underlayDilate), Is.Zero, button.name + " 影");
                 Assert.That(text.fontSize, Is.EqualTo(72f), button.name + " Figma の 36 の2倍");
                 Assert.That(ColorUtility.ToHtmlStringRGB(text.color), Is.EqualTo("3A22A6"), button.name);
                 Assert.That(text.GetComponents<Shadow>(), Is.Empty, button.name);
+
+                // 共通フォントの材質（Font Asset のもの）は変わらない
+                Assert.That(text.font.material.GetFloat(outlineWidth), Is.Zero, button.name + " 共通の材質に縁取りを足さない");
+                Assert.That(text.font.material.IsKeywordEnabled("OUTLINE_ON"), Is.False, button.name);
             }
+            Assert.That(materials.Distinct().Count(), Is.EqualTo(1), "3つのボタンの文字で1つの材質を共有する");
+
+            // 見出しは縁取りなしの共通の材質のまま
+            var heading = _menu.transform.Find("Panel/Box/Header").GetComponentInChildren<TMP_Text>();
+            Assert.That(AssetDatabase.GetAssetPath(heading.fontSharedMaterial), Is.EqualTo("Assets/Fonts/Pop SDF.asset"));
+            Assert.That(heading.fontSharedMaterial, Is.Not.SameAs(materials[0]));
 
             // 設定を開いている間はボタンが使えない。Figma の無効（文字 #918BB5）にそろえる
             _menu.SetVisible(true);
@@ -471,12 +637,40 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(ColorUtility.ToHtmlStringRGB(button.GetComponentInChildren<TMP_Text>().color), Is.EqualTo("3A22A6"), button.name);
         }
 
-        [UnityTest, Category("W74")]
-        public IEnumerator W74_作った絵は作り直すと消え_Viewの破棄でも消える_共有の絵は触らない()
+        [UnityTest, Category("W84")]
+        public IEnumerator W84_縁取りの文字は余白が材質に合い_字は切れずに1行で枠に収まる()
+        {
+            _menu.SetVisible(true);
+            Canvas.ForceUpdateCanvases();
+            foreach (var button in new[] { _menu.SettingsButton, _menu.ExitButton, _menu.ResumeButton })
+            {
+                var label = button.GetComponentInChildren<TMP_Text>();
+                label.ForceMeshUpdate();
+                yield return null;
+                // 縁取りの分、メッシュの余白は共通の材質より広がる。文字が持つ余白（TMP の m_padding）も、材質に合わせて計算し直してある
+                var field = typeof(TMP_Text).GetField("m_padding", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (field == null) Assert.Inconclusive("TMP_Text.m_padding が読めない（TMP の版が変わった）");
+                var padding = (float)field.GetValue(label);
+                var basePadding = ShaderUtilities.GetPadding(label.font.material, false, false);
+                var outlinePadding = ShaderUtilities.GetPadding(label.fontSharedMaterial, false, false);
+                Assert.That(outlinePadding, Is.GreaterThan(basePadding), button.name + " 縁取りの分だけ広い");
+                Assert.That(padding, Is.EqualTo(outlinePadding).Within(1e-3f), button.name + " 文字の余白を材質に合わせて計算し直した");
+                Assert.That(label.textInfo.lineCount, Is.EqualTo(1), button.name);
+                Assert.That(label.textBounds.size.x, Is.LessThanOrEqualTo(label.rectTransform.rect.width), button.name);
+            }
+        }
+
+        [UnityTest, Category("W84")]
+        public IEnumerator W84_作った絵と縁取りの材質は作り直すと消え_Viewの破棄でも消える_共有の絵は触らない()
         {
             var view = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
             view.ShowArtwork();
-            Sprite[] Sprites() => new[] { view.transform.Find("Panel/Box/Frame").GetComponent<Image>().sprite }
+            Material LabelMaterial() => view.ExitButton.GetComponentInChildren<TMP_Text>().fontSharedMaterial;
+            Sprite[] Sprites() => new[]
+                {
+                    view.transform.Find("Panel/Box/Frame").GetComponent<Image>().sprite,
+                    view.transform.Find("Panel/Box/Header").GetComponent<Image>().sprite
+                }
                 .Concat(new[] { view.ResumeButton, view.SettingsButton, view.ExitButton }.SelectMany(button => new[]
                 {
                     button.image.sprite, button.spriteState.selectedSprite, button.spriteState.pressedSprite,
@@ -487,19 +681,29 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(first, Has.All.Not.Null);
             Assert.That(first.Distinct().Count(), Is.EqualTo(first.Length), "1つずつ別の絵");
             var firstTextures = first.Select(sprite => sprite.texture).ToArray();
+            var firstMaterial = LabelMaterial();
+            Assert.That(firstMaterial != null && !AssetDatabase.Contains(firstMaterial), Is.True, "縁取りの材質は View が作った複製");
 
             view.ShowArtwork();
             yield return null;
             Assert.That(first.Select(sprite => sprite == null), Has.All.True, "作り直すと前の絵は消える");
             Assert.That(firstTextures.Select(texture => texture == null), Has.All.True, "絵の元の Texture も消える");
+            Assert.That(firstMaterial == null, Is.True, "作り直すと前の縁取りの材質も消える");
 
             var second = Sprites();
             Assert.That(second, Has.All.Not.Null);
             var secondTextures = second.Select(sprite => sprite.texture).ToArray();
+            var secondMaterial = LabelMaterial();
+            Assert.That(secondMaterial != null && secondMaterial != firstMaterial, Is.True, "新しい材質に付け替わる");
+            foreach (var button in new[] { view.SettingsButton, view.ExitButton, view.ResumeButton })
+                Assert.That(button.GetComponentInChildren<TMP_Text>().fontSharedMaterial, Is.SameAs(secondMaterial), button.name);
+            var shared = view.ExitButton.GetComponentInChildren<TMP_Text>().font.material;
             Object.Destroy(view.gameObject);
             yield return null;
             Assert.That(second.Select(sprite => sprite == null), Has.All.True, "View の破棄で絵が消える");
             Assert.That(secondTextures.Select(texture => texture == null), Has.All.True, "Texture も消える");
+            Assert.That(secondMaterial == null, Is.True, "View の破棄で縁取りの材質も消える");
+            Assert.That(shared != null, Is.True, "共通フォントの材質は消さない");
         }
 
         [TestCase(50f, 0.25f)]
@@ -976,12 +1180,15 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Check(speech, line, true, true);
             }
 
+            var heading = text.Ui[GameUiTextKeys.Pause];
             var resume = text.Ui[GameUiTextKeys.Resume];
             var settings = text.Ui[CommonUiTextKeys.Settings];
             var exit = text.Ui[GameUiTextKeys.ReturnToTitle];
             _menu.SetVisible(true);
-            _menu.SetLabels(resume, settings, exit);
+            _menu.SetLabels(heading, resume, settings, exit);
             Canvas.ForceUpdateCanvases();
+            Assert.That(heading, Is.EqualTo("ゲームを中断中"), "見出しの文言は制作データの ui.pause");
+            Check(_menu.transform.Find("Panel/Box/Header").GetComponentInChildren<TMP_Text>(), heading, true);
             Check(_menu.ResumeButton.GetComponentInChildren<TMP_Text>(), resume, true);
             Check(_menu.SettingsButton.GetComponentInChildren<TMP_Text>(), settings, true);
             Check(_menu.ExitButton.GetComponentInChildren<TMP_Text>(), exit, true);
@@ -1011,7 +1218,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Check(_hud.ReactionQualityText, "100%", false);
 
             Assert.That(problems, Is.Empty);
-            Assert.That(measured, Is.EqualTo(lines.Length + 12), "測った文字の数");
+            Assert.That(measured, Is.EqualTo(lines.Length + 13), "測った文字の数");
         }
 
         // W82（#218）：停止メニューのボタンの文字の字間は、表示する文字数で決める（2〜3字は 12、4字は 8、5字以上は 5、0〜1字は 0。⚠ は数えない）。
@@ -1040,8 +1247,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             var exit = text.Ui[GameUiTextKeys.ReturnToTitle];
             _menu.SetVisible(true);
             // 入れ直しても決まりどおり（先に別の文言を入れてから、本物の文言を入れる）
-            _menu.SetLabels("あいうえおか", "あ", "あいうえ");
-            _menu.SetLabels(resume, settings, exit);
+            _menu.SetLabels("見出し", "あいうえおか", "あ", "あいうえ");
+            _menu.SetLabels("見出し", resume, settings, exit);
             Canvas.ForceUpdateCanvases();
             var buttons = new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton };
             var expected = new[] { resume, settings, exit }.Select(value => value.Length >= 5 ? 5f : value.Length == 4 ? 8f : value.Length >= 2 ? 12f : 0f).ToArray();
@@ -1074,7 +1281,28 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             var texts = _hud.GetComponentsInChildren<TMP_Text>(true).Concat(_menu.GetComponentsInChildren<TMP_Text>(true)).ToArray();
             Assert.That(texts, Is.Not.Empty);
-            Assert.That(texts.Where(text => !AssetDatabase.Contains(text.fontSharedMaterial)).Select(text => text.name), Is.Empty);
+
+            // 停止メニューのボタンの3つの文字（W84）だけは、縁取りの材質（PauseMenuView が実行時に1つ作る複製）を共有する。
+            // 文字ごとの複製ではなく、3つが同じ1つで、元は共通フォント（Pop SDF）の材質であることを確かめる。
+            var labels = new[] { _menu.SettingsButton, _menu.ExitButton, _menu.ResumeButton }
+                .Select(button => button.GetComponentInChildren<TMP_Text>(true)).ToArray();
+            Assert.That(labels, Has.Length.EqualTo(3));
+            Assert.That(labels.Distinct().Count(), Is.EqualTo(3), "3つの文字は別々の部品");
+            Assert.That(labels.Where(label => !texts.Contains(label)), Is.Empty, "3つとも停止メニューの文字");
+            foreach (var label in labels)
+            {
+                Assert.That(label.fontSharedMaterial, Is.SameAs(labels[0].fontSharedMaterial), label.name + " は3つで同じ1つの材質を共有する");
+                Assert.That(AssetDatabase.GetAssetPath(label.font), Is.EqualTo("Assets/Fonts/Pop SDF.asset"), label.name);
+            }
+            var shared = labels[0].fontSharedMaterial;
+            var origin = labels[0].font.material;
+            Assert.That(AssetDatabase.Contains(origin), Is.True, "元の共通フォントの材質はアセット");
+            Assert.That(shared, Is.Not.SameAs(origin), "共有の材質は縁取り用の複製で、共通フォントの材質そのものではない");
+            Assert.That(shared.shader, Is.SameAs(origin.shader), "元と同じシェーダー");
+            Assert.That(shared.GetTexture("_MainTex"), Is.SameAs(origin.GetTexture("_MainTex")), "元と同じ文字の絵（アトラス）");
+
+            // それ以外の文字（HUD と停止メニューの見出しなど）は、今までどおり全部アセットの材質
+            Assert.That(texts.Except(labels).Where(text => !AssetDatabase.Contains(text.fontSharedMaterial)).Select(text => text.name), Is.Empty);
 
             var names = _hud.ActiveRows().Select(row => row.NameText).ToArray();
             Assert.That(names, Has.Length.EqualTo(2));

@@ -120,6 +120,7 @@ MonoBehaviour:
   settings: {fileID: 1804}
   howToPlay: {fileID: 1904}
   popFont: {fileID: 11400000, guid: 6e966b8b05540459bb39f7dd69efa8b8, type: 2}
+  headingFont: {fileID: 11400000, guid: a81db48925a1a4e409db8a330e4c99e6, type: 2}
   bodyFont: {fileID: 11400000, guid: 284ec328b3d5b4b86a01424fc4902904, type: 2}
   gradient: {fileID: 2003}
   stripes: {fileID: 2103}

@@ -210,24 +210,27 @@ namespace Hackathon26Win07.Tests.PlayMode
             var view = new BeltView(board, content.Catalog, sprites);
             var pickup = new Vec2(0, z);
             var port = Foot(pickup);
+            // 口のベルトは、箱の口の中心の高さへ持ち上げて置く（W86）。道すじも同じだけ持ち上げる
+            var lift = BeltMotion.Fit(content.Catalog, projection, new Vector2(pickup.X, pickup.Z)).Lift;
+            Assert.That(lift, Is.GreaterThan(0.5f), "ベルトは足元よりかなり上に置く");
 
             view.Begin(dish, pickup);
             var carried = Carried().Single();
             Assert.That(carried.transform.position.x, Is.LessThan(ScreenLeft), "画面の左の外から出てくる");
-            Assert.That(carried.transform.position.y, Is.EqualTo(port.y).Within(1e-3f), "はじめからその口の高さ");
+            Assert.That(carried.transform.position.y, Is.EqualTo(port.y + lift).Within(1e-3f), "はじめからその口のベルトの高さ");
 
             var previous = carried.transform.position.x;
             for (var i = 0; i < 4; i++) // 口の手前で止まる（0.5 秒）まで
             {
                 view.Advance(0.1f);
                 var position = carried.transform.position;
-                Assert.That(position.y, Is.EqualTo(port.y).Within(1e-3f), "その口のベルトと同じ高さを進む");
+                Assert.That(position.y, Is.EqualTo(port.y + lift).Within(1e-3f), "その口のベルトと同じ高さを進む");
                 Assert.That(position.x, Is.GreaterThan(previous), "右へ進み続ける");
                 previous = position.x;
             }
 
             view.Advance(5f); // 届くのが遅くても、口の手前で待つ
-            var distance = Vector2.Distance(carried.transform.position, port);
+            var distance = Vector2.Distance(carried.transform.position, port + Vector2.up * lift);
             Assert.That(distance, Is.GreaterThan(0f));
             Assert.That(distance, Is.LessThan(0.6f), "口のすぐ手前まで来ている");
         }
@@ -239,7 +242,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.HudValue.Value = Hud(dish, false);
             var carried = Carried().Single();
             view.Advance(5f); // 届くのが遅くても、口の手前で待つ
-            var port = Foot(PickupPort);
+            // 口のベルトは箱の口の中心の高さにあるので、着く先は足元から持ち上げた点（W86）
+            var port = Foot(PickupPort) + Vector2.up * BeltMotion.Fit(content.Catalog, projection, new Vector2(PickupPort.X, PickupPort.Z)).Lift;
             float distance = Vector2.Distance(carried.transform.position, port);
             Assert.That(distance, Is.GreaterThan(0f));
             Assert.That(distance, Is.LessThan(0.6f), "口のすぐ手前まで来ている");
@@ -407,6 +411,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             view.Play(Delivery(), deliveryPort, PotAt);
             var entity = DeliveredDish();
             var port = Foot(deliveryPort);
+            // 口のベルトは箱の口の中心の高さへ持ち上げて置く（W86）。料理もその高さを進む
+            var lift = BeltMotion.Fit(content.Catalog, projection, new Vector2(deliveryPort.X, deliveryPort.Z)).Lift;
+            Assert.That(lift, Is.GreaterThan(0.5f), "ベルトは足元よりかなり上に置く");
 
             view.Advance(0.37f, PotAt);
             Assert.That(entity != null, Is.True, "箱に入った後も料理は残る");
@@ -418,7 +425,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 view.Advance(seconds, PotAt);
                 var position = entity.transform.position;
                 Assert.That(position.x, Is.GreaterThan(previous), "右へ運ばれ続ける");
-                Assert.That(position.y, Is.EqualTo(port.y).Within(1e-3f), "その口のベルトと同じ高さを進む");
+                Assert.That(position.y, Is.EqualTo(port.y + lift).Within(1e-3f), "その口のベルトと同じ高さを進む");
                 previous = position.x;
             }
 
@@ -569,6 +576,187 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(ghostPlateRenderer.sortingOrder, Is.LessThan(plate.sortingOrder), "残像の皿は本体の皿より後ろ");
                 Assert.That(ghostDish.sortingOrder, Is.LessThan(plate.sortingOrder), "残像の料理は本体の皿より後ろ");
             }
+        }
+
+        // W95: 納品した料理は箱に入るとき、箱の絵の形で切り抜かれて箱の裏に隠れ、箱の外へ出た部分はベルトの上に見える。
+        // 重なり順（Layer と order）は変えず、箱の絵の子の SpriteMask と、料理・皿・残像の maskInteraction で決める。
+        // 盤面の箱（port.N）は BoardPresenter が作るので、ここでは同じ登録をした代わりの箱を置く
+        EntityView Box(int index, Vec2 port)
+        {
+            var box = board.CreateEntity("port." + index);
+            box.SlotId = GameSlotIds.Port;
+            box.Show(new EntityVisual(sprites.GetSprite(GameSlotIds.Port), 1f, new Vector2(0.5f, 0f), 0f, SortingLayers.Field));
+            box.SetSortingOrder(1);
+            box.transform.position = Foot(port);
+            var entities = typeof(BoardView).GetField("Entities", BindingFlags.NonPublic | BindingFlags.Instance);
+            ((System.Collections.Generic.Dictionary<string, EntityView>)entities.GetValue(board))["port." + index] = box;
+            return box;
+        }
+
+        SpriteMask[] Masks() => board.GetComponentsInChildren<SpriteMask>()
+            .Where(mask => mask.gameObject.activeInHierarchy).ToArray();
+
+        // 料理・皿・本体（透明な鍋）の絵。影は含めない
+        static SpriteRenderer[] Parts(EntityView entity) => entity.GetComponentsInChildren<SpriteRenderer>(true)
+            .Where(renderer => renderer.name != EntityView.ShadowName).ToArray();
+
+        static void AssertMasked(EntityView entity, SpriteMaskInteraction expected, string message)
+        {
+            var parts = Parts(entity);
+            Assert.That(parts.Select(part => part.name), Does.Contain(EntityView.ContentName).And.Contain(EntityView.PlateName), message);
+            foreach (var part in parts) Assert.That(part.maskInteraction, Is.EqualTo(expected), message + " " + part.name);
+        }
+
+        [TestCase(5f, TestName = "W95_01_箱に入る前の飛行は切り抜かず皿と料理が今のまま手前に見える(奥)")]
+        [TestCase(3f, TestName = "W95_01_箱に入る前の飛行は切り抜かず皿と料理が今のまま手前に見える(中央)")]
+        [TestCase(1f, TestName = "W95_01_箱に入る前の飛行は切り抜かず皿と料理が今のまま手前に見える(手前)")]
+        public void W95_01_箱に入る前の飛行は切り抜かず皿と料理が今のまま手前に見える(float z)
+        {
+            var port = new Vec2(12, z);
+            var box = Box(1, port);
+            var view = new EffectView(board, content.Catalog, sprites);
+            view.Play(Delivery(), port, PotAt);
+            view.Advance(0.1f, PotAt);
+
+            var food = DeliveredDish();
+            Assert.That(Masks(), Is.Empty, "箱に掛かるまでは切り抜かない");
+            AssertMasked(food, SpriteMaskInteraction.None, "前半");
+            var boxLayer = SortingLayer.GetLayerValueFromName(SortingLayers.Field);
+            foreach (var part in Parts(food))
+                Assert.That(SortingLayer.GetLayerValueFromName(part.sortingLayerName), Is.GreaterThan(boxLayer), "箱より手前の Layer");
+            Assert.That(Parts(box).Single(part => part.name == EntityView.ArtName).sortingOrder, Is.EqualTo(1), "箱の順番は変えない");
+        }
+
+        [TestCase(5f, TestName = "W95_02_箱に入る所から皿と料理は箱の絵の形で切り抜かれ箱の裏に隠れる(奥)")]
+        [TestCase(3f, TestName = "W95_02_箱に入る所から皿と料理は箱の絵の形で切り抜かれ箱の裏に隠れる(中央)")]
+        [TestCase(1f, TestName = "W95_02_箱に入る所から皿と料理は箱の絵の形で切り抜かれ箱の裏に隠れる(手前)")]
+        public void W95_02_箱に入る所から皿と料理は箱の絵の形で切り抜かれ箱の裏に隠れる(float z)
+        {
+            var port = new Vec2(12, z);
+            var box = Box(1, port);
+            var view = new EffectView(board, content.Catalog, sprites);
+            view.Play(Delivery(), port, PotAt);
+            view.Advance(0.22f, PotAt);
+
+            var mask = Masks().Single();
+            var boxArt = Parts(box).Single(part => part.name == EntityView.ArtName);
+            Assert.That(mask.sprite, Is.SameAs(boxArt.sprite), "箱の絵と同じ形");
+            Assert.That(mask.transform.parent, Is.SameAs(boxArt.transform), "箱の絵の子なので、箱の弾みと一緒に動く");
+            Assert.That(mask.transform.localPosition, Is.EqualTo(Vector3.zero));
+            Assert.That(mask.transform.localScale, Is.EqualTo(Vector3.one));
+            AssertMasked(DeliveredDish(), SpriteMaskInteraction.VisibleOutsideMask, "箱に入る所");
+            foreach (var part in Parts(DeliveredDish()))
+                Assert.That(part.sortingLayerName, Is.EqualTo(SortingLayers.Effect), "重なり順そのものは変えない");
+            Assert.That(boxArt.maskInteraction, Is.EqualTo(SpriteMaskInteraction.None), "箱の絵は切り抜かない");
+        }
+
+        [TestCase(5f, TestName = "W95_03_運ぶ間も料理と皿と残像は箱の絵の形で切り抜かれ_箱の外はベルトの上に見える(奥)")]
+        [TestCase(3f, TestName = "W95_03_運ぶ間も料理と皿と残像は箱の絵の形で切り抜かれ_箱の外はベルトの上に見える(中央)")]
+        [TestCase(1f, TestName = "W95_03_運ぶ間も料理と皿と残像は箱の絵の形で切り抜かれ_箱の外はベルトの上に見える(手前)")]
+        public void W95_03_運ぶ間も料理と皿と残像は箱の絵の形で切り抜かれ_箱の外はベルトの上に見える(float z)
+        {
+            var port = new Vec2(12, z);
+            Box(1, port);
+            var view = new EffectView(board, content.Catalog, sprites);
+            view.Play(Delivery(), port, PotAt);
+            // 飛行の途中を挟まずに運搬へ入っても、同じ形にそろう
+            view.Advance(0.37f, PotAt);
+            Assert.That(Masks(), Has.Length.EqualTo(1));
+            AssertMasked(DeliveredDish(), SpriteMaskInteraction.VisibleOutsideMask, "運び始め");
+
+            view.Advance(1.3f, PotAt);
+            Assert.That(Masks(), Has.Length.EqualTo(1), "運ぶ間は切り抜きを保つ");
+            var food = DeliveredDish();
+            AssertMasked(food, SpriteMaskInteraction.VisibleOutsideMask, "運ぶ間");
+            var ghosts = Ghosts().Where(ghost => ghost.gameObject.activeSelf).ToArray();
+            Assert.That(ghosts, Has.Length.EqualTo(BeltMotion.GhostCount), "残像が出ている");
+            foreach (var ghost in ghosts) AssertMasked(ghost, SpriteMaskInteraction.VisibleOutsideMask, "残像");
+
+            // 箱もベルトも Field。料理は Effect なので、箱の外へ出た部分はベルトの上に見える
+            var field = SortingLayer.GetLayerValueFromName(SortingLayers.Field);
+            foreach (var part in Parts(food).Concat(ghosts.SelectMany(ghost => Parts(ghost))))
+                Assert.That(SortingLayer.GetLayerValueFromName(part.sortingLayerName), Is.GreaterThan(field));
+            var plate = food.transform.Find("__visual/__plate").GetComponent<SpriteRenderer>();
+            var dishArt = food.transform.Find("__visual/__art/__content").GetComponent<SpriteRenderer>();
+            Assert.That(plate.sortingOrder, Is.LessThan(dishArt.sortingOrder), "皿は料理より後ろ");
+        }
+
+        [Test, Description("W95-04")]
+        public void W95_04_受け取りの料理は切り抜かず今のまま()
+        {
+            Box(0, PickupPort);
+            var view = new EffectView(board, content.Catalog, sprites);
+            view.Play(new EffectRequest(EffectKind.DishPickedUp, 3, null, null, AudioIds.DishPickedUp, dish, 0), PickupPort, PotAt);
+            foreach (var seconds in new[] { 0.1f, 0.1f })
+            {
+                view.Advance(seconds, PotAt);
+                Assert.That(Masks(), Is.Empty);
+            }
+            var food = board.GetComponentsInChildren<EntityView>().Single(entity => entity.name == "Effect.DishPickedUp");
+            foreach (var part in Parts(food)) Assert.That(part.maskInteraction, Is.EqualTo(SpriteMaskInteraction.None));
+        }
+
+        [Test, Description("W95-05")]
+        public void W95_05_切り抜きは次の受け取りと失敗と退出と運び終わりで残らない()
+        {
+            Box(0, PickupPort);
+            var box = Box(1, DeliveryPort);
+            var view = new EffectView(board, content.Catalog, sprites);
+            var next = new[]
+            {
+                ("受け取り", new EffectRequest(EffectKind.DishPickedUp, 3, null, null, AudioIds.DishPickedUp, dish, 0)),
+                ("失敗", new EffectRequest(EffectKind.DishFailed, 3, null, PotAt, null, dish,
+                    failureReason: DishFailureReason.TimeUp)),
+                ("退出", (EffectRequest)null)
+            };
+            foreach (float seconds in new[] { 0.22f, 0.37f + 0.5f })
+            foreach (var (label, request) in next)
+            {
+                view.Play(Delivery(), DeliveryPort, PotAt);
+                view.Advance(seconds, PotAt);
+                string where = $"{seconds} 秒の{label}";
+                Assert.That(Masks(), Has.Length.EqualTo(1), where + "の前には切り抜きがある");
+
+                if (request == null) view.Clear();
+                else view.Play(request, request.Kind == EffectKind.DishPickedUp ? PickupPort : PotAt, PotAt);
+                Assert.That(Masks(), Is.Empty, where);
+                view.Clear();
+            }
+
+            view.Play(Delivery(), DeliveryPort, PotAt);
+            view.Advance(0.37f + 1.4f, PotAt);
+            Assert.That(Masks(), Has.Length.EqualTo(1), "運び終わる前");
+            view.Advance(BeltMotion.DishSeconds, PotAt);
+            Assert.That(Masks(), Is.Empty, "運び終わり");
+            Assert.That(box.GetComponentsInChildren<SpriteMask>(true).Where(mask => mask.gameObject.activeSelf), Is.Empty);
+        }
+
+        [Test, Description("W95-06")]
+        public void W95_06_盤面に箱がなければ切り抜かず今までどおり手前に出す()
+        {
+            var view = new EffectView(board, content.Catalog, sprites);
+            view.Play(Delivery(), DeliveryPort, PotAt);
+            foreach (var seconds in new[] { 0.22f, 0.15f, 0.5f })
+            {
+                view.Advance(seconds, PotAt);
+                Assert.That(Masks(), Is.Empty);
+                foreach (var food in Delivered()) AssertMasked(food, SpriteMaskInteraction.None, "箱なし");
+            }
+            Assert.That(Delivered(), Is.Not.Empty, "運んでいる");
+        }
+
+        [Test, Description("W95-07")]
+        public void W95_07_左のベルトの食材と残像は切り抜かない()
+        {
+            Box(0, PickupPort);
+            using var presenter = Presenter(out var view);
+            source.HudValue.Value = Hud(dish, false);
+            view.Advance(0.02f);
+            Assert.That(Masks(), Is.Empty);
+            var carried = Carried().Single();
+            foreach (var part in Parts(carried)) Assert.That(part.maskInteraction, Is.EqualTo(SpriteMaskInteraction.None));
+            foreach (var ghost in Ghosts())
+                foreach (var part in Parts(ghost)) Assert.That(part.maskInteraction, Is.EqualTo(SpriteMaskInteraction.None));
         }
 
         EntityView[] Delivered() => board.GetComponentsInChildren<EntityView>()

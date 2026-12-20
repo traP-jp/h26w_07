@@ -134,6 +134,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             Check(data.Bug.WarningOpacityPct > 0 && data.Bug.WarningOpacityPct <= 100, "bug.warningOpacityPct");
             Check(data.StartSignal.ReadySec >= 0 && data.StartSignal.ReadySec <= openingSec, "startSignal.readySec");
             Check(data.StartSignal.GoSec > 0 && data.StartSignal.GoSec <= 5, "startSignal.goSec");
+            Check(data.EndSignal.FinishSec >= 0m && data.EndSignal.FinishSec <= 5m, "endSignal.finishSec");
             var result = data.Result;
             Check(result.HappyScore >= 0 && result.HappyScore <= 100000, "result.happyScore");
             Check(result.SadScore >= 0 && result.SadScore <= 100000 && result.SadScore <= result.HappyScore, "result.sadScore");

@@ -25,6 +25,17 @@ namespace Hackathon26Win07.Tests.EditMode
             return data;
         }
 
+        [Test]
+        public void FinishUsesSecondsWithoutRoundingToTicks()
+        {
+            var data = Read();
+            Assert.That(new GameContent(data, "normal").Catalog.Rules.EndFinishSeconds, Is.Zero);
+            data.Balance.Presentation.EndSignal.FinishSec = 1.234m;
+            var content = new GameContent(data, "normal");
+            Assert.That(content.Catalog.Rules.EndFinishSeconds, Is.EqualTo(1.234f));
+            Assert.That(content.GetRules().DurationTicks, Is.EqualTo(120));
+        }
+
         [Test, Description("W38-01")]
         public void ConvertsCoreUnitsJustOnceAndKeepsPresentationTimeInSeconds()
         {

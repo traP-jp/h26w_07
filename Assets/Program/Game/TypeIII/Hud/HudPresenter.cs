@@ -50,6 +50,10 @@ namespace Hackathon26Win07.Game.TypeIII
         bool _failureReaction;
         // 今の皿に虫が混入したか。反応が 0 Tick だと、公開状態に怒りの反応が残らないので事象から覚える
         bool _bugMixed;
+        // 皿の残り時間の円の分母（その客・その注文で最初に見えた値）を覚える（W89）
+        readonly DishTimerMemory _dishTimer = new DishTimerMemory();
+        // 客の反応が始まってから次の注文が来るまで真（皿の残り時間の円を戻さない間）
+        bool _timerDismissed;
 
         public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech,
             ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions, PresentationCatalog catalog,
@@ -212,10 +216,12 @@ namespace Hackathon26Win07.Game.TypeIII
             _previousFace = hud.Face;
 
             ApplyCard(hud.Card, hud.ReactionId != null);
+            ApplyDishTimer(hud.Card, hud.ReactionId != null, hud.CustomerId);
 
             if (hud.ReactionId == null)
             {
                 _view.HideReaction();
+                ApplyCustomer(hud, null);
             }
             else
             {
@@ -227,8 +233,18 @@ namespace Hackathon26Win07.Game.TypeIII
                     hud.ShowMixedBug ? _images.GetSprite(GameSlotIds.Bug) : null,
                     hud.ReactionRemainingTicks,
                     ReactionKinds.FromSlot(reactionSlot));
+                ApplyCustomer(hud, ReactionKinds.FromSlot(reactionSlot));
             }
             if (restoring) _view.SettleMotion();
+        }
+
+        // 納品の着地を待つ間は View がふだんの顔を出すので、ふだんと今の段の2枚を渡す。
+        // 営業終了などで客がいなくなっても、最後の客は残す
+        void ApplyCustomer(HudDisplay hud, ReactionKind? reaction)
+        {
+            if (hud.CustomerId == null) return;
+            _view.ShowCustomer(_images.GetSprite(CustomerFaces.SlotFor(hud.CustomerId, null)),
+                _images.GetSprite(CustomerFaces.SlotFor(hud.CustomerId, reaction)));
         }
 
         void ApplyThermometer(HudDisplay hud)
@@ -289,6 +305,39 @@ namespace Hackathon26Win07.Game.TypeIII
                     isLast && card.CookState == DishCookState.Overheated,
                     isLast && card.CookState == DishCookState.Overheated);
             }
+        }
+
+        // 皿の残り時間（仕様書 12.1、W94）。受け取る前（注文なしと開店前を含む）は円だけ満タンにする。
+        // 受け取った後は Core の残り Tick から円の割合を出し、数字は注文カードの秒と同じ値（Seconds）を使う。
+        // 客の反応が始まったら、最後に出した円と数字をそのまま止めて残し、View が吹き出しの出た瞬間に消す。
+        // 反応が終わっても、次の注文（メニューカードが出る）までは消したままにする。
+        // 客の一覧が1人だけで同じ客が続いても、次の注文なら満タンから出し直す
+        void ApplyDishTimer(MenuCardDisplay card, bool reacting, string customerId)
+        {
+            if (reacting)
+            {
+                _timerDismissed = true;
+                _dishTimer.Forget();
+                _view.HoldDishTimer();
+                return;
+            }
+            if (card == null && _timerDismissed)
+            {
+                _dishTimer.Forget();
+                _view.HideDishTimer();
+                return;
+            }
+            _timerDismissed = false;
+            if (card?.DishRemainingTicks == null)
+            {
+                _dishTimer.Forget();
+                _view.ShowDishTimer(1f, null, false);
+                return;
+            }
+            var ticks = card.DishRemainingTicks.Value;
+            var seconds = Seconds(ticks);
+            _view.ShowDishTimer(_dishTimer.Fraction(customerId + "/" + card.DishId, ticks),
+                seconds.ToString(CultureInfo.InvariantCulture), seconds <= ClockDangerSeconds);
         }
 
         static string FaceSlot(PotFace face)

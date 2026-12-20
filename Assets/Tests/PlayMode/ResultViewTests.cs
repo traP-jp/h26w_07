@@ -416,7 +416,48 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(targets.Select(g => g.gameObject), Is.EqualTo(new[] { prefab.GetComponentInChildren<Button>(true).gameObject }));
         }
 
-        [UnityTest, Description("W75")]
+        // W85（#218）：選択中は青緑の枠をやめ、持ち上がって呼吸する。長さは Canvas の単位
+        const string ReturnPath = "Receipt/ReturnToTitle";
+        static readonly string[] MovingParts = { "Face", "Stripes", "Border", "BackLabel" };
+
+        PointerEventData LeftPointer() => new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+
+        void AssertPose(float lift, float minScale, float maxScale, float shadow, string what)
+        {
+            var button = view.transform.Find(ReturnPath);
+            float scale = button.Find("Face").localScale.x;
+            Assert.That(scale, Is.InRange(minScale - 0.0001f, maxScale + 0.0001f), what + " の大きさ");
+            foreach (var name in MovingParts)
+            {
+                var part = (RectTransform)button.Find(name);
+                Assert.That(part.localScale.x, Is.EqualTo(scale).Within(0.0001f), what + " " + name + " の大きさ");
+                Assert.That(part.localScale.y, Is.EqualTo(scale).Within(0.0001f), what + " " + name + " の縦の大きさ");
+                Assert.That(part.anchoredPosition.x, Is.Zero.Within(0.001f), what + " " + name + " の横");
+                Assert.That(part.anchoredPosition.y, Is.EqualTo(lift).Within(0.001f), what + " " + name + " の高さ");
+            }
+            var below = (RectTransform)button.Find("Shadow");
+            Assert.That(below.localScale.x, Is.EqualTo(scale).Within(0.0001f), what + " 影の大きさ");
+            Assert.That(below.anchoredPosition.x, Is.Zero.Within(0.001f), what + " の影は真下");
+            Assert.That((lift - below.anchoredPosition.y) / scale, Is.EqualTo(shadow).Within(0.01f), what + " 影の幅");
+            // 当たり判定を持つボタン自身は動かさない
+            Assert.That(button.localScale, Is.EqualTo(Vector3.one), what + " ボタン自身の大きさ");
+            Assert.That(((RectTransform)button).anchoredPosition, Is.EqualTo(Vector2.zero), what + " ボタン自身の位置");
+        }
+
+        void AssertLifted(string what) => AssertPose(12f, 1.05f * 0.985f, 1.05f * 1.015f, 24f, what);
+        void AssertAtRest(string what) => AssertPose(0f, 1f, 1f, 16f, what);
+
+        // PlayMode の試験は DOTween を参照しないので、名前で呼ぶ
+        static bool HasTween(Component owner)
+        {
+            var type = System.Type.GetType("DG.Tweening.DOTween, DOTween");
+            Assert.That(type, Is.Not.Null);
+            var method = type.GetMethod("IsTweening", new[] { typeof(object), typeof(bool) });
+            Assert.That(method, Is.Not.Null);
+            return (bool)method.Invoke(null, new object[] { owner, false });
+        }
+
+        [UnityTest, Description("W75 / W85-12")]
         public IEnumerator ButtonReactsToHoverPressAndFocusByState()
         {
             using var scope = Mount(new Handler { Latest = First() });
@@ -424,56 +465,282 @@ namespace Hackathon26Win07.Tests.PlayMode
             var button = view.GetComponentInChildren<Button>();
             var go = button.gameObject;
             var feedback = go.GetComponent<PopFeedback>();
-            var shadow = (RectTransform)button.transform.Find("Shadow");
+            var shadow = button.transform.Find("Shadow").GetComponent<Image>();
             var border = button.transform.Find("Border").GetComponent<Image>();
             var stripes = button.transform.Find("Stripes").GetComponent<RawImage>();
             var label = button.transform.Find("BackLabel").GetComponent<TMP_Text>();
-            PointerEventData Pointer() => new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+            var tint = button.transform.Find("Face").GetComponent<GradientTint>();
+            var normalBorder = border.sprite;
 
+            // 色・縞・枠は、イベントを受けたその場で替わる
             void Expect(CapsuleState state, string what)
             {
                 var style = CapsuleArt.StyleOf(state);
                 Assert.That(feedback.State, Is.EqualTo(state), what);
                 AssertColor(border.color, style.Border, what + " の枠の色");
+                Assert.That(border.sprite == normalBorder, Is.EqualTo(state != CapsuleState.Disabled), what + " の枠の太さ");
                 Assert.That(stripes.color.a, Is.EqualTo(style.StripeAlpha).Within(1e-4f), what + " の縞の濃さ");
+                AssertColor(stripes.color, new Color(style.StripeBrightness, style.StripeBrightness, style.StripeBrightness, style.StripeAlpha), what + " の縞の色");
                 Assert.That(stripes.enabled, Is.EqualTo(style.StripeAlpha > 0f), what + " の縞");
-                Assert.That(shadow.gameObject.GetComponent<Image>().enabled, Is.EqualTo(style.ShadowOffset > 0), what + " の影");
-                Assert.That(shadow.anchoredPosition, Is.EqualTo(new Vector2(0f, -style.ShadowOffset)), what + " の影は真下");
+                Assert.That(shadow.enabled, Is.EqualTo(style.ShadowOffset > 0), what + " の影");
                 AssertColor(label.color, style.Label, what + " の文字の色");
-                var tint = button.transform.Find("Face").GetComponent<GradientTint>();
                 AssertColor(tint.StartColor, style.FaceStart, what + " の面（左）");
                 AssertColor(tint.EndColor, style.FaceEnd, what + " の面（右）");
             }
 
             Expect(CapsuleState.Normal, "通常");
-            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
-            Assert.That(go.transform.localScale.x, Is.EqualTo(1.055f).Within(1e-4f), "載せると大きくなる");
-            Expect(CapsuleState.Normal, "載せたとき");
-            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
-            Assert.That(go.transform.localScale.x, Is.EqualTo(0.96f).Within(1e-4f), "押すと小さくなる");
+            AssertAtRest("通常");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerEnterHandler);
+            Expect(CapsuleState.Focus, "載せたとき");
+            yield return new WaitForSecondsRealtime(0.3f);
+            AssertLifted("載せたとき");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
             Expect(CapsuleState.Pressed, "押下");
-            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
-            Assert.That(go.transform.localScale.x, Is.EqualTo(1.055f).Within(1e-4f));
-            Expect(CapsuleState.Normal, "離したとき");
-            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
-            Assert.That(go.transform.localScale.x, Is.EqualTo(1f).Within(1e-4f));
+            AssertPose(-12f, 1f, 1f, 4f, "押した直後");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerUpHandler);
+            Expect(CapsuleState.Focus, "離したとき");
+            yield return new WaitForSecondsRealtime(0.25f);
+            AssertLifted("離したとき");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerExitHandler);
+            Expect(CapsuleState.Normal, "外したとき");
+            yield return new WaitForSecondsRealtime(0.25f);
+            AssertAtRest("外したとき");
+            // 押したとき、Button が EventSystem の選択に入ることがある。次の確認のために外しておく
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
 
-            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.selectHandler);
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.selectHandler);
             Expect(CapsuleState.Normal, "クリックで選ばれたときは選択中にしない");
-            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.deselectHandler);
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.deselectHandler);
             ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
             Expect(CapsuleState.Focus, "キーボードなどで選んだとき");
+            yield return new WaitForSecondsRealtime(0.3f);
+            AssertLifted("キーボードなどで選んだとき");
             ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.deselectHandler);
             Expect(CapsuleState.Normal, "選択を外したとき");
+            yield return new WaitForSecondsRealtime(0.25f);
+            AssertAtRest("選択を外したとき");
 
-            ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerEnterHandler);
             button.interactable = false;
             yield return null;
-            Assert.That(go.transform.localScale.x, Is.EqualTo(1f).Within(1e-4f), "押せないボタンは反応しない");
             Expect(CapsuleState.Disabled, "無効");
+            AssertPose(0f, 1f, 1f, 0f, "無効");
+            ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Expect(CapsuleState.Disabled, "無効のまま押したとき");
+            AssertPose(0f, 1f, 1f, 0f, "無効のまま押したとき");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerUpHandler);
+            ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.deselectHandler);
             button.interactable = true;
             yield return null;
-            Expect(CapsuleState.Normal, "押せるように戻したとき");
+            Expect(CapsuleState.Focus, "載せたまま押せるように戻したとき");
+            yield return new WaitForSecondsRealtime(0.3f);
+            AssertLifted("載せたまま押せるように戻したとき");
+        }
+
+        // W86・W88（#218）：押している間は、面・縞を選択中の色の 85%、文字を紺の 85% の明るさにする。
+        // マウスで押すときは必ず先に載る（選択中になる）ので、押した色はいつも選択中の色の 85% の1つ。離すと選択中の色（載っている・選ばれている間）かふだんの色に戻る
+        [UnityTest, Description("W86-04"), Category("W86")]
+        public IEnumerator W86_PressedButtonIsEightyFivePercentOfTheSelectedColorsAndComesBack()
+        {
+            using var scope = Mount(new Handler { Latest = First() });
+            yield return null;
+            var button = view.GetComponentInChildren<Button>();
+            var go = button.gameObject;
+            var feedback = go.GetComponent<PopFeedback>();
+            var tint = button.transform.Find("Face").GetComponent<GradientTint>();
+            var stripes = button.transform.Find("Stripes").GetComponent<RawImage>();
+            var label = button.transform.Find("BackLabel").GetComponent<TMP_Text>();
+            var shadow = button.transform.Find("Shadow").GetComponent<Image>();
+
+            void AssertNormal(string what)
+            {
+                Assert.That(feedback.State, Is.EqualTo(CapsuleState.Normal), what);
+                AssertColor(tint.StartColor, new Color32(0xFF, 0xCA, 0x96, 255), what + " の面（左）");
+                AssertColor(tint.EndColor, new Color32(0xF9, 0x9B, 0xB3, 255), what + " の面（右）");
+                AssertColor(stripes.color, new Color(1f, 1f, 1f, 0.22f), what + " の縞");
+                AssertColor(label.color, new Color32(0x3A, 0x22, 0xA6, 255), what + " の文字");
+            }
+            void AssertSelected(string what)
+            {
+                Assert.That(feedback.State, Is.EqualTo(CapsuleState.Focus), what);
+                AssertColor(tint.StartColor, new Color32(0xFF, 0xD8, 0xA8, 255), what + " の面（左）");
+                AssertColor(tint.EndColor, new Color32(0xFF, 0x9E, 0xB8, 255), what + " の面（右）");
+                AssertColor(stripes.color, new Color(1f, 1f, 1f, 0.28f), what + " の縞");
+                AssertColor(label.color, new Color32(0x3A, 0x22, 0xA6, 255), what + " の文字");
+            }
+            // 面と縞は選択中の色の 85%（縞は同じ濃さ 0.28 のまま、白が 85% の灰色になり、どの色も白にならない）。文字は紺の 85%
+            void AssertPressed(string what)
+            {
+                Assert.That(feedback.State, Is.EqualTo(CapsuleState.Pressed), what);
+                AssertColor(tint.StartColor, Dimmed(new Color32(0xFF, 0xD8, 0xA8, 255)), what + " の面（左）");
+                AssertColor(tint.EndColor, Dimmed(new Color32(0xFF, 0x9E, 0xB8, 255)), what + " の面（右）");
+                AssertColor(stripes.color, new Color(0.85f, 0.85f, 0.85f, 0.28f), what + " の縞");
+                AssertColor(label.color, Dimmed(new Color32(0x3A, 0x22, 0xA6, 255)), what + " の文字");
+                Assert.That(stripes.enabled, Is.True, what);
+                // 沈む動きと影の縮みは W85 のまま
+                AssertPose(-12f, 1f, 1f, 4f, what);
+                Assert.That(shadow.enabled, Is.True, what);
+            }
+            AssertNormal("ふだん");
+
+            // ① ホバーも選択も無いまま押しても、押した色は同じ（選択中の 85%）。離すとふだんの色
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
+            AssertPressed("何も無いまま押した直後");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerUpHandler);
+            AssertNormal("何も無いまま離した後");
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+
+            // ② ホバー → 押す → 離す → 外す
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerEnterHandler);
+            AssertSelected("載せたとき");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
+            AssertPressed("載せてから押した直後");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerUpHandler);
+            AssertSelected("載せたまま離した後");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerExitHandler);
+            AssertNormal("外したとき");
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+
+            // ③ キーボードなどで選ぶ → 押す → 離す → 選択を外す
+            ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
+            AssertSelected("選んだとき");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
+            AssertPressed("選んでから押した直後");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerUpHandler);
+            AssertSelected("選んだまま離した後");
+            ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.deselectHandler);
+            AssertNormal("選択を外したとき");
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+
+            // ④ 押したまま外れて離しても元に戻る
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerEnterHandler);
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerExitHandler);
+            AssertPressed("押したまま外れたとき");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerUpHandler);
+            AssertNormal("外れて離した後");
+
+            // 押している間に画面を閉じて開き直しても、ふだんの色から始まる
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
+            Assert.That(feedback.State, Is.EqualTo(CapsuleState.Pressed));
+            go.SetActive(false);
+            go.SetActive(true);
+            AssertNormal("開き直した後");
+            AssertAtRest("開き直した後");
+        }
+
+        [UnityTest, Description("W85-14"), Category("W85")]
+        public IEnumerator W85_ReturnButtonBreathesWhileTimeIsStopped()
+        {
+            using var scope = Mount(new Handler { Latest = First() });
+            yield return null;
+            var button = view.GetComponentInChildren<Button>();
+            var face = button.transform.Find("Face");
+            float timeScale = Time.timeScale;
+            Time.timeScale = 0f;
+            try
+            {
+                ExecuteEvents.Execute(button.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
+                yield return new WaitForSecondsRealtime(0.3f);
+                float min = float.MaxValue, max = float.MinValue, end = Time.realtimeSinceStartup + 1.4f;
+                while (Time.realtimeSinceStartup < end)
+                {
+                    AssertLifted("呼吸");
+                    min = Mathf.Min(min, face.localScale.x);
+                    max = Mathf.Max(max, face.localScale.x);
+                    yield return null;
+                }
+                Assert.That(max - min, Is.GreaterThan(0.02f), "呼吸の幅");
+            }
+            finally
+            {
+                Time.timeScale = timeScale;
+            }
+        }
+
+        [UnityTest, Description("W85-15"), Category("W85")]
+        public IEnumerator W85_ReturnButtonStaysInsideThePaperAtTheLargestPose()
+        {
+            var display = new ResultDisplay(First().Statistics, new HighScoreUpdate(12, 166, true, true));
+            using var scope = Mount(new Handler { Latest = display });
+            ((ResultPresenter)scope.Resolve<IInitializable>()).Initialize();
+            yield return ShowAt4K();
+            // 実際の文言（text.json）
+            view.ShowLabels("営業結果", "得点", "最高得点", "成功数", "失敗数", "平均品質", "最高得点を保存できませんでした", "タイトルへ戻る", "新記録！");
+            Canvas.ForceUpdateCanvases();
+
+            // いちばん大きい姿（1.05×1.015 倍、上へ 12、影 24）が占める矩形。影の分も含む
+            const float scale = 1.05f * 1.015f;
+            var rest = PartRect(ReturnPath);
+            float halfWidth = rest.width * 0.5f * scale, halfHeight = rest.height * 0.5f * scale;
+            var largest = Rect.MinMaxRect(rest.center.x - halfWidth, rest.center.y + 12f - halfHeight - 24f * scale,
+                rest.center.x + halfWidth, rest.center.y + 12f + halfHeight);
+            var paper = PartRect("Receipt/Face");
+            Assert.That(largest.xMin, Is.GreaterThanOrEqualTo(paper.xMin), "用紙の左");
+            Assert.That(largest.xMax, Is.LessThanOrEqualTo(paper.xMax), "用紙の右");
+            Assert.That(largest.yMin, Is.GreaterThanOrEqualTo(paper.yMin), "用紙の下");
+            foreach (Transform rule in view.transform.Find("Receipt"))
+                if (rule.name == "Rule")
+                    Assert.That(largest.yMax, Is.LessThan(InView(view.transform, rule).yMin), "行の点線");
+
+            // 保存失敗の文の、見えている字のいちばん上（textBounds は行の余白を含むので使わない）
+            var warning = view.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "SaveWarning");
+            warning.ForceMeshUpdate();
+            float top = float.MinValue;
+            for (int i = 0; i < warning.textInfo.characterCount; i++)
+            {
+                var info = warning.textInfo.characterInfo[i];
+                if (!info.isVisible) continue;
+                float y = info.baseLine + info.textElement.glyph.metrics.horizontalBearingY * info.scale;
+                top = Mathf.Max(top, view.transform.InverseTransformPoint(warning.transform.TransformPoint(new Vector3(0f, y, 0f))).y);
+            }
+            Assert.That(top, Is.GreaterThan(float.MinValue), "保存失敗の文が出ている");
+            Assert.That(largest.yMin, Is.GreaterThan(top), "保存失敗の文");
+
+            ExecuteEvents.Execute(view.transform.Find(ReturnPath).gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
+            yield return new WaitForSecondsRealtime(0.3f);
+            AssertLifted("選択中");
+            var face = (RectTransform)view.transform.Find(ReturnPath + "/Face");
+            var label = view.transform.Find(ReturnPath + "/BackLabel").GetComponent<TMP_Text>();
+            Assert.That(label.text, Is.EqualTo("タイトルへ戻る"));
+            label.ForceMeshUpdate();
+            Assert.That(label.textInfo.lineCount, Is.EqualTo(1));
+            Assert.That(face.InverseTransformPoint(label.transform.TransformPoint(label.textBounds.min)).x, Is.GreaterThanOrEqualTo(face.rect.xMin), "文字の左");
+            Assert.That(face.InverseTransformPoint(label.transform.TransformPoint(label.textBounds.max)).x, Is.LessThanOrEqualTo(face.rect.xMax), "文字の右");
+        }
+
+        [UnityTest, Description("W85-16"), Category("W85")]
+        public IEnumerator W85_ClosingTheResultLeavesNoTween()
+        {
+            using var scope = Mount(new Handler { Latest = First() });
+            yield return null;
+            var go = view.GetComponentInChildren<Button>().gameObject;
+            var feedback = go.GetComponent<PopFeedback>();
+            ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
+            yield return new WaitForSecondsRealtime(0.3f);
+            AssertLifted("閉じる前");
+            Assert.That(HasTween(feedback), Is.True, "呼吸している");
+
+            view.gameObject.SetActive(false);
+            Assert.That(HasTween(feedback), Is.False, "閉じた直後");
+            Assert.That(feedback.State, Is.EqualTo(CapsuleState.Normal));
+            AssertAtRest("閉じた直後");
+            view.gameObject.SetActive(true);
+            yield return null;
+            Assert.That(feedback.State, Is.EqualTo(CapsuleState.Normal));
+            Assert.That(HasTween(feedback), Is.False, "表示し直した後");
+            AssertAtRest("表示し直した後");
+
+            ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
+            yield return null;
+            Assert.That(HasTween(feedback), Is.True, "破棄する前");
+            Object.Destroy(view.gameObject);
+            yield return null;
+            yield return null;
+            Assert.That(HasTween(feedback), Is.False, "破棄した後");
+            LogAssert.NoUnexpectedReceived();
         }
 
         void ClickBack()
@@ -610,6 +877,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var fire = root.Find("FireStanding");
             foreach (var standing in new[] { pot, fire })
             {
+                // 帯と線（Awning Line）は今は描かないが、部品は残してあり、背景の最後の部品として順番の目印になる（W86）
                 Assert.That(standing.GetSiblingIndex(), Is.GreaterThan(Index("Awning Line")), standing.name);
                 Assert.That(standing.GetSiblingIndex(), Is.LessThan(Index("Shadow")), standing.name);
                 Assert.That(standing.GetSiblingIndex(), Is.LessThan(Index("Receipt")), standing.name);
@@ -663,9 +931,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(fitter, Is.Not.Null);
             Assert.That(fitter.aspectMode, Is.EqualTo(AspectRatioFitter.AspectMode.EnvelopeParent));
             Assert.That(fitter.aspectRatio, Is.EqualTo(32f / 18f).Within(1e-4f));
-            // ほかの飾りは変えない
-            Assert.That(Raw("Awning").enabled, Is.True);
-            Assert.That(Raw("Checker").enabled, Is.True);
+            // 上下の帯は隠す（W86）。ほかの飾りは変えない
+            Assert.That(view.BandsVisible, Is.False, "背景を入れても帯は出さない");
+            Assert.That(Raw("Awning").enabled, Is.False);
+            Assert.That(Raw("Checker").enabled, Is.False);
             Assert.That(view.transform.Find("Receipt").gameObject.activeSelf, Is.True);
             Assert.That(view.transform.Find("Clip").gameObject.activeSelf, Is.True);
             Assert.That(Standing("PotStanding").enabled, Is.True);
@@ -1002,6 +1271,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(actual.yMax, Is.EqualTo(expected.yMax).Within(Tolerance), what + " の上");
         }
 
+        // 押している間の色。元の RGB に 0.85 を掛け、透明度は変えない（白を混ぜない）。元は面なら選択中の色、文字なら紺
+        static Color Dimmed(Color color) => new Color(color.r * 0.85f, color.g * 0.85f, color.b * 0.85f, color.a);
+
         // 色は Prefab の小数と Color32 から変えた値が 1/255 未満ずれるので、成分ごとに 1/255 より小さい許容で比べる
         static void AssertColor(Color actual, Color expected, string what)
         {
@@ -1047,11 +1319,26 @@ namespace Hackathon26Win07.Tests.PlayMode
             return InView(view.transform, part);
         }
 
-        [UnityTest, Description("W75-01"), Category("W75")]
-        public IEnumerator TopAndBottomBandsAreCheckeredWithInkLines()
+        // W86（#218）：上下の市松の帯と紺の線は、暗い厨房の背景だけにするため一時的に描かない。
+        // 4つの部品（Awning・Awning Line・Checker・Checker Line）と絵の作り方は残し、ResultView の showBands を戻せば描かれる。
+        // 部品の順番と大きさはそのままなので、背景・用紙・立ち絵・紙吹雪の位置と重なり順は変わらない。
+        [UnityTest, Description("W75-01 / W86-05"), Category("W75"), Category("W86")]
+        public IEnumerator W86_TopAndBottomBandsAreHiddenButTheirPartsRemainAndCanBeBroughtBack()
         {
             yield return ShowAt4K();
-            // 高さ 64 の市松（1マス 76.8）と、その下の線 6.4。下の帯は y982.8 の線から
+            // 画面に出した View の部品（Part は生成前の Prefab なので、描くかどうかは見ない）
+            Transform Shown(string path) => view.transform.Find(path);
+            var graphics = new Graphic[]
+            {
+                Shown("Awning").GetComponent<RawImage>(), Shown("Awning Line").GetComponent<Image>(),
+                Shown("Checker").GetComponent<RawImage>(), Shown("Checker Line").GetComponent<Image>()
+            };
+            Assert.That(graphics, Is.All.Not.Null, "4つの部品は Prefab に残っている");
+            // 既定では4つとも描かれない
+            Assert.That(view.BandsVisible, Is.False);
+            Assert.That(graphics.Select(graphic => graphic.enabled), Is.All.False, "既定では帯と線を描かない");
+
+            // 部品の大きさ・色・絵は W75 のまま（高さ 64 の市松と下の線 6.4。下の帯は y982.8 の線から）
             Assert.That(PartRect("Awning").height, Is.EqualTo(128f).Within(0.01f));
             Assert.That(PartRect("Awning Line").height, Is.EqualTo(12.8f).Within(0.01f));
             Assert.That(PartRect("Checker").height, Is.EqualTo(184f).Within(0.01f));
@@ -1067,6 +1354,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 下の帯は 2 行。上の行は #FFFAF1 から、下の行は #FFDED6 から（画像は下の行から数える）
             Assert.That(checker[2], Is.EqualTo(new Color32(0xFF, 0xFA, 0xF1, 255)));
             Assert.That(checker[0], Is.EqualTo(new Color32(0xFF, 0xDE, 0xD6, 255)));
+            Assert.That(((RawImage)graphics[0]).texture, Is.Not.Null, "絵は作ってある（戻したときにすぐ描ける）");
+            Assert.That(((RawImage)graphics[2]).texture, Is.Not.Null);
+
+            // 順番は変えない：帯2つ・線2つが、立ち絵・用紙より後ろの同じ場所に残っている
+            int Index(string name) => Shown(name).GetSiblingIndex();
+            foreach (var name in new[] { "Awning", "Awning Line", "Checker", "Checker Line" })
+                Assert.That(Index(name), Is.LessThan(Index("PotStanding")), name + " は立ち絵より後ろ");
+            Assert.That(Index("Awning Line"), Is.GreaterThan(Index("Awning")));
+            Assert.That(Index("Checker Line"), Is.GreaterThan(Index("Checker")));
+
+            // フラグを戻すと4つとも描かれ、もう一度止めると4つとも止まる
+            view.SetBandsVisible(true);
+            Assert.That(view.BandsVisible, Is.True);
+            Assert.That(graphics.Select(graphic => graphic.enabled), Is.All.True, "戻すと帯と線を描く");
+            view.SetBandsVisible(false);
+            Assert.That(graphics.Select(graphic => graphic.enabled), Is.All.False);
         }
 
         [UnityTest, Description("W75-02"), Category("W75")]
@@ -1204,15 +1507,20 @@ namespace Hackathon26Win07.Tests.PlayMode
             AssertColor(normal.Border, new Color32(0x3A, 0x22, 0xA6, 255), "通常の枠");
             Assert.That((normal.BorderWidth, normal.ShadowOffset, normal.StripeAlpha), Is.EqualTo((12, 16, 0.22f)));
             var focus = CapsuleArt.StyleOf(CapsuleState.Focus);
-            AssertColor(focus.FaceStart, new Color32(0xFF, 0xD8, 0xAA, 255), "選択中の面（左）");
-            AssertColor(focus.FaceEnd, new Color32(0xFF, 0xA8, 0xBF, 255), "選択中の面（右）");
-            AssertColor(focus.Border, new Color32(0x00, 0x9D, 0xAB, 255), "選択中の枠");
-            Assert.That((focus.BorderWidth, focus.ShadowOffset, focus.StripeAlpha), Is.EqualTo((14, 20, 0.28f)));
+            AssertColor(focus.FaceStart, new Color32(0xFF, 0xD8, 0xA8, 255), "選択中の面（左）");
+            AssertColor(focus.FaceEnd, new Color32(0xFF, 0x9E, 0xB8, 255), "選択中の面（右）");
+            AssertColor(focus.Border, new Color32(0x3A, 0x22, 0xA6, 255), "選択中の枠（通常と同じ）");
+            Assert.That((focus.BorderWidth, focus.ShadowOffset, focus.StripeAlpha), Is.EqualTo((12, 24, 0.28f)));
+            // 押下（W86・W88）：選択中の面・縞と紺の文字を 85% の明るさにする。透明度は変えず、白は混ぜない。枠はふだんのまま、影の幅だけ 4 に縮む
             var pressed = CapsuleArt.StyleOf(CapsuleState.Pressed);
-            AssertColor(pressed.FaceStart, new Color32(0xF0, 0xB5, 0x7D, 255), "押下の面（左）");
-            AssertColor(pressed.FaceEnd, new Color32(0xE8, 0x82, 0x9C, 255), "押下の面（右）");
+            AssertColor(pressed.FaceStart, Dimmed(new Color32(0xFF, 0xD8, 0xA8, 255)), "押下の面（左）");
+            AssertColor(pressed.FaceEnd, Dimmed(new Color32(0xFF, 0x9E, 0xB8, 255)), "押下の面（右）");
+            AssertColor(pressed.Label, Dimmed(new Color32(0x3A, 0x22, 0xA6, 255)), "押下の文字");
             AssertColor(pressed.Border, new Color32(0x3A, 0x22, 0xA6, 255), "押下の枠");
-            Assert.That((pressed.BorderWidth, pressed.ShadowOffset, pressed.StripeAlpha), Is.EqualTo((12, 4, 0.14f)));
+            Assert.That((pressed.BorderWidth, pressed.ShadowOffset, pressed.StripeAlpha), Is.EqualTo((12, 4, 0.28f)), "縞は選択中と同じ濃さ");
+            Assert.That(pressed.StripeBrightness, Is.EqualTo(0.85f).Within(1e-6f), "縞の白も 85%");
+            Assert.That(normal.StripeBrightness, Is.EqualTo(1f));
+            Assert.That(focus.StripeBrightness, Is.EqualTo(1f));
             var disabled = CapsuleArt.StyleOf(CapsuleState.Disabled);
             AssertColor(disabled.FaceStart, new Color32(0xEA, 0xE7, 0xF4, 255), "無効の面（左）");
             AssertColor(disabled.FaceEnd, disabled.FaceStart, "無効は単色");

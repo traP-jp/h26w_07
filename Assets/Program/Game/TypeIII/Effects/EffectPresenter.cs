@@ -19,6 +19,8 @@ namespace Hackathon26Win07.Game.TypeIII
             // 食材が届く前に、左のベルトで運んでくる動き（納品後に右のベルトで運ぶ動きは EffectView が出す）
             builder.Register<BeltView>(Lifetime.Scoped);
             builder.RegisterEntryPoint<BeltPresenter>(Lifetime.Scoped).AsSelf();
+            // 営業中の BGM
+            builder.RegisterEntryPoint<GameBgmPresenter>(Lifetime.Scoped);
         }
     }
 
