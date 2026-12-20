@@ -8,7 +8,7 @@ namespace Hackathon26Win07.Infrastructure.Content
 {
     public static class SlotCatalog
     {
-        // UI の飾り用（W48）と、氷の帯の予告（W54）、納品の皿（W69）。visuals.json に無くても既定値で補う。寸法は採用したモックの画像の大きさ。
+        // UI の飾り用（W48）と、氷の帯の予告（W54）、納品の皿（W69）、操作の案内（W87）。visuals.json に無くても既定値で補う。寸法は採用したモックの画像の大きさ。
         static readonly Dictionary<string, (int Width, int Height)> OptionalSizes =
             new Dictionary<string, (int Width, int Height)>(StringComparer.Ordinal)
             {
@@ -52,6 +52,9 @@ namespace Hackathon26Win07.Infrastructure.Content
                 [CommonSlotIds.FireStandingSad] = (720, 1060),
                 // 結果画面の背景の絵（W81）。
                 [CommonSlotIds.ResultBackdrop] = (3840, 2160),
+                // 火力の案内の絵（W87）。無ければ HUD が実行時に描いた簡単な形を出す。
+                [GameSlotIds.HintController] = (96, 96),
+                [GameSlotIds.HintMouse] = (96, 96),
                 // 納品した料理を載せる、全料理共通の皿（W69）。visuals.json では dish の直下の plate。
                 [GameSlotIds.DishPlate] = (700, 260),
             };

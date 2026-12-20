@@ -28,6 +28,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             CommonSlotIds.PotStandingHappy, CommonSlotIds.PotStandingSad,
             CommonSlotIds.FireStandingHappy, CommonSlotIds.FireStandingSad,
             CommonSlotIds.ResultBackdrop,
+            GameSlotIds.HintController, GameSlotIds.HintMouse,
             GameSlotIds.DishPlate
         };
 
@@ -35,7 +36,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 
         static string W38Directory => Path.Combine(TestContext.CurrentContext.TestDirectory, "W38");
 
-        // W38 の見本は変えられず field.port_left・ui.result_backdrop が無いので、無ければ field.port・ui.panel.window の複製を足して返す（W80・W81）。
+        // W38 の見本は変えられず field.port_left・ui.result_backdrop・ui.hint.* が無いので、無ければ field.port・ui.panel.window の複製を足して返す（W80・W81・W87）。
         static JObject ReadVisuals()
         {
             var visuals = JObject.Parse(Encoding.UTF8.GetString(ContentFiles.ReadFrom(W38Directory)(ContentFiles.Visuals)));
@@ -43,8 +44,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             if (!field.ContainsKey("port_left"))
                 field.Add("port_left", field["port"].DeepClone());
             var ui = (JObject)visuals["ui"];
-            if (!ui.ContainsKey("result_backdrop"))
-                ui.Add("result_backdrop", ui["panel.window"].DeepClone());
+            foreach (var key in new[] { "result_backdrop", "hint.controller", "hint.mouse" })
+                if (!ui.ContainsKey(key))
+                    ui.Add(key, ui["panel.window"].DeepClone());
             return visuals;
         }
 
@@ -127,6 +129,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(CommonSlotIds.FireStandingHappy, "character.fire.standing.happy", 720, 1060)]
         [TestCase(CommonSlotIds.FireStandingSad, "character.fire.standing.sad", 720, 1060)]
         [TestCase(CommonSlotIds.ResultBackdrop, "ui.result_backdrop", 3840, 2160)]
+        [TestCase(GameSlotIds.HintController, "ui.hint.controller", 96, 96)]
+        [TestCase(GameSlotIds.HintMouse, "ui.hint.mouse", 96, 96)]
         [TestCase(GameSlotIds.DishPlate, "dish.plate", 700, 260)]
         public void DefinesTheIdAndDummySize(string constant, string id, int width, int height)
         {
@@ -146,7 +150,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(read);
             var catalog = new GameContent(data, "normal").Catalog;
             var sizes = SlotCatalog.GetDummySizes(DishIds);
-            Assert.That(catalog.Slots.Count, Is.EqualTo(77));
+            Assert.That(catalog.Slots.Count, Is.EqualTo(79));
             foreach (var id in removed)
             {
                 var slot = catalog.Slots[id];
@@ -167,8 +171,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(ContentFiles.ReadFrom(source));
             foreach (var id in OptionalIds)
             {
-                // W38 の見本には field.port_left（W80）と ui.result_backdrop（W81）が無い
-                bool absentInSample = id == GameSlotIds.PortLeft || id == CommonSlotIds.ResultBackdrop;
+                // W38 の見本には field.port_left（W80）と ui.result_backdrop（W81）、ui.hint.*（W87）が無い
+                bool absentInSample = id == GameSlotIds.PortLeft || id == CommonSlotIds.ResultBackdrop ||
+                    id == GameSlotIds.HintController || id == GameSlotIds.HintMouse;
                 Assert.That(RemoveSlot(data.Visuals, id), Is.EqualTo(source != W38Directory || !absentInSample), id);
             }
             File.WriteAllBytes(Path.Combine(directory, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
@@ -240,7 +245,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 // 書式を固定する4件。
                 var paths = new List<string>
                     { "ui['panel.window']", "ui.tape", "title['button.selected']", "hazard['warning.band']" };
-                // 36個すべて。
+                // 38個すべて。
                 paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
                 foreach (var key in paths.Distinct())
                 {

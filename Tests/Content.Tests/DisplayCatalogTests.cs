@@ -121,6 +121,19 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(data.Text.Ui["ui.new_record"], Is.EqualTo("新記録！"));
         }
 
+        // 営業中の操作の案内（W87、#218）
+        [Test, Category("W87")]
+        public void ProductionHintTexts()
+        {
+            var ui = data.Text.Ui;
+            Assert.That(ui["ui.hint.pickup"], Is.EqualTo("Shift で受け取る"));
+            Assert.That(ui["ui.hint.delivery"], Is.EqualTo("Shift で納品"));
+            Assert.That(ui["ui.hint.pot_move"], Is.EqualTo("WASD で移動"));
+            Assert.That(ui["ui.hint.fire_move"], Is.EqualTo("矢印キーで移動"));
+            Assert.That(ui["ui.hint.power_knob"], Is.EqualTo("で火力操作"));
+            Assert.That(ui["ui.hint.power_mouse"], Is.EqualTo("ドラッグで火力操作"));
+        }
+
         [Test]
         public void PotFailedLinesAreTheTwoSpecifiedLines()
         {
