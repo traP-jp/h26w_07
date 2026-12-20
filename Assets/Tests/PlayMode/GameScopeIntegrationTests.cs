@@ -170,26 +170,29 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(root.Begun.Count, Is.EqualTo(scenes.Count));
         }
 
-        // W33-03。納品音が未配置の場合だけ、実 AudioPlayer が読む ID に検証用の仮音を置く。
-        public sealed class SuccessSound : IPrebuildSetup, IPostBuildCleanup
+        // W33-02・03。実 AudioPlayer が読む ID のうち未配置のものだけに検証用の仮音を置く。
+        public sealed class OrderSounds : IPrebuildSetup, IPostBuildCleanup
         {
             const string Prefix = "Assets/Tests/Editor/W33_Audio_";
             const string Sample = "Assets/Audio/Resources/Audio/placeholder_se.wav";
 
             public void Setup()
             {
-                if (Resources.Load<AudioClip>("Audio/" + AudioIds.DeliverySucceeded) != null) return;
+                var ids = new[] { AudioIds.OrderArrived, AudioIds.DishPickedUp, AudioIds.DeliverySucceeded };
+                var missing = ids.Where(id => Resources.Load<AudioClip>("Audio/" + id) == null).ToArray();
+                if (missing.Length == 0) return;
                 var folder = Prefix + Guid.NewGuid().ToString("N");
-                var path = folder + "/Resources/Audio/" + AudioIds.DeliverySucceeded + ".wav";
-                SessionState.SetString(typeof(SuccessSound).FullName, folder);
-                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                var paths = missing.Select(id => folder + "/Resources/Audio/" + id + ".wav").ToArray();
+                SessionState.SetString(typeof(OrderSounds).FullName, folder);
+                foreach (var path in paths) System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
                 AssetDatabase.Refresh();
-                if (!AssetDatabase.CopyAsset(Sample, path)) throw new InvalidOperationException(path);
+                foreach (var path in paths)
+                    if (!AssetDatabase.CopyAsset(Sample, path)) throw new InvalidOperationException(path);
             }
 
             public void Cleanup()
             {
-                var key = typeof(SuccessSound).FullName;
+                var key = typeof(OrderSounds).FullName;
                 var folder = SessionState.GetString(key, "");
                 if (!folder.StartsWith(Prefix, StringComparison.Ordinal) ||
                     !Guid.TryParseExact(folder.Substring(Prefix.Length), "N", out _)) return;
@@ -208,7 +211,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             public void StopLoopSe() { }
         }
 
-        [UnityTest, PrebuildSetup(typeof(SuccessSound)), PostBuildCleanup(typeof(SuccessSound))]
+        [UnityTest, PrebuildSetup(typeof(OrderSounds)), PostBuildCleanup(typeof(OrderSounds))]
         public IEnumerator W33_03_実入力で一皿を納品して一度だけ加点と成功音を受け取り退出する()
         {
             var input = new InputTestFixture();
@@ -531,6 +534,83 @@ namespace Hackathon26Win07.Tests.PlayMode
                 scope.Dispose();
                 yield return null;
             }
+        }
+
+        [UnityTest, PrebuildSetup(typeof(OrderSounds)), PostBuildCleanup(typeof(OrderSounds))]
+        public IEnumerator W33_02_開店前の再開後にGOと同じフレームの営業Tickへ押下と差分を持ち越さない()
+        {
+            var arrivalSound = Resources.Load<AudioClip>("Audio/" + AudioIds.OrderArrived);
+            var pickupSound = Resources.Load<AudioClip>("Audio/" + AudioIds.DishPickedUp);
+            Assert.That(arrivalSound, Is.Not.Null);
+            Assert.That(pickupSound, Is.Not.Null.And.Not.SameAs(arrivalSound));
+            var audio = new AudioProbe();
+            IEnumerable<AudioClip> OrderSoundsPlayed() =>
+                audio.Played.Where(clip => clip == arrivalSound || clip == pickupSound);
+
+            var sample = GameSceneSteps.SampleData();
+            sample.Balance.Core.Opening.Sec = 0.05m;
+            Build(new GameContent(sample, "normal"), stage =>
+            {
+                stage.PotSpawn = new Vector2(0.5f, 4);
+                stage.FireSpawn = new Vector2(4, 4);
+            }, audio);
+            yield return null;
+
+            var driver = Get<FixedTickDriver>();
+            var writer = Get<IInputSessionWriter>();
+            var output = Get<IGameOutput>();
+            var world = output.World;
+            var arrivals = new List<OrderArrived>();
+            int pickups = 0;
+            using var events = output.Events.Subscribe(e =>
+            {
+                if (e is OrderArrived arrival) arrivals.Add(arrival);
+                if (e is DishPickedUp) pickups++;
+            });
+            const double period = 1d / GameRules.TicksPerSecond;
+            writer.PressInteract();
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.OpeningTicks, Is.EqualTo(2));
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.False);
+            writer.SetFireMove(new Vector2F(-1, 0));
+            writer.SetPowerTarget(0.8f);
+            driver.Request(ControlRequest.Pause);
+            driver.Advance(0);
+            Assert.That(world.CurrentValue.Status, Is.EqualTo(GameStatus.Paused));
+
+            writer.SetFireMove(new Vector2F(1, 0));
+            writer.SetPowerTarget(null);
+            menu.ResumeButton.onClick.Invoke();
+            driver.Advance(0);
+            Assert.That(world.CurrentValue.OpeningTicks, Is.EqualTo(3));
+            driver.Advance(2 * period);
+            Assert.That(world.CurrentValue.OpeningTicks, Is.EqualTo(1));
+            Assert.That(world.CurrentValue.Fire.Position.X, Is.EqualTo(4));
+
+            // GO と最初の営業 Tick を同じフレームで処理する。移動だけが次の Tick に残る。
+            writer.PressInteract();
+            writer.AddPowerDelta(0.5f);
+            driver.Advance(2 * period);
+            Assert.That(world.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(1));
+            Assert.That(world.CurrentValue.Order.Arrived, Is.True);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.False);
+            // 開店前をやり直しても最初の到着通知は1件だけ。受取は押し直してから成立する。
+            Assert.That(arrivals, Has.Count.EqualTo(1));
+            Assert.That(arrivals[0].DishId, Is.EqualTo(world.CurrentValue.Order.DishId));
+            Assert.That(arrivals[0].PickupPortIndex, Is.EqualTo(world.CurrentValue.Order.PickupPortIndex));
+            Assert.That(pickups, Is.Zero);
+            Assert.That(OrderSoundsPlayed(), Is.EqualTo(new[] { arrivalSound }));
+            Assert.That(world.CurrentValue.Fire.Power, Is.Zero);
+            Assert.That(world.CurrentValue.Fire.Position.X, Is.GreaterThan(4));
+
+            writer.PressInteract();
+            writer.AddPowerDelta(0.25f);
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.True);
+            Assert.That(arrivals, Has.Count.EqualTo(1));
+            Assert.That(pickups, Is.EqualTo(1));
+            Assert.That(OrderSoundsPlayed(), Is.EqualTo(new[] { arrivalSound, pickupSound }));
+            Assert.That(world.CurrentValue.Fire.Power, Is.EqualTo(0.25f));
         }
 
         [UnityTest]
