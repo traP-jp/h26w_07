@@ -32,7 +32,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var catalog = new GameContent(ContentData.Read(Reader(folder)), "normal").Catalog;
             Assert.That(catalog.Rules.EndFinishSeconds, Is.EqualTo(seconds));
             Assert.That(catalog.UiTexts[GameUiTextKeys.SignalFinish], Is.EqualTo("Finish!"));
-            Assert.That(GameUiTextKeys.Required, Has.Count.EqualTo(13));
+            Assert.That(GameUiTextKeys.Required, Has.Count.EqualTo(14));
             Assert.That(GameUiTextKeys.Required[^1], Is.EqualTo(GameUiTextKeys.SignalFinish));
         }
 
