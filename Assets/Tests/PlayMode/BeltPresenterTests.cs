@@ -16,7 +16,7 @@ using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Tests.PlayMode
 {
-    // W50：食材が届く前に左のベルトで運び、納品した料理を右のベルトで奥へ運ぶ（仕様書 12.2）。
+    // W50：食材が届く前に左のベルトで運び、納品した料理を右のベルトで右の外へ運ぶ（仕様書 12.2、W80 で口ごとのまっすぐなベルトにした）。
     // 届く時刻（▼と盤面の食材）は変えず、運ぶ見た目だけを出す。
     public sealed class BeltPresenterTests
     {
@@ -198,6 +198,40 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Carried(), Is.Empty);
         }
 
+        // 画面の左端（16:9 の画面の本番の配置。BeltMotionTests の W80-07 と同じ値）
+        const float ScreenLeft = -4.635f;
+
+        // 食材は、どの口でも、画面の左の外から、その口と同じ高さをまっすぐ進んで口の手前に着く（W80）
+        [TestCase(5f, TestName = "W80_09_食材は3つの口のどれでも_その口のベルトの高さを通って口の手前に着く(奥)")]
+        [TestCase(3f, TestName = "W80_09_食材は3つの口のどれでも_その口のベルトの高さを通って口の手前に着く(中央)")]
+        [TestCase(1f, TestName = "W80_09_食材は3つの口のどれでも_その口のベルトの高さを通って口の手前に着く(手前)")]
+        public void W80_09_食材は3つの口のどれでも_その口のベルトの高さを通って口の手前に着く(float z)
+        {
+            var view = new BeltView(board, content.Catalog, sprites);
+            var pickup = new Vec2(0, z);
+            var port = Foot(pickup);
+
+            view.Begin(dish, pickup);
+            var carried = Carried().Single();
+            Assert.That(carried.transform.position.x, Is.LessThan(ScreenLeft), "画面の左の外から出てくる");
+            Assert.That(carried.transform.position.y, Is.EqualTo(port.y).Within(1e-3f), "はじめからその口の高さ");
+
+            var previous = carried.transform.position.x;
+            for (var i = 0; i < 4; i++) // 口の手前で止まる（0.5 秒）まで
+            {
+                view.Advance(0.1f);
+                var position = carried.transform.position;
+                Assert.That(position.y, Is.EqualTo(port.y).Within(1e-3f), "その口のベルトと同じ高さを進む");
+                Assert.That(position.x, Is.GreaterThan(previous), "右へ進み続ける");
+                previous = position.x;
+            }
+
+            view.Advance(5f); // 届くのが遅くても、口の手前で待つ
+            var distance = Vector2.Distance(carried.transform.position, port);
+            Assert.That(distance, Is.GreaterThan(0f));
+            Assert.That(distance, Is.LessThan(0.6f), "口のすぐ手前まで来ている");
+        }
+
         [UnityTest]
         public IEnumerator W50_食材は届くまで口の上まで進まず_最後は口の足元に近づく()
         {
@@ -362,26 +396,31 @@ namespace Hackathon26Win07.Tests.PlayMode
         EntityView DeliveredDish() => board.GetComponentsInChildren<EntityView>()
             .Single(entity => entity.name == "Effect.DeliverySucceeded");
 
-        [Test]
-        public void W50_納品した料理は箱に入った後_右のベルトで奥へ運ばれ_運び終えたら消える()
+        // 納品した料理は、箱に入った後、その口のベルトの上を水平に右の外へ運ばれる（W80）
+        [TestCase(5f, TestName = "W80_10_納品した料理は箱に入った後_その口のベルトで右の外へ運ばれ_運び終えたら消える(奥)")]
+        [TestCase(3f, TestName = "W80_10_納品した料理は箱に入った後_その口のベルトで右の外へ運ばれ_運び終えたら消える(中央)")]
+        [TestCase(1f, TestName = "W80_10_納品した料理は箱に入った後_その口のベルトで右の外へ運ばれ_運び終えたら消える(手前)")]
+        public void W80_10_納品した料理は箱に入った後_その口のベルトで右の外へ運ばれ_運び終えたら消える(float z)
         {
+            var deliveryPort = new Vec2(12, z);
             var view = new EffectView(board, content.Catalog, sprites);
-            view.Play(Delivery(), DeliveryPort, PotAt);
+            view.Play(Delivery(), deliveryPort, PotAt);
             var entity = DeliveredDish();
-            var port = Foot(DeliveryPort);
+            var port = Foot(deliveryPort);
 
             view.Advance(0.37f, PotAt);
             Assert.That(entity != null, Is.True, "箱に入った後も料理は残る");
-            float first = Vector2.Distance(entity.transform.position, port);
             Assert.That(entity.transform.localScale.x, Is.GreaterThan(0f), "箱から出てくる");
 
-            view.Advance(0.8f, PotAt);
-            var middle = entity.transform.position;
-            Assert.That(middle.y, Is.GreaterThan(port.y), "奥（上）へ運ばれる");
-            Assert.That(Vector2.Distance(middle, port), Is.GreaterThan(first));
-
-            view.Advance(0.5f, PotAt);
-            Assert.That(entity.transform.position.y, Is.GreaterThan(middle.y), "上の帯まで上り続ける");
+            var previous = entity.transform.position.x;
+            foreach (var seconds in new[] { 0.8f, 0.5f })
+            {
+                view.Advance(seconds, PotAt);
+                var position = entity.transform.position;
+                Assert.That(position.x, Is.GreaterThan(previous), "右へ運ばれ続ける");
+                Assert.That(position.y, Is.EqualTo(port.y).Within(1e-3f), "その口のベルトと同じ高さを進む");
+                previous = position.x;
+            }
 
             view.Advance(BeltMotion.DishSeconds, PotAt);
             Assert.That(entity == null || !entity.gameObject.activeSelf, Is.True, "運び終えたら消える");

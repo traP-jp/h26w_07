@@ -13,6 +13,7 @@ namespace Hackathon26Win07.Contracts.Game
         public const string PortHighlight = "field.port_highlight";
         public const string PortMarker = "field.port_marker";
         public const string PortMarkerLeft = "field.port_marker_left";
+        public const string PortLeft = "field.port_left";
         public const string Backdrop = "field.backdrop";
         public const string Pot = "kitchen.pot";
         public const string Bug = "hazard.bug";

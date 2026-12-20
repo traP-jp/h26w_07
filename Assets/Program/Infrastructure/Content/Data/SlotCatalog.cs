@@ -41,6 +41,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 // 口の強調の▼だけの絵（右の納品口用と左の受け取り口用）。強調と同じ大きさで書き出す。
                 [GameSlotIds.PortMarker] = (350, 384),
                 [GameSlotIds.PortMarkerLeft] = (350, 384),
+                // 左の受け取り口の箱の絵（W80）。右の納品口の箱（field.port）と同じ大きさ。
+                [GameSlotIds.PortLeft] = (566, 470),
                 // 氷の落ちる範囲（奥行きいっぱいの帯）の予告。
                 [GameSlotIds.WarningBand] = (971, 902),
                 // 結果画面の立ち絵の表情（W58）。

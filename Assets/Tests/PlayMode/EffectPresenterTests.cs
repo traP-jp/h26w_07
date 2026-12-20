@@ -741,31 +741,56 @@ namespace Hackathon26Win07.Tests.PlayMode
         SpriteRenderer[] Smoke() => board.GetComponentsInChildren<SpriteRenderer>()
             .Where(r => r.name == "BurnSmoke" && r.enabled).ToArray();
 
-        [TestCase(GameSlotIds.LeftBelt, 0.25f)]
-        [TestCase(GameSlotIds.RightBelt, 0.75f)]
-        public void 焦げの揺れでベルトの外端が画面内へ入り込まず内端は盤面に追従する(string slot, float pivot)
+        [Test]
+        public void W80_11_焦げの揺れの間も口ごとのベルトは盤面と一緒に動き_絵の大きさは変わらない()
         {
-            var belt = board.CreateEntity(slot);
-            belt.SlotId = slot;
-            ((List<EntityView>)board.FixedViews).Add(belt);
-            belt.Show(new EntityVisual(services.Sprite, 200f, new Vector2(pivot, 0f), 0f, SortingLayers.Field));
-            var art = belt.GetComponentsInChildren<SpriteRenderer>().Single(r => r.sprite != null);
-            var initial = art.bounds;
-            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
-            CheckEdges();
-            view.Advance(0.28f);
-            CheckEdges();
-            view.Clear();
-            Assert.That(art.bounds, Is.EqualTo(initial));
-
-            void CheckEdges()
+            // シーンのベルトは、その側にベルトがある印。絵は口ごとに BoardPresenter が出す
+            foreach (var slot in new[] { GameSlotIds.LeftBelt, GameSlotIds.RightBelt })
             {
-                var x = board.transform.position.x;
-                Assert.That(art.bounds.min.x, Is.EqualTo(initial.min.x +
-                    (slot == GameSlotIds.LeftBelt ? Mathf.Min(0f, x) : x)).Within(0.0001f));
-                Assert.That(art.bounds.max.x, Is.EqualTo(initial.max.x +
-                    (slot == GameSlotIds.RightBelt ? Mathf.Max(0f, x) : x)).Within(0.0001f));
+                var marker = board.CreateEntity(slot);
+                marker.SlotId = slot;
+                ((List<EntityView>)board.FixedViews).Add(marker);
             }
+            var shape = HitShape.Circle(0.3f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
+            var display = new BoardDisplay(new BoardItem(new Vec2(5, 3), GameSlotIds.Pot), null,
+                new BoardItem(new Vec2(4, 3), GameSlotIds.Fire(1)), false, null,
+                new[] { new PortDisplay(new Vec2(0, 1), false), new PortDisplay(new Vec2(12, 3), false) },
+                Array.Empty<HazardDisplay>());
+            source.SetBoard(display);
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(scene.TryGetView("belt.0", out var left), Is.True);
+            Assert.That(scene.TryGetView("belt.1", out var right), Is.True);
+            var belts = new[] { left, right };
+            var rest = belts.Select(belt => belt.transform.position).ToArray();
+            SpriteRenderer Art(EntityView belt) => belt.GetComponentsInChildren<SpriteRenderer>().Single(r => r.sprite != null);
+            var size = belts.Select(belt => Art(belt).bounds.size).ToArray();
+            var origin = board.transform.position;
+
+            void CheckFollowing(string label)
+            {
+                var shift = board.transform.position - origin;
+                for (var i = 0; i < belts.Length; i++)
+                {
+                    Assert.That(Vector3.Distance(belts[i].transform.position, rest[i] + shift), Is.LessThan(1e-4f),
+                        $"{label}: belt.{i} は盤面と同じだけ動く");
+                    Assert.That(Vector3.Distance(Art(belts[i]).bounds.size, size[i]), Is.LessThan(1e-4f),
+                        $"{label}: belt.{i} の絵の大きさは変わらない");
+                }
+            }
+
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            Assert.That(board.transform.position.x, Is.Not.EqualTo(origin.x), "揺れている");
+            CheckFollowing("揺れの直後");
+            view.Advance(0.28f);
+            CheckFollowing("揺れの途中");
+            source.SetBoard(display); // 揺れの途中に描き直しても、揺れの分だけずれない
+            CheckFollowing("揺れの途中の描き直し");
+            view.Clear();
+            Assert.That(board.transform.position, Is.EqualTo(origin));
+            for (var i = 0; i < belts.Length; i++)
+                Assert.That(Vector3.Distance(belts[i].transform.position, rest[i]), Is.LessThan(1e-4f), $"belt.{i} は元の位置に戻る");
         }
 
         [UnityTest]

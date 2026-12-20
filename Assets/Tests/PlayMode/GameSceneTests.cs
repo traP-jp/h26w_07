@@ -162,29 +162,34 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator W48_左の受け取り口の絵だけが接地点を軸に左右反転する()
+        public IEnumerator W80_03_本番の左の受け取り口は左用の絵で_どの口の絵も裏返らない()
         {
             yield return LoadGame();
             var presenter = Get<BoardPresenter>();
             var ports = Get<LayoutRule>().Ports;
             var catalog = Get<PresentationCatalog>();
-            var pivot = catalog.Slots[GameSlotIds.Port].Pivot;
             var projection = new StageProjection(catalog.Stage);
             Assert.That(ports, Has.Count.EqualTo(6));
             for (int i = 0; i < ports.Count; i++)
             {
                 Assert.That(presenter.TryGetView("port." + i, out var port), Is.True, $"口{i}");
+                // 左の口は左用の箱の絵（port_left）、右の口は port。どちらも初めから向きが決まった絵で、裏返さない
+                var slotId = i < 3 ? GameSlotIds.PortLeft : GameSlotIds.Port;
+                Assert.That(port.SlotId, Is.EqualTo(slotId), $"口{i} のスロット");
+                var pivot = catalog.Slots[slotId].Pivot;
                 var art = port.transform.Find($"{EntityView.VisualName}/{EntityView.ArtName}");
                 // 画像の右と上が画面でどちらを向くかで、裏返しを見分ける
                 Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
-                Assert.That(Mathf.Sign(right.x * up.y - right.y * up.x), Is.EqualTo(i < 3 ? -1f : 1f), $"口{i} の裏返し");
+                Assert.That(Mathf.Sign(right.x * up.y - right.y * up.x), Is.EqualTo(1f), $"口{i} の裏返し");
                 Assert.That(up.y, Is.Positive, $"口{i} は上下には裏返らない");
                 // 人間の口の絵は最初から斜めの立体なので、置いた場所の傾き・せん断はかけない
                 Assert.That(right.y, Is.EqualTo(0f).Within(1e-4f), $"口{i} 横軸は水平");
                 Assert.That(up.x, Is.EqualTo(0f).Within(1e-4f), $"口{i} 縦軸は垂直");
                 Assert.That(Mathf.Abs(right.x), Is.EqualTo(up.y).Within(1e-4f), $"口{i} 縦横の倍率");
 
-                var bounds = art.GetComponent<SpriteRenderer>().sprite.bounds;
+                var sprite = art.GetComponent<SpriteRenderer>().sprite;
+                Assert.That(sprite, Is.SameAs(Get<ISpriteResolver>().GetSprite(slotId)), $"口{i} の絵");
+                var bounds = sprite.bounds;
                 var ground = art.TransformPoint(bounds.min + Vector3.Scale(bounds.size, new Vector3(pivot.X, pivot.Y)));
                 var foot = projection.ToWorld(new Vector2(ports[i].X, ports[i].Z));
                 Assert.That(Vector2.Distance(ground, foot), Is.LessThan(1e-3f), $"口{i} の接地点は動かない");
