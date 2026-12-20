@@ -32,9 +32,16 @@ namespace Hackathon26Win07.Infrastructure.Content
         public OrdinalMap<SlotData> Hazard { get; set; }
         public OrdinalMap<SlotData> Effect { get; set; }
         public OrdinalMap<SlotData> Character { get; set; }
+        // 書かなければ客なし。null はエラー。
+        [Description("客の見た目の一覧（客 ID）。並べた客は customer に calm・happy・meh・angry の4枚が要る")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public string[] Customers { get; set; } = Array.Empty<string>();
         public OrdinalMap<SlotData> Customer { get; set; }
         public OrdinalMap<SlotData> Ui { get; set; }
         public OrdinalMap<SlotData> Title { get; set; }
+
+        // Newtonsoft の決まった名前。客なし（空）は省略と同じ意味なので、皿（dish.plate）と同じく JSON に書かない。
+        public bool ShouldSerializeCustomers() => Customers == null || Customers.Length > 0;
     }
 
     [JsonObject(ItemRequired = Required.Always)]

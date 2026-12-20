@@ -44,7 +44,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             // 料理・工程 ID の重複や重みの不整合はスロット・文言の補完では直さない。
             RulesBuilder.Build(core, "normal");
             var ids = core.Dishes.Select(d => d.Id).ToArray();
-            var sizes = SlotCatalog.GetDummySizes(ids);
+            var sizes = SlotCatalog.GetDummySizes(ids, SlotCatalog.CustomerIds(data.Visuals));
             var visuals = data.Visuals;
             SyncMap(visuals.Dish, ids, _ => new OrdinalMap<SlotData>());
             // 全料理共通の皿は不足のときだけ補い、prune では消さない。

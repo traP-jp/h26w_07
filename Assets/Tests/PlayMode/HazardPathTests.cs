@@ -152,7 +152,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var hit = _iceHits.Single();
             Assert.That(hit.HitFire, Is.True);
             Assert.That(hit.HitPot, Is.False);
-            AssertIceImpact(1);
+            AssertIceImpact();
             Assert.That(_player.World.Pot.Temperature, Is.EqualTo(potTemperature).Within(0.01f), "火だけに当たったときの鍋の温度");
             Assert.That(hit.Tick, Is.EqualTo(PlayedTicks));
             Assert.That(_player.World.Fire.Power, Is.EqualTo(1f));
@@ -216,7 +216,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var hit = _iceHits.Single();
             Assert.That(hit.HitPot, Is.True);
             Assert.That(hit.HitFire, Is.False);
-            AssertIceImpact(0);
+            AssertIceImpact();
             Assert.That(after.Pot.Position, Is.EqualTo(before.Pot.Position));
             Assert.That(after.Fire.Position, Is.EqualTo(before.Fire.Position));
             Assert.That(after.Pot.Temperature, Is.EqualTo(before.Pot.Temperature - ice.Cooling).Within(0.01f));
@@ -274,6 +274,12 @@ namespace Hackathon26Win07.Tests.PlayMode
         static GameContent HazardContent(bool ice)
         {
             var data = GameSceneSteps.SampleData();
+            // 見本には氷で弱った炎の絵が無いので、本番と同じ画像名を足す（W66）
+            for (int stage = 0; stage < 4; stage++)
+                data.Visuals.Kitchen[$"fire.{stage}.ice"] = new SlotData
+                {
+                    Image = $"kitchen/kitchen_fire_{stage}_ice.png", Scale = 1, Pivot = new[] { 0.5f, 0.12f }
+                };
             var core = data.Balance.Core;
             core.Session.DurationSec = 600;
             core.Movement.FireSpeed = 6;
@@ -381,12 +387,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(requests[0].SeId, Is.EqualTo(EffectSeIds.BugBurned));
         }
 
-        void AssertIceImpact(int expectedOverlays)
+        void AssertIceImpact()
         {
             Assert.That(_sound.Played.Count(id => id == AudioIds.IceHit), Is.EqualTo(1));
             Assert.That(_game.Resolve<BoardView>().GetComponentsInChildren<EntityView>()
-                .Count(view => view.SlotId == GameSlotIds.Chill), Is.EqualTo(expectedOverlays),
-                "氷の命中地点に炎の弱体画像を別に出さない");
+                .Count(view => view.SlotId == GameSlotIds.Chill), Is.Zero,
+                "青い炎の絵があるので、弱体の絵は炎にも命中地点にも出さない");
         }
 
         // 炎・HUD・公開状態が同じ段階と弱体を示していること。色と縮小率は BoardPresenterTests が確かめている
@@ -396,9 +402,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(fire.Chilled, Is.EqualTo(weakened));
             var board = _game.Resolve<BoardPresenter>();
             Assert.That(board.TryGetView("fire", out var flame), Is.True);
-            Assert.That(flame.SlotId, Is.EqualTo(GameSlotIds.Fire(fire.FlameStage)));
-            Assert.That(board.TryGetView("fire.overlay", out var overlay), Is.EqualTo(weakened), "炎に重ねる弱体の絵");
-            if (weakened) Assert.That(overlay.SlotId, Is.EqualTo(GameSlotIds.Chill));
+            Assert.That(flame.SlotId, Is.EqualTo(weakened
+                ? GameSlotIds.FireIce(fire.FlameStage)
+                : GameSlotIds.Fire(fire.FlameStage)));
+            Assert.That(board.TryGetView("fire.overlay", out _), Is.False, "青い炎の絵があるので、弱体の絵は重ねない");
 
             var hud = _game.Resolve<HudView>();
             Assert.That(hud.WeakenedMark.activeSelf, Is.EqualTo(weakened), "HUD の弱体の表示");

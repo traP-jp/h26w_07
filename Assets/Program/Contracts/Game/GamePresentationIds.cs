@@ -31,6 +31,7 @@ namespace Hackathon26Win07.Contracts.Game
         public const string ReactionGood = "customer.reaction.good";
         public const string ReactionMeh = "customer.reaction.meh";
         public const string ReactionAngry = "customer.reaction.angry";
+        // 表示では使わない。客は見た目ごとの4枚（CustomerCalm など）で出す（W66）
         public const string CustomerBody = "customer.body";
         public const string Thermometer = "ui.thermometer";
         public const string Knob = "ui.knob";
@@ -63,6 +64,13 @@ namespace Hackathon26Win07.Contracts.Game
         public const string DishPlate = "dish.plate";
 
         public static string Fire(int stage) => "kitchen.fire." + stage.ToString(CultureInfo.InvariantCulture);
+        // 氷で火が弱っている間に、その段階の炎と差し替える青い炎（W66）。
+        public static string FireIce(int stage) => Fire(stage) + ".ice";
+        // 客の見た目1種類につき4枚。客 ID は PresentationCatalog.Customers にあるもの（W66）。
+        public static string CustomerCalm(string customerId) => $"customer.{customerId}.calm";
+        public static string CustomerHappy(string customerId) => $"customer.{customerId}.happy";
+        public static string CustomerMeh(string customerId) => $"customer.{customerId}.meh";
+        public static string CustomerAngry(string customerId) => $"customer.{customerId}.angry";
         public static string DishIngredients(string dishId) => $"dish.{dishId}.ingredients";
         public static string DishCooking(string dishId) => $"dish.{dishId}.cooking";
         public static string DishDone(string dishId) => $"dish.{dishId}.done";
