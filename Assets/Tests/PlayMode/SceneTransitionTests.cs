@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using Cysharp.Threading.Tasks;
 using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
@@ -119,6 +120,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             GameSceneSteps.ClickAtCenter(Object.FindFirstObjectByType<ResultView>().GetComponentInChildren<Button>());
             yield return WaitForTitle(root);
             CheckNavigation();
+            var title = Object.FindFirstObjectByType<StartView>().GetComponentsInChildren<Button>();
+            var play = title.Single(b => b.name == "Play");
+            var settings = title.Single(b => b.name == "Settings");
+            var joystick = InputSystem.AddDevice<Joystick>();
+            _subscriptions.Add(Disposable.Create(() => InputSystem.RemoveDevice(joystick)));
+            InputSystem.EnableDevice(joystick);
+            foreach (float end in new[] { -1f, 1f })
+                yield return KnobUiNavigationTests.CheckStick(joystick, play, settings, end);
+
             current = second;
             yield return EnterGame(root, second, rules);
             CheckNavigation();
@@ -129,8 +139,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             var game = second.Scope.Container;
             yield return CheckPauseAndResume(game);
             yield return GameSceneSteps.OpenPauseMenu(game);
+            var menu = game.Resolve<PauseMenuView>();
+            foreach (float end in new[] { -1f, 1f })
+                yield return KnobUiNavigationTests.CheckStick(joystick, menu.ResumeButton, menu.SettingsButton, end);
             var paused = second.Simulation.Current;
-            GameSceneSteps.ClickAtCenter(game.Resolve<PauseMenuView>().ExitButton);
+            GameSceneSteps.ClickAtCenter(menu.ExitButton);
             yield return WaitForTitle(root);
             CheckNavigation();
 

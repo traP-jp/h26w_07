@@ -85,7 +85,7 @@ GameSimulation
 
 ## 4. GameSimulation.Step の処理順
 
-開店前（`WorldState.OpeningTicks` が 1 以上、仕様書 12.3）の `Step(InputFrame)` は通常Tickに数えない。入力を捨て、`OpeningTicks` を1減らすだけにし、0 になった Tick に `ShopOpened` を出す。開店前に `Apply(Resume)` したときは `OpeningTicks` を最初の値に戻す。Type IIはD02の制御要求を優先する。`Apply(ControlRequest)` では通常Tickを進めない。通常更新が許可されたときだけ `Step(InputFrame)` で次の順に処理する。番号は[D06 第2章](D06_受け渡し口と同一Tickの判定順.md)に対応する。
+開店前（`WorldState.OpeningTicks` が 1 以上、仕様書 12.3）の `Step(InputFrame)` は通常Tickに数えない。入力を捨て、`OpeningTicks` を1減らすだけにする（開店前の最初の Tick では、営業の最初の注文を届いた状態にして `OrderArrived` を出す。受け取りは開店した後）。0 になった Tick に `ShopOpened` を出す。開店前に `Apply(Resume)` したときは `OpeningTicks` を最初の値に戻す。Type IIはD02の制御要求を優先する。`Apply(ControlRequest)` では通常Tickを進めない。通常更新が許可されたときだけ `Step(InputFrame)` で次の順に処理する。番号は[D06 第2章](D06_受け渡し口と同一Tickの判定順.md)に対応する。
 
 | 順 | 呼び出し元と処理 | 後続に渡す値 |
 |---|---|---|

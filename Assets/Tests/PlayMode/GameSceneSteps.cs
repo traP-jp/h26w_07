@@ -45,8 +45,38 @@ namespace Hackathon26Win07.Tests.PlayMode
             float deadline = Time.realtimeSinceStartup + 10;
             while (Scenes().Any(scene => !scene.isLoaded) && Time.realtimeSinceStartup < deadline) yield return null;
             SceneManager.SetActiveScene(SceneManager.CreateScene($"GameSceneSteps.Empty-{Guid.NewGuid():N}"));
-            foreach (var scene in Scenes().Where(s => s.isLoaded && (s.name is "Start" or "Game" or "Result")).ToArray())
+            var closing = Scenes().Where(s => s.isLoaded && (s.name is "Start" or "Game" or "Result")).ToArray();
+            PlaceTestListener(closing);
+            foreach (var scene in closing)
                 yield return SceneManager.UnloadSceneAsync(scene);
+        }
+
+        // 空のシーンには AudioListener が無く、次のテストがシーンを読み込むまでに音が鳴っていると、
+        // Unity が不在のログを出して後のテストのログ検査（W30-02 など）を落とす。その間だけ試験用のものを置く。
+        // 閉じるシーンのものは先に無効にし、同じフレームで入れ替える。不在にも2つにもならない
+        static void PlaceTestListener(Scene[] closing)
+        {
+            AudioListener[] Active() => Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None)
+                .Where(listener => listener.isActiveAndEnabled).ToArray();
+
+            var active = Active();
+            if (active.Any(listener => !closing.Contains(listener.gameObject.scene))) return;
+            foreach (var listener in active) listener.enabled = false;
+            // アクティブな空のシーンに作られるので、Single の読み込みでは空のシーンと一緒に消える
+            var testListener = new GameObject("GameSceneSteps.Listener", typeof(AudioListener)).GetComponent<AudioListener>();
+            SceneManager.sceneLoaded += RemoveTestListener;
+
+            // Additive では空のシーンが残るので、ほかの有効なリスナーができたら消す
+            void RemoveTestListener(Scene scene, LoadSceneMode mode)
+            {
+                if (testListener != null)
+                {
+                    if (!Active().Any(listener => listener != testListener)) return;
+                    testListener.enabled = false; // Destroy はフレームの終わりまで効かない
+                    Object.Destroy(testListener.gameObject);
+                }
+                SceneManager.sceneLoaded -= RemoveTestListener;
+            }
         }
 
         internal static IEnumerator WaitUntil(Func<bool> condition, string message)
