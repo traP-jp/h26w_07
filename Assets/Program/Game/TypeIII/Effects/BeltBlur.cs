@@ -61,7 +61,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public void Pose(EntityView main, BeltMotion.Route route, float progress, float speed, float scale)
         {
             var stretch = BeltMotion.Stretch(speed);
-            PlaceOne(main, route.At(progress), route.Direction(progress), stretch, 0);
+            PlaceOne(main, route.At(progress), route.Lift, route.Direction(progress), stretch, 0);
             for (var i = 0; i < ghosts.Count; i++)
             {
                 var ghost = ghosts[i];
@@ -78,7 +78,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 var ghostProgress = route.Length > 0f ? Mathf.Max(0f, progress - behind / route.Length) : 0f;
                 ghost.gameObject.SetActive(true);
                 ghost.transform.localScale = Vector3.one * scale;
-                PlaceOne(ghost, route.At(ghostProgress), route.Direction(ghostProgress), stretch, -2 * (i + 1));
+                PlaceOne(ghost, route.At(ghostProgress), route.Lift, route.Direction(ghostProgress), stretch, -2 * (i + 1));
                 if (contentOnly)
                 {
                     ghost.SetContentAlpha(alpha);
@@ -105,10 +105,11 @@ namespace Hackathon26Win07.Game.TypeIII
             ghosts.Clear();
         }
 
-        void PlaceOne(EntityView entity, Vector2 point, Vector2 direction, float stretch, int orderBias)
+        void PlaceOne(EntityView entity, Vector2 point, float lift, Vector2 direction, float stretch, int orderBias)
         {
-            // ベルトは調理台の外にも続くので、歪みと奥行きは調理台の中に収めた位置で決める
-            var logical = projection.FromWorld(point);
+            // ベルトは調理台の外にも続くので、歪みと奥行きは調理台の中に収めた位置で決める。
+            // 道すじはベルトの帯の高さへ lift だけ持ち上げてあるので、奥行きは持ち上げる前の足元の高さで決める
+            var logical = projection.FromWorld(point - Vector2.up * lift);
             logical = new Vector2(Mathf.Clamp(logical.x, 0f, projection.Board.x), Mathf.Clamp(logical.y, 0f, projection.Board.y));
             board.Place(entity, point);
             entity.SetDistortion(StretchAlong(direction, stretch) * projection.Distortion(slotId, logical));

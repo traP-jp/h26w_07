@@ -45,8 +45,9 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 return;
             }
-            var foot = projection.ToWorld(new Vector2(port.X, port.Z));
-            route = BeltMotion.Ingredient(beltSlot.Scale, foot);
+            var logical = new Vector2(port.X, port.Z);
+            var foot = projection.ToWorld(logical);
+            route = BeltMotion.Ingredient(beltSlot.Scale, foot, BeltMotion.Fit(catalog, projection, logical).Lift);
             elapsed = 0f;
             entity = board.CreateEntity("Belt.Ingredients");
             entity.SlotId = slotId;
