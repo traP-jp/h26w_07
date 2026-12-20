@@ -241,17 +241,23 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var handler = new Handler(850);
             using var scope = Mount(handler);
             yield return null;
-            // v2: ボタンの文字・「最高得点」・その数字は、すべて共通フォント Pop SDF（W72）。UI.Text と元の otf・ttf は使わない。
+            // 開始・設定のボタンの文字（名前は Caption）は Body SDF（Zen Maru Gothic、W78）、「最高得点」とその数字は Pop SDF（W72）。
+            // UI.Text と元の otf・ttf は使わない。Awake の SetFonts の後（1フレーム待った後）でも変わらない。
             Assert.That(view.GetComponentsInChildren<Text>(true), Is.Empty);
             var labels = view.GetComponentsInChildren<TMP_Text>(true);
             Assert.That(labels, Has.Length.EqualTo(4));
             foreach (var label in labels)
             {
-                Assert.That(label.font.name, Is.EqualTo("Pop SDF"), label.name);
+                var expected = label.name == "Caption" ? "Body SDF" : "Pop SDF";
+                Assert.That(label.font.name, Is.EqualTo(expected), label.name);
                 // 文字にふち・影は付けない（Font Asset の既定のマテリアルのまま）。
                 Assert.That(label.fontSharedMaterial, Is.SameAs(label.font.material), label.name);
                 Assert.That((Color32)label.color, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), label.name);
             }
+            Assert.That(labels.Count(label => label.name == "Caption"), Is.EqualTo(2));
+            // ボタンの文字は字間を付けない（0）。
+            foreach (var caption in labels.Where(label => label.name == "Caption"))
+                Assert.That(caption.characterSpacing, Is.Zero, caption.name);
             // 数字は字間を広めに取る。
             Assert.That(labels.Single(label => label.name == "Score").characterSpacing, Is.Positive);
         }
