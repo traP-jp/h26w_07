@@ -868,6 +868,23 @@ namespace Hackathon26Win07.Tests.PlayMode
                 ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
                 yield return new WaitForSecondsRealtime(0.25f);
                 AssertAtRest(capsule, "離して外した後");
+
+                // ここまでの押す操作で Button が選んだ状態（ポインターで選ばれた）を、いったん外す
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                yield return null;
+                // キーボードなどで選ぶ → 押す → 離す。選んだままなので選択中に戻り（Button が押すたびにポインターつきで選び直しても、選び方は変わらない）、選択を外すとふだんに戻る
+                ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
+                yield return new WaitForSecondsRealtime(0.3f);
+                AssertLifted(capsule, "選んだとき");
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "選んでから押した直後");
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
+                yield return new WaitForSecondsRealtime(0.3f);
+                AssertLifted(capsule, "選んだまま離した後");
+                ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.deselectHandler);
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertAtRest(capsule, "選択を外したとき");
             }
             Click("Cancel");
 
