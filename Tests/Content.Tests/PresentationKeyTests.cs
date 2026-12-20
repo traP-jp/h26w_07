@@ -85,6 +85,21 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             }
         }
 
+        [Test]
+        public void UnknownHowToPlayLabelReportsItsOwnKey()
+        {
+            var read = ReadFixture();
+            var json = JObject.Parse(Encoding.UTF8.GetString(read(ContentFiles.Text)));
+            const string key = "ui.how_to_play_unknown";
+            json["ui"][key] = "未定義";
+            var issue = ContentValidator.ValidateCatalog(file =>
+                file == ContentFiles.Text ? Encoding.UTF8.GetBytes(json.ToString()) : read(file)).Single();
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issue.File, Is.EqualTo(ContentFiles.Text));
+            Assert.That(issue.Key, Is.EqualTo($"ui['{key}']"));
+            Assert.That(issue.Message, Does.Contain("未定義"));
+        }
+
         static readonly string[] HintTextKeys =
         {
             GameUiTextKeys.HintPickup, GameUiTextKeys.HintDelivery, GameUiTextKeys.HintPotMove,
@@ -138,21 +153,6 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var unknown = ValidateProductionUiTexts(ui => ui["ui.hint.unknown"] = "案内").Single();
             Assert.That(unknown.Severity, Is.EqualTo(ContentSeverity.Error));
             Assert.That(unknown.Message, Does.Contain("ui.hint.unknown").And.Contain("未定義"));
-        }
-
-        [Test]
-        public void UnknownHowToPlayLabelReportsItsOwnKey()
-        {
-            var read = ReadFixture();
-            var json = JObject.Parse(Encoding.UTF8.GetString(read(ContentFiles.Text)));
-            const string key = "ui.how_to_play_unknown";
-            json["ui"][key] = "未定義";
-            var issue = ContentValidator.ValidateCatalog(file =>
-                file == ContentFiles.Text ? Encoding.UTF8.GetBytes(json.ToString()) : read(file)).Single();
-            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
-            Assert.That(issue.File, Is.EqualTo(ContentFiles.Text));
-            Assert.That(issue.Key, Is.EqualTo($"ui['{key}']"));
-            Assert.That(issue.Message, Does.Contain("未定義"));
         }
 
         [TestCase(ContentFiles.Visuals, "title", "logo", "title.logo")]

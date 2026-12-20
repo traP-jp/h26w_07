@@ -64,8 +64,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 content = new StartViewTests.TitleContent();
                 var builder = new ContainerBuilder();
                 builder.RegisterInstance(handler);
+                builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
                 builder.RegisterInstance(content).As<ISpriteResolver, IUiTextReader>();
-                builder.RegisterInstance<IAudioPlayer>(new TitleTestAudio());
                 builder.RegisterStartView(view);
                 scope = builder.Build();
             }

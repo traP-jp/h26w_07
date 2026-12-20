@@ -134,9 +134,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             StartScope(go, content, audio);
         }
 
+        static int CountActiveListeners() => Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None)
+            .Count(listener => listener.isActiveAndEnabled);
+
         void StartScope(GameObject go, GameContent content, IAudioOutput audio = null)
         {
-            new GameObject("Camera", typeof(Camera)) { tag = "MainCamera" };
+            var camera = new GameObject("Camera", typeof(Camera)) { tag = "MainCamera" };
+            // 再入場時は前の試験シーンが残るため、有効なリスナーがない場合だけ補う。
+            if (CountActiveListeners() == 0)
+                camera.AddComponent<AudioListener>();
             new GameObject("Board", typeof(BoardView));
             HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
@@ -164,26 +170,29 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(root.Begun.Count, Is.EqualTo(scenes.Count));
         }
 
-        // W33-03。納品音が未配置の場合だけ、実 AudioPlayer が読む ID に検証用の仮音を置く。
-        public sealed class SuccessSound : IPrebuildSetup, IPostBuildCleanup
+        // W33-02・03。実 AudioPlayer が読む ID のうち未配置のものだけに検証用の仮音を置く。
+        public sealed class OrderSounds : IPrebuildSetup, IPostBuildCleanup
         {
             const string Prefix = "Assets/Tests/Editor/W33_Audio_";
             const string Sample = "Assets/Audio/Resources/Audio/placeholder_se.wav";
 
             public void Setup()
             {
-                if (Resources.Load<AudioClip>("Audio/" + AudioIds.DeliverySucceeded) != null) return;
+                var ids = new[] { AudioIds.OrderArrived, AudioIds.DishPickedUp, AudioIds.DeliverySucceeded };
+                var missing = ids.Where(id => Resources.Load<AudioClip>("Audio/" + id) == null).ToArray();
+                if (missing.Length == 0) return;
                 var folder = Prefix + Guid.NewGuid().ToString("N");
-                var path = folder + "/Resources/Audio/" + AudioIds.DeliverySucceeded + ".wav";
-                SessionState.SetString(typeof(SuccessSound).FullName, folder);
-                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                var paths = missing.Select(id => folder + "/Resources/Audio/" + id + ".wav").ToArray();
+                SessionState.SetString(typeof(OrderSounds).FullName, folder);
+                foreach (var path in paths) System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
                 AssetDatabase.Refresh();
-                if (!AssetDatabase.CopyAsset(Sample, path)) throw new InvalidOperationException(path);
+                foreach (var path in paths)
+                    if (!AssetDatabase.CopyAsset(Sample, path)) throw new InvalidOperationException(path);
             }
 
             public void Cleanup()
             {
-                var key = typeof(SuccessSound).FullName;
+                var key = typeof(OrderSounds).FullName;
                 var folder = SessionState.GetString(key, "");
                 if (!folder.StartsWith(Prefix, StringComparison.Ordinal) ||
                     !Guid.TryParseExact(folder.Substring(Prefix.Length), "N", out _)) return;
@@ -195,14 +204,16 @@ namespace Hackathon26Win07.Tests.PlayMode
         sealed class AudioProbe : IAudioOutput
         {
             public readonly List<AudioClip> Played = new List<AudioClip>();
+            // ループ出力の呼び出し順を記録する。停止は null。
+            public readonly List<AudioClip> LoopChanges = new List<AudioClip>();
             public void PlaySe(AudioClip clip) => Played.Add(clip);
             public void PlayBgm(AudioClip clip) { }
             public void StopBgm() { }
-            public void StartLoopSe(AudioClip clip) { }
-            public void StopLoopSe() { }
+            public void StartLoopSe(AudioClip clip) => LoopChanges.Add(clip);
+            public void StopLoopSe() => LoopChanges.Add(null);
         }
 
-        [UnityTest, PrebuildSetup(typeof(SuccessSound)), PostBuildCleanup(typeof(SuccessSound))]
+        [UnityTest, PrebuildSetup(typeof(OrderSounds)), PostBuildCleanup(typeof(OrderSounds))]
         public IEnumerator W33_03_実入力で一皿を納品して一度だけ加点と成功音を受け取り退出する()
         {
             var input = new InputTestFixture();
@@ -436,6 +447,62 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator W33_06_許容幅内は端数だけ進むTickも調理音が続き_範囲外で止まる()
+        {
+            var clip = Resources.Load<AudioClip>("Audio/" + AudioIds.Cooking);
+            Assert.That(clip, Is.Not.Null);
+            var audio = new AudioProbe();
+            var data = ContentData.Read(ReadSample);
+            // W38 の中火は 120〜145℃。この試験だけ 115〜160℃ で調理が進む。
+            data.Balance.Core.Cooking = new CookingData
+            {
+                LowToleranceTemp = 5, LowSpeedPct = 50, HighToleranceTemp = 15
+            };
+            Build(new GameContent(data, "normal"), stage =>
+            {
+                stage.PotSpawn = stage.FireSpawn = new Vector2(0.5f, 4);
+            }, audio);
+            yield return null;
+
+            var writer = Get<IInputSessionWriter>();
+            var driver = Get<FixedTickDriver>();
+            var world = Get<IGameOutput>().World;
+            void Tick(float power)
+            {
+                writer.SetPowerTarget(power);
+                driver.Advance(1d / GameRules.TicksPerSecond);
+            }
+
+            Tick(0.4f);
+            writer.PressInteract();
+            Tick(0.4f);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.True);
+            Assert.That(audio.LoopChanges, Is.Empty);
+
+            Tick(0.4f);
+            Assert.That(world.CurrentValue.Pot.Temperature, Is.EqualTo(115f));
+            Assert.That(world.CurrentValue.Order.Progress, Is.Zero);
+            Assert.That(audio.LoopChanges, Is.EqualTo(new[] { clip }));
+            Tick(0.4f);
+            var progress = world.CurrentValue.Order.Progress;
+            Assert.That(progress, Is.Positive);
+            Tick(0.4f);
+            Assert.That(world.CurrentValue.Order.Progress, Is.EqualTo(progress));
+            Assert.That(audio.LoopChanges, Is.EqualTo(new[] { clip }));
+
+            Tick(0.39f);
+            Assert.That(world.CurrentValue.Order.Progress, Is.EqualTo(progress));
+            Assert.That(audio.LoopChanges, Is.EqualTo(new[] { clip, null }));
+            Tick(0.6f);
+            Assert.That(world.CurrentValue.Pot.Temperature, Is.EqualTo(160f));
+            Assert.That(world.CurrentValue.Order.Progress, Is.GreaterThan(progress));
+            Assert.That(world.CurrentValue.Order.BurnPoints, Is.Positive);
+            Assert.That(audio.LoopChanges, Is.EqualTo(new[] { clip, null, clip }));
+            Tick(0.61f);
+            Assert.That(audio.LoopChanges, Is.EqualTo(new[] { clip, null, clip, null }));
+        }
+
+        [UnityTest]
         public IEnumerator W33_02_調理中の停止と再開で最新入力を反映し_退出後の営業でも調理音は一つだけ鳴る()
         {
             var clip = Resources.Load<AudioClip>("Audio/" + AudioIds.Cooking);
@@ -525,6 +592,83 @@ namespace Hackathon26Win07.Tests.PlayMode
                 scope.Dispose();
                 yield return null;
             }
+        }
+
+        [UnityTest, PrebuildSetup(typeof(OrderSounds)), PostBuildCleanup(typeof(OrderSounds))]
+        public IEnumerator W33_02_開店前の再開後にGOと同じフレームの営業Tickへ押下と差分を持ち越さない()
+        {
+            var arrivalSound = Resources.Load<AudioClip>("Audio/" + AudioIds.OrderArrived);
+            var pickupSound = Resources.Load<AudioClip>("Audio/" + AudioIds.DishPickedUp);
+            Assert.That(arrivalSound, Is.Not.Null);
+            Assert.That(pickupSound, Is.Not.Null.And.Not.SameAs(arrivalSound));
+            var audio = new AudioProbe();
+            IEnumerable<AudioClip> OrderSoundsPlayed() =>
+                audio.Played.Where(clip => clip == arrivalSound || clip == pickupSound);
+
+            var sample = GameSceneSteps.SampleData();
+            sample.Balance.Core.Opening.Sec = 0.05m;
+            Build(new GameContent(sample, "normal"), stage =>
+            {
+                stage.PotSpawn = new Vector2(0.5f, 4);
+                stage.FireSpawn = new Vector2(4, 4);
+            }, audio);
+            yield return null;
+
+            var driver = Get<FixedTickDriver>();
+            var writer = Get<IInputSessionWriter>();
+            var output = Get<IGameOutput>();
+            var world = output.World;
+            var arrivals = new List<OrderArrived>();
+            int pickups = 0;
+            using var events = output.Events.Subscribe(e =>
+            {
+                if (e is OrderArrived arrival) arrivals.Add(arrival);
+                if (e is DishPickedUp) pickups++;
+            });
+            const double period = 1d / GameRules.TicksPerSecond;
+            writer.PressInteract();
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.OpeningTicks, Is.EqualTo(2));
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.False);
+            writer.SetFireMove(new Vector2F(-1, 0));
+            writer.SetPowerTarget(0.8f);
+            driver.Request(ControlRequest.Pause);
+            driver.Advance(0);
+            Assert.That(world.CurrentValue.Status, Is.EqualTo(GameStatus.Paused));
+
+            writer.SetFireMove(new Vector2F(1, 0));
+            writer.SetPowerTarget(null);
+            menu.ResumeButton.onClick.Invoke();
+            driver.Advance(0);
+            Assert.That(world.CurrentValue.OpeningTicks, Is.EqualTo(3));
+            driver.Advance(2 * period);
+            Assert.That(world.CurrentValue.OpeningTicks, Is.EqualTo(1));
+            Assert.That(world.CurrentValue.Fire.Position.X, Is.EqualTo(4));
+
+            // GO と最初の営業 Tick を同じフレームで処理する。移動だけが次の Tick に残る。
+            writer.PressInteract();
+            writer.AddPowerDelta(0.5f);
+            driver.Advance(2 * period);
+            Assert.That(world.CurrentValue.Statistics.PlayedTicks, Is.EqualTo(1));
+            Assert.That(world.CurrentValue.Order.Arrived, Is.True);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.False);
+            // 開店前をやり直しても最初の到着通知は1件だけ。受取は押し直してから成立する。
+            Assert.That(arrivals, Has.Count.EqualTo(1));
+            Assert.That(arrivals[0].DishId, Is.EqualTo(world.CurrentValue.Order.DishId));
+            Assert.That(arrivals[0].PickupPortIndex, Is.EqualTo(world.CurrentValue.Order.PickupPortIndex));
+            Assert.That(pickups, Is.Zero);
+            Assert.That(OrderSoundsPlayed(), Is.EqualTo(new[] { arrivalSound }));
+            Assert.That(world.CurrentValue.Fire.Power, Is.Zero);
+            Assert.That(world.CurrentValue.Fire.Position.X, Is.GreaterThan(4));
+
+            writer.PressInteract();
+            writer.AddPowerDelta(0.25f);
+            driver.Advance(period);
+            Assert.That(world.CurrentValue.Pot.HasOrder, Is.True);
+            Assert.That(arrivals, Has.Count.EqualTo(1));
+            Assert.That(pickups, Is.EqualTo(1));
+            Assert.That(OrderSoundsPlayed(), Is.EqualTo(new[] { arrivalSound, pickupSound }));
+            Assert.That(world.CurrentValue.Fire.Power, Is.EqualTo(0.25f));
         }
 
         [UnityTest]
@@ -1044,9 +1188,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var watch = Disposable.Create(() => Application.logMessageReceivedThreaded -= Record);
 
             Build();
-            // 単独実行時も本番と同様に有効なリスナーを1つ置く。テストシーンと一緒に破棄される。
-            if (!Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Any(listener => listener.isActiveAndEnabled))
-                new GameObject("AudioListener", typeof(AudioListener));
             if (EventSystem.current == null) new GameObject("EventSystem", typeof(EventSystem));
             var session = root.Begun.Single();
             Get<FixedTickDriver>().Request(ControlRequest.Pause);
@@ -1081,6 +1222,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W33_08_途中退出後の旧結果を拒否し次の営業の結果だけを受理する()
         {
             Build();
+            Assert.That(CountActiveListeners(), Is.EqualTo(1), "初回入場時の有効なリスナーは1つ");
             var old = Get<IGameControl>();
             var reader = Get<IInputSessionReader>();
             var first = root.Begun.Single();
@@ -1096,6 +1238,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Build();
             Assert.That(root.Begun[1], Is.Not.EqualTo(first));
+            Assert.That(CountActiveListeners(), Is.EqualTo(1), "再入場後も有効なリスナーは1つ");
             Assert.That(Get<IInputSessionReader>(), Is.Not.SameAs(reader));
             old.Exit();
             Assert.That(root.Starts, Is.EqualTo(1));

@@ -38,7 +38,7 @@ namespace Hackathon26Win07.Start
         [SerializeField] Button howToPlay;
 
         [Header("文字")]
-        // 「最高得点」とその数字は共通フォント Pop SDF（Mochiy Pop One、W72）、開始・設定のボタンの文字は Heading SDF（くらむぼん、W86）。元の ttf は参照しない。
+        // 「最高得点」とその数字は共通フォント Pop SDF（Mochiy Pop One、W72）、タイトルのボタンは Heading SDF、操作方法の本文は Body SDF。元の ttf は参照しない。
         [SerializeField] TMP_FontAsset popFont;
         [SerializeField] TMP_FontAsset headingFont;
         [SerializeField] TMP_FontAsset bodyFont;

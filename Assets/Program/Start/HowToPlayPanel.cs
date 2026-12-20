@@ -93,14 +93,26 @@ namespace Hackathon26Win07.Start
             target.raycastPadding = Vector4.one * -24f;
             var button = CloseButton(target);
             var root = target.transform;
-            Box(root, "Shadow", 0, 4, 260, 88, 44, Rgb(0xC5BFE8));
+            var shadow = Box(root, "Shadow", 0, 4, 260, 88, 44, Rgb(0xC5BFE8));
             var border = Box(root, "Border", 0, 0, 260, 88, 44, Rgb(0x8F88C7));
             var face = Box(root, "Face", 4, 4, 252, 80, 40, Rgb(0xFAF8FF));
             var label = Label(root, "CloseLabel", closeText, 130, 44, 210, 62, pop, 30, Rgb(0x554B8F));
             label.characterSpacing = StartView.ButtonSpacing(closeText);
-            var ring = FocusRing(root, 0, 0, 260, 88);
-            button.gameObject.AddComponent<HowToPlayButtonFeedback>().Initialize(ring, 6f,
-                border.rectTransform, face.rectTransform, label.rectTransform, ring.rectTransform);
+            label.fontSizeMin = 1f;
+            // 設定の Close と同じく、当たり判定の中心を基準に各部品を動かす。
+            foreach (RectTransform part in root)
+            {
+                part.anchorMin = Vector2.zero;
+                part.anchorMax = Vector2.one;
+                part.sizeDelta = Vector2.zero;
+                part.anchoredPosition = Vector2.zero;
+            }
+            shadow.rectTransform.anchoredPosition = Vector2.down * 8f;
+            face.rectTransform.sizeDelta = Vector2.one * -16f;
+            label.rectTransform.anchorMin = new Vector2(0.05f, 0.08f);
+            label.rectTransform.anchorMax = new Vector2(0.95f, 0.92f);
+            button.gameObject.AddComponent<HowToPlayButtonFeedback>().Initialize(6f,
+                border.rectTransform, face.rectTransform, label.rectTransform);
             return button;
         }
 
@@ -112,17 +124,8 @@ namespace Hackathon26Win07.Start
             Box(root, "Border", 0, 0, 56, 56, 28, Rgb(0xD1D1EB));
             Box(root, "Face", 3, 3, 50, 50, 25, Rgb(0x8786CC));
             Icon(root, "Cross", 16, 16, HowToPlayArt.Cross());
-            var ring = FocusRing(root, -7, -7, 70, 70);
-            button.gameObject.AddComponent<HowToPlayButtonFeedback>().Initialize(ring, 0f);
+            button.gameObject.AddComponent<HowToPlayButtonFeedback>().Initialize(0f);
             return button;
-        }
-
-        Image FocusRing(Transform parent, float x, float y, float w, float h)
-        {
-            var ring = Box(parent, "Ring", x, y, w, h, 0, Rgb(0x009DAB));
-            ring.sprite = keep(HowToPlayArt.Ring(Mathf.RoundToInt(h * Unit / 2), 14));
-            ring.type = Image.Type.Sliced;
-            return ring;
         }
 
         static Button CloseButton(Image target)

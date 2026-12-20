@@ -58,13 +58,13 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        public void StartViewUsesPopSdfAndHeadingSdfAndNotTheSourceFonts()
+        public void StartViewUsesSharedTitleAndPanelFontsWithoutSourceFonts()
         {
             // 「最高得点」とその数字は共通フォント Pop SDF（Mochiy Pop One、W72）、開始・設定のボタンの文字は Heading SDF（くらむぼん、W86）。
             var dependencies = AssetDatabase.GetDependencies(Path, true);
             Assert.That(dependencies, Does.Contain("Assets/Fonts/Pop SDF.asset"));
             Assert.That(dependencies, Does.Contain("Assets/Fonts/Heading SDF.asset"));
-            // 本文の書体・数字の書体は、タイトルではもう直には使わない。
+            // 操作方法の本文は Body SDF、タイトルのボタンは Heading SDF を使う。
             var direct = AssetDatabase.GetDependencies(Path, false);
             Assert.That(direct, Does.Contain("Assets/Fonts/Pop SDF.asset"));
             Assert.That(direct, Does.Contain("Assets/Fonts/Heading SDF.asset"));

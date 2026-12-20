@@ -22,16 +22,6 @@ using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Tests.PlayMode
 {
-    sealed class TitleTestAudio : IAudioPlayer
-    {
-        internal readonly List<string> Sounds = new List<string>();
-        public void PlaySe(string id) => Sounds.Add(id);
-        public void PlayBgm(string id) { }
-        public void StopBgm() { }
-        public void StartLoopSe(string id) { }
-        public void StopLoopSe(string id) { }
-    }
-
     public sealed class StartViewTests
     {
         GameObject cameraObject;
@@ -60,15 +50,17 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var handler = new Handler(850);
             using var scope = Mount(handler, withPractice: true);
             yield return null;
+            var audio = (RecordingSePlayer)scope.Resolve<IAudioPlayer>();
             Click("HowToPlay");
             yield return null;
             Find("Practice").onClick.Invoke();
             Find("Play").onClick.Invoke();
-            Assert.That(titleAudio.Sounds, Is.EqualTo(new[] { AudioIds.UiConfirm }));
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
             Click("Close");
-            Assert.That(titleAudio.Sounds, Is.EqualTo(new[] { AudioIds.UiConfirm }));
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
             Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(Find("HowToPlay").gameObject));
         }
+
         [UnityTest]
         public IEnumerator W20_01_SettingsReturnReplacesTheDisplayedScore()
         {
@@ -134,6 +126,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Assert.That(CanBeSelected(Find("Play")), Is.True);
             Assert.That(CanBeSelected(Find("Settings")), Is.True);
+            var audio = (RecordingSePlayer)scope.Resolve<IAudioPlayer>();
+            Assert.That(audio.Played, Is.Empty);
 
             EventSystem.current.SetSelectedGameObject(Find("Settings").gameObject);
             Click("Settings");
@@ -152,12 +146,14 @@ namespace Hackathon26Win07.Tests.PlayMode
                 ExecuteEvents.Execute(Find(name).gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
             Assert.That(handler.StartCalls, Is.Zero);
             Assert.That(handler.OpenCalls, Is.EqualTo(1));
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
 
             handler.Score.ForceNotify();
             Assert.That(CanBeSelected(Find("Play")), Is.True);
             Assert.That(CanBeSelected(Find("Settings")), Is.True);
             Click("Play");
             Assert.That(handler.StartCalls, Is.EqualTo(1));
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm, AudioIds.UiConfirm }));
         }
 
         [UnityTest, Category("W67"), Description("W67-04")]
@@ -303,13 +299,23 @@ namespace Hackathon26Win07.Tests.PlayMode
         internal static IEnumerator PressAndRelease<TState>(InputDevice device, TState pressed)
             where TState : struct, IInputStateTypeInfo
         {
-            InputState.Change(device, pressed, InputUpdateType.Dynamic);
-            var module = (InputSystemUIInputModule)EventSystem.current.currentInputModule;
-            if (module.submit.action.WasPerformedThisFrame() || module.cancel.action.WasPerformedThisFrame())
-                module.Process();
-            yield return null;
-            InputState.Change(device, default(TState), InputUpdateType.Dynamic);
-            yield return null;
+            yield return SendState(device, pressed);
+            yield return SendState(device, default(TState));
+        }
+
+        // バッチ実行でも仮想機器の状態をプレイヤー側で更新し、同じフレームの Submit と移動を通す。
+        static IEnumerator SendState<TState>(InputDevice device, TState state)
+            where TState : struct, IInputStateTypeInfo
+        {
+            void Apply()
+            {
+                if (InputState.currentUpdateType != InputUpdateType.Dynamic) return;
+                InputSystem.onAfterUpdate -= Apply;
+                InputState.Change(device, state, InputUpdateType.Dynamic);
+            }
+            InputSystem.onAfterUpdate += Apply;
+            try { yield return null; }
+            finally { InputSystem.onAfterUpdate -= Apply; }
         }
 
         [UnityTest]
@@ -341,13 +347,13 @@ namespace Hackathon26Win07.Tests.PlayMode
                 yield return Press(Key.UpArrow, "Settings");
                 yield return Press(Key.RightArrow, "HowToPlay");
                 yield return Press(Key.Enter, "Close");
-                Assert.That(Find("Close").transform.Find("Ring").gameObject.activeSelf, Is.True);
+                Assert.That(Find("Close").transform.Find("Ring"), Is.Null);
                 yield return Press(Key.UpArrow, "Close");
                 yield return Press(Key.RightArrow, "Close");
                 yield return Press(Key.DownArrow, "Close");
                 yield return Press(Key.Escape, "HowToPlay");
                 yield return Pad(GamepadButton.South, "Close");
-                Assert.That(Find("Close").transform.Find("Ring").gameObject.activeSelf, Is.True);
+                Assert.That(Find("Close").transform.Find("Ring"), Is.Null);
                 yield return Pad(GamepadButton.DpadUp, "Close");
                 yield return ClickBackground();
                 Assert.That(events.currentSelectedGameObject, Is.SameAs(Find("Close").gameObject));
@@ -369,12 +375,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var camera = view.GetComponent<Canvas>().worldCamera;
                 var point = Rect.NormalizedToPoint(camera.pixelRect, new Vector2(0.9f, 0.9f));
                 var state = new MouseState { position = point };
-                InputState.Change(mouse, state, InputUpdateType.Dynamic);
-                yield return null;
-                InputState.Change(mouse, state.WithButton(MouseButton.Left), InputUpdateType.Dynamic);
-                yield return null;
-                InputState.Change(mouse, state.WithButton(MouseButton.Left, false), InputUpdateType.Dynamic);
-                yield return null;
+                yield return SendState(mouse, state);
+                yield return SendState(mouse, state.WithButton(MouseButton.Left));
+                yield return SendState(mouse, state.WithButton(MouseButton.Left, false));
             }
 
             IEnumerator Press(Key key, string expected)
@@ -391,7 +394,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator HowToPlayCloseButtonsHaveTransparentTargetsAndSlicedFocusRings()
+        public IEnumerator HowToPlayCloseButtonsHaveTransparentTargetsWithoutFocusRings()
         {
             using var handler = new Handler(850);
             using var scope = Mount(handler);
@@ -400,11 +403,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Canvas.ForceUpdateCanvases();
             var overlay = Part("HowToPlayOverlay").gameObject;
-            AssertButton("Close", -24f, new Vector2(520, 176), 88);
-            AssertButton("CloseX", 0f, new Vector2(140, 140), 70);
+            AssertButton("Close", -24f);
+            AssertButton("CloseX", 0f);
             Assert.That(Part("CloseLabel").GetComponent<TMP_Text>().characterSpacing, Is.EqualTo(12f));
 
-            void AssertButton(string name, float padding, Vector2 ringSize, int radius)
+            void AssertButton(string name, float padding)
             {
                 var button = Find(name);
                 Assert.That(button.transition, Is.EqualTo(Selectable.Transition.None), name);
@@ -416,6 +419,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(button.GetComponentsInChildren<Graphic>(true).Where(g => g.raycastTarget),
                     Is.EqualTo(new[] { target }), name);
 
+                Assert.That(button.transform.Find("Ring"), Is.Null, name);
                 // 外形から 12 離れた点は Close のみが拾い、36 離れればどちらも暗幕が受ける。
                 var rect = target.rectTransform;
                 foreach (float distance in new[] { 12f, 36f })
@@ -427,17 +431,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                     };
                     var hits = new List<RaycastResult>();
                     view.GetComponent<GraphicRaycaster>().Raycast(pointer, hits);
-                    Assert.That(hits, Is.Not.Empty, name);
+                    Assert.That(hits, Is.Not.Empty, $"{name} +{distance} at {pointer.position}, {Screen.width}x{Screen.height}");
                     Assert.That(hits[0].gameObject, Is.SameAs(distance < -padding ? button.gameObject : overlay), name);
                 }
-
-                var ring = button.transform.Find("Ring").GetComponent<Image>();
-                Assert.That(ring.type, Is.EqualTo(Image.Type.Sliced), name);
-                Assert.That(ring.sprite.border, Is.EqualTo(Vector4.one * radius), name);
-                Assert.That(ring.rectTransform.rect.size, Is.EqualTo(ringSize), name);
-                Assert.That(ring.rectTransform.localPosition, Is.EqualTo(Vector3.zero), name);
-                Assert.That((Color32)ring.color, Is.EqualTo(new Color32(0, 0x9D, 0xAB, 255)), name);
-                Assert.That(ring.gameObject.activeSelf, Is.EqualTo(name == "Close"), name);
             }
         }
 
@@ -453,28 +449,24 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Click("HowToPlay");
                 var button = Find(name);
                 var go = button.gameObject;
-                var ring = button.transform.Find("Ring").gameObject;
                 var rest = button.transform.Cast<RectTransform>().ToDictionary(t => t.name, t => t.anchoredPosition);
                 float drop = name == "Close" ? 6f : 0f;
                 if (name == "Close")
-                    Assert.That(rest.Keys, Is.EquivalentTo(new[] { "Shadow", "Border", "Face", "CloseLabel", "Ring" }));
+                    Assert.That(rest.Keys, Is.EquivalentTo(new[] { "Shadow", "Border", "Face", "CloseLabel" }));
                 else
-                    Assert.That(rest.Keys, Is.EquivalentTo(new[] { "Border", "Face", "Cross", "Ring" }));
+                    Assert.That(rest.Keys, Is.EquivalentTo(new[] { "Border", "Face", "Cross" }));
 
                 var pointer = new PointerEventData(events) { button = PointerEventData.InputButton.Right };
                 events.SetSelectedGameObject(null);
                 events.SetSelectedGameObject(go, pointer);
-                Assert.That(ring.activeSelf, Is.False, "ポインターで選択");
                 ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerEnterHandler);
                 AssertVisual(1.055f, 0f);
                 ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerDownHandler);
                 AssertVisual(1.055f, 0f);
-                Assert.That(ring.activeSelf, Is.False, "右クリック");
 
                 pointer.button = PointerEventData.InputButton.Left;
                 ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerDownHandler);
                 AssertVisual(0.96f, drop);
-                Assert.That(ring.activeSelf, Is.False, "左クリック");
                 pointer.pointerPress = go;
                 ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerExitHandler);
                 AssertVisual(1f, 0f);
@@ -488,20 +480,18 @@ namespace Hackathon26Win07.Tests.PlayMode
 
                 events.SetSelectedGameObject(null);
                 button.Select();
-                Assert.That(ring.activeSelf, Is.True, "ポインター以外で選択");
+                AssertVisual(1f, 0f);
                 events.SetSelectedGameObject(null);
-                Assert.That(ring.activeSelf, Is.False, "選択解除");
                 button.Select();
                 ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerEnterHandler);
                 ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerDownHandler);
                 AssertVisual(0.96f, drop);
                 // 押したまま閉じても次の表示に状態を持ち越さない。
                 button.onClick.Invoke();
-                Assert.That(ring.activeSelf, Is.False, name);
                 AssertVisual(1f, 0f);
                 Click("HowToPlay");
                 AssertVisual(1f, 0f);
-                Assert.That(ring.activeSelf, Is.EqualTo(name == "Close"), name);
+                // 再表示した Canvas のレイキャスト対象が更新されてからクリックする。
                 yield return null;
                 Click(name);
 
@@ -513,6 +503,94 @@ namespace Hackathon26Win07.Tests.PlayMode
                         var offset = child.name == "Shadow" ? Vector2.zero : Vector2.down * lowered;
                         Assert.That(child.anchoredPosition, Is.EqualTo(rest[child.name] + offset), $"{name}/{child.name}");
                     }
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator HowToPlayCloseMouseChangesVisualsAndKeepsThePaddedHitArea()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            Click("HowToPlay");
+            yield return null;
+            var close = Find("Close");
+            var target = close.GetComponent<Image>();
+            var face = (RectTransform)close.transform.Find("Face");
+            var camera = view.GetComponent<Canvas>().worldCamera;
+            var raycaster = view.GetComponent<GraphicRaycaster>();
+            var overlay = Part("HowToPlayOverlay").gameObject;
+            var rest = face.rect.size;
+            var module = (InputSystemUIInputModule)EventSystem.current.currentInputModule;
+            var mouse = InputSystem.AddDevice<Mouse>();
+            using var actions = new DefaultInputActions();
+            var point = InputActionReference.Create(actions.UI.Point);
+            var click = InputActionReference.Create(actions.UI.Click);
+            var oldPoint = module.point;
+            var oldClick = module.leftClick;
+            try
+            {
+                InputSystem.EnableDevice(mouse);
+                actions.devices = new InputDevice[] { mouse };
+                module.point = point;
+                module.leftClick = click;
+                var pointer = PointerAtCenter(close);
+                var state = new MouseState { position = pointer.position };
+                InputState.Change(mouse, new MouseState { position = Vector2.zero }, InputUpdateType.Dynamic);
+                yield return null;
+                AssertState(1f, 0f);
+                InputState.Change(mouse, state, InputUpdateType.Dynamic);
+                yield return null;
+                Assert.That(module.GetLastRaycastResult(mouse.deviceId).gameObject, Is.SameAs(close.gameObject));
+                AssertState(1.055f, 0f);
+                InputState.Change(mouse, state.WithButton(MouseButton.Left), InputUpdateType.Dynamic);
+                yield return null;
+                AssertState(0.96f, -6f);
+                InputState.Change(mouse, state.WithButton(MouseButton.Left, false), InputUpdateType.Dynamic);
+                yield return null;
+                Assert.That(close.gameObject.activeInHierarchy, Is.False);
+                Assert.That(close.transform.localScale, Is.EqualTo(Vector3.one));
+            }
+            finally
+            {
+                module.point = oldPoint;
+                module.leftClick = oldClick;
+                InputSystem.RemoveDevice(mouse);
+                Object.Destroy(point);
+                Object.Destroy(click);
+            }
+
+            void AssertState(float scale, float offset)
+            {
+                // 選択だけでは等倍。見た目は面の実寸と影に対する位置で検査する。
+                Assert.That(close.transform.localScale, Is.EqualTo(new Vector3(scale, scale, 1f)));
+                var corners = new Vector3[4];
+                face.GetWorldCorners(corners);
+                var parent = close.transform.parent;
+                var size = parent.InverseTransformPoint(corners[2]) - parent.InverseTransformPoint(corners[0]);
+                Assert.That(size.x, Is.EqualTo(rest.x * scale).Within(0.01f));
+                Assert.That(size.y, Is.EqualTo(rest.y * scale).Within(0.01f));
+                foreach (RectTransform part in close.transform)
+                {
+                    float y = part.name == "Shadow" ? -8f : offset;
+                    Assert.That(part.anchoredPosition.y, Is.EqualTo(y).Within(0.001f), part.name);
+                }
+
+                // 透明な当たり判定の左右端を基準に、余白 24 の内側と外側を実際にレイキャストする。
+                var rect = target.rectTransform;
+                foreach (int sign in new[] { -1, 1 })
+                foreach (float distance in new[] { 12f, 36f })
+                {
+                    var world = rect.TransformPoint(new Vector3(sign * (rect.rect.xMax + distance), 0f));
+                    var probe = new PointerEventData(EventSystem.current)
+                    {
+                        position = RectTransformUtility.WorldToScreenPoint(camera, world)
+                    };
+                    var hits = new List<RaycastResult>();
+                    raycaster.Raycast(probe, hits);
+                    Assert.That(hits, Is.Not.Empty);
+                    Assert.That(hits[0].gameObject, Is.SameAs(distance < 24f ? close.gameObject : overlay));
                 }
             }
         }
@@ -622,7 +700,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             Label(heat, "Device", 146, 130, CommonUiTextKeys.HowToPlayScroll);
             Label(heat, "Or", 228.5f, 94.5f, CommonUiTextKeys.HowToPlayOr);
             Label(heat, "Device", 305.5f, 130, CommonUiTextKeys.HowToPlayKnob);
-            Label(Box(panel, "Close", 427, 684, 260, 88), "CloseLabel", 130, 44, CommonUiTextKeys.Close);
+            var close = Box(panel, "Close", 427, 684, 260, 88);
+            var caption = close.Find("CloseLabel").GetComponent<TMP_Text>();
+            Assert.That(caption.text, Is.EqualTo(content.GetText(CommonUiTextKeys.Close)));
+            Assert.That(caption.rectTransform.anchorMin, Is.EqualTo(new Vector2(0.05f, 0.08f)));
+            Assert.That(caption.rectTransform.anchorMax, Is.EqualTo(new Vector2(0.95f, 0.92f)));
         }
 
         [UnityTest]
@@ -709,7 +791,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var handler = new Handler(850);
             using var scope = Mount(handler);
             yield return null;
-            // 開始・設定のボタンの文字（名前は Caption）は Heading SDF（くらむぼん、W86）、「最高得点」とその数字は Pop SDF（W72）。
+            // 開始・設定・操作方法のボタンの文字（名前は Caption）は Heading SDF（くらむぼん、W86）、「最高得点」とその数字は Pop SDF（W72）。
             // UI.Text と元の otf・ttf は使わない。Awake の SetFonts の後（1フレーム待った後）でも変わらない。
             Assert.That(view.GetComponentsInChildren<Text>(true), Is.Empty);
             var labels = view.GetComponentsInChildren<TMP_Text>(true);
@@ -1828,8 +1910,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(HasTween(Motion(button)), Is.True);
         }
 
-        TitleTestAudio titleAudio;
-
         IObjectResolver Mount(IStartHandler handler, Transform parent = null, bool withPractice = false)
         {
             var prefab = Resources.Load<StartView>("StartView");
@@ -1837,10 +1917,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             view = Object.Instantiate(prefab, parent, false);
             var builder = new ContainerBuilder();
             builder.RegisterInstance(handler);
+            builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
             builder.RegisterInstance(content).As<ISpriteResolver, IUiTextReader>();
             if (withPractice) builder.RegisterInstance(new PracticeRequest(() => { }));
-            titleAudio = new TitleTestAudio();
-            builder.RegisterInstance<IAudioPlayer>(titleAudio);
             builder.RegisterStartView(view);
             return builder.Build();
         }
