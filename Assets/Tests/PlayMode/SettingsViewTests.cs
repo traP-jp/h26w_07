@@ -821,7 +821,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             return (bool)method.Invoke(null, new object[] { owner, false });
         }
 
-        // W86・W88（#218）：押している間、面を選択中の面の 85%、文字・⚠ をその色の 85% の明るさにする。離す・外れる・画面を閉じると元に戻る
+        // W86・W88（#218）：押している間、面を選択中の面の 85%、文字・⚠ をその色の 85% の明るさにする。外れても押している間は保ち、離す・画面を閉じると元に戻る
         [UnityTest, Description("W86-06"), Category("W86")]
         public IEnumerator W86_PressedSettingsButtonsAreEightyFivePercentAndTheColorComesBack()
         {
@@ -854,10 +854,19 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(Mathf.Min(pressedFace.r, Mathf.Min(pressedFace.g, pressedFace.b)), Is.LessThan(0.96f), capsule.Path + " 押した面は白にならない");
                 AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押した直後");
 
-                // 押したまま外れると元の色（ふだんの高さ）
+                // 押したまま外れても、離すまでは押した色と高さを保つ。押したまま戻っても同じ。外で離すと元に戻る
                 ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
                 yield return new WaitForSecondsRealtime(0.25f);
-                AssertAtRest(capsule, "押したまま外れた後");
+                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押したまま外れた後");
+                var held = Pointer();
+                held.pointerPress = go;
+                ExecuteEvents.Execute(go, held, ExecuteEvents.pointerEnterHandler);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押したまま戻ったとき");
+                ExecuteEvents.Execute(go, held, ExecuteEvents.pointerExitHandler);
+                ExecuteEvents.Execute(go, held, ExecuteEvents.pointerUpHandler);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertAtRest(capsule, "外れて離した後");
 
                 // 押して離すと、載せたままなら選択中の色、外せばふだんの色
                 ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
