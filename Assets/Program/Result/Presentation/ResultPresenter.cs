@@ -14,16 +14,18 @@ namespace Hackathon26Win07.Result
         readonly IResultHandler handler;
         readonly IUiTextReader texts;
         readonly ISpriteResolver images;
+        readonly IAudioPlayer audio;
         CancellationTokenRegistration onDestroy;
         bool initialized;
         bool disposed;
 
-        public ResultPresenter(ResultView view, IResultHandler handler, IUiTextReader texts, ISpriteResolver images)
+        public ResultPresenter(ResultView view, IResultHandler handler, IUiTextReader texts, ISpriteResolver images, IAudioPlayer audio)
         {
             this.view = view;
             this.handler = handler;
             this.texts = texts;
             this.images = images;
+            this.audio = audio;
         }
 
         public void Initialize()
@@ -76,6 +78,7 @@ namespace Hackathon26Win07.Result
         void OnBack()
         {
             if (disposed || !view.Back.interactable) return;
+            audio.PlaySe(AudioIds.UiConfirm);
             view.Back.interactable = false;
             ReturnAsync().Forget();
         }

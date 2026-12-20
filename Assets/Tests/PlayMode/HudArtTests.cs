@@ -44,7 +44,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
             _hudPresenter = CreateHudPresenter(HudPresenterTests.Catalog());
-            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts(), _images);
+            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts(), _images, new RecordingSePlayer());
             _hudPresenter.Initialize();
             _menuPresenter.Initialize();
         }
@@ -322,7 +322,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var texts = new RecordingTexts();
             var view = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
-            var presenter = new PauseMenuPresenter(_handler, view, texts, _images);
+            var presenter = new PauseMenuPresenter(_handler, view, texts, _images, new RecordingSePlayer());
             try
             {
                 presenter.Initialize();

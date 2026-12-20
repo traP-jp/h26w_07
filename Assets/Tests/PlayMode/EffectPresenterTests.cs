@@ -192,7 +192,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Active, Is.Empty);
             source.State.Value = GameStatus.Finished;
             var id = EffectSeIds.CookingLoop;
-            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + id, "-" + id, "+" + id, "-" + id }));
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + id, "-" + id, "+" + id, "-" + id, AudioIds.BusinessEnded }));
         }
 
         LifetimeScope BuildScope(HitShapeSet shapes = null) => LifetimeScope.Create(builder =>
@@ -714,7 +714,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.State.Value = GameStatus.Finished;
             Publish(new DishCompleted(4, dish, Point));
             Deliver(ReactionKind.Great);
-            var both = new[] { AudioIds.DishCompleted, AudioIds.DeliverySucceeded };
+            var both = new[] { AudioIds.BusinessEnded, AudioIds.DishCompleted, AudioIds.DeliverySucceeded };
             Assert.That(services.Sounds, Is.EqualTo(both));
             presenter.Advance(DeliveryTiming.LandingSeconds);
             Assert.That(services.Sounds, Is.EqualTo(both), "着地でもう一度鳴らさない");
@@ -732,10 +732,33 @@ namespace Hackathon26Win07.Tests.PlayMode
             presenter.Advance(0.1f);
             Assert.That(services.Sounds, Is.Empty);
             source.State.Value = GameStatus.Finished;
-            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+            var endedAfterDelivery = new[] { AudioIds.DeliverySucceeded, AudioIds.BusinessEnded };
+            Assert.That(services.Sounds, Is.EqualTo(endedAfterDelivery));
             presenter.Advance(1f);
             presenter.Dispose();
-            Assert.That(services.Sounds, Is.EqualTo(DeliverySound));
+            Assert.That(services.Sounds, Is.EqualTo(endedAfterDelivery));
+        }
+
+        [Test]
+        public void BusinessEndSoundPlaysOnceOnFinishAndNeverOnPauseExitOrResubscription()
+        {
+            source.State.Value = GameStatus.Paused;
+            source.State.Value = GameStatus.Running;
+            Assert.That(services.Sounds, Is.Empty);
+            presenter.Dispose();
+            Assert.That(services.Sounds, Is.Empty);
+
+            presenter = new EffectPresenter(source, source, source, view, services);
+            presenter.Initialize();
+            source.State.Value = GameStatus.Finished;
+            source.State.ForceNotify();
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.BusinessEnded }));
+            presenter.Dispose();
+
+            presenter = new EffectPresenter(source, source, source, view, services);
+            presenter.Initialize();
+            source.State.ForceNotify();
+            Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.BusinessEnded }));
         }
 
         SpriteRenderer[] Smoke() => board.GetComponentsInChildren<SpriteRenderer>()

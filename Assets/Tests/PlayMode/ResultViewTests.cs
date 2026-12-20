@@ -111,6 +111,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             view = Object.Instantiate(prefab);
             var builder = new ContainerBuilder();
             builder.RegisterInstance<IResultHandler>(handler);
+            builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
             builder.RegisterInstance<IUiTextReader>(new Texts());
             sprites ??= new Sprites();
             builder.RegisterInstance<ISpriteResolver>(sprites);
@@ -779,9 +780,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             var handler = new Handler { Latest = First(), Transition = SceneTransitionResult.Failed };
             var scope = Mount(handler);
             var button = view.GetComponentInChildren<Button>();
+            var audio = (RecordingSePlayer)scope.Resolve<IAudioPlayer>();
             using (scope)
             {
                 scope.Resolve<IInitializable>().Initialize();
+                Assert.That(audio.Played, Is.Empty);
                 button.onClick.Invoke();
                 Assert.That(button.interactable, Is.True);
                 handler.Transition = SceneTransitionResult.Success;
@@ -792,6 +795,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             button.interactable = true;
             button.onClick.Invoke();
             Assert.That(handler.Calls, Is.EqualTo(2));
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm, AudioIds.UiConfirm }));
         }
 
         static ResultDisplay Face(ResultFace face) => new(new GameStatistics(166, 2, 1, 0.55f, 300),

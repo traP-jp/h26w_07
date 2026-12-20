@@ -13,17 +13,19 @@ namespace Hackathon26Win07.Start
         readonly IStartHandler handler;
         readonly ISpriteResolver images;
         readonly IUiTextReader texts;
+        readonly IAudioPlayer audio;
         IDisposable scores;
         CancellationTokenRegistration onDestroy;
         bool disposed;
         bool settingsOpen;
 
-        public StartPresenter(StartView view, IStartHandler handler, ISpriteResolver images, IUiTextReader texts)
+        public StartPresenter(StartView view, IStartHandler handler, ISpriteResolver images, IUiTextReader texts, IAudioPlayer audio)
         {
             this.view = view;
             this.handler = handler;
             this.images = images;
             this.texts = texts;
+            this.audio = audio;
         }
 
         public void Initialize()
@@ -41,6 +43,7 @@ namespace Hackathon26Win07.Start
 
         void OnSettings()
         {
+            audio.PlaySe(AudioIds.UiConfirm);
             // 設定はタイトルの上に重なる。閉じると、変更の有無にかかわらず最新の得点が届き、そこで操作を戻す。
             settingsOpen = true;
             view.SetCoveredBySettings(true);
@@ -56,7 +59,11 @@ namespace Hackathon26Win07.Start
             view.SetCoveredBySettings(false);
         }
 
-        void OnPlay() => StartGameAsync().Forget();
+        void OnPlay()
+        {
+            audio.PlaySe(AudioIds.UiConfirm);
+            StartGameAsync().Forget();
+        }
 
         async UniTask StartGameAsync()
         {

@@ -106,6 +106,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Assert.That(CanBeSelected(Find("Play")), Is.True);
             Assert.That(CanBeSelected(Find("Settings")), Is.True);
+            var audio = (RecordingSePlayer)scope.Resolve<IAudioPlayer>();
+            Assert.That(audio.Played, Is.Empty);
 
             EventSystem.current.SetSelectedGameObject(Find("Settings").gameObject);
             Click("Settings");
@@ -121,12 +123,14 @@ namespace Hackathon26Win07.Tests.PlayMode
                 ExecuteEvents.Execute(Find(name).gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
             Assert.That(handler.StartCalls, Is.Zero);
             Assert.That(handler.OpenCalls, Is.EqualTo(1));
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
 
             handler.Score.ForceNotify();
             Assert.That(CanBeSelected(Find("Play")), Is.True);
             Assert.That(CanBeSelected(Find("Settings")), Is.True);
             Click("Play");
             Assert.That(handler.StartCalls, Is.EqualTo(1));
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm, AudioIds.UiConfirm }));
         }
 
         [UnityTest, Category("W67"), Description("W67-04")]
@@ -1259,6 +1263,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             view = Object.Instantiate(prefab, parent, false);
             var builder = new ContainerBuilder();
             builder.RegisterInstance(handler);
+            builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
             builder.RegisterInstance(content).As<ISpriteResolver, IUiTextReader>();
             builder.RegisterStartView(view);
             return builder.Build();
