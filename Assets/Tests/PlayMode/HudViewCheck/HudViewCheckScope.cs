@@ -38,6 +38,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         protected override void Configure(IContainerBuilder builder)
         {
             builder.RegisterInstance<IHudHandler>(check);
+            builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
             // 絵と文言は本番の制作データから出す
             builder.RegisterContent();
             builder.RegisterPresentationServices();

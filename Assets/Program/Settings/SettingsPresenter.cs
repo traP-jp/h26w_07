@@ -23,16 +23,18 @@ namespace Hackathon26Win07.Settings
         readonly SettingsView view;
         readonly ISettingsHandler handler;
         readonly IUiTextReader texts;
+        readonly IAudioPlayer audio;
         readonly CompositeDisposable subscriptions = new CompositeDisposable();
         CancellationTokenRegistration onDestroy;
         bool initialized;
         bool disposed;
 
-        public SettingsPresenter(SettingsView view, ISettingsHandler handler, IUiTextReader texts)
+        public SettingsPresenter(SettingsView view, ISettingsHandler handler, IUiTextReader texts, IAudioPlayer audio)
         {
             this.view = view;
             this.handler = handler;
             this.texts = texts;
+            this.audio = audio;
         }
 
         public void Initialize()
@@ -48,11 +50,11 @@ namespace Hackathon26Win07.Settings
             view.Bgm.onValueChanged.AddListener(handler.SetBgmVolume);
             view.Se.onValueChanged.AddListener(handler.SetSeVolume);
             view.Wheel.onValueChanged.AddListener(handler.SetWheelSensitivity);
-            view.Reset.onClick.AddListener(handler.RequestReset);
+            view.Reset.onClick.AddListener(RequestReset);
             view.Confirm.onClick.AddListener(Confirm);
             view.Cancel.onClick.AddListener(Cancel);
-            view.Close.onClick.AddListener(handler.Close);
-            view.CloseX.onClick.AddListener(handler.Close);
+            view.Close.onClick.AddListener(Close);
+            view.CloseX.onClick.AddListener(Close);
             onDestroy = view.destroyCancellationToken.Register(Dispose);
         }
 
@@ -80,8 +82,29 @@ namespace Hackathon26Win07.Settings
             view.ShowDialog(dialog == SettingsDialog.ConfirmReset, message);
         }
 
-        void Confirm() => handler.AnswerReset(true);
-        void Cancel() => handler.AnswerReset(false);
+        void RequestReset()
+        {
+            audio.PlaySe(AudioIds.UiConfirm);
+            handler.RequestReset();
+        }
+
+        void Confirm()
+        {
+            audio.PlaySe(AudioIds.UiConfirm);
+            handler.AnswerReset(true);
+        }
+
+        void Cancel()
+        {
+            audio.PlaySe(AudioIds.UiConfirm);
+            handler.AnswerReset(false);
+        }
+
+        void Close()
+        {
+            audio.PlaySe(AudioIds.UiConfirm);
+            handler.Close();
+        }
 
         public void Dispose()
         {
@@ -93,11 +116,11 @@ namespace Hackathon26Win07.Settings
             view.Bgm.onValueChanged.RemoveListener(handler.SetBgmVolume);
             view.Se.onValueChanged.RemoveListener(handler.SetSeVolume);
             view.Wheel.onValueChanged.RemoveListener(handler.SetWheelSensitivity);
-            view.Reset.onClick.RemoveListener(handler.RequestReset);
+            view.Reset.onClick.RemoveListener(RequestReset);
             view.Confirm.onClick.RemoveListener(Confirm);
             view.Cancel.onClick.RemoveListener(Cancel);
-            view.Close.onClick.RemoveListener(handler.Close);
-            view.CloseX.onClick.RemoveListener(handler.Close);
+            view.Close.onClick.RemoveListener(Close);
+            view.CloseX.onClick.RemoveListener(Close);
             view.Show(false);
         }
     }
