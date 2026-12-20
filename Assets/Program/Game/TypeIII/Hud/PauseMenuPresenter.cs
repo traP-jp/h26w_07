@@ -31,8 +31,8 @@ namespace Hackathon26Win07.Game.TypeIII
         public void Initialize()
         {
             _view.ShowArtwork();
-            _view.SetLabels(_texts.GetText(GameUiTextKeys.Resume), _texts.GetText(CommonUiTextKeys.Settings),
-                _texts.GetText(GameUiTextKeys.ReturnToTitle));
+            _view.SetLabels(_texts.GetText(GameUiTextKeys.Pause), _texts.GetText(GameUiTextKeys.Resume),
+                _texts.GetText(CommonUiTextKeys.Settings), _texts.GetText(GameUiTextKeys.ReturnToTitle));
             _handler.MenuOpen.Subscribe(open => _view.SetVisible(open)).AddTo(_subscriptions);
             _handler.SettingsOpen.Subscribe(open =>
             {
