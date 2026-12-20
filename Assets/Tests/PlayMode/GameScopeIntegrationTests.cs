@@ -134,9 +134,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             StartScope(go, content, audio);
         }
 
+        static int CountActiveListeners() => Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None)
+            .Count(listener => listener.isActiveAndEnabled);
+
         void StartScope(GameObject go, GameContent content, IAudioOutput audio = null)
         {
-            new GameObject("Camera", typeof(Camera)) { tag = "MainCamera" };
+            var camera = new GameObject("Camera", typeof(Camera)) { tag = "MainCamera" };
+            // 再入場時は前の試験シーンが残るため、有効なリスナーがない場合だけ補う。
+            if (CountActiveListeners() == 0)
+                camera.AddComponent<AudioListener>();
             new GameObject("Board", typeof(BoardView));
             HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
@@ -1044,9 +1050,6 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var watch = Disposable.Create(() => Application.logMessageReceivedThreaded -= Record);
 
             Build();
-            // 単独実行時も本番と同様に有効なリスナーを1つ置く。テストシーンと一緒に破棄される。
-            if (!Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Any(listener => listener.isActiveAndEnabled))
-                new GameObject("AudioListener", typeof(AudioListener));
             if (EventSystem.current == null) new GameObject("EventSystem", typeof(EventSystem));
             var session = root.Begun.Single();
             Get<FixedTickDriver>().Request(ControlRequest.Pause);
@@ -1081,6 +1084,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator W33_08_途中退出後の旧結果を拒否し次の営業の結果だけを受理する()
         {
             Build();
+            Assert.That(CountActiveListeners(), Is.EqualTo(1), "初回入場時の有効なリスナーは1つ");
             var old = Get<IGameControl>();
             var reader = Get<IInputSessionReader>();
             var first = root.Begun.Single();
@@ -1096,6 +1100,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Build();
             Assert.That(root.Begun[1], Is.Not.EqualTo(first));
+            Assert.That(CountActiveListeners(), Is.EqualTo(1), "再入場後も有効なリスナーは1つ");
             Assert.That(Get<IInputSessionReader>(), Is.Not.SameAs(reader));
             old.Exit();
             Assert.That(root.Starts, Is.EqualTo(1));
