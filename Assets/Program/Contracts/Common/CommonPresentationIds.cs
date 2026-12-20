@@ -20,6 +20,8 @@ namespace Hackathon26Win07.Contracts.Common
         public const string PotStandingSad = "character.pot.standing.sad";
         public const string FireStandingHappy = "character.fire.standing.happy";
         public const string FireStandingSad = "character.fire.standing.sad";
+        // 結果画面の背景の絵（W81）。
+        public const string ResultBackdrop = "ui.result_backdrop";
     }
 
     public static class CommonUiTextKeys

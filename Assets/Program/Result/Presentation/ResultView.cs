@@ -17,6 +17,7 @@ namespace Hackathon26Win07.Result
 {
     // 文字の書体・大きさ・色は Prefab の TMP の文字が持ち、ここでは文字だけを書く（W47）。
     // 背景・札・ボタンの形は画像ファイルを使わず実行時に作り（W55）、数字は表示のたびに順に出て数え上がる。
+    // 背景は、絵（ui.result_backdrop）があればそれを敷く（W81）。
     public sealed class ResultView : MonoBehaviour
     {
         [Serializable]
@@ -187,6 +188,20 @@ namespace Hackathon26Win07.Result
         {
             potStanding.sprite = pot;
             fireStanding.sprite = fire;
+        }
+
+        // 背景の絵を、グラデーションの代わりに画面いっぱいに敷く。null（絵が無い）なら何も変えない。
+        // 縦横比は絵のまま、余りを切って覆う。点の模様は背景の一部なので、絵があるときは出さない。
+        // 共有画像を入れるだけ。generated には入れず、破棄しない（寿命は Root が持つ）。
+        internal void ShowBackdrop(Sprite sprite)
+        {
+            if (sprite == null) return;
+            paper.texture = sprite.texture;
+            dots.enabled = false;
+            var fitter = paper.GetComponent<AspectRatioFitter>();
+            if (fitter == null) fitter = paper.gameObject.AddComponent<AspectRatioFitter>();
+            fitter.aspectRatio = sprite.rect.width / sprite.rect.height;
+            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
         }
 
         internal void ShowLabels(string title, string current, string best, string successes, string failures,

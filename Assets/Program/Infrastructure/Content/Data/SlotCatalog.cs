@@ -50,6 +50,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 [CommonSlotIds.PotStandingSad] = (720, 1060),
                 [CommonSlotIds.FireStandingHappy] = (720, 1060),
                 [CommonSlotIds.FireStandingSad] = (720, 1060),
+                // 結果画面の背景の絵（W81）。
+                [CommonSlotIds.ResultBackdrop] = (3840, 2160),
                 // 納品した料理を載せる、全料理共通の皿（W69）。visuals.json では dish の直下の plate。
                 [GameSlotIds.DishPlate] = (700, 260),
             };
