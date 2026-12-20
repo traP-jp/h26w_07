@@ -45,6 +45,10 @@ namespace Hackathon26Win07.Game.TypeI
         {
             if (action.bindings.Count != 0) return false;
             action.AddBinding(Path);
+#if UNITY_EDITOR_OSX || (UNITY_STANDALONE_OSX && !UNITY_EDITOR)
+            // Joystick を先頭にした Pico は macOS でこの製品名になる。
+            action.AddBinding("<HID::Raspberry Pi Pico>/stick/x");
+#endif
             return true;
         }
 
@@ -98,7 +102,11 @@ namespace Hackathon26Win07.Game.TypeI
             else
             {
                 // 単独の Action も呼び出し側の所有物なので、未割当なら監視用に別途作る。
-                if (knob.bindings.Count == 0) fallback = new InputAction(binding: PicoKnob.Path);
+                if (knob.bindings.Count == 0)
+                {
+                    fallback = new InputAction();
+                    PicoKnob.BindIfEmpty(fallback);
+                }
                 this.knob = fallback ?? knob;
             }
             if (usePico) Arrows = new PicoArrowHistory();

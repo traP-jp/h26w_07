@@ -96,6 +96,10 @@ namespace Hackathon26Win07.Tests.EditMode
             var given = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260, 1.15f,
                 startReadySeconds: 1.5f, startGoSeconds: 0.6f);
 
+            var finish = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.65f, 1, 2, 20, 260, 1.15f,
+                endFinishSeconds: 1.5f);
+            Assert.That(new[] { eight, ten, eleven, given }.Select(r => r.EndFinishSeconds), Is.All.Zero);
+            Assert.That(finish.EndFinishSeconds, Is.EqualTo(1.5f));
             Assert.That(new[] { eight, ten, eleven, given }.Select(r => (r.StartReadySeconds, r.StartGoSeconds)),
                 Is.EqualTo(new[] { (0f, 0.8f), (0f, 0.8f), (0f, 0.8f), (1.5f, 0.6f) }));
             Assert.That(given.BugWarningOpacity, Is.EqualTo(0.5f));

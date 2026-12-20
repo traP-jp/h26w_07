@@ -44,7 +44,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 overheatDisplayThreshold,
                 bugWarningOpacity: data.Bug.WarningOpacityPct / 100f,
                 startReadySeconds: (float)data.StartSignal.ReadySec, startGoSeconds: (float)data.StartSignal.GoSec,
-                resultHappyScore: data.Result.HappyScore, resultSadScore: data.Result.SadScore);
+                resultHappyScore: data.Result.HappyScore, resultSadScore: data.Result.SadScore,
+                endFinishSeconds: (float)data.EndSignal.FinishSec);
         }
 
         static StageVisualRule BuildStage(GameRules rules, StageData stage)

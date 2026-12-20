@@ -114,6 +114,35 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             }
         }
 
+        [TestCase("ui.how_to_play", "操作方法")]
+        [TestCase("ui.how_to_play_pan_role", "フライパン担当")]
+        [TestCase("ui.how_to_play_fire_role", "炎・火力担当")]
+        [TestCase("ui.how_to_play_move_pan", "フライパンの移動")]
+        [TestCase("ui.how_to_play_move_pan_description", "キーボード W・A・S・D で上下左右に移動")]
+        [TestCase("ui.how_to_play_transfer", "受け取り・受け渡し")]
+        [TestCase("ui.how_to_play_transfer_description", "受け取り口で受け取り ／ 納品口で受け渡し")]
+        [TestCase("ui.how_to_play_move_fire", "炎の移動")]
+        [TestCase("ui.how_to_play_move_fire_description", "矢印キー または 物理デバイスのスティック")]
+        [TestCase("ui.how_to_play_adjust_heat", "火力の調整")]
+        [TestCase("ui.how_to_play_adjust_heat_description", "マウススクロール または 物理デバイスの可変抵抗")]
+        [TestCase("ui.how_to_play_stick", "スティック")]
+        [TestCase("ui.how_to_play_scroll", "スクロール")]
+        [TestCase("ui.how_to_play_knob", "つまみ")]
+        [TestCase("ui.how_to_play_or", "または")]
+        [TestCase("ui.how_to_play_key_w", "W")]
+        [TestCase("ui.how_to_play_key_a", "A")]
+        [TestCase("ui.how_to_play_key_s", "S")]
+        [TestCase("ui.how_to_play_key_d", "D")]
+        [TestCase("ui.how_to_play_key_shift", "左 Shift")]
+        [TestCase("ui.how_to_play_key_up", "↑")]
+        [TestCase("ui.how_to_play_key_left", "←")]
+        [TestCase("ui.how_to_play_key_down", "↓")]
+        [TestCase("ui.how_to_play_key_right", "→")]
+        public void HowToPlayTextMatchesTheControls(string key, string expected)
+        {
+            Assert.That(data.Text.Ui[key], Is.EqualTo(expected), key);
+        }
+
         // 仕様書 3章の札の文言。全角の「！」
         [Test]
         public void NewRecordTextIsTheSpecifiedText()

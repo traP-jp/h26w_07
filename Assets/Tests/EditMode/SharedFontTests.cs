@@ -50,9 +50,10 @@ namespace Hackathon26Win07.Tests.EditMode
             AssertCovered(fontName, new[] { (path, text) });
         }
 
-        // 開始の合図は数字の書体で出す。上の検査は見出しと本文だけを見るので、文言を変えたときの漏れをここで見つける
+        // 開始・終了の合図は数字の書体で出す。上の検査は見出しと本文だけを見るので、文言を変えたときの漏れをここで見つける
         [TestCase(GameUiTextKeys.SignalReady)]
         [TestCase(GameUiTextKeys.SignalGo)]
+        [TestCase(GameUiTextKeys.SignalFinish)]
         public void SignalTextsAreCoveredByNumberFont(string key)
         {
             ContentData content = ContentData.Read(ContentFiles.ReadFrom(ContentFiles.ResourcesDirectory));

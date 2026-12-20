@@ -168,6 +168,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 yield return null;
             }
             yield return null;
+            yield return StartSceneTests.WaitForTitleButtons();
             // StartView は EventSystem が無いときだけ作る。Game から戻った後も、ボタンを押せる状態であること
             Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Count(e => e.isActiveAndEnabled),
                 Is.EqualTo(1), "タイトル画面で有効な EventSystem は1つ");

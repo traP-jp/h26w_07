@@ -93,7 +93,31 @@ namespace Hackathon26Win07.Tests.EditMode
 
         // ---- 文字（W47、#220 の2章） ----
 
-        [TestCase(HudPath, 17)]
+        [Test]
+        public void EndSignalReferencesItsGroupAndHiddenGradientLabel()
+        {
+            var signal = (RectTransform)FindPart(HudPath, "EndSignal");
+            var view = signal.GetComponent<EndSignalView>();
+            var group = signal.GetComponent<CanvasGroup>();
+            var text = FindPart(HudPath, "EndSignal/Finish").GetComponent<TextMeshProUGUI>();
+            Assert.That(signal.gameObject.activeSelf, Is.True);
+            Assert.That(signal.anchorMin, Is.EqualTo(new Vector2(0.3f, 0.4f)));
+            Assert.That(signal.anchorMax, Is.EqualTo(new Vector2(0.7f, 0.6f)));
+            using var serialized = new SerializedObject(view);
+            Assert.That(serialized.FindProperty("group").objectReferenceValue, Is.SameAs(group));
+            Assert.That(view.FinishText, Is.SameAs(text));
+            Assert.That(group.alpha, Is.EqualTo(1f));
+            Assert.That(group.interactable || group.blocksRaycasts || group.ignoreParentGroups, Is.False);
+            Assert.That(text.gameObject.activeSelf, Is.False);
+            Assert.That(text.enableVertexGradient, Is.True);
+            var gradient = text.colorGradient;
+            Assert.That(ColorUtility.ToHtmlStringRGBA(gradient.topLeft), Is.EqualTo("FFE994FF"));
+            Assert.That(ColorUtility.ToHtmlStringRGBA(gradient.bottomLeft), Is.EqualTo("FFD056FF"));
+            Assert.That(gradient.topRight, Is.EqualTo(gradient.topLeft));
+            Assert.That(gradient.bottomRight, Is.EqualTo(gradient.bottomLeft));
+        }
+
+        [TestCase(HudPath, 18)]
         [TestCase(PauseMenuPath, 4)]
         public void W47_HUDと停止メニューに古い文字とふち影の部品が残っていない(string path, int expectedCount)
         {
@@ -133,8 +157,8 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(HudPath, "ScorePanel/RemainingTime", HudNumber, "Outline 145", 145.1f, 4f, White, Right)]
         [TestCase(HudPath, "ScorePanel/Score", HudNumber, "Outline", 93.6f, 4f, White, Right)]
         [TestCase(HudPath, "MenuCard/DishRemaining", HudNumber, "Outline 62", 74f, 4f, White, Right)]
-        // 客の枠の隅の札（W89、#218）。円の中に収まる小さな秒の数字。字間は中央寄せがずれないよう 0
-        [TestCase(HudPath, "CustomerPanel/CustomerFrame/DishTimer/Seconds", HudNumber, "Outline 62", 44f, 0f, White, Center)]
+        // 客の枠の、客の左隣の円（W94、#218）。直径 280 の円の中央に出す大きな秒の数字（輪の内側に収まる）。字間は中央寄せがずれないよう 0
+        [TestCase(HudPath, "CustomerPanel/CustomerFrame/DishTimer/Seconds", HudNumber, "Outline 62", 110f, 0f, White, Center)]
         [TestCase(HudPath, "ScorePanel/TimeLabel/TimeLabelText", Body, null, 43.2f, 0f, Ink, Center)]
         [TestCase(HudPath, "ScorePanel/ScoreLabel/ScoreLabelText", Body, null, 43.2f, 0f, Ink, Center)]
         [TestCase(HudPath, "MenuCard/Rows/RowTemplate/Large/StepName", Body, null, 72f, 0f, Ink, Left)]
@@ -145,6 +169,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(HudPath, "PowerGauge/FlameStage", Body, null, 43f, 0f, Ink, Center)]
         // 開始の合図（W56）。字の高さ（大きさの72%）が画面の約11%と約18%になる
         [TestCase(HudPath, "StartSignal/Ready", HudNumber, "Outline Signal", 330f, 0f, Gold, Center)]
+        [TestCase(HudPath, "EndSignal/Finish", HudNumber, "Outline Signal", 540f, 0f, White, Center)]
         [TestCase(HudPath, "StartSignal/Go", HudNumber, "Outline Signal", 540f, 0f, Gold, Center)]
         [TestCase(PauseMenuPath, "Panel/Box/Header/Label", Pop, null, 80f, 12f, White, Center)]
         [TestCase(PauseMenuPath, "Panel/Box/ResumeButton/Label", Pop, null, 72f, 0f, Ink, Center)]

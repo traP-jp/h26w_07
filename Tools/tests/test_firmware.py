@@ -15,7 +15,24 @@ class EndOfInput(Exception):
     pass
 
 
+def boot_devices():
+    class Device(SimpleNamespace):
+        KEYBOARD = SimpleNamespace(usage_page=1, usage=6)
+        MOUSE = SimpleNamespace(usage_page=1, usage=2)
+        CONSUMER_CONTROL = SimpleNamespace(usage_page=12, usage=1)
+
+    devices = []
+    hid = SimpleNamespace(Device=Device, enable=devices.extend)
+    with patch.dict(sys.modules, {"usb_hid": hid}):
+        runpy.run_path(str(CODE.with_name("boot.py")))
+    return devices
+
+
 class FirmwareTests(unittest.TestCase):
+    def test_joystick_first_for_macos(self):
+        usages = [(d.usage_page, d.usage) for d in boot_devices()]
+        self.assertEqual(usages, [(1, 4), (1, 6), (1, 2), (12, 1)])
+
     def play(self, frames, *, busy=(), disconnected=()):
         """1フレームは10msの走査1回。終了時の全解除は観測から除く。"""
         pins = {pin: SimpleNamespace(switch_to_input=lambda pull: None)
@@ -47,12 +64,12 @@ class FirmwareTests(unittest.TestCase):
                 raise EndOfInput
             sample()
 
-        keyboard = SimpleNamespace(usage_page=1, usage=6, send_report=send)
-        joystick = SimpleNamespace(usage_page=1, usage=4, send_report=lambda data: None)
-
         def find_device(devices, *, usage_page, usage):
             return next(d for d in devices if (d.usage_page, d.usage) == (usage_page, usage))
 
+        devices = boot_devices()
+        find_device(devices, usage_page=1, usage=4).send_report = lambda data: None
+        find_device(devices, usage_page=1, usage=6).send_report = send
         modules = {
             "board": SimpleNamespace(GP2=2, GP3=3, GP4=4, GP5=5, GP26=26, LED=25),
             "digitalio": SimpleNamespace(DigitalInOut=pins.__getitem__,
@@ -60,7 +77,7 @@ class FirmwareTests(unittest.TestCase):
             "analogio": SimpleNamespace(AnalogIn=lambda pin: SimpleNamespace(value=0)),
             "pwmio": SimpleNamespace(PWMOut=lambda pin, **kwargs: SimpleNamespace()),
             "supervisor": SimpleNamespace(runtime=runtime),
-            "usb_hid": SimpleNamespace(devices=(keyboard, joystick)),
+            "usb_hid": SimpleNamespace(devices=devices),
             "adafruit_hid": SimpleNamespace(find_device=find_device),
             "adafruit_hid.keycode": SimpleNamespace(Keycode=SimpleNamespace(
                 UP_ARROW=UP, DOWN_ARROW=DOWN, LEFT_ARROW=LEFT, RIGHT_ARROW=RIGHT)),

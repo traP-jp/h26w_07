@@ -22,10 +22,12 @@ namespace Hackathon26Win07.Game.TypeIII
             // 加熱が進んでいるか（進捗バーのしまを流す条件）は World の Order.Heating から読む
             builder.Register(resolver => HeatingSource.FromWorld(resolver.Resolve<IGameOutput>().World), Lifetime.Scoped);
             RegisterViews(builder);
-            // 開始の合図（W56）は営業の状態と事象（IGameOutput）で動く。代役で HUD だけを組む下の登録には入れない
             builder.RegisterEntryPoint<PracticePresenter>();
+            // 開始・終了の合図は営業の状態と事象（IGameOutput）で動く。代役で HUD だけを組む下の登録には入れない
             builder.RegisterComponentInHierarchy<StartSignalView>();
             builder.RegisterEntryPoint<StartSignalPresenter>().AsSelf();
+            builder.RegisterComponentInHierarchy<EndSignalView>();
+            builder.RegisterEntryPoint<EndSignalPresenter>().AsSelf();
             // 操作の案内（W87）。入力の様子（Type I）と配置が無い組み立てでも、出ない案内があるだけで動く
             builder.RegisterEntryPoint<InputHintPresenter>(resolver => new InputHintPresenter(
                 resolver.Resolve<IGameOutput>(), resolver.ResolveOrDefault<IInputActivityReader>(),

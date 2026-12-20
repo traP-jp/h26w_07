@@ -3,7 +3,7 @@ using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Game.TypeIII
 {
-    // 客欄の枠と、皿の残り時間の円（仕様書 12.1、W89、#218）の絵を、画像ファイルを使わず実行時に作る。
+    // 客欄の枠と、皿の残り時間の円（仕様書 12.1、W89・W94、#218）の絵を、画像ファイルを使わず実行時に作る。
     // 値は 1920×1080 の基準を2倍にしたもの。Canvas の参照解像度が 3840×2160 なので、1画素が Canvas の1になる。
     // 作った Texture2D・Sprite は、持ち主（HudView）が OnDestroy で Release して破棄する。
     internal static class CustomerFrameArt
@@ -19,12 +19,13 @@ namespace Hackathon26Win07.Game.TypeIII
         // 伸ばす中央の大きさ。縦横どちらも同じ面と直線だけが並ぶ
         const int Center = 8;
 
-        // ---- 残り時間の札：直径 88 の濃い円（白い縁 4）に、幅 8 の輪（外の半径 35）を重ねる ----
-        internal const int BadgeSize = 88;
-        const float BadgeRadius = 44f;
-        const float BadgeRim = 4f;
-        const float RingOuter = 35f;
-        const float RingInner = 27f;
+        // ---- 残り時間の札（W94）：直径 280 の濃い円（白い縁 12。枠線と同じ太さ）に、幅 30 の輪（外の半径 118）を重ねる。
+        // 輪の内側（半径 90）に、秒の数字が収まる。直径は客の切り抜き（244×398.72）の幅以上・高さ以下 ----
+        internal const int BadgeSize = 280;
+        const float BadgeRadius = 140f;
+        const float BadgeRim = 12f;
+        const float RingOuter = 118f;
+        const float RingInner = 88f;
         // 輪が減ったあとに残る、薄い輪の跡の濃さ
         const float TrackAlpha = 0.22f;
 
