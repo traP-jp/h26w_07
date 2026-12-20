@@ -54,7 +54,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 空のシーンには AudioListener が無く、次のテストがシーンを読み込むまでに音が鳴っていると、
         // Unity が不在のログを出して後のテストのログ検査（W30-02 など）を落とす。その間だけ試験用のものを置く。
         // 閉じるシーンのものは先に無効にし、同じフレームで入れ替える。不在にも2つにもならない
-        static void PlaceTestListener(Scene[] closing)
+        internal static void PlaceTestListener(Scene[] closing)
         {
             AudioListener[] Active() => Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None)
                 .Where(listener => listener.isActiveAndEnabled).ToArray();
