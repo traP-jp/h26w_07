@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Hackathon26Win07.Result
 {
-    // 押せるものの状態。優先は 押せない > 押している > 選択中（キーボード・つまみ）> 通常
+    // 押せるものの状態。優先は 押せない > 押している > 選択中（キーボード・つまみ・ホバーとも同じ）> 通常
     internal enum CapsuleState
     {
         Normal,
@@ -57,7 +57,6 @@ namespace Hackathon26Win07.Result
         internal static readonly Vector2 StripeOrigin = new Vector2(156.4f, -236.6f);
 
         static readonly Color Ink = new Color32(0x3A, 0x22, 0xA6, 255);
-        static readonly Color Teal = new Color32(0x00, 0x9D, 0xAB, 255);
         static readonly Color Gray = new Color32(0xA1, 0x9B, 0xC4, 255);
         static readonly Color DisabledFace = new Color32(0xEA, 0xE7, 0xF4, 255);
         static readonly Color DisabledLabel = new Color32(0x91, 0x8B, 0xB5, 255);
@@ -68,7 +67,8 @@ namespace Hackathon26Win07.Result
             switch (state)
             {
                 case CapsuleState.Focus:
-                    return new CapsuleStyle(Hex(0xFF, 0xD8, 0xAA), Hex(0xFF, 0xA8, 0xBF), 0.28f, Teal, 14, 20, Ink);
+                    // 枠は通常のまま。選択中は、明るい面と、持ち上がり・呼吸（PopFeedback）で示す
+                    return new CapsuleStyle(Hex(0xFF, 0xD8, 0xA8), Hex(0xFF, 0x9E, 0xB8), 0.28f, Ink, 12, 24, Ink);
                 case CapsuleState.Pressed:
                     return new CapsuleStyle(Hex(0xF0, 0xB5, 0x7D), Hex(0xE8, 0x82, 0x9C), 0.14f, Ink, 12, 4, Ink);
                 case CapsuleState.Disabled:

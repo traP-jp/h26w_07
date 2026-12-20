@@ -136,7 +136,7 @@ namespace Hackathon26Win07.Start
         }
 
         // ボタンの絵。大きさは Button の RectTransform（外形、Canvas の単位）で、状態ごとの絵を実際の大きさで作って Selectable に渡す。
-        // 絵は外形の下に影の余白を足した大きさなので、絵を映す Face だけが余白の分だけ下へはみ出す。当たり判定は外形の Button だけが持つ。
+        // 影は選択中・押下で伸び縮みするので、絵に含めず別の部品（面の後ろの Shadow）にする。当たり判定は外形の Button だけが持つ。
         void DrawCapsule(Button button)
         {
             var size = ((RectTransform)button.transform).sizeDelta;
@@ -145,8 +145,7 @@ namespace Hackathon26Win07.Start
             var rect = face.rectTransform;
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(0f, -TitleArt.CapsuleShadowRoom);
-            rect.offsetMax = Vector2.zero;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
             face.type = Image.Type.Simple;
             face.preserveAspect = false;
             face.raycastTarget = false;
@@ -163,6 +162,18 @@ namespace Hackathon26Win07.Start
                 disabledSprite = Keep(TitleArt.Capsule(width, height, CapsuleState.Disabled))
             };
             button.transition = Selectable.Transition.SpriteSwap;
+
+            var shadow = new GameObject("Shadow", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            shadow.transform.SetParent(button.transform, false);
+            shadow.transform.SetAsFirstSibling();
+            shadow.rectTransform.anchorMin = Vector2.zero;
+            shadow.rectTransform.anchorMax = Vector2.one;
+            shadow.rectTransform.offsetMin = shadow.rectTransform.offsetMax = Vector2.zero;
+            shadow.sprite = Keep(TitleArt.RoundedRect(height / 2));
+            shadow.type = Image.Type.Sliced;
+            shadow.color = TitleArt.Look(CapsuleState.Normal).ShadowColor;
+            shadow.raycastTarget = false;
+            button.GetComponent<TitleButtonMotion>().Bind(shadow);
         }
 
         // Awake の時点では親の大きさが決まっていないことがある。ここで使う面は中央固定の大きさなので sizeDelta で足りる。
@@ -327,10 +338,13 @@ namespace Hackathon26Win07.Start
         // 設定を上に重ねている間、開始・設定ボタンの操作だけを止める。見た目は変えない。
         // 無効の絵に替わらないよう、止めるときは transition を先に None にし、戻すときは interactable を先に戻す。
         // 戻すときに transition を SpriteSwap に戻すと、そのときの状態（通常・選択中など）の絵が当たる。
+        // ボタンの姿勢も同じ順で、止める前に今の姿のまま保ち、戻した後に状態を決め直す。
         internal void SetCoveredBySettings(bool covered)
         {
             if (covered)
             {
+                play.GetComponent<TitleButtonMotion>().SetCovered(true);
+                settings.GetComponent<TitleButtonMotion>().SetCovered(true);
                 play.transition = settings.transition = Selectable.Transition.None;
                 play.interactable = settings.interactable = false;
             }
@@ -338,6 +352,8 @@ namespace Hackathon26Win07.Start
             {
                 play.interactable = settings.interactable = true;
                 play.transition = settings.transition = Selectable.Transition.SpriteSwap;
+                play.GetComponent<TitleButtonMotion>().SetCovered(false);
+                settings.GetComponent<TitleButtonMotion>().SetCovered(false);
             }
         }
 

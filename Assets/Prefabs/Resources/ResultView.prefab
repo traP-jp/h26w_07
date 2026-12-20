@@ -3401,15 +3401,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   control: {fileID: 100118}
-  body: {fileID: 100115}
   shadow: {fileID: 100122}
   face: {fileID: 100126}
   faceTint: {fileID: 100128}
   stripes: {fileID: 100131}
   border: {fileID: 100135}
   label: {fileID: 100139}
-  hoverScale: 1.055
-  pressScale: 0.96
 --- !u!1 &100120
 GameObject:
   m_ObjectHideFlags: 0

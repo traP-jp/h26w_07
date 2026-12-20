@@ -1,20 +1,57 @@
+using DG.Tweening;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Hackathon26Win07.Settings
 {
-    // ボタンの反応。載せると大きく、押すと小さくなって影が縮み、フォーカスは枠の形で示す。
-    // 時間をかけず、イベントを受けたその場で見た目を決める（0〜1コマで反応する）。
+    // ボタンの反応。動きは2種類ある。
+    // ・カプセルのボタン（lifts）：選ぶ（載せる・キーボードなどのフォーカス）と持ち上がって呼吸し、押すと沈む。枠の色は変えない。
+    // ・スライダーのつまみと右上の ×：載せると大きく、押すと小さくなり、フォーカスは枠の形で示す。時間をかけず、その場で見た目を決める。
     public sealed class PopFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         IPointerDownHandler, IPointerUpHandler, ISelectHandler, IDeselectHandler
     {
+        // カプセルの動きの値。長さは Canvas の単位（Figma の 2 倍）。Package ごとに同じ値を1つずつ置く（Package どうしは参照しない）
+        const float SelectedScale = 1.05f;
+        const float SelectedLift = 12f;
+        const float PressedDrop = 12f;
+        // 選択中に影が伸びる量と、押したときの影の幅
+        const float SelectedShadowGrowth = 8f;
+        const float PressedShadow = 4f;
+        const float LiftSeconds = 0.18f;
+        const float ReturnSeconds = 0.12f;
+        // OutBack の行き過ぎ。1 で、動く量の約 3.7%
+        const float Overshoot = 1f;
+        const float BreathSeconds = 1.2f;
+        const float BreathAmount = 0.015f;
+
+        enum State
+        {
+            Normal,
+            Selected,
+            Pressed,
+            Disabled
+        }
+
+        // カプセルの姿勢。Shadow は、拡大する前の影の幅（真下へのずれ）
+        struct Pose
+        {
+            public float Scale, Lift, Shadow;
+
+            public Pose(float scale, float lift, float shadow)
+            {
+                Scale = scale;
+                Lift = lift;
+                Shadow = shadow;
+            }
+        }
+
         [SerializeField] Selectable control;
-        // 大きさを変える部品（ボタン全体、またはスライダーのつまみ）
+        // 大きさを変える部品（スライダーのつまみ、または × の全体）。カプセルは当たり判定を動かさないので、使わない
         [SerializeField] RectTransform body;
-        // 押すと影が縮む。なければ動かさない
+        // カプセルの真下にずれる影
         [SerializeField] RectTransform shadow;
-        // 押すと下へ下がる部品（縁・面・文字・枠）
+        // カプセルの、影のほかに動かす部品（縁・面・文字・印）
         [SerializeField] RectTransform[] raised;
         // フォーカスの枠。なければ出さない
         [SerializeField] Image ring;
@@ -22,27 +59,32 @@ namespace Hackathon26Win07.Settings
         [SerializeField] int ringThickness = 10;
         [SerializeField] float hoverScale = 1.055f;
         [SerializeField] float pressScale = 0.96f;
-        // 押したときに面が下がる量（Canvas の単位）
-        [SerializeField] float drop = 10.4f;
-        // 押したときに影が上がる量。面が下がる分より小さく、影の見える幅が縮む
-        [SerializeField] float shadowLift = 2.3f;
+
+        [Header("カプセル")]
+        // 選ぶと持ち上がって呼吸する動きにする
+        [SerializeField] bool lifts;
+        [SerializeField] Image face;
+        // 選択中の面の色（ふだんの色を少し明るくしたもの）
+        [SerializeField] Color selectedFace = Color.white;
 
         Vector2[] raisedRest;
-        Vector2 shadowRest;
+        float shadowRest;
+        Color faceRest;
         CanvasGroup group;
         Sprite ringSprite;
+        bool built;
         bool hover;
         bool pressed;
         bool focused;
         bool focusByPointer;
         bool lastInteractable = true;
+        State state;
+        Pose current;
+        Tween move, breath;
 
         void Awake()
         {
             if (body == null) body = (RectTransform)transform;
-            raisedRest = new Vector2[raised.Length];
-            for (int i = 0; i < raised.Length; i++) raisedRest[i] = raised[i].anchoredPosition;
-            if (shadow != null) shadowRest = shadow.anchoredPosition;
             // 押せない間は薄くする（色の切り替えは使わない）
             group = GetComponent<CanvasGroup>();
             if (group == null) group = gameObject.AddComponent<CanvasGroup>();
@@ -57,7 +99,15 @@ namespace Hackathon26Win07.Settings
                 ring.raycastTarget = false;
                 ring.gameObject.SetActive(false);
             }
-            Apply();
+            if (lifts)
+            {
+                raisedRest = new Vector2[raised.Length];
+                for (int i = 0; i < raised.Length; i++) raisedRest[i] = raised[i].anchoredPosition;
+                shadowRest = -shadow.anchoredPosition.y;
+                faceRest = face.color;
+            }
+            built = true;
+            Apply(true);
         }
 
         void Update()
@@ -65,17 +115,18 @@ namespace Hackathon26Win07.Settings
             bool now = control == null || control.IsInteractable();
             if (now == lastInteractable) return;
             lastInteractable = now;
-            Apply();
+            Apply(false);
         }
 
         void OnDisable()
         {
             hover = pressed = focused = false;
-            if (body != null && group != null) Apply();
+            if (built) Apply(true);
         }
 
         void OnDestroy()
         {
+            KillTweens();
             if (ringSprite == null) return;
             var texture = ringSprite.texture;
             Destroy(ringSprite);
@@ -87,54 +138,143 @@ namespace Hackathon26Win07.Settings
             hover = true;
             // 押したまま出入りしたときは、戻ったところで押した形に戻す
             pressed = eventData.pointerPress == gameObject;
-            Apply();
+            Apply(false);
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
             hover = false;
             pressed = false;
-            Apply();
+            Apply(false);
         }
 
         public void OnPointerDown(PointerEventData eventData)
         {
             if (eventData.button != PointerEventData.InputButton.Left) return;
             pressed = true;
-            Apply();
+            Apply(false);
         }
 
         public void OnPointerUp(PointerEventData eventData)
         {
             pressed = false;
-            Apply();
+            Apply(false);
         }
 
         public void OnSelect(BaseEventData eventData)
         {
             focused = true;
-            // クリックで選ばれたときは枠を出さない。キーボード・ゲームパッドで選んだときだけ出す
+            // クリックで選ばれたときは選択中の見た目にしない。キーボード・ゲームパッドで選んだときだけ
             focusByPointer = eventData is PointerEventData;
-            Apply();
+            Apply(false);
         }
 
         public void OnDeselect(BaseEventData eventData)
         {
             focused = false;
-            Apply();
+            Apply(false);
         }
 
-        void Apply()
+        // snap は、動かさずにその場で決める（最初と、画面を閉じたとき）
+        void Apply(bool snap)
         {
             bool active = control == null || control.IsInteractable();
-            bool down = active && pressed;
-            float scale = !active ? 1f : down ? pressScale : hover ? hoverScale : 1f;
-            body.localScale = new Vector3(scale, scale, 1f);
-            float lowered = down ? drop : 0f;
-            for (int i = 0; i < raised.Length; i++) raised[i].anchoredPosition = raisedRest[i] + new Vector2(0f, -lowered);
-            if (shadow != null) shadow.anchoredPosition = shadowRest + new Vector2(0f, down ? shadowLift : 0f);
             group.alpha = active ? 1f : 0.6f;
+            if (lifts)
+            {
+                Refresh(active, snap);
+                return;
+            }
+            float scale = !active ? 1f : pressed ? pressScale : hover ? hoverScale : 1f;
+            body.localScale = new Vector3(scale, scale, 1f);
             if (ring != null) ring.gameObject.SetActive(active && focused && !focusByPointer);
+        }
+
+        // ---- カプセル ----
+
+        Pose PoseOf(State value)
+        {
+            switch (value)
+            {
+                case State.Selected: return new Pose(SelectedScale, SelectedLift, shadowRest + SelectedShadowGrowth);
+                case State.Pressed: return new Pose(1f, -PressedDrop, PressedShadow);
+                default: return new Pose(1f, 0f, shadowRest);
+            }
+        }
+
+        void Refresh(bool active, bool snap)
+        {
+            // 優先は 押せない > 押している > 選択中 > ふだん
+            var next = !active ? State.Disabled : pressed ? State.Pressed
+                : hover || (focused && !focusByPointer) ? State.Selected : State.Normal;
+            // 状態が変わらないイベント（載せている間のフォーカスなど）では、動きを作り直さない
+            if (next == state && !snap) return;
+            var before = state;
+            state = next;
+            face.color = next == State.Selected ? selectedFace : faceRest;
+            var goal = PoseOf(next);
+            if (snap || next == State.Pressed || next == State.Disabled) Snap(goal);
+            else if (next == State.Selected) MoveTo(goal, before == State.Pressed ? ReturnSeconds : LiftSeconds, Ease.OutBack);
+            else if (before == State.Disabled) Snap(goal);
+            else MoveTo(goal, ReturnSeconds, Ease.OutCubic);
+        }
+
+        // 今見えている姿勢（呼吸の分も含む）から、goal へ動かす。営業を止めている間（timeScale 0）も動く
+        void MoveTo(Pose goal, float seconds, Ease ease)
+        {
+            KillTweens();
+            var from = current;
+            move = DOTween.To(p =>
+                {
+                    current = new Pose(Mathf.LerpUnclamped(from.Scale, goal.Scale, p),
+                        Mathf.LerpUnclamped(from.Lift, goal.Lift, p), Mathf.LerpUnclamped(from.Shadow, goal.Shadow, p));
+                    Place();
+                }, 0f, 1f, seconds)
+                .SetEase(ease, Overshoot).SetUpdate(true).SetTarget(this)
+                .OnComplete(() =>
+                {
+                    move = null;
+                    current = goal;
+                    Place();
+                    if (state == State.Selected) StartBreath();
+                });
+        }
+
+        void Snap(Pose goal)
+        {
+            KillTweens();
+            current = goal;
+            Place();
+        }
+
+        void StartBreath()
+        {
+            breath = DOTween.To(p =>
+                {
+                    current.Scale = SelectedScale * (1f + BreathAmount * Mathf.Sin(2f * Mathf.PI * p));
+                    Place();
+                }, 0f, 1f, BreathSeconds)
+                .SetEase(Ease.Linear).SetLoops(-1, LoopType.Restart).SetUpdate(true).SetTarget(this);
+        }
+
+        void KillTweens()
+        {
+            move?.Kill();
+            breath?.Kill();
+            move = breath = null;
+        }
+
+        // 部品をボタンの中心から同じ倍率で広げ、まとめて持ち上げる。当たり判定を持つボタン自身は動かさない
+        void Place()
+        {
+            var scale = new Vector3(current.Scale, current.Scale, 1f);
+            for (int i = 0; i < raised.Length; i++)
+            {
+                raised[i].localScale = scale;
+                raised[i].anchoredPosition = raisedRest[i] * current.Scale + new Vector2(0f, current.Lift);
+            }
+            shadow.localScale = scale;
+            shadow.anchoredPosition = new Vector2(0f, current.Lift - current.Shadow * current.Scale);
         }
     }
 }
