@@ -93,12 +93,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
         }
 
-        // S08 のどの説明中に焼き上がっても、焦げの案内を一度だけ読み終えてから達成を表示する。
-        [TestCase(0, 0)]
-        [TestCase(1, 0)]
-        [TestCase(2, 0)]
-        [TestCase(2, 70)]
-        public void EarlySearKeepsBurnPageAndFreezesCooking(int page, int elapsed)
+        void PrepareSear(int page, int elapsed)
         {
             ToAction(2); Tick(-1);
             ToAction(3); Tick(fire: -1);
@@ -111,6 +106,56 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(Lesson.Page, Is.EqualTo(page));
             for (int i = 0; i < elapsed; i++) Tick(power: 0);
             for (int i = 0; i < 12; i++) Tick(fire: -1, power: 0);
+        }
+
+        // 各字幕の最終 Tick と成功を重ねる。手動連打でも自動送りでも次の字幕を飛ばさない。
+        [TestCase(0, true)]
+        [TestCase(1, true)]
+        [TestCase(2, true)]
+        [TestCase(0, false)]
+        [TestCase(1, false)]
+        [TestCase(2, false)]
+        public void SearAndPageEndOnSameTickAdvanceOnce(int page, bool manual)
+        {
+            string caption = new[] { "temperature", "sear", "burn" }[page];
+            PrepareSear(page, Lesson.Line(caption).Length * 3 + 90 - 22);
+            for (int i = 0; i < 9; i++) Tick(power: .7f);
+            Assert.That(Lesson.Page, Is.EqualTo(page));
+            if (manual) { Lesson.Next(); Lesson.Next(); }
+            var change = game.PracticeTick(new InputFrame(default, new FireInput(default, .7f, 0)), true);
+            Assert.That(change.Events, Has.Exactly(1).TypeOf<StepAdvanced>());
+            Assert.That(game.Current.Order.Heating, Is.False);
+            long tick = game.Current.Statistics.PlayedTicks;
+            if (page != 2)
+            {
+                Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line("burn")));
+                Assert.That(Lesson.Clock, Is.Zero);
+                Lesson.Next();
+                game.PracticeTick(default, false);
+                Assert.That(Lesson.Visible, Is.EqualTo(Lesson.Line("burn").Length));
+                Lesson.Next();
+                Tick();
+            }
+            for (int i = 0; i < 54; i++)
+            {
+                Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
+                Lesson.Next();
+                Tick(1, 1, .3f, true);
+            }
+            Assert.That(Lesson.Number, Is.EqualTo(9));
+            Assert.That(Lesson.Clock, Is.Zero);
+            Assert.That(game.Current.Statistics.PlayedTicks, Is.EqualTo(tick));
+            Assert.That(game.Current.Order.Progress, Is.EqualTo(.4f).Within(.0001f));
+        }
+
+        // S08 のどの説明中に焼き上がっても、焦げの案内を一度だけ読み終えてから達成を表示する。
+        [TestCase(0, 0)]
+        [TestCase(1, 0)]
+        [TestCase(2, 0)]
+        [TestCase(2, 70)]
+        public void EarlySearKeepsBurnPageAndFreezesCooking(int page, int elapsed)
+        {
+            PrepareSear(page, elapsed);
             for (int i = 0; i < 10; i++) Tick(power: .7f);
 
             Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line("burn")));
