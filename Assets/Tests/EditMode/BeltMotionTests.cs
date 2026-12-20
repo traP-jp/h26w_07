@@ -91,7 +91,7 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        public void W86_01_箱が大きい口ほどベルトは太く_箱が無い・倍率が不正なら何も変えない()
+        public void W86_01_箱が大きい口ほどベルトは太く_箱が無いか倍率が不正なら何も変えない()
         {
             Assert.That(BeltMotion.Fit(0.8f, 0.13f, 0.82f).Squash, Is.GreaterThan(BeltMotion.Fit(0.6f, 0.13f, 0.82f).Squash));
             foreach (var fit in new[] { BeltMotion.Fit(0f, 0.13f, 0.82f), BeltMotion.Fit(0.7f, 0.13f, 0f), BeltMotion.Fit(-1f, 0.13f, 0.82f) })
