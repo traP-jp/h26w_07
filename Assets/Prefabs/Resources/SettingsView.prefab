@@ -4449,6 +4449,9 @@ MonoBehaviour:
   lifts: 1
   face: {fileID: 100196}
   selectedFace: {r: 1, g: 1, b: 1, a: 1}
+  labels:
+  - {fileID: 200072}
+  - {fileID: 100200}
 --- !u!1 &100186
 GameObject:
   m_ObjectHideFlags: 0
@@ -4959,6 +4962,8 @@ MonoBehaviour:
   lifts: 1
   face: {fileID: 100222}
   selectedFace: {r: 1, g: 1, b: 1, a: 1}
+  labels:
+  - {fileID: 100227}
 --- !u!1 &100212
 GameObject:
   m_ObjectHideFlags: 0
@@ -5644,6 +5649,8 @@ MonoBehaviour:
   lifts: 1
   face: {fileID: 100255}
   selectedFace: {r: 1, g: 1, b: 1, a: 1}
+  labels:
+  - {fileID: 100260}
 --- !u!1 &100245
 GameObject:
   m_ObjectHideFlags: 0
@@ -6154,6 +6161,8 @@ MonoBehaviour:
   lifts: 1
   face: {fileID: 100282}
   selectedFace: {r: 0.8745098, g: 0.3372549, b: 0.3882353, a: 1}
+  labels:
+  - {fileID: 100286}
 --- !u!1 &100272
 GameObject:
   m_ObjectHideFlags: 0

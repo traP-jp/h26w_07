@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace Hackathon26Win07.Settings
 {
     // ボタンの反応。動きは2種類ある。
-    // ・カプセルのボタン（lifts）：選ぶ（載せる・キーボードなどのフォーカス）と持ち上がって呼吸し、押すと沈む。枠の色は変えない。
+    // ・カプセルのボタン（lifts）：選ぶ（載せる・キーボードなどのフォーカス）と持ち上がって呼吸し、押すと沈んで面と文字が 85% の明るさになる。枠の色は変えない。
     // ・スライダーのつまみと右上の ×：載せると大きく、押すと小さくなり、フォーカスは枠の形で示す。時間をかけず、その場で見た目を決める。
     public sealed class PopFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         IPointerDownHandler, IPointerUpHandler, ISelectHandler, IDeselectHandler
@@ -24,6 +24,8 @@ namespace Hackathon26Win07.Settings
         const float Overshoot = 1f;
         const float BreathSeconds = 1.2f;
         const float BreathAmount = 0.015f;
+        // 押している間の明るさ（面・文字はふだんの 85%、W86）。RGB にだけ掛け、透明度は変えず、白は混ぜない
+        const float PressedBrightness = 0.85f;
 
         enum State
         {
@@ -66,10 +68,13 @@ namespace Hackathon26Win07.Settings
         [SerializeField] Image face;
         // 選択中の面の色（ふだんの色を少し明るくしたもの）
         [SerializeField] Color selectedFace = Color.white;
+        // 押している間に面と同じ割合で暗くする文字と印（キャプション・⚠）
+        [SerializeField] Graphic[] labels;
 
         Vector2[] raisedRest;
         float shadowRest;
         Color faceRest;
+        Color[] labelsRest;
         CanvasGroup group;
         Sprite ringSprite;
         bool built;
@@ -105,6 +110,8 @@ namespace Hackathon26Win07.Settings
                 for (int i = 0; i < raised.Length; i++) raisedRest[i] = raised[i].anchoredPosition;
                 shadowRest = -shadow.anchoredPosition.y;
                 faceRest = face.color;
+                labelsRest = new Color[labels.Length];
+                for (int i = 0; i < labels.Length; i++) labelsRest[i] = labels[i].color;
             }
             built = true;
             Apply(true);
@@ -211,13 +218,24 @@ namespace Hackathon26Win07.Settings
             if (next == state && !snap) return;
             var before = state;
             state = next;
-            face.color = next == State.Selected ? selectedFace : faceRest;
+            Paint(next);
             var goal = PoseOf(next);
             if (snap || next == State.Pressed || next == State.Disabled) Snap(goal);
             else if (next == State.Selected) MoveTo(goal, before == State.Pressed ? ReturnSeconds : LiftSeconds, Ease.OutBack);
             else if (before == State.Disabled) Snap(goal);
             else MoveTo(goal, ReturnSeconds, Ease.OutCubic);
         }
+
+        // 色は動きを待たず、状態が替わったその場で決める。押している間は、ふだんの面と文字を 85% の明るさにする
+        void Paint(State next)
+        {
+            face.color = next == State.Selected ? selectedFace : next == State.Pressed ? Dimmed(faceRest) : faceRest;
+            for (int i = 0; i < labels.Length; i++)
+                labels[i].color = next == State.Pressed ? Dimmed(labelsRest[i]) : labelsRest[i];
+        }
+
+        static Color Dimmed(Color color) =>
+            new Color(color.r * PressedBrightness, color.g * PressedBrightness, color.b * PressedBrightness, color.a);
 
         // 今見えている姿勢（呼吸の分も含む）から、goal へ動かす。営業を止めている間（timeScale 0）も動く
         void MoveTo(Pose goal, float seconds, Ease ease)

@@ -12,8 +12,11 @@ namespace Hackathon26Win07.Start
         internal readonly int BorderWidth, Shadow;
         // 縞の白の濃さ（0〜1）。
         internal readonly float Stripes;
+        // 面・縞・文字の明るさの倍率（0〜1）。RGB にだけ掛け、透明度は変えず、白は混ぜない。枠と影の色には掛けない。
+        internal readonly float Brightness;
 
-        internal CapsuleLook(Color32 from, Color32 to, Color32 border, int borderWidth, Color32 shadowColor, int shadow, float stripes)
+        internal CapsuleLook(Color32 from, Color32 to, Color32 border, int borderWidth, Color32 shadowColor, int shadow, float stripes,
+            float brightness = 1f)
         {
             From = from;
             To = to;
@@ -22,6 +25,7 @@ namespace Hackathon26Win07.Start
             ShadowColor = shadowColor;
             Shadow = shadow;
             Stripes = stripes;
+            Brightness = brightness;
         }
     }
 
@@ -39,6 +43,10 @@ namespace Hackathon26Win07.Start
         const float StripePitch = 54f * Unit;
         // 外形の中心を、縞の左の縁から 14.5（Figma の値）進んだ所に置く（開始・設定のどちらの縞の並びにも合う）。
         const float StripePhase = 14.5f * Unit;
+
+        // 押している間の明るさ（ふだんの色の 85%、W86）。
+        internal const float PressedBrightness = 0.85f;
+        static readonly Color32 Ink = new Color32(0x3A, 0x22, 0xA6, 255);
 
         // linear-gradient(120deg, #8C89D6 0%, #8C89D6 30%, #FFB9A6 75%, #FFB9A6 100%) を 1280×720 の箱に敷いたもの。
         internal static Texture2D Gradient()
@@ -175,6 +183,8 @@ namespace Hackathon26Win07.Start
                             float white = look.Stripes * Coverage(-inside);
                             fill = Color.Lerp(fill, Color.white, white);
                         }
+                        // 縞を重ねた後の色を暗くする（縞だけ薄くしたり、白を混ぜたりしない）。
+                        fill = new Color(fill.r * look.Brightness, fill.g * look.Brightness, fill.b * look.Brightness, 1f);
                         Over(ref r, ref g, ref b, ref a, fill, inner);
                     }
                     pixels[(height - 1 - top) * width + x] = new Color32(Byte(r), Byte(g), Byte(b), Byte(a));
@@ -186,9 +196,16 @@ namespace Hackathon26Win07.Start
             return sprite;
         }
 
+        // ボタンの文字の色。ふだんは紺で、押している間はその 85%。
+        internal static Color LabelColor(CapsuleState state)
+        {
+            float brightness = Look(state).Brightness;
+            return new Color(Ink.r / 255f * brightness, Ink.g / 255f * brightness, Ink.b / 255f * brightness, 1f);
+        }
+
         internal static CapsuleLook Look(CapsuleState state)
         {
-            var ink = new Color32(0x3A, 0x22, 0xA6, 255);
+            var ink = Ink;
             switch (state)
             {
                 case CapsuleState.Focus:
@@ -196,8 +213,11 @@ namespace Hackathon26Win07.Start
                     return new CapsuleLook(new Color32(0xFF, 0xD8, 0xA8, 255), new Color32(0xFF, 0x9E, 0xB8, 255),
                         ink, 6 * Unit, ink, 12 * Unit, 0.28f);
                 case CapsuleState.Pressed:
-                    return new CapsuleLook(new Color32(0xF0, 0xB5, 0x7D, 255), new Color32(0xE8, 0x82, 0x9C, 255),
-                        ink, 6 * Unit, ink, 2 * Unit, 0.14f);
+                {
+                    // ふだんの面と縞（同じ濃さ）を 85% の明るさにする。枠・影の色はふだんのまま、影の幅だけ縮む。
+                    var normal = Look(CapsuleState.Normal);
+                    return new CapsuleLook(normal.From, normal.To, ink, 6 * Unit, ink, 2 * Unit, normal.Stripes, PressedBrightness);
+                }
                 case CapsuleState.Disabled:
                     return new CapsuleLook(new Color32(0xEA, 0xE7, 0xF4, 255), new Color32(0xEA, 0xE7, 0xF4, 255),
                         new Color32(0xA1, 0x9B, 0xC4, 255), 5 * Unit, ink, 0, 0f);

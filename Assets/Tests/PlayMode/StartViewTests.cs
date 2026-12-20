@@ -242,14 +242,14 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var handler = new Handler(850);
             using var scope = Mount(handler);
             yield return null;
-            // 開始・設定のボタンの文字（名前は Caption）は Body SDF（Zen Maru Gothic、W78）、「最高得点」とその数字は Pop SDF（W72）。
+            // 開始・設定のボタンの文字（名前は Caption）は Heading SDF（くらむぼん、W86）、「最高得点」とその数字は Pop SDF（W72）。
             // UI.Text と元の otf・ttf は使わない。Awake の SetFonts の後（1フレーム待った後）でも変わらない。
             Assert.That(view.GetComponentsInChildren<Text>(true), Is.Empty);
             var labels = view.GetComponentsInChildren<TMP_Text>(true);
             Assert.That(labels, Has.Length.EqualTo(4));
             foreach (var label in labels)
             {
-                var expected = label.name == "Caption" ? "Body SDF" : "Pop SDF";
+                var expected = label.name == "Caption" ? "Heading SDF" : "Pop SDF";
                 Assert.That(label.font.name, Is.EqualTo(expected), label.name);
                 // 文字にふち・影は付けない（Font Asset の既定のマテリアルのまま）。
                 Assert.That(label.fontSharedMaterial, Is.SameAs(label.font.material), label.name);
@@ -305,9 +305,10 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(caption.textBounds.size.x,
                     Is.LessThanOrEqualTo(caption.rectTransform.rect.width + caption.characterSpacing * 0.01f * caption.fontSize + 0.01f),
                     caption.text);
-                // 書体・大きさの設定・色は変えない。
+                // 書体はくらむぼん（Heading SDF）。最大の大きさは W82 までの 1.15 倍（128 → 147、64 → 74）。自動で縮む仕組みと色は変えない。
+                Assert.That(caption.font.name, Is.EqualTo("Heading SDF"), caption.text);
                 Assert.That(caption.enableAutoSizing, Is.True);
-                Assert.That(caption.fontSizeMax, Is.EqualTo(caption.text == "開始" ? 128f : 64f), caption.text);
+                Assert.That(caption.fontSizeMax, Is.EqualTo(caption.text == "開始" ? 147f : 74f), caption.text);
                 Assert.That((Color32)caption.color, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), caption.text);
             }
             // ボタン以外の文字（「最高得点」とその数字）は、Prefab のままにする。
@@ -743,6 +744,109 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(face.overrideSprite, Is.SameAs(state.disabledSprite), "無効");
             button.interactable = true;
             Assert.That(face.overrideSprite == null || face.overrideSprite == face.sprite, Is.True, "有効に戻ったら通常");
+        }
+
+        // ---- W86（#218）：押している間は、面・縞・文字をふだんの 85% の明るさにする。透明度は変えず、白を混ぜない ----
+
+        const float PressedBrightness = 0.85f;
+
+        static void AssertEightyFivePercent(Color normal, Color pressed, string what)
+        {
+            Assert.That(pressed.a, Is.EqualTo(normal.a).Within(0.004f), what + " の透明度");
+            Assert.That(pressed.r, Is.EqualTo(normal.r * PressedBrightness).Within(0.008f), what + " の赤");
+            Assert.That(pressed.g, Is.EqualTo(normal.g * PressedBrightness).Within(0.008f), what + " の緑");
+            Assert.That(pressed.b, Is.EqualTo(normal.b * PressedBrightness).Within(0.008f), what + " の青");
+        }
+
+        [UnityTest, Category("W86"), Description("W86-02")]
+        public IEnumerator W86_PressedFaceAndStripesAreTheNormalOnesAtEightyFivePercent()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            foreach (var button in view.GetComponentsInChildren<Button>())
+            {
+                var normal = ((Image)button.targetGraphic).sprite.texture;
+                var pressed = button.spriteState.pressedSprite.texture;
+                int w = normal.width, h = normal.height;
+                Assert.That(new Vector2Int(pressed.width, pressed.height), Is.EqualTo(new Vector2Int(w, h)), button.name);
+                // 枠より内側の、横が平らな所（両端の丸みと枠を除く）。縞の上も縞の間も同じ割合で暗くなる。
+                int compared = 0;
+                for (int row = 24; row < h - 24; row += 5)
+                {
+                    for (int x = h / 2; x < w - h / 2; x += 7)
+                    {
+                        var before = Pixel(normal, x, row);
+                        var after = Pixel(pressed, x, row);
+                        AssertEightyFivePercent((Color)before, (Color)after, $"{button.name} ({x},{row})");
+                        compared++;
+                    }
+                }
+                Assert.That(compared, Is.GreaterThan(100), button.name);
+                // 縞はふだんと同じ濃さのまま（本数も同じ）。縞の白を薄くして暗さを稼いでいない。
+                Assert.That(StripeEdges(pressed, w, h), Is.InRange(StripeEdges(normal, w, h) - 2, StripeEdges(normal, w, h) + 2), button.name + " 縞");
+                Assert.That(StripeEdges(pressed, w, h), Is.GreaterThanOrEqualTo(4), button.name + " 縞");
+
+                // 枠はふだんのまま。どの画素も白くならない（不透明な画素のうち、いちばん白に近いものでも十分に暗い）。
+                int whitest = 0;
+                for (int row = 0; row < h; row++)
+                {
+                    for (int x = 0; x < w; x++)
+                    {
+                        var pixel = Pixel(pressed, x, row);
+                        if (pixel.a < 255) continue;
+                        whitest = Mathf.Max(whitest, Mathf.Min(pixel.r, Mathf.Min(pixel.g, pixel.b)));
+                    }
+                }
+                Assert.That(whitest, Is.LessThan(200), button.name + " 押した絵に白に近い画素がある");
+            }
+        }
+
+        [UnityTest, Category("W86"), Description("W86-03")]
+        public IEnumerator W86_PressedCaptionIsEightyFivePercentAndTheColorComesBack()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            foreach (var name in new[] { "Play", "Settings" })
+            {
+                var button = Find(name);
+                var face = (Image)button.targetGraphic;
+                var caption = Child(button, "Caption").GetComponent<TMP_Text>();
+                var normal = caption.color;
+                AssertEightyFivePercent(normal, normal, name + " ふだん");
+                Assert.That((Color32)normal, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), name + " ふだんの文字");
+
+                // 押している間は、押した絵と、85% の文字。沈む・影が縮むのは W85 のまま。
+                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerDownHandler);
+                Assert.That(face.overrideSprite, Is.SameAs(button.spriteState.pressedSprite), name + " 押下の絵");
+                AssertEightyFivePercent(normal, caption.color, name + " 押下の文字");
+                AssertPose(button, -12f, 1f, 1f, 4f, name + " 押した直後");
+
+                // 離すと元の色。
+                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerUpHandler);
+                Assert.That((Color)caption.color, Is.EqualTo(normal), name + " 離した後の文字");
+                Assert.That(face.overrideSprite, Is.Not.SameAs(button.spriteState.pressedSprite), name + " 離した後の絵");
+
+                // 押したまま外れても、離すまでは押した色のまま。離すと元の色。
+                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerEnterHandler);
+                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerDownHandler);
+                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerExitHandler);
+                AssertEightyFivePercent(normal, caption.color, name + " 押したまま外れた文字");
+                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerUpHandler);
+                Assert.That((Color)caption.color, Is.EqualTo(normal), name + " 外れて離した後の文字");
+                EventSystem.current.SetSelectedGameObject(null);
+                yield return new WaitForSecondsRealtime(0.25f);
+
+                // 押したまま画面を閉じて開き直すと、ふだんの色から始まる。
+                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerDownHandler);
+                AssertEightyFivePercent(normal, caption.color, name + " 押下");
+                button.gameObject.SetActive(false);
+                button.gameObject.SetActive(true);
+                Assert.That((Color)caption.color, Is.EqualTo(normal), name + " 開き直した後の文字");
+                EventSystem.current.SetSelectedGameObject(null);
+                AssertAtRest(button, name + " 開き直した後");
+            }
         }
 
         [UnityTest]

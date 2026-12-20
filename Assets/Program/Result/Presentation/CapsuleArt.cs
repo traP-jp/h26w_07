@@ -25,8 +25,11 @@ namespace Hackathon26Win07.Result
         // 影の下へのずれ。0 なら影を出さない
         internal readonly int ShadowOffset;
         internal readonly Color Label;
+        // 縞の白の明るさ（0〜1）。ふだんは 1（白）で、押している間は面と同じ割合で暗くする（濃さ StripeAlpha は変えない）
+        internal readonly float StripeBrightness;
 
-        internal CapsuleStyle(Color faceStart, Color faceEnd, float stripeAlpha, Color border, int borderWidth, int shadowOffset, Color label)
+        internal CapsuleStyle(Color faceStart, Color faceEnd, float stripeAlpha, Color border, int borderWidth, int shadowOffset, Color label,
+            float stripeBrightness = 1f)
         {
             FaceStart = faceStart;
             FaceEnd = faceEnd;
@@ -35,6 +38,7 @@ namespace Hackathon26Win07.Result
             BorderWidth = borderWidth;
             ShadowOffset = shadowOffset;
             Label = label;
+            StripeBrightness = stripeBrightness;
         }
     }
 
@@ -56,6 +60,9 @@ namespace Hackathon26Win07.Result
         // 1 本目の縞の左上の角（ボタンの左上から）。この角を中心に傾ける
         internal static readonly Vector2 StripeOrigin = new Vector2(156.4f, -236.6f);
 
+        // 押している間の明るさ（ふだんの色の 85%、W86）。RGB にだけ掛け、透明度は変えず、白は混ぜない
+        internal const float PressedBrightness = 0.85f;
+
         static readonly Color Ink = new Color32(0x3A, 0x22, 0xA6, 255);
         static readonly Color Gray = new Color32(0xA1, 0x9B, 0xC4, 255);
         static readonly Color DisabledFace = new Color32(0xEA, 0xE7, 0xF4, 255);
@@ -70,7 +77,12 @@ namespace Hackathon26Win07.Result
                     // 枠は通常のまま。選択中は、明るい面と、持ち上がり・呼吸（PopFeedback）で示す
                     return new CapsuleStyle(Hex(0xFF, 0xD8, 0xA8), Hex(0xFF, 0x9E, 0xB8), 0.28f, Ink, 12, 24, Ink);
                 case CapsuleState.Pressed:
-                    return new CapsuleStyle(Hex(0xF0, 0xB5, 0x7D), Hex(0xE8, 0x82, 0x9C), 0.14f, Ink, 12, 4, Ink);
+                {
+                    // ふだんの面・縞（同じ濃さ）・文字を 85% の明るさにする。枠はふだんのまま、影の幅だけ 4 に縮む
+                    var normal = StyleOf(CapsuleState.Normal);
+                    return new CapsuleStyle(Dim(normal.FaceStart), Dim(normal.FaceEnd), normal.StripeAlpha, Ink, 12, 4, Dim(normal.Label),
+                        PressedBrightness);
+                }
                 case CapsuleState.Disabled:
                     return new CapsuleStyle(DisabledFace, DisabledFace, 0f, Gray, 10, 0, DisabledLabel);
                 default:
@@ -79,6 +91,9 @@ namespace Hackathon26Win07.Result
         }
 
         static Color Hex(byte r, byte g, byte b) => new Color32(r, g, b, 255);
+
+        static Color Dim(Color color) =>
+            new Color(color.r * PressedBrightness, color.g * PressedBrightness, color.b * PressedBrightness, color.a);
 
         // 縞（白）。外形のカプセルで切り取ってあり、色の濃さは Image の color の不透明度で決める
         internal static Texture2D Stripes() => Stripes(Width, Height);

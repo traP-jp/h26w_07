@@ -1,4 +1,5 @@
 using DG.Tweening;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -6,7 +7,8 @@ using UnityEngine.UI;
 namespace Hackathon26Win07.Start
 {
     // タイトルのカプセルボタンの動き。選ぶ（ポインターを乗せる・フォーカス）と持ち上がって、ゆっくり呼吸する。
-    // 押すとその場で沈む。面の絵は Button の SpriteSwap が替え、ここでは位置・大きさ・影だけを動かす。
+    // 押すとその場で沈み、文字は押している間だけ 85% の暗さにする（面と縞の暗さは、押下の絵が持つ。W86）。
+    // 面の絵は Button の SpriteSwap が替え、ここでは位置・大きさ・影・文字の色だけを動かす。
     // 当たり判定を持つボタン自身は動かさず、直接の子（影・面・文字）だけを動かす（動きでポインターの出入りが繰り返されないように）。
     // Package ごとに同じ値と動きを1つずつ置く（Package どうしは参照しない）。
     [RequireComponent(typeof(RectTransform))]
@@ -132,12 +134,22 @@ namespace Hackathon26Win07.Start
             if (next == state && !snap) return;
             var before = state;
             state = next;
+            PaintLabels();
             var goal = PoseOf(next);
             if (snap || next == CapsuleState.Pressed || next == CapsuleState.Disabled) Snap(goal);
             else if (next == CapsuleState.Focus)
                 MoveTo(goal, before == CapsuleState.Pressed ? ReturnSeconds : LiftSeconds, Ease.OutBack);
             else if (before == CapsuleState.Disabled) Snap(goal);
             else MoveTo(goal, ReturnSeconds, Ease.OutCubic);
+        }
+
+        // 文字の色は状態で決め、動きを待たずにその場で替える（面の絵の SpriteSwap と同じ時点）。
+        // 文字は後から足されるので、毎回たどる。
+        void PaintLabels()
+        {
+            var color = TitleArt.LabelColor(state);
+            for (int i = 0; i < transform.childCount; i++)
+                if (transform.GetChild(i).TryGetComponent<TMP_Text>(out var label)) label.color = color;
         }
 
         // 今見えている姿勢（呼吸の分も含む）から、goal へ動かす。

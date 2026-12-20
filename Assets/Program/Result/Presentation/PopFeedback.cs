@@ -197,7 +197,8 @@ namespace Hackathon26Win07.Result
         {
             Style = style;
             faceTint.SetColors(style.FaceStart, style.FaceEnd);
-            stripes.color = new Color(1f, 1f, 1f, style.StripeAlpha);
+            // 縞は白の濃さ（不透明度）を変えずに、押している間だけ白を面と同じ割合で暗くする
+            stripes.color = new Color(style.StripeBrightness, style.StripeBrightness, style.StripeBrightness, style.StripeAlpha);
             stripes.enabled = style.StripeAlpha > 0f;
             border.sprite = borders[style.BorderWidth];
             border.color = style.Border;

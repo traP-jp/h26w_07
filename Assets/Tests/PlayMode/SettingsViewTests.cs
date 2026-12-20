@@ -442,7 +442,8 @@ namespace Hackathon26Win07.Tests.PlayMode
 
                     ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
                     // 待たずに、その場で沈む
-                    AssertPose(capsule, -12f, 1f, 1f, 4f, capsule.Face, "押した直後");
+                    // 面・文字（Reset は ⚠ も）は、ふだんの 85%。枠・影の色はふだんのまま
+                    AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.Face), 0.85f), 0.85f, "押した直後");
                     ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
                     yield return new WaitForSecondsRealtime(0.25f);
                     AssertLifted(capsule, "離した後");
@@ -740,30 +741,36 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         readonly struct Capsule
         {
-            public readonly string Path, Border, Face, SelectedFace;
+            public readonly string Path, Border, Face, SelectedFace, Caption;
             // 面の縮み（枠の太さの2倍）と、ふだん・選択中の影の幅
             public readonly float Shrink, Shadow, SelectedShadow;
 
-            public Capsule(string path, string border, string face, string selectedFace, float shrink, float shadow, float selectedShadow)
+            public Capsule(string path, string border, string face, string selectedFace, string caption, float shrink, float shadow,
+                float selectedShadow)
             {
                 Path = path;
                 Border = border;
                 Face = face;
                 SelectedFace = selectedFace;
+                Caption = caption;
                 Shrink = shrink;
                 Shadow = shadow;
                 SelectedShadow = selectedShadow;
             }
         }
 
-        static readonly Capsule Reset = new Capsule(ResetPath, "#D63348", "#FFF7F7", "#FFFFFF", 18f, 10f, 18f);
-        static readonly Capsule Close = new Capsule(ClosePath, "#8F88C7", "#FAF8FF", "#FFFFFF", 16f, 8f, 16f);
-        static readonly Capsule Cancel = new Capsule(CancelPath, "#8F88C7", "#FAF8FF", "#FFFFFF", 16f, 8f, 16f);
-        static readonly Capsule Confirm = new Capsule(ConfirmPath, "#3A22A6", "#D93848", "#DF5663", 24f, 16f, 24f);
+        static readonly Capsule Reset = new Capsule(ResetPath, "#D63348", "#FFF7F7", "#FFFFFF", "#C4243B", 18f, 10f, 18f);
+        static readonly Capsule Close = new Capsule(ClosePath, "#8F88C7", "#FAF8FF", "#FFFFFF", "#554B8F", 16f, 8f, 16f);
+        static readonly Capsule Cancel = new Capsule(CancelPath, "#8F88C7", "#FAF8FF", "#FFFFFF", "#554B8F", 16f, 8f, 16f);
+        static readonly Capsule Confirm = new Capsule(ConfirmPath, "#3A22A6", "#D93848", "#DF5663", "#FFFFFF", 24f, 16f, 24f);
         // 確認の2つ（Cancel・Confirm）は後ろに置く。確認を開いてから調べる
         static readonly Capsule[] Capsules = { Reset, Close, Cancel, Confirm };
 
-        void AssertPose(Capsule capsule, float lift, float minScale, float maxScale, float shadow, string face, string what)
+        // 押している間の色（W86）。ふだんの RGB に 0.85 を掛け、透明度は変えない（白を混ぜない）。shade は掛ける倍率（ふだんは 1）
+        static Color Shaded(Color color, float shade) => new Color(color.r * shade, color.g * shade, color.b * shade, color.a);
+
+        // face は面の色、shade は文字と ⚠ に掛ける倍率（押している間は 0.85、ほかは 1）
+        void AssertPose(Capsule capsule, float lift, float minScale, float maxScale, float shadow, Color face, float shade, string what)
         {
             string path = capsule.Path;
             what = path + " " + what;
@@ -787,7 +794,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             var below = Rect(path + "/Shadow");
             Assert.That(below.localScale.x, Is.EqualTo(scale).Within(0.0001f), what + " 影の大きさ");
             Assert.That((lift - below.anchoredPosition.y) / scale, Is.EqualTo(shadow).Within(0.01f), what + " 影の幅");
-            AssertColor(Picture(path + "/Face").color, Hex(face), what + " の面");
+            AssertColor(Picture(path + "/Face").color, face, what + " の面");
+            AssertColor(Part(path + "/Caption").GetComponent<TMP_Text>().color, Shaded(Hex(capsule.Caption), shade), what + " の文字");
+            if (path == ResetPath)
+                AssertColor(Picture(path + "/Warning").color, Shaded(Color.white, shade), what + " の ⚠");
             // 枠の色と太さは、どの状態でもふだんのまま
             AssertColor(Picture(path + "/Border").color, Hex(capsule.Border), what + " の枠");
             AssertVector(Rect(path + "/Face").sizeDelta, -capsule.Shrink, -capsule.Shrink, what + " の枠の太さ");
@@ -796,10 +806,10 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         void AssertLifted(Capsule capsule, string what) =>
-            AssertPose(capsule, 12f, 1.05f * 0.985f, 1.05f * 1.015f, capsule.SelectedShadow, capsule.SelectedFace, what);
+            AssertPose(capsule, 12f, 1.05f * 0.985f, 1.05f * 1.015f, capsule.SelectedShadow, Hex(capsule.SelectedFace), 1f, what);
 
         void AssertAtRest(Capsule capsule, string what) =>
-            AssertPose(capsule, 0f, 1f, 1f, capsule.Shadow, capsule.Face, what);
+            AssertPose(capsule, 0f, 1f, 1f, capsule.Shadow, Hex(capsule.Face), 1f, what);
 
         // PlayMode の試験は DOTween を参照しないので、名前で呼ぶ
         static bool HasTween(Component owner)
@@ -809,6 +819,58 @@ namespace Hackathon26Win07.Tests.PlayMode
             var method = type.GetMethod("IsTweening", new[] { typeof(object), typeof(bool) });
             Assert.That(method, Is.Not.Null);
             return (bool)method.Invoke(null, new object[] { owner, false });
+        }
+
+        // W86（#218）：押している間、面・文字・⚠ をふだんの 85% の明るさにする。離す・外れる・画面を閉じると元に戻る
+        [UnityTest, Description("W86-06"), Category("W86")]
+        public IEnumerator W86_PressedSettingsButtonsAreEightyFivePercentAndTheColorComesBack()
+        {
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            scope.Resolve<SettingsPresenter>().Initialize();
+            handler.Open();
+            PointerEventData Pointer() => new PointerEventData(null) { button = PointerEventData.InputButton.Left };
+
+            foreach (var capsule in Capsules)
+            {
+                if (capsule.Path == CancelPath) Click("Reset");
+                var go = Part(capsule.Path).gameObject;
+                AssertAtRest(capsule, "ふだん");
+
+                // 面は 85%（ふだんの面から。選択中の白からではない）で、押すその場で替わる。白にならない
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
+                yield return new WaitForSecondsRealtime(0.3f);
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+                var pressedFace = Picture(capsule.Path + "/Face").color;
+                AssertColor(pressedFace, Shaded(Hex(capsule.Face), 0.85f), capsule.Path + " 押した面");
+                Assert.That(Mathf.Min(pressedFace.r, Mathf.Min(pressedFace.g, pressedFace.b)), Is.LessThan(0.96f), capsule.Path + " 押した面は白にならない");
+                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.Face), 0.85f), 0.85f, "押した直後");
+
+                // 押したまま外れると元の色（ふだんの高さ）
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertAtRest(capsule, "押したまま外れた後");
+
+                // 押して離すと、載せたままなら選択中の色、外せばふだんの色
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertLifted(capsule, "離した後");
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertAtRest(capsule, "離して外した後");
+            }
+            Click("Cancel");
+
+            // 押している間に画面を閉じて開き直すと、ふだんの色から始まる
+            var close = Part(ClosePath).gameObject;
+            ExecuteEvents.Execute(close, Pointer(), ExecuteEvents.pointerEnterHandler);
+            ExecuteEvents.Execute(close, Pointer(), ExecuteEvents.pointerDownHandler);
+            AssertColor(Picture(ClosePath + "/Face").color, Shaded(Hex(Close.Face), 0.85f), "押している間の閉じる");
+            Click("Close");
+            handler.Open();
+            AssertAtRest(Close, "押したまま閉じて開き直した後");
         }
 
         [UnityTest, Description("W85-08"), Category("W85")]

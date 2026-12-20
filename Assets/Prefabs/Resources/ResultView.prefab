@@ -143,6 +143,9 @@ MonoBehaviour:
   dots: {fileID: 100007}
   awning: {fileID: 100019}
   checker: {fileID: 100011}
+  awningLine: {fileID: 100023}
+  checkerLine: {fileID: 100015}
+  showBands: 0
   dashes:
   - {fileID: 100079}
   - {fileID: 100089}

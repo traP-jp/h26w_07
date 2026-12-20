@@ -17,7 +17,6 @@ namespace Hackathon26Win07.Start
     public sealed class StartView : MonoBehaviour
     {
         // 色と形は Figma「v2 カプセル統一」（1920×1080）。Canvas の単位はその2倍。
-        static readonly Color Ink = new Color32(0x3A, 0x22, 0xA6, 255);
         // 1 フレームで進める時間の上限（秒）。
         const float MaxStep = 0.05f;
 
@@ -38,9 +37,9 @@ namespace Hackathon26Win07.Start
         [SerializeField] Button settings;
 
         [Header("文字")]
-        // 「最高得点」とその数字は共通フォント Pop SDF（Mochiy Pop One、W72）、開始・設定のボタンの文字は Body SDF（Zen Maru Gothic、W78）。元の ttf は参照しない。
+        // 「最高得点」とその数字は共通フォント Pop SDF（Mochiy Pop One、W72）、開始・設定のボタンの文字は Heading SDF（くらむぼん、W86）。元の ttf は参照しない。
         [SerializeField] TMP_FontAsset popFont;
-        [SerializeField] TMP_FontAsset bodyFont;
+        [SerializeField] TMP_FontAsset headingFont;
 
         [Header("背景と飾り")]
         [SerializeField] RawImage gradient;
@@ -89,7 +88,7 @@ namespace Hackathon26Win07.Start
 
         void SetFonts()
         {
-            // 「最高得点」とその数字だけ Pop SDF にする。ボタンの文字（Caption が実行時に作る）は Body SDF のまま触らない。
+            // 「最高得点」とその数字だけ Pop SDF にする。ボタンの文字（Caption が実行時に作る）は Heading SDF で、Caption の中で渡す。
             UseFont(highScoreLabel, popFont);
             UseFont(score, popFont);
         }
@@ -293,8 +292,8 @@ namespace Hackathon26Win07.Start
         internal void ShowLabels(string highScore, string start, string openSettings)
         {
             highScoreLabel.text = highScore;
-            Caption(play.transform, start, 128);
-            Caption(settings.transform, openSettings, 64);
+            Caption(play.transform, start, 147);
+            Caption(settings.transform, openSettings, 74);
         }
 
         void Caption(Transform parent, string value, int maxSize)
@@ -306,7 +305,7 @@ namespace Hackathon26Win07.Start
             label.rectTransform.anchorMax = new Vector2(0.94f, 1f);
             label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
             // Scope が View の Awake より先に呼ぶことがあるので、書体は直に渡す。
-            UseFont(label, bodyFont);
+            UseFont(label, headingFont);
             label.fontStyle = FontStyles.Normal;
             label.alignment = TextAlignmentOptions.Center;
             label.textWrappingMode = TextWrappingModes.NoWrap;
@@ -315,7 +314,7 @@ namespace Hackathon26Win07.Start
             label.enableAutoSizing = true;
             label.fontSizeMin = 8;
             label.fontSizeMax = maxSize;
-            label.color = Ink;
+            label.color = TitleArt.LabelColor(CapsuleState.Normal);
             label.raycastTarget = false;
             // 字間は文字数で決める。Prefab の固定値には頼らない。
             label.characterSpacing = ButtonSpacing(value);
