@@ -249,6 +249,268 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(problems, Is.Empty);
         }
 
+        // ---- W89（#218）：客の枠と、皿の残り時間の円と数字（仕様書 12.1） ----
+
+        RectTransform Frame => (RectTransform)_hud.CustomerFrameImage.transform;
+        RectTransform Clip => (RectTransform)Frame.Find("Clip");
+        Image Ring => _hud.DishTimerRing;
+        // 枠の外形（影を除く）と枠線の太さ。Canvas の 3840×2160 で、1920×1080 の 2 倍
+        const float FrameShadow = 16f;
+        const float FrameBorder = 12f;
+
+        [Test, Description("W89-01")]
+        public void W89_01_枠は面と枠線と影の色と太さと向きが決まっている()
+        {
+            var image = _hud.CustomerFrameImage;
+            Assert.That(image.type, Is.EqualTo(Image.Type.Sliced), "角丸の枠");
+            Assert.That(image.raycastTarget, Is.False, "押せない部品");
+            Assert.That(image.color, Is.EqualTo(Color.white), "絵を色で染めない");
+            var sprite = image.sprite;
+            Assert.That(sprite != null, Is.True);
+            Assert.That(sprite.border, Is.EqualTo(new Vector4(48f, 48f, 48f, 48f)));
+            var texture = sprite.texture;
+            Assert.That(texture.width, Is.EqualTo(104));
+            // 左上が原点（y は下向き）で、枠の本体は 88 四方、影はそれを右下へ 16 ずらした形
+            Color At(int x, int y) => texture.GetPixel(x, texture.height - 1 - y);
+            string Hex(int x, int y) => ColorUtility.ToHtmlStringRGB(At(x, y));
+
+            Assert.That(Hex(44, 44), Is.EqualTo("FFFDFA"), "面");
+            Assert.That(Hex(12, 44), Is.EqualTo("FFFDFA"), "枠線の内側の最初の画素は面");
+            Assert.That(Hex(11, 44), Is.EqualTo("3A22A6"), "枠線は外形から 12（1920 の基準で 6px）の太さ");
+            Assert.That(Hex(0, 44), Is.EqualTo("3A22A6"));
+            Assert.That(Hex(44, 11), Is.EqualTo("3A22A6"), "上の枠線");
+
+            Assert.That(Hex(96, 44), Is.EqualTo("3A22A6"), "右に影");
+            Assert.That(At(96, 44).a, Is.EqualTo(1f));
+            Assert.That(Hex(44, 96), Is.EqualTo("3A22A6"), "下に影");
+            Assert.That(At(44, 96).a, Is.EqualTo(1f));
+            Assert.That(At(96, 4).a, Is.EqualTo(0f), "右上には影が出ない");
+            Assert.That(At(4, 96).a, Is.EqualTo(0f), "左下には影が出ない");
+            Assert.That(At(2, 2).a, Is.LessThan(0.5f), "角は丸い");
+        }
+
+        [Test, Description("W89-02")]
+        public void W89_02_客の絵は枠の内側の切り抜きの中にあり下端が内側の縁にそろう()
+        {
+            var frame = Frame;
+            var clip = Clip;
+            var body = Body.rectTransform;
+            var mask = clip.GetComponent<RectMask2D>();
+            Assert.That(mask != null && mask.isActiveAndEnabled, Is.True, "枠の内側を切り抜く");
+            Assert.That(body.IsChildOf(clip), Is.True, "客の絵は切り抜きの中");
+            Assert.That(body.parent, Is.SameAs(clip));
+
+            // 切り抜きは、枠の外形（影を除く）から枠線の太さだけ内側
+            Assert.That(clip.anchoredPosition, Is.EqualTo(new Vector2(FrameBorder, -FrameBorder)));
+            Assert.That(clip.sizeDelta.x, Is.EqualTo(frame.sizeDelta.x - FrameShadow - 2f * FrameBorder).Within(0.01f));
+            Assert.That(clip.sizeDelta.y, Is.EqualTo(frame.sizeDelta.y - FrameShadow - 2f * FrameBorder).Within(0.01f));
+
+            // 絵の下端が、切り抜きの下端（枠の内側の縁）にそろう。左上基準の四角で、下端 = 位置 - 高さ
+            Assert.That(body.anchorMin, Is.EqualTo(new Vector2(0f, 1f)));
+            Assert.That(body.pivot, Is.EqualTo(new Vector2(0f, 1f)));
+            Assert.That(body.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(body.anchoredPosition.y - body.sizeDelta.y, Is.EqualTo(-clip.sizeDelta.y).Within(0.01f), "下端の一致");
+
+            // 枠は今の客欄より大きくしない。吹き出しと札は切り抜きの外で、吹き出しは枠より手前
+            var panel = (RectTransform)Frame.parent;
+            Assert.That(panel.name, Is.EqualTo("CustomerPanel"));
+            Assert.That(frame.sizeDelta.x, Is.LessThanOrEqualTo(panel.sizeDelta.x));
+            Assert.That(frame.sizeDelta.y, Is.LessThanOrEqualTo(panel.sizeDelta.y));
+            Assert.That(_hud.Reaction.transform.IsChildOf(clip), Is.False, "吹き出しは切り抜きの中に無い（枠からはみ出してよい）");
+            Assert.That(_hud.Reaction.transform.IsChildOf(frame), Is.False, "吹き出しは枠の子でもない");
+            Assert.That(_hud.Reaction.transform.GetSiblingIndex(), Is.GreaterThan(frame.GetSiblingIndex()), "吹き出しは枠の手前");
+            Assert.That(_hud.DishTimer.transform.IsChildOf(frame), Is.True);
+            Assert.That(_hud.DishTimer.transform.IsChildOf(clip), Is.False, "円と数字は切り抜きの外");
+            // 今のパネルの絵と二重に出ない
+            Assert.That(panel.GetComponent<Image>().enabled, Is.False);
+        }
+
+        [Test, Description("W89-03")]
+        public void W89_03_どの客のどの顔でも下端がそろい枠の内側に収まる()
+        {
+            Close();
+            var customers = UseShippedArt();
+            Open(customers);
+            var clip = Clip;
+            var body = Body.rectTransform;
+            var problems = new List<string>();
+            foreach (var id in customers)
+            {
+                foreach (var slot in new[] { GameSlotIds.CustomerCalm(id), GameSlotIds.CustomerHappy(id), GameSlotIds.CustomerMeh(id), GameSlotIds.CustomerAngry(id) })
+                {
+                    var fraction = VisibleFraction(_images.GetSprite(slot));
+                    if (fraction.yMin != 0f) problems.Add($"{slot}: 絵の下端に見える画素が無い（胴体の切れ目ではない）");
+                    // 切り抜きの左上を原点に、y は下向き（負）。絵の見える範囲
+                    var left = body.anchoredPosition.x + fraction.xMin * body.sizeDelta.x;
+                    var right = body.anchoredPosition.x + fraction.xMax * body.sizeDelta.x;
+                    var top = body.anchoredPosition.y - (1f - fraction.yMax) * body.sizeDelta.y;
+                    var bottom = body.anchoredPosition.y - (1f - fraction.yMin) * body.sizeDelta.y;
+                    if (Mathf.Abs(bottom + clip.sizeDelta.y) > 0.01f) problems.Add($"{slot}: 下端 {bottom} が内側の縁 {-clip.sizeDelta.y} とずれる");
+                    if (left < 0f || right > clip.sizeDelta.x || top > 0f)
+                        problems.Add($"{slot}: 見える範囲 x {left}〜{right}・上 {top} が切り抜き {clip.sizeDelta} からはみ出して切られる");
+                }
+            }
+            Assert.That(problems, Is.Empty);
+        }
+
+        [Test, Description("W89-04")]
+        public void W89_04_円は上から時計回りに減り_受け取り直後は1で半分の時間で約半分で切れる直前は0に近い()
+        {
+            Assert.That(Ring.type, Is.EqualTo(Image.Type.Filled));
+            Assert.That(Ring.fillMethod, Is.EqualTo(Image.FillMethod.Radial360));
+            Assert.That(Ring.fillOrigin, Is.EqualTo((int)Image.Origin360.Top), "上から");
+            // 減った所が上から時計回りに広がるよう、残りは上から反時計回りに伸びる（Unity の fillClockwise は偽）
+            Assert.That(Ring.fillClockwise, Is.False);
+
+            _output.SetWorld(Received(1, 1800));
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f).Within(1e-5f), "受け取り直後");
+            _output.SetWorld(Received(1, 1799));
+            Assert.That(Ring.fillAmount, Is.EqualTo(1799f / 1800f).Within(1e-5f), "次の Tick");
+            _output.SetWorld(Received(1, 900));
+            Assert.That(Ring.fillAmount, Is.EqualTo(0.5f).Within(0.01f), "半分の時間");
+            _output.SetWorld(Received(1, 1));
+            Assert.That(Ring.fillAmount, Is.InRange(0f, 0.01f), "時間切れの直前");
+            _output.SetWorld(Received(1, 0));
+            Assert.That(Ring.fillAmount, Is.EqualTo(0f));
+        }
+
+        [Test, Description("W89-05")]
+        public void W89_05_受け取る前は円だけ満タンで数字は出さず_受け取ると数字が出る()
+        {
+            // 1人目を待つ間（注文なし・鍋は皿を受け取っていない）
+            Assert.That(_hud.DishTimer.activeSelf, Is.True, "円は出ている");
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f));
+            Assert.That(_hud.DishTimerText.gameObject.activeSelf, Is.False, "数字は出さない");
+
+            // 注文はあるが、まだ受け取っていない
+            _output.SetWorld(World(new CustomerState("1", null, 0, null), dishTicks: 1200));
+            Assert.That(_hud.DishTimer.activeSelf, Is.True);
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f));
+            Assert.That(_hud.DishTimerText.gameObject.activeSelf, Is.False);
+
+            _output.SetWorld(Received(1, 1200));
+            Assert.That(_hud.DishTimerText.gameObject.activeSelf, Is.True);
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo("20"));
+            Assert.That(_hud.DishTimerText.font.name, Is.EqualTo("HudNumber SDF"), "共通フォント");
+        }
+
+        [TestCase(1800, "30")]
+        [TestCase(1741, "30")]
+        [TestCase(661, "12")]
+        [TestCase(601, "11")]
+        [TestCase(600, "10")]
+        [TestCase(599, "10")]
+        [TestCase(61, "2")]
+        [TestCase(60, "1")]
+        [TestCase(1, "1")]
+        [TestCase(0, "0")]
+        [Description("W89-06")]
+        public void W89_06_数字は注文カードの秒と同じ値で端数は切り上げる(long ticks, string seconds)
+        {
+            _output.SetWorld(Received(1, 1800));
+            _output.SetWorld(Received(1, ticks));
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo(seconds));
+            Assert.That(_hud.DishRemainingText.text, Is.EqualTo(seconds), "注文カードの秒と同じ");
+        }
+
+        [Test, Description("W89-07")]
+        public void W89_07_残り10秒以下は円と数字が赤になり次の皿で元の色に戻る()
+        {
+            var red = new Color32(0xE8, 0x41, 0x2B, 0xFF);
+            _output.SetWorld(Received(1, 1800));
+            var ringColor = Ring.color;
+            var textColor = _hud.DishTimerText.color;
+            Assert.That((Color32)ringColor, Is.Not.EqualTo(red));
+            Assert.That((Color32)textColor, Is.Not.EqualTo(red));
+
+            _output.SetWorld(Received(1, 660));
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo("11"));
+            Assert.That(Ring.color, Is.EqualTo(ringColor), "11秒はまだ元の色");
+            Assert.That(_hud.DishTimerText.color, Is.EqualTo(textColor));
+
+            _output.SetWorld(Received(1, 600));
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo("10"));
+            Assert.That((Color32)Ring.color, Is.EqualTo(red), "10秒で円が赤");
+            Assert.That((Color32)_hud.DishTimerText.color, Is.EqualTo(red), "10秒で数字が赤");
+
+            _output.SetWorld(Received(1, 1));
+            Assert.That((Color32)Ring.color, Is.EqualTo(red), "1秒でも赤");
+
+            // 反応を挟んで次の皿
+            _output.SetWorld(Reacting(1, ReactionIds.Success, 1f));
+            _output.SetWorld(Waiting(2));
+            _output.SetWorld(Received(2, 1800));
+            Assert.That(Ring.color, Is.EqualTo(ringColor), "次の皿では円が元の色");
+            Assert.That(_hud.DishTimerText.color, Is.EqualTo(textColor), "次の皿では数字が元の色");
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f).Within(1e-5f), "次の皿は満タンから");
+        }
+
+        [Test, Description("W89-08")]
+        public void W89_08_客の反応中は円も数字も出さず_反応が終われば円だけ満タンで戻る()
+        {
+            _output.SetWorld(Received(1, 900));
+            Assert.That(_hud.DishTimer.activeSelf, Is.True);
+
+            _output.SetWorld(Reacting(1, ReactionIds.Success, 1f));
+            Assert.That(_hud.DishTimer.activeSelf, Is.False, "大満足の反応中");
+            _output.SetWorld(Reacting(1, ReactionIds.Angry, 1f, bugs: 1));
+            Assert.That(_hud.DishTimer.activeSelf, Is.False, "虫の混入の反応中");
+
+            _output.SetWorld(Waiting(2));
+            Assert.That(_hud.DishTimer.activeSelf, Is.True);
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f));
+            Assert.That(_hud.DishTimerText.gameObject.activeSelf, Is.False);
+        }
+
+        [Test, Description("W89-09")]
+        public void W89_09_一時停止の間は円も数字も動かない()
+        {
+            _output.SetWorld(Received(1, 900));
+            var fill = Ring.fillAmount;
+            var text = _hud.DishTimerText.text;
+
+            _output.SetStatus(GameStatus.Paused);
+            _hud.Advance(5f);
+            Assert.That(Ring.fillAmount, Is.EqualTo(fill), "値は Core の残り時間だけで決まる");
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo(text));
+        }
+
+        [Test, Description("W89-10")]
+        public void W89_10_客の一覧が空なら空の枠も円も出さない()
+        {
+            Close();
+            Open(Array.Empty<string>());
+            Assert.That(_hud.CustomerFrameImage.gameObject.activeInHierarchy, Is.False, "待つ間の枠");
+            Assert.That(_hud.DishTimer.activeInHierarchy, Is.False, "待つ間の円");
+
+            _output.SetWorld(Received(1, 900));
+            Assert.That(_hud.CustomerFrameImage.gameObject.activeInHierarchy, Is.False, "皿を受け取った後の枠");
+            Assert.That(_hud.DishTimer.activeInHierarchy, Is.False, "皿を受け取った後の円");
+            Assert.That(_hud.DishTimerText.gameObject.activeInHierarchy, Is.False);
+
+            _output.SetWorld(Reacting(1, ReactionIds.Success, 1f));
+            Assert.That(_hud.CustomerFrameImage.gameObject.activeInHierarchy, Is.False, "反応中の枠");
+            Assert.That(_hud.Reaction.activeSelf, Is.True, "吹き出しは出る");
+        }
+
+        [UnityTest, Description("W89-11")]
+        public IEnumerator W89_11_実行時に作った枠と円の絵はHUDを壊すと破棄される()
+        {
+            var sprites = new[] { _hud.CustomerFrameImage.sprite, _hud.DishTimerDisc.sprite, Ring.sprite };
+            var textures = sprites.Select(sprite => sprite.texture).ToArray();
+            Assert.That(sprites.All(sprite => sprite != null), Is.True);
+            Assert.That(sprites.Distinct().Count(), Is.EqualTo(3));
+
+            Close();
+            // 壊すのは描画フレームの終わりで、OnDestroy の中で出した破棄の依頼はその次に終わる
+            yield return null;
+            yield return null;
+            Assert.That(sprites.Where(sprite => sprite != null).Count(), Is.Zero, "Sprite");
+            Assert.That(textures.Where(texture => texture != null).Count(), Is.Zero, "Texture2D");
+            // TearDown が Close をもう一度呼ぶので、開き直しておく
+            Open(TwoCustomers);
+        }
+
         // 本番の制作データが割り当てている絵を使う。本番の客の一覧を返す
         string[] UseShippedArt()
         {
@@ -272,7 +534,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             return catalog.Customers.ToArray();
         }
 
-        Image Body => _hud.transform.Find("CustomerPanel/CustomerBody").GetComponent<Image>();
+        Image Body => _hud.CustomerBodyImage;
 
         float BalloonScale() => _hud.Reaction.transform.localScale.x;
 
@@ -355,13 +617,19 @@ namespace Hackathon26Win07.Tests.PlayMode
             long remainingTicks = 6000) =>
             World(new CustomerState(customerNumber.ToString(), reactionId, ticks, quality), bugs, remainingTicks);
 
-        static WorldState World(CustomerState customer, int bugs = 0, long remainingTicks = 6000)
+        // received が真なら、鍋が皿を受け取っている（皿の残り時間 dishTicks を出す）
+        static WorldState World(CustomerState customer, int bugs = 0, long remainingTicks = 6000, bool received = false,
+            long dishTicks = 1800)
         {
             var steps = new[] { new StepState("fry", HeatLevel.High, 0f) };
-            var order = new OrderState("rice", "fry", 0f, 120f, 160f, 1800, 0, 1, true, 0m, bugs, 0f, 0, steps, false);
+            var order = new OrderState("rice", "fry", 0f, 120f, 160f, dishTicks, 0, 1, true, 0m, bugs, 0f, 0, steps, false);
             return new WorldState(GameStatus.Running, new GameStatistics(100, 0, 0, null, 0), remainingTicks,
-                new PotState(new Vec2(6, 3), false, 25f), default, order, customer, Array.Empty<HazardState>());
+                new PotState(new Vec2(6, 3), received, 25f), default, order, customer, Array.Empty<HazardState>());
         }
+
+        // customerNumber 番目の客の皿を受け取った後。皿の残り時間は dishTicks
+        static WorldState Received(int customerNumber, long dishTicks) =>
+            World(new CustomerState(customerNumber.ToString(), null, 0, null), received: true, dishTicks: dishTicks);
 
         // IGameOutput の代役。Core と同じく、World を先に替え、その後で事象を流す
         sealed class FakeGameOutput : IGameOutput, IDisposable

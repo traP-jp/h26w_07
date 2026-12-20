@@ -1711,7 +1711,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var previous = balloon.anchoredPosition;
             Assert.That(_hud.Reaction.activeSelf, Is.False);
             Assert.That(balloon.parent.GetComponent<Image>().enabled, Is.False);
-            Assert.That(balloon.parent.Find("CustomerBody").GetComponent<Image>().enabled, Is.False);
+            Assert.That(_hud.CustomerBodyImage.enabled, Is.False);
             var next = Card(0, null, new[] { Row("fry", HeatLevel.High, 0f, true) });
             _handler.HudValue.Value = Display(card: next);
             _handler.HudValue.Value = Display(face: PotFace.Completed, reactionId: ReactionIds.Success, reactionQuality: 1f);
@@ -1720,7 +1720,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.FaceImage.rectTransform.localScale.x, Is.GreaterThan(1f));
             var panel = (RectTransform)balloon.parent;
             Assert.That(panel.GetComponent<Image>().enabled, Is.False);
-            Assert.That(panel.Find("CustomerBody").GetComponent<Image>().enabled, Is.False);
+            Assert.That(_hud.CustomerBodyImage.enabled, Is.False);
             Assert.That(balloon.Find("Balloon").GetComponent<Image>().isActiveAndEnabled, Is.True);
             var corners = new Vector3[4];
             balloon.GetWorldCorners(corners);
