@@ -60,7 +60,7 @@ namespace Hackathon26Win07.Result
         // 1 本目の縞の左上の角（ボタンの左上から）。この角を中心に傾ける
         internal static readonly Vector2 StripeOrigin = new Vector2(156.4f, -236.6f);
 
-        // 押している間の明るさ（ふだんの色の 85%、W86）。RGB にだけ掛け、透明度は変えず、白は混ぜない
+        // 押している間の明るさ（選択中の色の 85%、W86・W88）。RGB にだけ掛け、透明度は変えず、白は混ぜない
         internal const float PressedBrightness = 0.85f;
 
         static readonly Color Ink = new Color32(0x3A, 0x22, 0xA6, 255);
@@ -78,9 +78,10 @@ namespace Hackathon26Win07.Result
                     return new CapsuleStyle(Hex(0xFF, 0xD8, 0xA8), Hex(0xFF, 0x9E, 0xB8), 0.28f, Ink, 12, 24, Ink);
                 case CapsuleState.Pressed:
                 {
-                    // ふだんの面・縞（同じ濃さ）・文字を 85% の明るさにする。枠はふだんのまま、影の幅だけ 4 に縮む
-                    var normal = StyleOf(CapsuleState.Normal);
-                    return new CapsuleStyle(Dim(normal.FaceStart), Dim(normal.FaceEnd), normal.StripeAlpha, Ink, 12, 4, Dim(normal.Label),
+                    // 選択中の面・縞（同じ濃さ）・文字を 85% の明るさにする。枠はふだんのまま、影の幅だけ 4 に縮む。
+                    // マウスで押すときは必ず先に載る（選択中になる）ため、ホバーや選択の有無によらず押した色は1つ
+                    var focus = StyleOf(CapsuleState.Focus);
+                    return new CapsuleStyle(Dim(focus.FaceStart), Dim(focus.FaceEnd), focus.StripeAlpha, Ink, 12, 4, Dim(focus.Label),
                         PressedBrightness);
                 }
                 case CapsuleState.Disabled:

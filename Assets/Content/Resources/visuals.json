@@ -1026,6 +1026,28 @@
       "elevation": 0,
       "shadow": false
     },
+    "hint.controller": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
+    "hint.mouse": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
+    },
     "knob": {
       "image": "ui/ui_knob_base.png",
       "scale": 1,

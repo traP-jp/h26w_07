@@ -684,15 +684,18 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         // 真ん中の行の面の画素は、横のグラデーションか、それに白を重ねた色（縞）のどちらか。縞の縁の画素だけは間の色になる。
-        static void AssertStripedFace(Texture2D texture, int w, int h, Color32 from, Color32 to, float white, string label)
+        static void AssertStripedFace(Texture2D texture, int w, int h, Color32 from, Color32 to, float white, string label,
+            float brightness = 1f)
         {
             int plain = 0, striped = 0, other = 0;
             for (int x = 16; x < w - 16; x++)
             {
-                var face = Color.Lerp(from, to, (x + 0.5f) / w);
+                // 期待する色は、横のグラデーション（縞の間）と、それに白を重ねた色（縞）。明るさは RGB にだけ掛ける。
+                var face = Dim(Color.Lerp(from, to, (x + 0.5f) / w), brightness);
+                var stripe = Dim(Color.Lerp(Color.Lerp(from, to, (x + 0.5f) / w), Color.white, white), brightness);
                 var actual = Pixel(texture, x, h / 2);
                 if (Near(actual, face, 2)) plain++;
-                else if (Near(actual, Color.Lerp(face, Color.white, white), 2)) striped++;
+                else if (Near(actual, stripe, 2)) striped++;
                 else other++;
             }
             Assert.That(plain, Is.GreaterThan(w / 4), label + " 縞の間");
@@ -700,6 +703,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 縞は 108 おき。1本に縁が2つ、縁の間の色は2画素まで。
             Assert.That(other, Is.LessThanOrEqualTo((w / 108 + 1) * 4), label + " 決めた色でない画素");
         }
+
+        static Color Dim(Color color, float brightness) => new Color(color.r * brightness, color.g * brightness, color.b * brightness, color.a);
 
         // 外形の真ん中の行を、枠の内側（左右 16 画素の内）で左から右へ見て、白い縞の縁（急な色の変わり目）の数。
         // 横のグラデーションだけなら 1 画素あたり緑が 1 も動かないので、3 以上の段差を縞の縁と数える。
@@ -713,6 +718,25 @@ namespace Hackathon26Win07.Tests.PlayMode
                 previous = green;
             }
             return edges;
+        }
+
+        // 真ん中の行（枠の内側、左右 16 画素の内）で、縞の縁を「縞の間の色と縞の色の真ん中」をまたぐ回数で数える。
+        // StripeEdges は隣の画素との差が 3 以上かを見る固定のしきい値なので、全体を暗くすると差が縮んで縁を数え落とす。
+        // こちらはしきい値を明るさに合わせるので、明るさによらず同じ縞を数える。brightness は絵に掛かっている明るさ（ふだんは 1）。
+        static int StripeBoundaries(Texture2D texture, int w, int h, Color32 from, Color32 to, float white, float brightness)
+        {
+            int boundaries = 0;
+            bool? above = null;
+            for (int x = 16; x < w - 16; x++)
+            {
+                // 縞の間の緑 g（0〜1）。縞の緑は g + (1 - g) × white。その真ん中を境目にする。
+                float g = Mathf.Lerp(from.g, to.g, (x + 0.5f) / w) / 255f;
+                float middle = (g + (1f - g) * white / 2f) * brightness * 255f;
+                bool now = Pixel(texture, x, h / 2).g > middle;
+                if (above.HasValue && above.Value != now) boundaries++;
+                above = now;
+            }
+            return boundaries;
         }
 
         // 縞の周期（Canvas で 108 画素）の平均の緑。0〜1。
@@ -750,29 +774,33 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(face.overrideSprite == null || face.overrideSprite == face.sprite, Is.True, "有効に戻ったら通常");
         }
 
-        // ---- W86（#218）：押している間は、面・縞・文字をふだんの 85% の明るさにする。透明度は変えず、白を混ぜない ----
+        // ---- W86・W88（#218）：押している間は、面・縞を選択中の色の 85%、文字を紺の 85% の明るさにする。透明度は変えず、白を混ぜない ----
 
         const float PressedBrightness = 0.85f;
 
-        static void AssertEightyFivePercent(Color normal, Color pressed, string what)
+        // lit: 比べる元の色（面は選択中の色、文字は紺）
+        static void AssertEightyFivePercent(Color lit, Color pressed, string what)
         {
-            Assert.That(pressed.a, Is.EqualTo(normal.a).Within(0.004f), what + " の透明度");
-            Assert.That(pressed.r, Is.EqualTo(normal.r * PressedBrightness).Within(0.008f), what + " の赤");
-            Assert.That(pressed.g, Is.EqualTo(normal.g * PressedBrightness).Within(0.008f), what + " の緑");
-            Assert.That(pressed.b, Is.EqualTo(normal.b * PressedBrightness).Within(0.008f), what + " の青");
+            Assert.That(pressed.a, Is.EqualTo(lit.a).Within(0.004f), what + " の透明度");
+            Assert.That(pressed.r, Is.EqualTo(lit.r * PressedBrightness).Within(0.008f), what + " の赤");
+            Assert.That(pressed.g, Is.EqualTo(lit.g * PressedBrightness).Within(0.008f), what + " の緑");
+            Assert.That(pressed.b, Is.EqualTo(lit.b * PressedBrightness).Within(0.008f), what + " の青");
         }
 
         [UnityTest, Category("W86"), Description("W86-02")]
-        public IEnumerator W86_PressedFaceAndStripesAreTheNormalOnesAtEightyFivePercent()
+        public IEnumerator W86_PressedFaceAndStripesAreTheSelectedOnesAtEightyFivePercent()
         {
             using var handler = new Handler(850);
             using var scope = Mount(handler);
             yield return null;
+            var from = new Color32(0xFF, 0xD8, 0xA8, 255);
+            var to = new Color32(0xFF, 0x9E, 0xB8, 255);
             foreach (var button in view.GetComponentsInChildren<Button>())
             {
-                var normal = ((Image)button.targetGraphic).sprite.texture;
+                // 押した色は、ふだんではなく選択中の色の 85%（W88）。マウスで押すときは必ず先に載る（選択中になる）ため。
+                var selected = button.spriteState.selectedSprite.texture;
                 var pressed = button.spriteState.pressedSprite.texture;
-                int w = normal.width, h = normal.height;
+                int w = selected.width, h = selected.height;
                 Assert.That(new Vector2Int(pressed.width, pressed.height), Is.EqualTo(new Vector2Int(w, h)), button.name);
                 // 枠より内側の、横が平らな所（両端の丸みと枠を除く）。縞の上も縞の間も同じ割合で暗くなる。
                 int compared = 0;
@@ -780,16 +808,21 @@ namespace Hackathon26Win07.Tests.PlayMode
                 {
                     for (int x = h / 2; x < w - h / 2; x += 7)
                     {
-                        var before = Pixel(normal, x, row);
+                        var before = Pixel(selected, x, row);
                         var after = Pixel(pressed, x, row);
                         AssertEightyFivePercent((Color)before, (Color)after, $"{button.name} ({x},{row})");
                         compared++;
                     }
                 }
                 Assert.That(compared, Is.GreaterThan(100), button.name);
-                // 縞はふだんと同じ濃さのまま（本数も同じ）。縞の白を薄くして暗さを稼いでいない。
-                Assert.That(StripeEdges(pressed, w, h), Is.InRange(StripeEdges(normal, w, h) - 2, StripeEdges(normal, w, h) + 2), button.name + " 縞");
-                Assert.That(StripeEdges(pressed, w, h), Is.GreaterThanOrEqualTo(4), button.name + " 縞");
+                // 色の値から決めた面と縞（選択中の 85%）になっている。ふだんの色の 85% では合わない。
+                AssertStripedFace(pressed, w, h, from, to, 0.28f, button.name + " Pressed", PressedBrightness);
+                // 縞は選択中と同じ濃さのまま（本数も同じ）。縞の白を薄くして暗さを稼いでいない。
+                int selectedEdges = StripeBoundaries(selected, w, h, from, to, 0.28f, 1f);
+                int pressedEdges = StripeBoundaries(pressed, w, h, from, to, 0.28f, PressedBrightness);
+                Assert.That(pressedEdges, Is.InRange(selectedEdges - 2, selectedEdges + 2), button.name + " 縞");
+                Assert.That(selectedEdges, Is.GreaterThanOrEqualTo(4), button.name + " 選択中の縞");
+                Assert.That(pressedEdges, Is.GreaterThanOrEqualTo(4), button.name + " 縞");
 
                 // 枠はふだんのまま。どの画素も白くならない（不透明な画素のうち、いちばん白に近いものでも十分に暗い）。
                 int whitest = 0;
@@ -817,38 +850,53 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var button = Find(name);
                 var face = (Image)button.targetGraphic;
                 var caption = Child(button, "Caption").GetComponent<TMP_Text>();
-                var normal = caption.color;
-                AssertEightyFivePercent(normal, normal, name + " ふだん");
-                Assert.That((Color32)normal, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), name + " ふだんの文字");
+                var ink = caption.color;
+                Assert.That((Color32)ink, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), name + " ふだんの文字");
+                var events = EventSystem.current;
+                events.SetSelectedGameObject(null);
 
-                // 押している間は、押した絵と、85% の文字。沈む・影が縮むのは W85 のまま。
+                // ホバーも選択も無いまま押す：押した絵と、85% の文字。沈む・影が縮むのは W85 のまま。
                 ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerDownHandler);
                 Assert.That(face.overrideSprite, Is.SameAs(button.spriteState.pressedSprite), name + " 押下の絵");
-                AssertEightyFivePercent(normal, caption.color, name + " 押下の文字");
+                AssertEightyFivePercent(ink, caption.color, name + " 押下の文字");
                 AssertPose(button, -12f, 1f, 1f, 4f, name + " 押した直後");
 
-                // 離すと元の色。
+                // 離すと文字は元の色。押したときにボタンが選ばれるので、絵はふだんではなく選択中になる。
                 ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerUpHandler);
-                Assert.That((Color)caption.color, Is.EqualTo(normal), name + " 離した後の文字");
-                Assert.That(face.overrideSprite, Is.Not.SameAs(button.spriteState.pressedSprite), name + " 離した後の絵");
+                Assert.That((Color)caption.color, Is.EqualTo(ink), name + " 離した後の文字");
+                Assert.That(face.overrideSprite, Is.SameAs(button.spriteState.selectedSprite), name + " 離した後の絵");
+
+                // 選択を外して待つと、ふだんに戻る。
+                events.SetSelectedGameObject(null);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertAtRest(button, name + " 外した後");
+
+                // ホバー（選択中の絵）→押す（押した絵と 85% の文字）→離す（選択中の絵と元の文字）。
+                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerEnterHandler);
+                Assert.That(face.overrideSprite, Is.SameAs(button.spriteState.selectedSprite), name + " ホバー");
+                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerDownHandler);
+                Assert.That(face.overrideSprite, Is.SameAs(button.spriteState.pressedSprite), name + " ホバーから押した絵");
+                AssertEightyFivePercent(ink, caption.color, name + " ホバーから押した文字");
+                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerUpHandler);
+                Assert.That(face.overrideSprite, Is.SameAs(button.spriteState.selectedSprite), name + " ホバーから離した絵");
+                Assert.That((Color)caption.color, Is.EqualTo(ink), name + " ホバーから離した後の文字");
 
                 // 押したまま外れても、離すまでは押した色のまま。離すと元の色。
-                ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerEnterHandler);
                 ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerDownHandler);
                 ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerExitHandler);
-                AssertEightyFivePercent(normal, caption.color, name + " 押したまま外れた文字");
+                AssertEightyFivePercent(ink, caption.color, name + " 押したまま外れた文字");
                 ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerUpHandler);
-                Assert.That((Color)caption.color, Is.EqualTo(normal), name + " 外れて離した後の文字");
-                EventSystem.current.SetSelectedGameObject(null);
+                Assert.That((Color)caption.color, Is.EqualTo(ink), name + " 外れて離した後の文字");
+                events.SetSelectedGameObject(null);
                 yield return new WaitForSecondsRealtime(0.25f);
 
                 // 押したまま画面を閉じて開き直すと、ふだんの色から始まる。
                 ExecuteEvents.Execute(button.gameObject, Pointer(), ExecuteEvents.pointerDownHandler);
-                AssertEightyFivePercent(normal, caption.color, name + " 押下");
+                AssertEightyFivePercent(ink, caption.color, name + " 押下");
                 button.gameObject.SetActive(false);
                 button.gameObject.SetActive(true);
-                Assert.That((Color)caption.color, Is.EqualTo(normal), name + " 開き直した後の文字");
-                EventSystem.current.SetSelectedGameObject(null);
+                Assert.That((Color)caption.color, Is.EqualTo(ink), name + " 開き直した後の文字");
+                events.SetSelectedGameObject(null);
                 AssertAtRest(button, name + " 開き直した後");
             }
         }

@@ -56,13 +56,15 @@ namespace Hackathon26Win07.Tests.PlayMode
         sealed class Services : IAudioPlayer, ISpriteResolver
         {
             public readonly List<string> Sounds = new List<string>();
+            // BGM は効果音の列に混ぜず、別に記録する
+            public readonly List<string> Bgm = new List<string>();
             public Sprite Sprite;
             public Sprite GetSprite(string slotId) => Sprite;
             public void PlaySe(string id) => Sounds.Add(id);
             public void StartLoopSe(string id) => Sounds.Add("+" + id);
             public void StopLoopSe(string id) => Sounds.Add("-" + id);
-            public void PlayBgm(string id) => Assert.Fail();
-            public void StopBgm() => Assert.Fail();
+            public void PlayBgm(string id) => Bgm.Add("+" + id);
+            public void StopBgm() => Bgm.Add("-");
         }
 
         static readonly Vec2 Point = new Vec2(3, 2);
@@ -193,6 +195,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.State.Value = GameStatus.Finished;
             var id = EffectSeIds.CookingLoop;
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + id, "-" + id, "+" + id, "-" + id, AudioIds.BusinessEnded }));
+            Assert.That(services.Bgm, Is.Empty, "効果音の担当は BGM を触らない");
         }
 
         LifetimeScope BuildScope(HitShapeSet shapes = null) => LifetimeScope.Create(builder =>
@@ -232,6 +235,25 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.Heating.Dispose();
             Publish(new OilHitFire(2, 3, Point));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + AudioIds.Cooking, "-" + AudioIds.Cooking }));
+            string bgm = "+" + AudioIds.KitchenBgm;
+            Assert.That(services.Bgm, Is.EqualTo(new[] { bgm, "-", bgm }));
+        }
+
+        [Test, Category("W91"), Description("W91-06")]
+        public void W91_06_営業の状態が変わってもBGMを止めず鳴らし直さない()
+        {
+            presenter.Dispose();
+            string bgm = "+" + AudioIds.KitchenBgm;
+            using (BuildScope())
+            {
+                Assert.That(services.Bgm, Is.EqualTo(new[] { bgm }));
+                foreach (var status in new[] { GameStatus.Paused, GameStatus.Running, GameStatus.Finished })
+                {
+                    source.State.Value = status;
+                    Assert.That(services.Bgm, Is.EqualTo(new[] { bgm }), status.ToString());
+                }
+            }
+            Assert.That(services.Bgm, Is.EqualTo(new[] { bgm, "-" }));
         }
 
         [Test]
