@@ -22,7 +22,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         {
             var core = Read();
             var rules = RulesBuilder.Build(core, "normal");
-            var ids = new[] { "fried_rice", "keema_curry", "kimchi_fried_rice", "mapo_tofu", "hamburg_steak" };
+            var ids = new[] { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
             var low = core.HeatLevels.Low;
             var mid = core.HeatLevels.Mid;
             var high = core.HeatLevels.High;

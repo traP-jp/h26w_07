@@ -88,7 +88,7 @@ flowchart LR
 | 7 | 仕様書とこの文書との食い違い | — | 解決済み。仕様書16章を JSON に直し、18章の見下ろしの描き方の保留は D01 で解消した |
 | 8 | 料理を鍋と一緒に描くか | — | 解決済み（[D07](design/D07_盤面の投影とイラストの合成.md)）。鍋と料理は1枚の絵としてレイヤーを分けて描き、料理は鍋と同じ範囲で別の画像に書き出す。料理の状態ごとのスロット（`dish.料理ID.状態`）はそのまま使い、表示は12.4のとおり鍋に重ねる |
 | 9 | 受け渡し口の数 | — | 解決済み。左右各3か所（奥・中央・手前）。D06 に従い鍋と指定口の境界接触を含む重なりで判定する。配置の検証例は [D09](design/D09_調理台の配置と当たり判定.md)、本番の調整は [W36](https://github.com/traP-jp/h26w_07/issues/76) を参照する |
-| 10 | Core が判定形状と配置を受け取る形 | 統合担当・該当 Issue の作業者 | [D03](design/D03_公開状態・事象・営業結果.md)・[D09](design/D09_調理台の配置と当たり判定.md) に従い、Type II が `StageLayout.ToRule()` と `ToShapeSet()` で配置と形状を取得し、`GameSimulation` に渡す。Game のシーンの `StageLayout` が、鍋・火の `HitShapeAuthoring` と虫・落下物のプレハブへの参照を持つ。`RegisterTypeII()` の中で `RegisterComponentInHierarchy<StageLayout>()` として登録し、`GameLifetimeScope` は変えない（`[SerializeField]` で LifetimeScope に渡さない） |
+| 10 | Core が判定形状と配置を受け取る形 | 統合担当・該当 Issue の作業者 | [D03](design/D03_公開状態・事象・営業結果.md)・[D09](design/D09_調理台の配置と当たり判定.md) に従い、Type II が `StageLayout.ToRule()` と `ToShapeSet()` で配置と形状を取得し、`GameSimulation` に渡す。Game のシーンの `StageLayout` が、鍋・火の `HitShapeAuthoring` と虫・落下物のプレハブへの参照を持つ。`RegisterTypeII(sessionId, seed)` の中で `RegisterComponentInHierarchy<StageLayout>()` として登録し、`GameLifetimeScope` は変えない（`[SerializeField]` で LifetimeScope に渡さない） |
 | 11 | AI がシーンとプレハブを操作する手段 | 統合担当 | MCP for Unity を使う。操作は14章の規則に従う |
 | 12 | シーン所有者 | チーム | Start は fken_57、Game は moppu、Result は shinn が担当する（チーム開発の決定事項 0.4・6.1）。 |
 
@@ -168,23 +168,33 @@ flowchart LR
 | `flameStages[]` | `{ minPowerPct, burnsBugs }` | `minPowerPct` 0〜100 の昇順、`burnsBugs` は最後の段階だけ true | `FlameStageRule` |
 | `burn.limitSec` / `burn.recoveryRate` | 秒 / 倍率 | (0, 600] / 0〜10 | 焦げの上限と回復の速さ |
 | `overcook.limitPct` | % | (100, 1000] | 加熱しすぎの上限 |
+| `overcook.gracePct` | % | 100 以上で `limitPct` 未満。省略時は 100。さらに全料理で、進捗が境目を超える最初の Tick が上限に達する Tick より前にあること | 品質を下げない進捗の上限（猶予の境目）。加熱しすぎの演出もこの値を超えてから出す（仕様書 6.4・6.5・12.2）。進捗は Tick ごとに飛び飛びに進むため、数値が上限未満でも演出が1 Tick も出ずに焦げる値は、読込時の検証で弾く |
 | `quality.bugPenaltyPct` | % | 0〜100 | 虫1匹あたりの品質の減少 |
 | `customer.reactionSec` | 秒 | 0〜60 | 次の客に替わるまでの時間 |
+| `opening.sec` | 秒 | 0〜10。省略時は 0（合図なしで始める） | 営業画面に入ってから開店するまでの時間（仕様書 12.3）。営業の残り時間には含めない |
+| `cooking.lowToleranceTemp` / `lowSpeedPct` / `highToleranceTemp` | ℃ / % / ℃ | 0〜100 / 0〜100 / 0〜100。省略時はどれも0 | 適温から少し外れたときの調理（仕様書 6.2）。低温側は下限から `lowToleranceTemp` 下までを `lowSpeedPct` の速さで進め、高温側は上限から `highToleranceTemp` 上までを通常の速さで進める（焦げポイントはたまる） |
+| `falling.iceFullDepth` / `oilFullDepth` | 真偽 / 真偽 | 省略時はどちらも false | その種類の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右だけを抽選する（仕様書 10.2）。どの種類も、判定形状が移動可能範囲からはみ出さない地点だけを抽選する。その種類のプレハブの判定形状を奥行きいっぱいの帯にするときに使う |
 | `bug.spawnIntervalSec` / `lifetimeSec` / `speed` | 秒 / 秒 / ユニット/秒 | (0, 600] / (0, 600] / 0〜100 | `BugRule` |
+| `bug.warningSec` | 秒 | 0〜10。省略時は 0（予告しない） | 虫が出現する前に地点を予告する時間（仕様書 10.1） |
+| `bug.portClearance` | ユニット | 0〜100。省略時は 0（避けない） | 虫が出現する地点から外す、受け渡し口（左右すべて）のまわりの距離（仕様書 10.1） |
 
-`presentation` の基本項目は `reactionTiers.greatPct`・`reactionTiers.goodPct`（客の反応の段階の境目。0〜100、great > good）と `nearBurnSmokePct`（焦げポイントがこの割合を超えたら煙を出す。0〜100）。
+`presentation` の基本項目は `reactionTiers.greatPct`・`reactionTiers.goodPct`（客の反応の段階の境目。0〜100、great > good）と `nearBurnSmokePct`（焦げポイントがこの割合を超えたら煙を出す。0〜100）。加熱しすぎの演出を始める進捗は、品質の猶予と同じ `core.overcook.gracePct` を使い、`presentation` には置かない。読込時に同じ値を `GameRules` と `PresentationCatalog` の両方に渡し、演出と減点の始まりをずらさない。
 
-温度計の上下端は `presentation.thermometer.minTemp` と `maxTemp`（℃）に置く。`PresentationData.Thermometer` に既存の `HeatRangeData` を使い、[D05 §4](design/D05_制作データ取得契約.md) の表示用の上下端に渡す。Schemaで必須・型・単項目の制約を検査し、読込時に有限な下端と上端が下端 < 上端を満たし、全工程の適温帯を含むことを確認する。実温度が範囲を外れても目印だけを端に固定する。焼却目盛りは最大段階の下限を参照する。
+温度計の上下端は `presentation.thermometer.minTemp` と `maxTemp`（℃）に置く。`PresentationData.Thermometer` に既存の `HeatRangeData` を使い、[D05 §4](design/D05_制作データ取得契約.md) の表示用の上下端に渡す。Schemaで必須と型（float の表現範囲）を検査し、読込時に有限な下端と上端が下端 < 上端を満たし、全工程の適温帯を含むことを確認する。実温度が範囲を外れても目印だけを端に固定する。焼却目盛りは最大段階の下限を参照する。
 
 [D07](design/D07_盤面の投影とイラストの合成.md) の表示の値も `presentation` に置く。
 
 | キー | 型・単位 | 範囲 | 意味 |
 |---|---|---|---|
 | `chill.flameScalePct` | % | (0, 100] | 氷で火が弱っている間の炎の大きさ |
-| `chill.flameTint` | `#RRGGBB` | | 氷で火が弱っている間に炎に掛ける色 |
-| `falling.warningOpacityPct` | % | (0, 100] | 落下の予告（`hazard.warning`）の不透明度 |
+| `chill.flameTint` | `#RRGGBB` | | 氷で火が弱っている間に炎に掛ける色。弱った炎の絵（`kitchen.fire.N.ice`）があるときは掛けない |
+| `falling.warningOpacityPct` | % | (0, 100] | 落下の予告（`hazard.warning`・`hazard.warning.band`）の不透明度 |
+| `bug.warningOpacityPct` | % | (0, 100]。省略時は 50 | 虫の出現の予告で、`hazard.bug` を薄く描く不透明度 |
 | `falling.dropSec` | 秒 | (0, 10] | 落ちる直前に、落下物が落ちてくるように見せる時間 |
 | `falling.dropElevation` | ユニット | (0, 100] | 落ちてくるように見せ始める高さ |
+| `startSignal.readySec` | 秒 | 0 以上で `core.opening.sec` 以下。省略時は 0 | 開店前の最後に「Ready?」を出す時間（仕様書 12.3） |
+| `result.happyScore` / `result.sadScore` | 点 / 点 | 0〜100000、sadScore ≤ happyScore | 結果画面の立ち絵の表情の境目（仕様書 3 章）。得点が happyScore 以上なら喜ぶ、sadScore 未満なら悲しむ、それ以外はふだん |
+| `startSignal.goSec` | 秒 | (0, 5]。省略時は 0.8 | 「GO!」を出す時間。最後の 0.25 秒で消える |
 
 [D06](design/D06_受け渡し口と同一Tickの判定順.md) の調整値も `balance.json` で管理する。氷による火力の倍率（%）・鍋の冷却量（℃）・各効果の持続時間（秒）、虫の追尾の強さ、妨害頻度や難易度などの判定用の値は `core` に置く。具体値はプレイテストで調整する。
 
@@ -218,6 +228,7 @@ flowchart LR
 |---|---|---|
 | `stage.corners` | 調理台の四隅が画面のどこに来るか（ワールド座標）。手前左・手前右・奥右・奥左の順で凸の四角形 | 12.1 |
 | `stage.artAnchor` | 作画の基準点。画像と判定輪郭は、この位置に置いたときの見え方で描く（論理座標）。既定は調理台の中央 | 調理台の中 |
+| `stage.distortionPct` | 画像の歪み（12.2）の強さ（%）。100 で計算どおり、50 で半分、0 で歪めない。省略時は 100 | 0〜100 |
 | `stage.shadowOpacity` | 高さ0のときの影の濃さ。0 で影を描かない | 0〜1 |
 | `stage.shadowFadeElevation` | この高さで影が消える | (0, 100] |
 | `<カテゴリ>.<キー>.image` | art/ からの相対パス（区切りは `/`、拡張子込み）。null ならダミー | |
@@ -249,7 +260,7 @@ flowchart LR
 | 削除 | 料理を消す | 料理のスロットを消す | 料理名と工程名を消す |
 | ID の変更 | ID を変える | キーを変え、割り当てた画像を引き継ぐ | キーを変え、文言を引き継ぐ |
 
-工程の追加・削除・ID の変更も同じように行う。足りないスロットと文言を補う操作（`fix`）と、使われなくなったスロットと文言を消す操作（`prune`）は、明示的に実行したときだけ行う。ツールを開いただけでファイルを書き換えない。
+工程の追加・削除・ID の変更も同じように行う。足りないスロットと文言を補う操作（`fix`）と、使われなくなったスロットと文言を消す操作（`prune`）、その両方を一度に行う操作（`fix-and-prune`）は、明示的に実行したときだけ行う。ツールを開いただけでファイルを書き換えない。不足と余剰が混在しているときに片方だけを実行すると、エラーが残るので保存しない。ID を手で書き換えてから `fix`・`prune` を実行すると、古い ID の画像の割り当てと文言は新しい ID に引き継がれない。ID の変更は、上の表の「ID の変更」（`ContentEditing` の改名）で行う。
 
 ## 9. スロット
 
@@ -257,7 +268,7 @@ flowchart LR
 
 | カテゴリ | 例 | 一覧を決めるもの | Sorting Layer |
 |---|---|---|---|
-| `field` | `field.board`（調理台そのものの絵）、`field.port`（受け渡し口の絵。どの受け渡し口も同じ絵）、`field.port_highlight`、`field.belt.left`・`right`、`field.backdrop` | コード | Field |
+| `field` | `field.board`（調理台そのものの絵）、`field.port`（受け渡し口の絵。どの受け渡し口も同じ絵）、`field.port_highlight`（廃止。スロットは残るが使わない）、`field.belt.left`・`right`、`field.backdrop` | コード | Field |
 | `dish` | `dish.fried_rice.cooking` | 料理の一覧 × 状態（`ingredients`・`cooking`・`done`・`burnt`） | Entity |
 | `kitchen` | `kitchen.pot`、`kitchen.fire.0`〜 | `pot` はコード、`fire.<n>` は炎の段階の数 | Entity |
 | `hazard` | `hazard.bug`・`ice`・`oil`・`warning` | コード | Entity |
@@ -268,11 +279,18 @@ flowchart LR
 | `title` | `title.logo`・`button`（タイトル画面） | コード | UI |
 
 - タイトル・共通UIのIDはContracts.Common、ゲーム固有のIDと料理・炎のキー生成はContracts.Gameで定義する。`SlotCatalog` はその定義を使い、各スロットのダミー寸法を管理する。必須キーの一覧は表示と検証で共有する（[D05 §5](design/D05_制作データ取得契約.md)）。
-- `visuals.json` には、必要なスロットがすべて書かれている状態を保つ。足りないスロットと、もう使われないスロットは検証でエラーにする。
+- `visuals.json` では、グラフィック発注書 5.3 に挙げた装飾用の33個だけを省略できる。これ以外の必須スロットが足りない場合や、定義にない ID がある場合は検証エラーにする。
 - ダミーはスロット ID から決めた色の四角に、スロット ID の文字を重ねたものとする。`image` が null のときと、画像のファイルが無いときに表示する。
 - ダミーの大きさは、発注書の「サイズの目安」（3840×2160 のキャンバス上のピクセル）にそろえ、スロットごとに `SlotCatalog` に持たせる。絵が届く前から配置を決められるようにするためである（[D07](design/D07_盤面の投影とイラストの合成.md)）。
 - `Infrastructure.Content` は `SlotCatalog.GetDummySizes(料理IDの一覧)` から各スロットの幅と高さを取得し、画像の有無にかかわらず `SlotVisual` に渡す。実行時の `ISpriteResolver` は `DummyWidthPx`・`DummyHeightPx` でダミーを生成する。表示側が倍率を掛ける。寸法を `visuals.json` に書き足す必要はない。
 - Canvas の UI とタイトル画面の画像も、同じダミーを表示する。
+
+### 9.1 装飾用スロットを省略したとき
+
+任意かどうかは `SlotCatalog.OptionalSizes` で判定する。グラフィック発注書 5.3 のうち、共通・タイトル用の6個は `CommonSlotIds`、営業画面用の11個は `GameSlotIds` で定義する。複数のドットを含む ID では、最初のドット以降を1つのキーにする。例えば `ui.panel.window` は `ui` 内の `"panel.window"` として書く。
+
+- キーがない場合、`SlotCatalog` は読み込み時に、その ID のダミー寸法と `image: null`、`scale: 1`、`pivot: [0.5, 0.5]`、`order: 0`、`elevation: 0`、`shadow: false` を使う。読み込んだデータや元の JSON にキーを書き足さない。
+- キーがある場合は記載された値を使い、通常の検証を行う。スロットそのものが `null` の場合はエラーになる。画像だけを未割当にする場合は `image: null` と書く。
 
 ## 10. 画像の取り込み
 
@@ -337,7 +355,8 @@ art/ の画像のインポート設定は AssetPostprocessor（`OnPreprocessText
 | 鍋 | Game のシーンの鍋のオブジェクトの `HitShapeAuthoring` | `Pot` |
 | 火 | Game のシーンの火のオブジェクトの `HitShapeAuthoring`。虫を焼ける範囲にも、この形を使う | `Fire` |
 | 虫 | 虫のプレハブの `HitShapeAuthoring` | `Bug` |
-| 落下物 | 落下物のプレハブの `HitShapeAuthoring` | `Falling` |
+| 氷 | 氷のプレハブの `HitShapeAuthoring` | `Ice` |
+| 油 | 油のプレハブの `HitShapeAuthoring` | `Oil` |
 | 受け渡し口 | Game のシーンの `StageLayout` の `portShape`（どの受け渡し口も同じ形） | `Port` |
 
 `HitShapeAuthoring` は判定形状だけを持つ部品で、表示用の `EntityView` とは分ける。Type II が読む値を、Type III の部品に持たせないためである。`HitShapeAuthoring` の GameObject の位置は Core には渡さない（位置は Core が決める）。Edit モードでは置いた位置に輪郭を描いて重なりを確かめるのに使う。
@@ -387,7 +406,8 @@ public sealed class HitShapeSet
     public HitShape Pot { get; }
     public HitShape Fire { get; }
     public HitShape Bug { get; }
-    public HitShape Falling { get; }
+    public HitShape Ice { get; }       // 氷の落ちる範囲
+    public HitShape Oil { get; }       // 油の落ちる範囲
     public HitShape Port { get; }
 }
 
@@ -451,6 +471,7 @@ d = p1.y − p0.y + g·p1.y,  e = p3.y − p0.y + h·p3.y,  f = p0.y
 J(p) = 投影の微分。列は「左右に1ユニット」「奥へ1ユニット」動いたときの画面上の移動
        （モックでは ±0.01 ユニットの中心差分で求める）
 M = J(p) × J(artAnchor)⁻¹
+M' = I + k × (M − I)   （k = stage.distortionPct / 100、I は単位行列。M' を下の分解に使う）
 ```
 
 | 四隅の形と置いた位置 | 結果 |
@@ -512,8 +533,8 @@ public sealed class EntityView : MonoBehaviour
 - 画像のずれ v は `(取り込みの接地点 − pivot) × 画像の大きさ × scale + 上向き × elevation` とする。`__art` の位置は `回転θ × v`、回転は θ、拡大は `scale` にする。`__visual` の回転は φ、拡大は `(sx, sy)` にする。こうすると v と画像の両方に M がかかる。
 - Edit モードで作る子オブジェクトには `HideFlags.DontSave | HideFlags.NotEditable` を付ける。
 - 鍋の中の料理（`dish.<料理ID>.cooking`・`done`・`burnt`）は、鍋の `EntityView` の `__art` の下に SpriteRenderer をもう1つ置いて描き、鍋の画像と同じ位置・接地点・倍率・高さにする。料理の画像は鍋と同じ範囲で書き出す（[D07](design/D07_盤面の投影とイラストの合成.md)）ので、料理のスロットの `pivot`・`scale`・`elevation` は表示に使わない。重なり順は鍋の1つ手前にする。
-- 氷で火が弱っている間（Core が公開する状態で判断する）は、炎の `EntityView` に `effect.chill` を重ね、炎の大きさに `chill.flameScalePct` を掛け、色に `chill.flameTint` を掛ける。氷が鍋にだけ当たったときは、炎を変えない（D06）。
-- 落下物は、落ちる前の `falling.dropSec` 秒の間に、`elevation` を `falling.dropElevation` から 0 まで下げて描く。表示だけの動きで、Core の判定には使わない。予告（`hazard.warning`）は `falling.warningOpacityPct` の不透明度で描く。
+- 氷で火が弱っている間（Core が公開する状態で判断する）は、炎の絵をその段階の `kitchen.fire.N.ice` に差し替え、炎の大きさに `chill.flameScalePct` を掛ける。`kitchen.fire.N.ice` が無いときだけ、今までどおり `effect.chill` を重ねて `chill.flameTint` を掛ける。氷が鍋にだけ当たったときは、炎を変えない（D06）。
+- 落下物は、落ちる前の `falling.dropSec` 秒の間に、`elevation` を `falling.dropElevation` から 0 まで下げて描く。表示だけの動きで、Core の判定には使わない。予告は、油（円）を `hazard.warning`、氷（帯）を `hazard.warning.band` で、`falling.warningOpacityPct` の不透明度で描く。
 
 ### 12.5 重なり順と影
 
@@ -618,7 +639,8 @@ public sealed class StageLayout : MonoBehaviour
     [SerializeField] private HitShapeAuthoring pot;            // Game のシーンの鍋
     [SerializeField] private HitShapeAuthoring fire;           // Game のシーンの火
     [SerializeField] private HitShapeAuthoring bugPrefab;      // 虫のプレハブ
-    [SerializeField] private HitShapeAuthoring fallingPrefab;  // 落下物のプレハブ
+    [SerializeField] private HitShapeAuthoring icePrefab;      // 氷のプレハブ
+    [SerializeField] private HitShapeAuthoring oilPrefab;      // 油のプレハブ
     public LayoutRule ToRule();
     public HitShapeSet ToShapeSet();
 }
@@ -691,12 +713,12 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 | 構文・形 | JSON として読めるか（コメントと末尾のカンマは不可）、型、必須の項目、知らないキー | エラー |
 | 書式 | 決まった整形になっているか | エラー |
 | 範囲・ID | 8.2・8.4 の範囲、ID の書式と重複 | エラー |
-| ファイル間の対応 | 料理・工程・スロット・文言の一覧が、3つのファイルで一致するか | エラー |
+| ファイル間の対応 | 料理・工程・必須スロット・文言の参照が一致し、未知の ID がないか。9.1 の33個の省略は許容する | エラー |
 | 値の大小関係 | 適温の範囲、温度計の上下端と全適温帯の包含、炎の段階、客の反応の境目 | エラー |
 | 投影 | 四隅が凸の四角形か、作画の基準点が調理台の中か | エラー |
 | Tick への変換 | 秒を Tick に直したときに割り切れるか | 警告 |
 | 画像 | 指す画像があるか、大文字・小文字まで一致するか、使われていない画像が無いか | 警告 |
-| ダミー | 画像が割り当てられていないスロット | 情報 |
+| ダミー | 画像が割り当てられていないスロット（9.1 で省略した装飾用スロットを含む） | 情報 |
 
 判定形状と配置はシーンとプレハブにあるので、この検証の対象ではない。誤りは Inspector に出す（11.2・11.5）。
 
@@ -711,9 +733,15 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 | `dotnet run --project Tools/ContentTool -- validate` | 検証する。エラーがあれば終了コード 1 |
 | `dotnet run --project Tools/ContentTool -- format` | 3つのファイルを整形し直す |
 | `dotnet run --project Tools/ContentTool -- fix` / `prune` | 足りないスロットと文言を補う／使われなくなったものを消す |
+| `dotnet run --project Tools/ContentTool -- fix-and-prune` | 不足と余剰が混在するときに、両方を一度に直す |
 | `dotnet run --project Tools/ContentTool -- schema` | DTO から Schema を作り直す |
 | `dotnet test Tests/Content.Tests` | 実際のデータに検証エラーが無いこと、Schema が最新であること、検証が典型的な誤りを見つけること |
 | `dotnet test Tests/Core.Tests` | 判定と配置の計算（11.7） |
+
+- `fix`・`prune`・`fix-and-prune`・`format` と Editor の保存は、`Assets/Content/Resources/.content-write.lock` で互いに排他する。変更が0件でもロックを取り、読み込んだときの3ファイルと変わっていないことを確かめる。ほかの処理がロックを持っているときや、読み込んだ後に内容が変わったときは保存しない。
+- 強制終了などでロックが残ったときは、書き込みが実行中でないことを確かめてから、ロックのファイルだけを手で消す。退避ファイル（`.*.bak`・`.*.during-restore`）は復元に要ることがあるので消さない。これらのファイルは Git の対象から外す。
+- 補完・整理で書き換えるファイルの既存の数値が、読み書きで丸められる場合は保存しない。`format` は丸めた値で書き直す。
+- 終了コードは、成功が 0、検証・入出力のエラーが 1、使い方の誤りが 2。
 
 ## 16. コードの置き場所
 
@@ -724,9 +752,9 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 | （モックでは Editor の `ContentHub` が兼ねる） | `Infrastructure.Content` | `Resources.Load` で読み、検証し、`IGameRulesProvider`・`ISpriteResolver`・`IUiTextReader` を実装する。`RootLifetimeScope` の `RegisterContent()` で登録する |
 | `Hackathon26Win07.Workbench` の表示用データ | `Contracts.Game` | `PresentationCatalog`、`StageVisualRule`、`SlotVisual`、`PresentationRules` |
 | `Hackathon26Win07.Workbench` | `Game.TypeIII` | `EntityView`、`EntityVisual`、`StageProjection`、`Linear2`、`SortingLayers`、`FieldAuthoring` |
-| `StageLayout`・`HitShapeAuthoring`・`HitShapeData`（モックでは `Hackathon26Win07.Workbench`） | `Game.TypeII` | 判定形状と配置の部品。`RegisterTypeII()` が `StageLayout` を登録し、Type II が `HitShapeSet` と `LayoutRule` にして Core に渡す |
+| `StageLayout`・`HitShapeAuthoring`・`HitShapeData`（モックでは `Hackathon26Win07.Workbench`） | `Game.TypeII` | 判定形状と配置の部品。`RegisterTypeII(sessionId, seed)` が `StageLayout` を登録し、Type II が `HitShapeSet` と `LayoutRule` にして Core に渡す |
 | `Hackathon26Win07.EditorTools` | `EditorTools`（`Assets/Program/EditorTools/`、Editor 専用。議題1） | `ContentStore`、`ContentUndoState`、`ContentWindow`、`EditorPreview`、`ContentSceneBar`、`HitShapeAuthoringEditor`、`StageLayoutEditor`、`SpriteResolver`、`ContentAssetPostprocessor`、各 CustomEditor、`WorkbenchMenu`（「デモ/セットアップ」は除く。14章） |
-| `Tools/Hackathon26Win07.ContentTool` | `Tools/ContentTool` | 検証・整形・Schema の生成のコマンド |
+| `Tools/Hackathon26Win07.ContentTool` | `Tools/ContentTool` | 検証・整形・Schema の生成、補完・整理（`fix`・`prune`・`fix-and-prune`）のコマンド |
 | `Tests/Hackathon26Win07.Tests`（xUnit） | `Tests/Content.Tests`（NUnit） | `Tests/Core.Tests` と同じ書き方にする |
 
 - `Data/` フォルダは Unity の API を使わない。`Tests/Content.Tests` と `Tools/ContentTool` は、このフォルダと `Game.Core` のソースをそのままコンパイルする。どちらも C# 9.0 に制限する。
@@ -749,7 +777,8 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 
 - 制作データは、JSON をファイルとして直接編集する。編集したら `validate` と `dotnet test` を実行し、エラーが無いことを確かめてから作業を終える。
 - 整形が崩れたら `format` で直す。JSON にはコメントを書かない。値の説明は DTO に書く。
-- 料理や工程を足したら `fix` で足りないスロットと文言を補う。使われなくなったものは `prune` で消す。
+- 料理や工程を足したら `fix` で足りないスロットと文言を補う。使われなくなったものは `prune` で消す。不足と余剰が混在するときは `fix-and-prune` を使う。補った文言は ID やキーと同じ仮の値なので、実際の文言に書き換える。
+- 料理や工程の ID を変えるときは、`fix`・`prune` を使わない（画像の割り当てと文言が引き継がれない）。8.6 の「ID の変更」（`ContentEditing` の改名）で行う。
 - DTO を変えたら `schema` で Schema を作り直す。
 - 初期位置は `SpawnIds` に追加する。スロットと文言キーはD05 §5の各定義元に追加し、`SlotCatalog` の寸法と `TextCatalog` の検証対象を揃える。判定を持つものを足すときは、`HitShapeSet` に項目を足す。
 - シーンとプレハブは Unity を通して操作し（議題11）、チーム開発の決定事項 6.1 と14章の規則に従う。AI に頼んだ人に当てはまる決まりを、AI にも当てはめる。判定形状と配置もシーンとプレハブにあるので、同じく Unity を通して変える。

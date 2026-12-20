@@ -33,20 +33,28 @@ namespace Hackathon26Win07.Game.TypeIII
                 ToVector(stage.FrontRight),
                 ToVector(stage.BackRight),
                 ToVector(stage.BackLeft),
-                new Vector2(stage.ArtAnchor.X, stage.ArtAnchor.Z))
+                new Vector2(stage.ArtAnchor.X, stage.ArtAnchor.Z),
+                stage.DistortionStrength)
         {
         }
 
         // board は調理台の幅と奥行き（ユニット）、artAnchor は画像と判定の輪郭を描いた前提の位置（論理座標）。
-        // 不正な寸法・基準点、非有限値、凸な反時計回りの四角形にならない四隅、逆変換できない四隅では ArgumentException
+        // distortionStrength は画像の歪み（12.2）の強さ k（0〜1、省略すると 1 で計算どおり）。投影・逆投影・判定の輪郭は k で変わらない。
+        // 不正な寸法・基準点、非有限値、凸な反時計回りの四角形にならない四隅、逆変換できない四隅、0〜1 の外の強さでは ArgumentException
         public StageProjection(
             Vector2 board,
             Vector2 frontLeft,
             Vector2 frontRight,
             Vector2 backRight,
             Vector2 backLeft,
-            Vector2 artAnchor)
+            Vector2 artAnchor,
+            float distortionStrength = 1f)
         {
+            if (!(distortionStrength >= 0f && distortionStrength <= 1f))
+            {
+                throw new ArgumentException($"歪みの強さは 0〜1 の有限値にする: {distortionStrength}");
+            }
+
             if (!IsFinite(board) || !(board.x > 0f) || !(board.y > 0f))
             {
                 throw new ArgumentException($"調理台の幅と奥行きは正の有限値にする: {board}");
@@ -84,6 +92,7 @@ namespace Hackathon26Win07.Game.TypeIII
             BackRight = backRight;
             BackLeft = backLeft;
             ArtAnchor = artAnchor;
+            DistortionStrength = distortionStrength;
 
             var dx1 = p1x - p2x;
             var dx2 = p3x - p2x;
@@ -147,6 +156,9 @@ namespace Hackathon26Win07.Game.TypeIII
         // 画像と判定の輪郭を描いた前提の位置（論理座標）
         public Vector2 ArtAnchor { get; }
 
+        // 画像の歪み（12.2）の強さ k（0〜1）。1 で計算どおり、0.5 で半分、0 で歪めない。口の絵と、氷と油の予告の絵には効かない
+        public float DistortionStrength { get; }
+
         // 論理座標 → ワールド座標
         public Vector2 ToWorld(Vector2 logical)
         {
@@ -181,6 +193,15 @@ namespace Hackathon26Win07.Game.TypeIII
             return new Vector2((float)(x - originX), (float)(z - originZ));
         }
 
+        // 論理座標 logical が地平線の手前（射影の分母が正）にあり、投影できるか。調理台の中の点は常に投影できる。
+        // 地平線にちょうど乗る（射影の分母が 0）と投影が無限大に、向こう側では反対側に裏返った有限の点になるので、
+        // 調理台の外へはみ出しうる点（判定の輪郭など）を投影する前にこれで確かめる
+        public bool CanProject(Vector2 logical)
+        {
+            var w = _g * (logical.x / _width) + _h * (logical.y / _depth) + 1d;
+            return w > 0d;
+        }
+
         // 投影の微分 J(p)。列0 は右へ1ユニット、列1 は奥へ1ユニット動いたときのワールド座標での移動。
         // 設計書のモックは ±0.01 ユニットの中心差分で求めていたが、ここでは式を微分して求める
         public Linear2 Jacobian(Vector2 logical)
@@ -200,12 +221,48 @@ namespace Hackathon26Win07.Game.TypeIII
                 (float)(dydu / _width), (float)(dydv / _depth));
         }
 
-        // 位置 logical に置いた画像にかける歪み M = J(p) × J(artAnchor)⁻¹（12.2）。
-        // artAnchor では単位行列、四隅が平行四辺形ならどこでも単位行列になる
+        // 位置 logical に置いた画像にかける歪み M' = I + k × (M − I)（12.2）。M = J(p) × J(artAnchor)⁻¹、k は DistortionStrength。
+        // k = 1 なら M そのまま、k = 0 なら単位行列。
+        // artAnchor では単位行列、四隅が平行四辺形ならどこでも単位行列になる。
+        // 歪めるのは画像だけで、投影・逆投影・判定の輪郭・影（12.3・12.5）は k によらない
         public Linear2 Distortion(Vector2 logical)
         {
-            return Jacobian(logical) * _anchorJacobianInverse;
+            var m = FullDistortion(logical);
+            var k = DistortionStrength;
+            return new Linear2(1f - k + k * m.M00, k * m.M01, k * m.M10, 1f - k + k * m.M11);
         }
+
+        // 強さ k をかける前の歪み M = J(p) × J(artAnchor)⁻¹（12.2）
+        Linear2 FullDistortion(Vector2 logical) => Jacobian(logical) * _anchorJacobianInverse;
+
+        // スロット slotId の絵を位置 logical に置くときの歪み。盤面に絵を描くところは、これを使う。
+        //
+        // 受け渡し口の箱と強調（port・port_highlight）と、強調の▼だけの絵（port_marker・port_marker_left）は、
+        // 人間の絵が最初から斜めの立体として描いてあるので、位置の歪み（傾き・せん断）をかけない。
+        // 奥ほど小さくなる拡大率だけを、縦横同じ値でかける。
+        // 拡大率は、作画の基準位置と置いた位置での、右へ1ユニットの画面上の長さの比（左右方向の大きさの変化）。
+        // 箱と強調は1種類で右の納品口の向きに描いてある（D07 5章）。左半分に置いた口では、接地点を軸に横だけ裏返す。
+        // ▼だけの絵は、左の受け取り口用に初めから左向きの別の絵を描いてあるので、裏返さない。
+        //
+        // 氷と油の予告（warning・warning.band）は落ちる範囲を示す絵なので、判定の投影（12.3）と重なるように、強さ k をかけない M をかける。
+        // そのほかの絵は、強さ k をかけた M'（12.2）をかける。
+        public Linear2 Distortion(string slotId, Vector2 logical)
+        {
+            if (slotId == GameSlotIds.Warning || slotId == GameSlotIds.WarningBand)
+            {
+                return FullDistortion(logical);
+            }
+            var mirroredArt = slotId == GameSlotIds.Port || slotId == GameSlotIds.PortHighlight;
+            if (!mirroredArt && slotId != GameSlotIds.PortMarker && slotId != GameSlotIds.PortMarkerLeft)
+            {
+                return Distortion(logical);
+            }
+            var scale = Jacobian(logical).Column0Length / Jacobian(ArtAnchor).Column0Length;
+            return Linear2.Scale(mirroredArt && IsLeftHalf(logical) ? -scale : scale, scale);
+        }
+
+        // 論理座標 logical が調理台の左半分にあるか。左半分の口が受け取り口、右半分が納品口（D06）。口の絵の左右はこれで決める
+        public bool IsLeftHalf(Vector2 logical) => logical.x < Board.x / 2f;
 
         void Project(double x, double z, out double worldX, out double worldY)
         {

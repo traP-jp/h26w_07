@@ -53,7 +53,26 @@ namespace Hackathon26Win07.Game.TypeIII
             // 購読を始めた時点の最新状態から組み立てる。過去の事象は使わない
             _hud = new ReactiveProperty<HudDisplay>(useCase.Build(output.World.CurrentValue));
             _menuOpen = new ReactiveProperty<bool>(IsPaused(output.Status.CurrentValue));
-            output.World.Subscribe(world => _hud.Value = useCase.Build(world)).AddTo(_subscriptions);
+            // 失敗理由は World の後に一度だけ届く。反応中の表情だけを Game Scope に残し、
+            // Presenter の再購読時も台詞や SE の事象を再送せずに復元する。
+            bool burnt = false;
+            output.World.Subscribe(world =>
+            {
+                if (world.Customer.ReactionId == null || world.Customer.ReactionId == ReactionIds.Success)
+                    burnt = false;
+                _hud.Value = useCase.Build(world, burnt);
+            }).AddTo(_subscriptions);
+            output.Events.Subscribe(e =>
+            {
+                var world = output.World.CurrentValue;
+                if (world.Customer.ReactionId == null || world.Customer.ReactionId == ReactionIds.Success) return;
+                if (e is DishFailed failed &&
+                    failed.Reason is DishFailureReason.Burn or DishFailureReason.Overcook or DishFailureReason.Oil)
+                {
+                    burnt = true;
+                    _hud.Value = useCase.Build(world, burnt);
+                }
+            }).AddTo(_subscriptions);
             // 開閉は確定した Status だけで決める。再開を要求しただけでは閉じない（W15-03、architecture.md 6.2）
             output.Status.Subscribe(status => _menuOpen.Value = IsPaused(status)).AddTo(_subscriptions);
         }

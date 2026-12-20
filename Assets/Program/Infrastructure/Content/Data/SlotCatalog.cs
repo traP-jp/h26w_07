@@ -8,6 +8,48 @@ namespace Hackathon26Win07.Infrastructure.Content
 {
     public static class SlotCatalog
     {
+        // UI の飾り用（W48）と、氷の帯の予告（W54）。visuals.json に無くても既定値で補う。寸法は採用したモックの画像の大きさ。
+        static readonly Dictionary<string, (int Width, int Height)> OptionalSizes =
+            new Dictionary<string, (int Width, int Height)>(StringComparer.Ordinal)
+            {
+                [CommonSlotIds.PanelWindow] = (1236, 1053),
+                [CommonSlotIds.Tape] = (242, 105),
+                [CommonSlotIds.SelectMarker] = (59, 72),
+                [CommonSlotIds.TitleButtonSelected] = (823, 211),
+                [CommonSlotIds.TitleButtonPressed] = (823, 211),
+                [CommonSlotIds.TitleButtonDisabled] = (823, 211),
+                [GameSlotIds.PanelScore] = (899, 539),
+                [GameSlotIds.PanelCustomer] = (899, 541),
+                [GameSlotIds.BalloonWide] = (1094, 325),
+                [GameSlotIds.StepRow] = (952, 309),
+                [GameSlotIds.GaugeFrame] = (679, 117),
+                [GameSlotIds.GaugeFill] = (650, 89),
+                [GameSlotIds.GaugeFillDone] = (650, 89),
+                [GameSlotIds.KnobGripSide] = (600, 600),
+                [GameSlotIds.KnobGrip] = (600, 600),
+                [GameSlotIds.Check] = (92, 86),
+                [GameSlotIds.Star] = (132, 132),
+                [GameSlotIds.LabelTime] = (281, 79),
+                [GameSlotIds.LabelScore] = (151, 79),
+                [GameSlotIds.StepRowDone] = (936, 101),
+                [GameSlotIds.GaugeSmallFrame] = (491, 55),
+                [GameSlotIds.GaugeSmallFillDone] = (471, 34),
+                [GameSlotIds.KnobLit] = (720, 720),
+                [GameSlotIds.ThermometerBracket] = (35, 155),
+                [GameSlotIds.ThermometerLiquid] = (432, 1198),
+                [GameSlotIds.ThermometerMark] = (432, 1198),
+                // 口の強調の▼だけの絵（右の納品口用と左の受け取り口用）。強調と同じ大きさで書き出す。
+                [GameSlotIds.PortMarker] = (350, 384),
+                [GameSlotIds.PortMarkerLeft] = (350, 384),
+                // 氷の落ちる範囲（奥行きいっぱいの帯）の予告。
+                [GameSlotIds.WarningBand] = (971, 902),
+                // 結果画面の立ち絵の表情（W58）。
+                [CommonSlotIds.PotStandingHappy] = (720, 1060),
+                [CommonSlotIds.PotStandingSad] = (720, 1060),
+                [CommonSlotIds.FireStandingHappy] = (720, 1060),
+                [CommonSlotIds.FireStandingSad] = (720, 1060),
+            };
+
         // グラフィック発注書 4・5章「サイズの目安」。単位は原画のピクセル。
         public static IReadOnlyDictionary<string, (int Width, int Height)> GetDummySizes(IEnumerable<string> dishIds)
         {
@@ -59,8 +101,21 @@ namespace Hackathon26Win07.Infrastructure.Content
                 sizes.Add(GameSlotIds.DishDone(id), pot);
                 sizes.Add(GameSlotIds.DishBurnt(id), pot);
             }
+            foreach (var optional in OptionalSizes)
+                sizes.Add(optional.Key, optional.Value);
             return sizes;
         }
+
+        // 呼ぶたびに新しく作る。SlotData は書き換えられる型なので共有しない。
+        static SlotData CreateDefaultSlot() => new SlotData
+        {
+            Image = null,
+            Scale = 1,
+            Pivot = new[] { 0.5f, 0.5f },
+            Order = 0,
+            Elevation = 0,
+            Shadow = false
+        };
 
         // 公開スロット ID は変えず、検証結果だけを visuals.json 内のパスにする。
         // dish.<料理ID>.<状態> は実際に3階層。それ以外は最初のドット以降が辞書の1キー。
@@ -86,6 +141,18 @@ namespace Hackathon26Win07.Infrastructure.Content
                 throw ContentIssue.Invalid(SlotPath(slotId) + ".image", $"visuals.json: {slotId}.image は art/ からの相対パス（png・jpg・jpeg）で指定します: {image}");
 
             return "art/" + image.Substring(0, image.LastIndexOf('.')).Normalize();
+        }
+
+        internal static IEnumerable<(string Category, OrdinalMap<SlotData> Slots)> Groups(VisualsData data)
+        {
+            yield return ("field", data.Field);
+            yield return ("kitchen", data.Kitchen);
+            yield return ("hazard", data.Hazard);
+            yield return ("effect", data.Effect);
+            yield return ("character", data.Character);
+            yield return ("customer", data.Customer);
+            yield return ("ui", data.Ui);
+            yield return ("title", data.Title);
         }
 
         internal static Dictionary<string, (SlotData Data, int Width, int Height)> GetSlots(
@@ -115,14 +182,8 @@ namespace Hackathon26Win07.Infrastructure.Content
                 }
             }
 
-            Add("field", data.Field);
-            Add("kitchen", data.Kitchen);
-            Add("hazard", data.Hazard);
-            Add("effect", data.Effect);
-            Add("character", data.Character);
-            Add("customer", data.Customer);
-            Add("ui", data.Ui);
-            Add("title", data.Title);
+            foreach (var group in Groups(data))
+                Add(group.Category, group.Slots);
             foreach (var dish in data.Dish)
             {
                 if (!dishes.Contains(dish.Key) || dish.Value == null)
@@ -130,8 +191,12 @@ namespace Hackathon26Win07.Infrastructure.Content
                 Add($"dish.{dish.Key}", dish.Value);
             }
             foreach (var id in sizes.Keys)
-                if (!slots.ContainsKey(id))
+            {
+                if (slots.ContainsKey(id)) continue;
+                if (!OptionalSizes.TryGetValue(id, out var optional))
                     throw ContentIssue.Invalid(SlotPath(id), $"visuals.json: スロット {id} がありません");
+                slots.Add(id, (CreateDefaultSlot(), optional.Width, optional.Height));
+            }
             return slots;
         }
     }

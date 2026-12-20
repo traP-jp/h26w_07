@@ -11,12 +11,15 @@ namespace Hackathon26Win07.Contracts.Game
         public const string RightBelt = "field.belt.right";
         public const string Port = "field.port";
         public const string PortHighlight = "field.port_highlight";
+        public const string PortMarker = "field.port_marker";
+        public const string PortMarkerLeft = "field.port_marker_left";
         public const string Backdrop = "field.backdrop";
         public const string Pot = "kitchen.pot";
         public const string Bug = "hazard.bug";
         public const string Ice = "hazard.ice";
         public const string Oil = "hazard.oil";
         public const string Warning = "hazard.warning";
+        public const string WarningBand = "hazard.warning.band";
         public const string Smoke = "effect.smoke";
         public const string Flare = "effect.flare";
         public const string Chill = "effect.chill";
@@ -35,6 +38,26 @@ namespace Hackathon26Win07.Contracts.Game
         public const string HeatHigh = "ui.heat_icon.high";
         public const string MenuCard = "ui.menu_card";
         public const string Balloon = "ui.balloon";
+        public const string PanelScore = "ui.panel.score";
+        public const string PanelCustomer = "ui.panel.customer";
+        public const string BalloonWide = "ui.balloon.wide";
+        public const string StepRow = "ui.step_row";
+        public const string GaugeFrame = "ui.gauge.frame";
+        public const string GaugeFill = "ui.gauge.fill";
+        public const string GaugeFillDone = "ui.gauge.fill_done";
+        public const string KnobGripSide = "ui.knob.grip_side";
+        public const string KnobGrip = "ui.knob.grip";
+        public const string Check = "ui.check";
+        public const string Star = "ui.star";
+        public const string LabelTime = "ui.label.time";
+        public const string LabelScore = "ui.label.score";
+        public const string StepRowDone = "ui.step_row.done";
+        public const string GaugeSmallFrame = "ui.gauge_small.frame";
+        public const string GaugeSmallFillDone = "ui.gauge_small.fill_done";
+        public const string KnobLit = "ui.knob.lit";
+        public const string ThermometerBracket = "ui.thermometer.bracket";
+        public const string ThermometerLiquid = "ui.thermometer.liquid";
+        public const string ThermometerMark = "ui.thermometer.mark";
 
         public static string Fire(int stage) => "kitchen.fire." + stage.ToString(CultureInfo.InvariantCulture);
         public static string DishIngredients(string dishId) => $"dish.{dishId}.ingredients";
@@ -55,12 +78,15 @@ namespace Hackathon26Win07.Contracts.Game
         public const string FailureCount = "ui.failure_count";
         public const string AverageQuality = "ui.average_quality";
         public const string HighScoreSaveFailed = "ui.high_score_save_failed";
+        public const string SignalReady = "ui.signal_ready";
+        public const string SignalGo = "ui.signal_go";
 
         public static IReadOnlyList<string> Required { get; } =
             Array.AsReadOnly(new[]
             {
                 TimeLeft, Score, Pause, Resume, ReturnToTitle,
-                ResultTitle, SuccessCount, FailureCount, AverageQuality, HighScoreSaveFailed
+                ResultTitle, SuccessCount, FailureCount, AverageQuality, HighScoreSaveFailed,
+                SignalReady, SignalGo
             });
     }
 
@@ -68,7 +94,8 @@ namespace Hackathon26Win07.Contracts.Game
     {
         public const string PotDone = "line.pot.done";
         public const string PotBurnWarning = "line.pot.burn_warning";
+        public const string PotFailed = "line.pot.failed";
 
-        public static IReadOnlyList<string> Required { get; } = Array.AsReadOnly(new[] { PotDone, PotBurnWarning });
+        public static IReadOnlyList<string> Required { get; } = Array.AsReadOnly(new[] { PotDone, PotBurnWarning, PotFailed });
     }
 }

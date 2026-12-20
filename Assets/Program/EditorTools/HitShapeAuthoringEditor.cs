@@ -1,5 +1,6 @@
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Game.TypeII;
+using Hackathon26Win07.Game.TypeIII;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -108,7 +109,7 @@ namespace Hackathon26Win07.EditorTools
             Gizmos.color = original;
         }
 
-        static bool HasContact(HitShapeAuthoring item, HitShape shape, HitShapeProjection projection)
+        static bool HasContact(HitShapeAuthoring item, HitShape shape, StageProjection projection)
         {
             Vec2 Position(HitShapeAuthoring value)
             {

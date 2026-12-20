@@ -11,6 +11,9 @@ namespace Hackathon26Win07.Game.TypeIII
             // HUD と一時停止メニュー（W15）
             builder.Register<HudUseCase>(Lifetime.Scoped);
             builder.Register<HudHandler>(Lifetime.Scoped).As<IHudHandler>();
+            // 演出・SE の要求と調理ループ（W17）
+            builder.Register<EffectUseCase>(Lifetime.Scoped);
+            builder.Register<EffectHandler>(Lifetime.Scoped).As<IEffectHandler>();
         }
     }
 }

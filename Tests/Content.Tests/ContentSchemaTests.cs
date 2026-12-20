@@ -121,6 +121,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(ContentFiles.Balance, "core.dishes[0].baseScore", 0, 100000, 1)]
         [TestCase(ContentFiles.Balance, "presentation.nearBurnSmokePct", 0, 100, 0.0001)]
         [TestCase(ContentFiles.Visuals, "stage.shadowOpacity", 0, 1, 0.0001)]
+        [TestCase(ContentFiles.Visuals, "stage.distortionPct", 0, 100, 0.0001)]
         [TestCase(ContentFiles.Visuals, "title.logo.order", -1000, 1000, 1)]
         [TestCase(ContentFiles.Visuals, "title.logo.elevation", -10, 10, 0.0001)]
         [TestCase(ContentFiles.Visuals, "title.logo.pivot[0]", 0, 1, 0.0001)]
@@ -129,6 +130,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(ContentFiles.Balance, "presentation.falling.dropElevation", 0, 100, 0.0001, false)]
         [TestCase(ContentFiles.Balance, "presentation.falling.warningOpacityPct", 0, 100, 0.0001, false)]
         [TestCase(ContentFiles.Balance, "presentation.chill.flameScalePct", 0, 100, 0.0001, false)]
+        [TestCase(ContentFiles.Balance, "core.bug.warningSec", 0, 10, 0.1)]
+        [TestCase(ContentFiles.Balance, "core.bug.portClearance", 0, 100, 0.0001)]
+        [TestCase(ContentFiles.Balance, "presentation.bug.warningOpacityPct", 0, 100, 0.0001, false)]
         [TestCase(ContentFiles.Visuals, "stage.shadowFadeElevation", 0, 100, 0.0001, false)]
         [TestCase(ContentFiles.Visuals, "title.logo.scale", 0, 20, 0.0001, false)]
         [TestCase(ContentFiles.Visuals, "field['belt.left'].scale", 0, 20, 0.0001, false)]
@@ -155,6 +159,17 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(ContentFiles.Balance, "presentation.reactionTiers.greatPct", "100", null)]
         [TestCase(ContentFiles.Balance, "presentation.reactionTiers.greatPct", "100.0001", "presentation.reactionTiers.greatPct")]
         [TestCase(ContentFiles.Balance, "presentation.chill.flameTint", "'#12345'", "presentation.chill.flameTint")]
+        // W58: 結果画面の立ち絵の境目（W38 は happyScore 1200・sadScore 400）。
+        [TestCase(ContentFiles.Balance, "presentation.result.happyScore", "-1", "presentation.result.happyScore")]
+        [TestCase(ContentFiles.Balance, "presentation.result.happyScore", "100001", "presentation.result.happyScore")]
+        [TestCase(ContentFiles.Balance, "presentation.result.happyScore", "100000", null)]
+        [TestCase(ContentFiles.Balance, "presentation.result.happyScore", "400", null)]
+        [TestCase(ContentFiles.Balance, "presentation.result.happyScore", "399", "presentation.result.sadScore")]
+        [TestCase(ContentFiles.Balance, "presentation.result.sadScore", "-1", "presentation.result.sadScore")]
+        [TestCase(ContentFiles.Balance, "presentation.result.sadScore", "0", null)]
+        [TestCase(ContentFiles.Balance, "presentation.result.sadScore", "1200", null)]
+        [TestCase(ContentFiles.Balance, "presentation.result.sadScore", "1201", "presentation.result.sadScore")]
+        [TestCase(ContentFiles.Balance, "presentation.result.sadScore", "100001", "presentation.result.sadScore")]
         [TestCase(ContentFiles.Visuals, "stage.artAnchor", "[-0.0001,0]", "stage.artAnchor")]
         [TestCase(ContentFiles.Visuals, "stage.corners.frontRight", "[0,0]", "stage.corners")]
         [TestCase(ContentFiles.Visuals, "field['belt.left'].image", "'../logo.png'", "field['belt.left'].image")]
@@ -171,6 +186,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(ContentFiles.Visuals, "field['belt.left']")]
         [TestCase(ContentFiles.Visuals, "dish.fried_rice.cooking.scale")]
         [TestCase(ContentFiles.Balance, "core.dishes[0].baseScore")]
+        [TestCase(ContentFiles.Balance, "presentation.result.happyScore")]
+        [TestCase(ContentFiles.Balance, "presentation.result.sadScore")]
         [TestCase(ContentFiles.Text, "ui['ui.start']")]
         [TestCase(ContentFiles.Text, "names['fried_rice.fry']")]
         [TestCase(ContentFiles.Text, "lines['line.pot.done']")]
@@ -200,35 +217,20 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         }
 
         [Test]
-        public void OnlyAnUnpublishedPairOfDisplayFilesCanBeMissing()
+        public void DirectoryRequiresAllThreeFiles(
+            [Values] bool balance, [Values] bool visuals, [Values] bool text)
         {
             WithDirectory((dir, data) =>
             {
-                var balance = Path.Combine(dir, ContentFiles.Balance);
-                var visuals = Path.Combine(dir, ContentFiles.Visuals);
-                var text = Path.Combine(dir, ContentFiles.Text);
-                var empty = ContentValidator.ValidateDirectory(dir);
-                Assert.That(empty.Single(i => i.File == ContentFiles.Balance && i.Code == "missing-file").Severity,
-                    Is.EqualTo(ContentSeverity.Error));
+                if (balance) File.WriteAllBytes(Path.Combine(dir, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
+                if (visuals) File.WriteAllBytes(Path.Combine(dir, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
+                if (text) File.WriteAllBytes(Path.Combine(dir, ContentFiles.Text), ContentJson.ToBytes(data.Text));
 
-                File.WriteAllBytes(balance, ContentJson.ToBytes(data.Balance));
-                var waiting = ContentValidator.ValidateDirectory(dir);
-                Assert.That(waiting.Where(i => i.Severity == ContentSeverity.Error), Is.Empty);
-                Assert.That(waiting.Where(i => i.Code == "missing-file" && i.Severity == ContentSeverity.Warning)
-                    .Select(i => i.File), Is.EquivalentTo(new[] { ContentFiles.Visuals, ContentFiles.Text }));
-
-                File.WriteAllBytes(visuals, ContentJson.ToBytes(data.Visuals));
-                AssertMissing(ContentFiles.Text);
-                File.Delete(visuals);
-                File.WriteAllBytes(text, ContentJson.ToBytes(data.Text));
-                AssertMissing(ContentFiles.Visuals);
-
-                void AssertMissing(string file)
-                {
-                    var missing = ContentValidator.ValidateDirectory(dir).Single(i => i.Code == "missing-file");
-                    Assert.That(missing.File, Is.EqualTo(file));
-                    Assert.That(missing.Severity, Is.EqualTo(ContentSeverity.Error));
-                }
+                var absent = ContentFiles.All.Where(file => !File.Exists(Path.Combine(dir, file))).ToArray();
+                var issues = ContentValidator.ValidateDirectory(dir);
+                var errors = issues.Where(i => i.Severity == ContentSeverity.Error).ToArray();
+                Assert.That(errors.Select(i => i.File), Is.EquivalentTo(absent));
+                Assert.That(errors.Select(i => i.Code), Is.All.EqualTo("missing-file"));
             });
         }
 
@@ -242,6 +244,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 var bytes = ContentJson.ToBytes(data.Balance);
                 if (code == "format") bytes = bytes.Append((byte)' ').ToArray();
                 File.WriteAllBytes(Path.Combine(dir, ContentFiles.Balance), bytes);
+                File.WriteAllBytes(Path.Combine(dir, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
+                File.WriteAllBytes(Path.Combine(dir, ContentFiles.Text), ContentJson.ToBytes(data.Text));
                 var issue = ContentValidator.ValidateDirectory(dir).Single(i => i.Severity == ContentSeverity.Error);
                 Assert.That(issue.Code, Is.EqualTo(code));
                 Assert.That(issue.File, Is.EqualTo(ContentFiles.Balance));

@@ -28,7 +28,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                 var balance = ContentData.Parse<BalanceData>(file, bytes[file]);
                 var rules = RulesBuilder.Build(balance.Core, "normal");
                 RulesBuilder.ValidateThermometer(balance.Presentation.Thermometer, rules);
-                CheckPresentation(balance.Presentation);
+                CheckPresentation(balance.Presentation, balance.Core.Opening.Sec);
                 if (issues.Count != 0) return issues;
 
                 var dishes = balance.Core.Dishes;
@@ -53,13 +53,17 @@ namespace Hackathon26Win07.Infrastructure.Content
         public static IReadOnlyList<ContentIssue> ValidateDirectory(string directory)
         {
             var bytes = ContentFiles.All.ToDictionary(file => file, ContentFiles.ReadFrom(directory));
+            return ValidateDirectory(directory, bytes);
+        }
+
+        // 保存前も実ファイルを検査するときと同じ整形・Schema・素材の規則を適用する。
+        internal static IReadOnlyList<ContentIssue> ValidateDirectory(string directory, IReadOnlyDictionary<string, byte[]> bytes)
+        {
             var issues = ValidateCatalog(file => bytes[file]).ToList();
-            // #155 の本番配置時に統合担当 fken57 がこの猶予を外し、3ファイルすべての欠落をエラーにする。
-            bool waiting = bytes[ContentFiles.Visuals] == null && bytes[ContentFiles.Text] == null;
             for (int i = 0; i < issues.Count; i++)
             {
                 var issue = issues[i];
-                if (issue.Code == "missing-file" && (!waiting || issue.File == ContentFiles.Balance))
+                if (issue.Code == "missing-file")
                     issues[i] = new ContentIssue(ContentSeverity.Error, issue.Code, issue.File, 0, null, issue.Message);
             }
             if (issues.Any(i => i.Severity == ContentSeverity.Error)) return issues;
@@ -78,7 +82,6 @@ namespace Hackathon26Win07.Infrastructure.Content
             CheckFile(ContentFiles.Balance, balance.Schema, balance);
             RulesBuilder.Build(balance.Core, "normal", message =>
                 issues.Add(new ContentIssue(ContentSeverity.Warning, "tick-rounding", ContentFiles.Balance, 0, null, message)));
-            if (waiting) return issues;
 
             var visuals = ContentData.Parse<VisualsData>(ContentFiles.Visuals, bytes[ContentFiles.Visuals]);
             var text = ContentData.Parse<TextData>(ContentFiles.Text, bytes[ContentFiles.Text]);
@@ -108,7 +111,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             return issues;
         }
 
-        internal static void CheckPresentation(PresentationData data)
+        // openingSec は core.opening.sec。「Ready?」は開店前の中に収める。
+        internal static void CheckPresentation(PresentationData data, decimal openingSec)
         {
             var tiers = data.ReactionTiers;
             var chill = data.Chill;
@@ -127,6 +131,12 @@ namespace Hackathon26Win07.Infrastructure.Content
             Check(falling.WarningOpacityPct > 0 && falling.WarningOpacityPct <= 100, "falling.warningOpacityPct");
             Check(falling.DropSec > 0 && falling.DropSec <= 10, "falling.dropSec");
             Check(falling.DropElevation > 0 && falling.DropElevation <= 100, "falling.dropElevation");
+            Check(data.Bug.WarningOpacityPct > 0 && data.Bug.WarningOpacityPct <= 100, "bug.warningOpacityPct");
+            Check(data.StartSignal.ReadySec >= 0 && data.StartSignal.ReadySec <= openingSec, "startSignal.readySec");
+            Check(data.StartSignal.GoSec > 0 && data.StartSignal.GoSec <= 5, "startSignal.goSec");
+            var result = data.Result;
+            Check(result.HappyScore >= 0 && result.HappyScore <= 100000, "result.happyScore");
+            Check(result.SadScore >= 0 && result.SadScore <= 100000 && result.SadScore <= result.HappyScore, "result.sadScore");
         }
 
         internal static (Vector2F Anchor, Vector2F[] Points) CheckStage(GameRules rules, StageData stage)
@@ -134,6 +144,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             var anchor = Pair(stage.ArtAnchor, "stage.artAnchor");
             if (!(anchor.X >= 0 && anchor.X <= rules.BoardWidth && anchor.Y >= 0 && anchor.Y <= rules.BoardDepth))
                 throw ContentIssue.Invalid("stage.artAnchor", "visuals.json: stage.artAnchor が調理台の外です");
+            if (!(stage.DistortionPct >= 0 && stage.DistortionPct <= 100))
+                throw ContentIssue.Invalid("stage.distortionPct", "visuals.json: stage.distortionPct（歪みの強さ）は 0〜100 にします");
             if (!(stage.ShadowOpacity >= 0 && stage.ShadowOpacity <= 1))
                 throw ContentIssue.Invalid("stage.shadowOpacity", "visuals.json: stage.shadowOpacity（影の濃さ）が不正です");
             if (!(stage.ShadowFadeElevation > 0 && stage.ShadowFadeElevation <= 100))

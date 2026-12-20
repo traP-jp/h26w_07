@@ -12,15 +12,17 @@ namespace Hackathon26Win07.Result
         readonly ResultView view;
         readonly IResultHandler handler;
         readonly IUiTextReader texts;
+        readonly ISpriteResolver images;
         CancellationTokenRegistration onDestroy;
         bool initialized;
         bool disposed;
 
-        public ResultPresenter(ResultView view, IResultHandler handler, IUiTextReader texts)
+        public ResultPresenter(ResultView view, IResultHandler handler, IUiTextReader texts, ISpriteResolver images)
         {
             this.view = view;
             this.handler = handler;
             this.texts = texts;
+            this.images = images;
         }
 
         public void Initialize()
@@ -43,7 +45,22 @@ namespace Hackathon26Win07.Result
 
         public void Refresh()
         {
-            if (!disposed) view.Show(handler.TryGetLatest(out var display) ? display : null);
+            if (disposed) return;
+            var display = handler.TryGetLatest(out var latest) ? latest : null;
+            view.Show(display);
+            // 結果が無いときはふだんの表情にする。画像は Root が持つ共有のもので、ここでは破棄しない。
+            var slots = StandingSlots(display?.Face ?? ResultFace.Calm);
+            view.ShowStandings(images.GetSprite(slots.Pot), images.GetSprite(slots.Fire));
+        }
+
+        static (string Pot, string Fire) StandingSlots(ResultFace face)
+        {
+            switch (face)
+            {
+                case ResultFace.Happy: return (CommonSlotIds.PotStandingHappy, CommonSlotIds.FireStandingHappy);
+                case ResultFace.Sad: return (CommonSlotIds.PotStandingSad, CommonSlotIds.FireStandingSad);
+                default: return (CommonSlotIds.PotStanding, CommonSlotIds.FireStanding);
+            }
         }
 
         void OnBack()

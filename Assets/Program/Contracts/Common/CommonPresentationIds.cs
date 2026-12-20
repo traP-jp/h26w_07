@@ -9,6 +9,17 @@ namespace Hackathon26Win07.Contracts.Common
         public const string TitleButton = "title.button";
         public const string PotStanding = "character.pot.standing";
         public const string FireStanding = "character.fire.standing";
+        public const string PanelWindow = "ui.panel.window";
+        public const string Tape = "ui.tape";
+        public const string SelectMarker = "ui.select_marker";
+        public const string TitleButtonSelected = "title.button.selected";
+        public const string TitleButtonPressed = "title.button.pressed";
+        public const string TitleButtonDisabled = "title.button.disabled";
+        // 結果画面の立ち絵の表情（W58）。
+        public const string PotStandingHappy = "character.pot.standing.happy";
+        public const string PotStandingSad = "character.pot.standing.sad";
+        public const string FireStandingHappy = "character.fire.standing.happy";
+        public const string FireStandingSad = "character.fire.standing.sad";
     }
 
     public static class CommonUiTextKeys

@@ -15,7 +15,11 @@ namespace Hackathon26Win07.EditorTools
             bool changed = imported.Concat(deleted).Concat(moved).Concat(movedFrom)
                 .Any(path => path.StartsWith(prefix, StringComparison.Ordinal) &&
                     path.EndsWith(".json", StringComparison.Ordinal));
-            if (changed) ContentStore.OnFilesChanged();
+            if (!changed) return;
+            EditorContent.Invalidate();
+            // 保存後、次のマウス入力を待たずに新しい投影で判定の輪郭を描き直す。
+            SceneView.RepaintAll();
+            ContentStore.OnFilesChanged();
         }
     }
 }

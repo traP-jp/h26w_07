@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Hackathon26Win07.Contracts.Common;
+using Hackathon26Win07.Contracts.Game;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+
+namespace Hackathon26Win07.Infrastructure.Content.Tests
+{
+    // UI の飾り用スロット（W48）と、氷の帯の予告（W54）。visuals.json に無くても既定値で補う。
+    [Category("W41-01")]
+    public sealed class OptionalSlotTests
+    {
+        static readonly string[] OptionalIds =
+        {
+            CommonSlotIds.PanelWindow, CommonSlotIds.Tape, CommonSlotIds.SelectMarker,
+            CommonSlotIds.TitleButtonSelected, CommonSlotIds.TitleButtonPressed, CommonSlotIds.TitleButtonDisabled,
+            GameSlotIds.PanelScore, GameSlotIds.PanelCustomer, GameSlotIds.BalloonWide, GameSlotIds.StepRow,
+            GameSlotIds.GaugeFrame, GameSlotIds.GaugeFill, GameSlotIds.GaugeFillDone, GameSlotIds.KnobGripSide,
+            GameSlotIds.KnobGrip, GameSlotIds.Check, GameSlotIds.Star,
+            GameSlotIds.LabelTime, GameSlotIds.LabelScore, GameSlotIds.StepRowDone, GameSlotIds.GaugeSmallFrame,
+            GameSlotIds.GaugeSmallFillDone, GameSlotIds.KnobLit, GameSlotIds.ThermometerBracket,
+            GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft,
+            GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark, GameSlotIds.WarningBand,
+            CommonSlotIds.PotStandingHappy, CommonSlotIds.PotStandingSad,
+            CommonSlotIds.FireStandingHappy, CommonSlotIds.FireStandingSad
+        };
+
+        static readonly string[] DishIds = { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
+
+        static string W38Directory => Path.Combine(TestContext.CurrentContext.TestDirectory, "W38");
+
+        static JObject ReadVisuals() =>
+            JObject.Parse(Encoding.UTF8.GetString(ContentFiles.ReadFrom(W38Directory)(ContentFiles.Visuals)));
+
+        // ID は最初のドットまでがカテゴリ、残りが辞書の1キー。
+        static OrdinalMap<SlotData> GroupOf(VisualsData visuals, string id) =>
+            id.StartsWith("title.", StringComparison.Ordinal) ? visuals.Title
+            : id.StartsWith("field.", StringComparison.Ordinal) ? visuals.Field
+            : id.StartsWith("hazard.", StringComparison.Ordinal) ? visuals.Hazard
+            : id.StartsWith("character.", StringComparison.Ordinal) ? visuals.Character
+            : visuals.Ui;
+
+        static bool RemoveSlot(JObject visuals, string id)
+        {
+            int dot = id.IndexOf('.');
+            return ((JObject)visuals[id.Substring(0, dot)]).Remove(id.Substring(dot + 1));
+        }
+
+        static Func<string, byte[]> WithVisuals(JObject visuals)
+        {
+            var read = ContentFiles.ReadFrom(W38Directory);
+            return file => file == ContentFiles.Visuals ? Encoding.UTF8.GetBytes(visuals.ToString()) : read(file);
+        }
+
+        static IEnumerable<TestCaseData> MissingCases()
+        {
+            foreach (var id in OptionalIds)
+                yield return new TestCaseData(new object[] { new[] { id } }).SetName("MissingSlotsUseDefaults(" + id + ")");
+            yield return new TestCaseData(new object[] { new[] { GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark } })
+                .SetName("MissingSlotsUseDefaults(thermometer liquid and mark)");
+            yield return new TestCaseData(new object[] { OptionalIds }).SetName("MissingSlotsUseDefaults(all)");
+        }
+
+        [TestCase(CommonSlotIds.PanelWindow, "ui.panel.window", 1236, 1053)]
+        [TestCase(CommonSlotIds.Tape, "ui.tape", 242, 105)]
+        [TestCase(CommonSlotIds.SelectMarker, "ui.select_marker", 59, 72)]
+        [TestCase(CommonSlotIds.TitleButtonSelected, "title.button.selected", 823, 211)]
+        [TestCase(CommonSlotIds.TitleButtonPressed, "title.button.pressed", 823, 211)]
+        [TestCase(CommonSlotIds.TitleButtonDisabled, "title.button.disabled", 823, 211)]
+        [TestCase(GameSlotIds.PanelScore, "ui.panel.score", 899, 539)]
+        [TestCase(GameSlotIds.PanelCustomer, "ui.panel.customer", 899, 541)]
+        [TestCase(GameSlotIds.BalloonWide, "ui.balloon.wide", 1094, 325)]
+        [TestCase(GameSlotIds.StepRow, "ui.step_row", 952, 309)]
+        [TestCase(GameSlotIds.GaugeFrame, "ui.gauge.frame", 679, 117)]
+        [TestCase(GameSlotIds.GaugeFill, "ui.gauge.fill", 650, 89)]
+        [TestCase(GameSlotIds.GaugeFillDone, "ui.gauge.fill_done", 650, 89)]
+        [TestCase(GameSlotIds.KnobGripSide, "ui.knob.grip_side", 600, 600)]
+        [TestCase(GameSlotIds.KnobGrip, "ui.knob.grip", 600, 600)]
+        [TestCase(GameSlotIds.Check, "ui.check", 92, 86)]
+        [TestCase(GameSlotIds.Star, "ui.star", 132, 132)]
+        [TestCase(GameSlotIds.LabelTime, "ui.label.time", 281, 79)]
+        [TestCase(GameSlotIds.LabelScore, "ui.label.score", 151, 79)]
+        [TestCase(GameSlotIds.StepRowDone, "ui.step_row.done", 936, 101)]
+        [TestCase(GameSlotIds.GaugeSmallFrame, "ui.gauge_small.frame", 491, 55)]
+        [TestCase(GameSlotIds.GaugeSmallFillDone, "ui.gauge_small.fill_done", 471, 34)]
+        [TestCase(GameSlotIds.KnobLit, "ui.knob.lit", 720, 720)]
+        [TestCase(GameSlotIds.ThermometerBracket, "ui.thermometer.bracket", 35, 155)]
+        [TestCase(GameSlotIds.PortMarker, "field.port_marker", 350, 384)]
+        [TestCase(GameSlotIds.PortMarkerLeft, "field.port_marker_left", 350, 384)]
+        [TestCase(GameSlotIds.ThermometerLiquid, "ui.thermometer.liquid", 432, 1198)]
+        [TestCase(GameSlotIds.ThermometerMark, "ui.thermometer.mark", 432, 1198)]
+        [TestCase(GameSlotIds.WarningBand, "hazard.warning.band", 971, 902)]
+        [TestCase(CommonSlotIds.PotStandingHappy, "character.pot.standing.happy", 720, 1060)]
+        [TestCase(CommonSlotIds.PotStandingSad, "character.pot.standing.sad", 720, 1060)]
+        [TestCase(CommonSlotIds.FireStandingHappy, "character.fire.standing.happy", 720, 1060)]
+        [TestCase(CommonSlotIds.FireStandingSad, "character.fire.standing.sad", 720, 1060)]
+        public void DefinesTheIdAndDummySize(string constant, string id, int width, int height)
+        {
+            Assert.That(constant, Is.EqualTo(id));
+            Assert.That(SlotCatalog.GetDummySizes(DishIds)[id], Is.EqualTo((width, height)));
+        }
+
+        [TestCaseSource(nameof(MissingCases))]
+        public void MissingSlotsUseDefaults(string[] removed)
+        {
+            var visuals = ReadVisuals();
+            foreach (var id in removed) Assert.That(RemoveSlot(visuals, id), Is.True, id);
+            var read = WithVisuals(visuals);
+
+            Assert.That(ContentValidator.ValidateCatalog(read), Is.Empty);
+
+            var data = ContentData.Read(read);
+            var catalog = new GameContent(data, "normal").Catalog;
+            var sizes = SlotCatalog.GetDummySizes(DishIds);
+            Assert.That(catalog.Slots.Count, Is.EqualTo(74));
+            foreach (var id in removed)
+            {
+                var slot = catalog.Slots[id];
+                Assert.That(slot.Image, Is.Null, id);
+                Assert.That(slot.Scale, Is.EqualTo(1f), id);
+                Assert.That(slot.Pivot.X, Is.EqualTo(0.5f), id);
+                Assert.That(slot.Pivot.Y, Is.EqualTo(0.5f), id);
+                Assert.That(slot.Order, Is.EqualTo(0), id);
+                Assert.That(slot.Elevation, Is.EqualTo(0f), id);
+                Assert.That(slot.Shadow, Is.False, id);
+                Assert.That((slot.DummyWidthPx, slot.DummyHeightPx), Is.EqualTo(sizes[id]), id);
+                int dot = id.IndexOf('.');
+                var group = GroupOf(data.Visuals, id);
+                Assert.That(group.ContainsKey(id.Substring(dot + 1)), Is.False, "data に書き足さない: " + id);
+            }
+        }
+
+        static void WriteWithoutOptionalSlots(string source, string directory)
+        {
+            var data = ContentData.Read(ContentFiles.ReadFrom(source));
+            foreach (var id in OptionalIds)
+            {
+                var group = GroupOf(data.Visuals, id);
+                Assert.That(group.Remove(id.Substring(id.IndexOf('.') + 1)), Is.True, id);
+            }
+            File.WriteAllBytes(Path.Combine(directory, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
+            File.WriteAllBytes(Path.Combine(directory, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
+            File.WriteAllBytes(Path.Combine(directory, ContentFiles.Text), ContentJson.ToBytes(data.Text));
+        }
+
+        // 読み込み時の既定値で保存漏れを隠さないよう、保存後の JSON を直接検査する。
+        static JObject SaveWithoutOptionalSlots(Action<ContentEditing> change)
+        {
+            var directory = Directory.CreateTempSubdirectory("optional-slots-");
+            try
+            {
+                WriteWithoutOptionalSlots(Path.Combine(TestContext.CurrentContext.TestDirectory, "Production"),
+                    directory.FullName);
+
+                var edit = new ContentEditing(directory.FullName);
+                change(edit);
+                edit.Save();
+                return JObject.Parse(File.ReadAllText(Path.Combine(directory.FullName, ContentFiles.Visuals)));
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
+        [Test]
+        public void FixWritesMissingOptionalSlotsWithDefaults()
+        {
+            var saved = SaveWithoutOptionalSlots(edit => edit.Fix());
+            var expected = new JObject
+            {
+                ["image"] = null, ["scale"] = 1, ["pivot"] = new JArray(0.5, 0.5),
+                ["order"] = 0, ["elevation"] = 0, ["shadow"] = false
+            };
+            foreach (var id in OptionalIds)
+            {
+                var slot = saved.SelectToken(SlotCatalog.SlotPath(id));
+                Assert.That(JToken.DeepEquals(slot, expected), Is.True, id + ": " + slot);
+            }
+        }
+
+        [Test]
+        public void AddDishKeepsMissingOptionalSlotsAbsent()
+        {
+            var saved = SaveWithoutOptionalSlots(edit => edit.AddDish(new DishData
+            {
+                Id = "soup", BaseScore = 120, TimeLimitSec = 12,
+                Steps = new[] { new StepData { Id = "boil", Heat = HeatLevel.Mid, RequiredSec = 1.5m } }
+            }, new DishWeightData { Early = 7, Late = 9 }));
+
+            Assert.That(saved["dish"]["soup"], Is.TypeOf<JObject>());
+            foreach (var id in OptionalIds)
+                Assert.That(saved.SelectToken(SlotCatalog.SlotPath(id)), Is.Null, id);
+        }
+
+        [Test]
+        [Category("W37-01")]
+        public void DirectoryReportsMissingSlotsOnlyAsDummies()
+        {
+            var directory = Directory.CreateTempSubdirectory("w48-slots-");
+            try
+            {
+                WriteWithoutOptionalSlots(W38Directory, directory.FullName);
+
+                var issues = ContentValidator.ValidateDirectory(directory.FullName);
+                Assert.That(issues.Where(issue => issue.Severity == ContentSeverity.Error), Is.Empty);
+                // 書式を固定する4件。
+                var paths = new List<string>
+                    { "ui['panel.window']", "ui.tape", "title['button.selected']", "hazard['warning.band']" };
+                // 33個すべて。
+                paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
+                foreach (var key in paths.Distinct())
+                {
+                    var issue = issues.Where(i => i.Key == key).Single();
+                    Assert.That(issue.Code, Is.EqualTo("dummy"), key);
+                    Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Info), key);
+                }
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
+        [TestCase("ui.knob")]
+        [TestCase("ui.balloon")]
+        [TestCase("title.button")]
+        [TestCase("hazard.warning")]
+        public void RequiredSlotsStillCannotBeMissing(string required)
+        {
+            var visuals = ReadVisuals();
+            foreach (var id in OptionalIds) Assert.That(RemoveSlot(visuals, id), Is.True, id);
+            Assert.That(RemoveSlot(visuals, required), Is.True, required);
+
+            var issue = ContentValidator.ValidateCatalog(WithVisuals(visuals)).Single();
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issue.File, Is.EqualTo(ContentFiles.Visuals));
+            Assert.That(issue.Key, Is.EqualTo(required));
+            Assert.That(issue.Message, Does.Contain(required));
+        }
+
+        [TestCase("ui", "panel.unknown")]
+        [TestCase("title", "button.hover")]
+        public void UnknownKeysAreStillErrors(string category, string key)
+        {
+            var visuals = ReadVisuals();
+            var group = (JObject)visuals[category];
+            var added = group.Properties().First().Value.DeepClone();
+            group.Add(key, added);
+
+            var issue = ContentValidator.ValidateCatalog(WithVisuals(visuals)).Single();
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issue.Key, Is.EqualTo(group[key].Path));
+        }
+
+        [Test]
+        public void NullIsNotTreatedAsMissing()
+        {
+            var visuals = ReadVisuals();
+            visuals["ui"]["tape"] = JValue.CreateNull();
+
+            var issue = ContentValidator.ValidateCatalog(WithVisuals(visuals)).Single();
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issue.Key, Is.EqualTo("ui.tape"));
+        }
+
+        [TestCase("ui['panel.window'].scale", 0)]
+        [TestCase("ui['gauge.fill'].scale", 20.5)]
+        [TestCase("title['button.pressed'].pivot[0]", 1.1)]
+        [TestCase("ui['panel.window'].image", "../window.png")]
+        public void WrittenValuesAreStillChecked(string path, object value)
+        {
+            var visuals = ReadVisuals();
+            visuals.SelectToken(path).Replace(JToken.FromObject(value));
+
+            var issue = ContentValidator.ValidateCatalog(WithVisuals(visuals)).Single();
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issue.Key, Is.EqualTo(path));
+        }
+    }
+}

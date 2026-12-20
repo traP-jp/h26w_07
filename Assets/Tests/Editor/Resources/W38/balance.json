@@ -68,7 +68,8 @@
       "recoveryRate": 0.5
     },
     "overcook": {
-      "limitPct": 125
+      "limitPct": 125,
+      "gracePct": 100
     },
     "quality": {
       "bugPenaltyPct": 75
@@ -76,10 +77,19 @@
     "customer": {
       "reactionSec": 0.025
     },
+    "opening": {
+      "sec": 0
+    },
+    "falling": {
+      "iceFullDepth": false,
+      "oilFullDepth": false
+    },
     "bug": {
       "spawnIntervalSec": 2,
       "lifetimeSec": 1.5,
-      "speed": 3
+      "speed": 3,
+      "warningSec": 0,
+      "portClearance": 0
     }
   },
   "presentation": {
@@ -100,6 +110,17 @@
       "warningOpacityPct": 65,
       "dropSec": 0.5,
       "dropElevation": 1.5
+    },
+    "bug": {
+      "warningOpacityPct": 50
+    },
+    "startSignal": {
+      "readySec": 0,
+      "goSec": 0.8
+    },
+    "result": {
+      "happyScore": 1200,
+      "sadScore": 400
     }
   }
 }

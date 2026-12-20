@@ -206,7 +206,8 @@ namespace Hackathon26Win07.Tests.EditMode
             serialized.FindProperty("pot").objectReferenceValue = Shape("pot");
             serialized.FindProperty("fire").objectReferenceValue = Shape("fire");
             serialized.FindProperty("bugPrefab").objectReferenceValue = Shape("bug");
-            serialized.FindProperty("fallingPrefab").objectReferenceValue = Shape("falling");
+            serialized.FindProperty("icePrefab").objectReferenceValue = Shape("ice");
+            serialized.FindProperty("oilPrefab").objectReferenceValue = Shape("oil");
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
             var shapes = layout.ToShapeSet();

@@ -58,6 +58,13 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(hazard.Position, Is.EqualTo(position));
             Assert.That(hazard.State, Is.EqualTo(HazardStates.Moving));
             Assert.That(hazard.RemainingTicks, Is.Zero);
+
+            var statistics = new GameStatistics(0, 0, 0, null, 0);
+            var world = new WorldState(GameStatus.Running, statistics, 10, default, default, default, default,
+                new HazardState[0]);
+            Assert.That(world.OpeningTicks, Is.Zero);
+            Assert.That(new WorldState(GameStatus.Running, statistics, 10, default, default, default, default,
+                new HazardState[0], openingTicks: 3).OpeningTicks, Is.EqualTo(3));
         }
 
         [Test, Category("W42-A-02")]
@@ -66,9 +73,9 @@ namespace Hackathon26Win07.Game.Core.Tests
             var steps = new List<StepState>
             {
                 new StepState("fry", HeatLevel.High, 1),
-                new StepState("simmer", HeatLevel.Low, 1.125f)
+                new StepState("coat", HeatLevel.Low, 1.125f)
             };
-            var order = new OrderState("keema_curry", "simmer", 1.0875f, 70, 90, 42, 2, 3,
+            var order = new OrderState("ketchup_rice", "coat", 1.0875f, 70, 90, 42, 2, 3,
                 true, 1.25m, 2, 0.25f, 1, steps, true);
             steps.Reverse();
             steps.Clear();
@@ -78,7 +85,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(order.Steps[0].StepId, Is.EqualTo("fry"));
             Assert.That(order.Steps[0].Heat, Is.EqualTo(HeatLevel.High));
             Assert.That(order.Steps[0].Progress, Is.EqualTo(1));
-            Assert.That(order.Steps[1].StepId, Is.EqualTo("simmer"));
+            Assert.That(order.Steps[1].StepId, Is.EqualTo("coat"));
             Assert.That(order.Steps[1].Heat, Is.EqualTo(HeatLevel.Low));
             Assert.That(order.Steps[1].Progress, Is.EqualTo(1.125f));
             Assert.That(order.Progress, Is.EqualTo(1.0875f));

@@ -57,11 +57,20 @@
         "overcook": {
           "$ref": "#/definitions/OvercookData"
         },
+        "cooking": {
+          "$ref": "#/definitions/CookingData"
+        },
         "quality": {
           "$ref": "#/definitions/QualityData"
         },
         "customer": {
           "$ref": "#/definitions/CustomerData"
+        },
+        "opening": {
+          "$ref": "#/definitions/OpeningData"
+        },
+        "falling": {
+          "$ref": "#/definitions/CoreFallingData"
         },
         "bug": {
           "$ref": "#/definitions/BugData"
@@ -331,11 +340,42 @@
           "minimum": -79228162514264337593543950335,
           "maximum": 79228162514264337593543950335,
           "description": "加熱しすぎになる進捗率（%）"
+        },
+        "gracePct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "品質を下げない進捗率の上限（%）。猶予の境目で、加熱しすぎの演出もこの値を超えてから出す。完成が100"
         }
       },
       "required": [
         "limitPct"
       ],
+      "additionalProperties": false
+    },
+    "CookingData": {
+      "type": "object",
+      "properties": {
+        "lowToleranceTemp": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "適温の下限より下でも調理が進む幅（℃）。省略時は0"
+        },
+        "lowSpeedPct": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "低温の許容幅の中で進む速さ（通常に対する%）。省略時は0"
+        },
+        "highToleranceTemp": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "適温の上限より上でも調理が進む幅（℃、焦げポイントはたまる）。省略時は0"
+        }
+      },
+      "required": [],
       "additionalProperties": false
     },
     "QualityData": {
@@ -368,6 +408,34 @@
       ],
       "additionalProperties": false
     },
+    "OpeningData": {
+      "type": "object",
+      "properties": {
+        "sec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "営業画面に入ってから開店するまでの時間（秒）。営業時間には含めない。0 なら合図なしですぐ始める"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "CoreFallingData": {
+      "type": "object",
+      "properties": {
+        "iceFullDepth": {
+          "type": "boolean",
+          "description": "氷の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右の位置だけを抽選するか。氷の判定形状を奥行きいっぱいの帯にするときに true"
+        },
+        "oilFullDepth": {
+          "type": "boolean",
+          "description": "油の落ちる地点の奥行きを移動可能範囲の奥行きの中央にそろえ、左右の位置だけを抽選するか。油の判定形状を奥行きいっぱいの帯にするときに true"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
     "BugData": {
       "type": "object",
       "properties": {
@@ -388,6 +456,18 @@
           "minimum": -3.4028234663852886E+38,
           "maximum": 3.4028234663852886E+38,
           "description": "虫の移動速度（ユニット/秒）"
+        },
+        "warningSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "虫が出現する前に地点を予告する時間（秒）。0 なら予告しない"
+        },
+        "portClearance": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "虫が出現する地点から外す、受け渡し口のまわりの距離（ユニット、境界を含む）。0 なら避けない"
         }
       },
       "required": [
@@ -591,6 +671,15 @@
         },
         "falling": {
           "$ref": "#/definitions/FallingData"
+        },
+        "bug": {
+          "$ref": "#/definitions/PresentationBugData"
+        },
+        "startSignal": {
+          "$ref": "#/definitions/StartSignalData"
+        },
+        "result": {
+          "$ref": "#/definitions/ResultData"
         }
       },
       "required": [
@@ -598,7 +687,8 @@
         "reactionTiers",
         "nearBurnSmokePct",
         "chill",
-        "falling"
+        "falling",
+        "result"
       ],
       "additionalProperties": false
     },
@@ -670,6 +760,60 @@
         "warningOpacityPct",
         "dropSec",
         "dropElevation"
+      ],
+      "additionalProperties": false
+    },
+    "PresentationBugData": {
+      "type": "object",
+      "properties": {
+        "warningOpacityPct": {
+          "type": "number",
+          "minimum": -3.4028234663852886E+38,
+          "maximum": 3.4028234663852886E+38,
+          "description": "虫の出現の予告の不透明度（%）"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StartSignalData": {
+      "type": "object",
+      "properties": {
+        "readySec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "開店前の最後に「Ready?」を出す時間（秒）。core.opening.sec 以下。0 なら出さない"
+        },
+        "goSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "「GO!」を出す時間（秒）。最後の 0.25 秒で消える"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "ResultData": {
+      "type": "object",
+      "properties": {
+        "happyScore": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "結果画面の立ち絵が喜ぶ得点の下限（点、境界を含む）"
+        },
+        "sadScore": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "結果画面の立ち絵が悲しむ得点の上限（点、境界を含まない。happyScore 以下）"
+        }
+      },
+      "required": [
+        "happyScore",
+        "sadScore"
       ],
       "additionalProperties": false
     }

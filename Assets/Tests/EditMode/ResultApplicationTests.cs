@@ -2,17 +2,69 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Hackathon26Win07.CompositionRoot;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
 using Hackathon26Win07.Result;
 using NUnit.Framework;
 using VContainer;
+using VContainer.Unity;
+using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
     public sealed class ResultApplicationTests
     {
+        [Test, Description("W34-01")]
+        public void ResultScopeReadsTheCompletedGameAfterGameDisposal()
+        {
+            var scores = new Scores();
+            var scenes = new Navigator();
+            var root = LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance<IHighScoreWriter>(scores);
+                builder.RegisterInstance<ISceneNavigator>(scenes);
+                builder.RegisterInstance<IUiTextReader>(new Texts());
+                builder.RegisterInstance<ISpriteResolver>(new NoSprites());
+                builder.RegisterInstance(Presentation());
+                builder.RegisterResultApplication();
+            });
+            ResultLifetimeScope result = null;
+            try
+            {
+                // EditMode では Awake が走らないため明示的に構築する。
+                root.Build();
+                var outcome = FinishGame();
+                using (var game = root.Container.CreateScope())
+                {
+                    var registry = game.Resolve<IGameSessionRegistry>();
+                    registry.Begin(outcome.SessionId);
+                    game.Resolve<IGameResultSink>().Submit(outcome);
+                    registry.End(outcome.SessionId);
+                }
+
+                result = root.CreateChild<ResultLifetimeScope>();
+                result.Build();
+                Assert.That(result.Container.Resolve<ResultView>(), Is.SameAs(result.GetComponentInChildren<ResultView>()));
+                var handler = result.Container.Resolve<IResultHandler>();
+                Assert.That(handler.TryGetLatest(out var display), Is.True);
+                Assert.That(display.Statistics, Is.SameAs(outcome.Result.Statistics));
+                Assert.That(display.Statistics.Score, Is.EqualTo(100));
+                Assert.That(display.HighScore, Is.SameAs(scores.Update));
+                Assert.That(display.HighScore.Current, Is.EqualTo(100));
+                Assert.That(scores.Submissions, Has.Count.EqualTo(1));
+                Assert.That(scenes.Calls, Is.EqualTo(1));
+            }
+            finally
+            {
+                result?.DisposeCore();
+                root.DisposeCore();
+                Object.DestroyImmediate(root.gameObject);
+            }
+        }
+
         [Test]
         public void W21_01_PublishesBeforeLoadingAndKeepsOneResultAfterGameScopeDisposal()
         {
@@ -31,6 +83,7 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 var registry = game.Resolve<IGameSessionRegistry>();
                 var sink = game.Resolve<IGameResultSink>();
+                Assert.That(game.Resolve<IResultTransitionRetry>(), Is.SameAs(sink));
                 registry.Begin(outcome.SessionId);
                 scores.OnFirstSubmit = () => sink.Submit(outcome);
                 sink.Submit(outcome);
@@ -151,12 +204,34 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var shape = HitShape.Circle(0.5f);
             var simulation = new GameSimulation(new GameRules(1, "none", 16, 6),
-                new HitShapeSet(shape, shape, shape, shape, shape),
+                new HitShapeSet(shape, shape, shape, shape, shape, shape),
                 new LayoutRule(new[] { new Vec2(0, 0), new Vec2(16, 0), new Vec2(16, 6), new Vec2(0, 6) },
                     new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(6, 3), [SpawnIds.Fire] = new Vec2(10, 3) },
                     new[] { new Vec2(0, 3), new Vec2(16, 3) }), seed: 1);
             var final = simulation.Step(new InputFrame(new PotInput(default, true), default));
             return new GameOutcome(Guid.NewGuid(), final.Result);
+        }
+
+        // 立ち絵の仮の登録。Root が本物を持つので、ここでは境目と画像のないものだけを渡す。
+        static PresentationCatalog Presentation()
+        {
+            var stage = new StageVisualRule(new GameRules(1, "none", 16, 6), default, new Vector2F(16, 0),
+                new Vector2F(16, 6), new Vector2F(0, 6), new Vec2(8, 3), 0.35f, 3);
+            var rules = new PresentationRules(0.9f, 0.7f, 0.8f, 0.5f, "#AADDFF", 0.5f, 1, 2, 0, 250,
+                overheatDisplayThreshold: 1f, resultHappyScore: 1200, resultSadScore: 400);
+            return new PresentationCatalog(stage, rules, new Dictionary<string, SlotVisual>(),
+                new Dictionary<string, string>(), new Dictionary<string, string>(),
+                new Dictionary<string, IReadOnlyList<string>>());
+        }
+
+        sealed class NoSprites : ISpriteResolver
+        {
+            public Sprite GetSprite(string slotId) => null;
+        }
+
+        sealed class Texts : IUiTextReader
+        {
+            public string GetText(string key) => key;
         }
 
         sealed class Scores : IHighScoreWriter
