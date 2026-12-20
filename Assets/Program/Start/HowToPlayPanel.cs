@@ -91,7 +91,7 @@ namespace Hackathon26Win07.Start
             var target = Box(frame, "Close", 427, 684, 260, 88, 0, Color.clear);
             target.raycastPadding = Vector4.one * -24f;
             var button = CloseButton(target);
-            var root = target.transform;
+            var root = Rect(target.transform, "Visual", 0, 0, 260, 88);
             var shadow = Box(root, "Shadow", 0, 4, 260, 88, 44, Rgb(0xC5BFE8));
             var border = Box(root, "Border", 0, 0, 260, 88, 44, Rgb(0x8F88C7));
             var face = Box(root, "Face", 4, 4, 252, 80, 40, Rgb(0xFAF8FF));
@@ -110,7 +110,7 @@ namespace Hackathon26Win07.Start
             face.rectTransform.sizeDelta = Vector2.one * -16f;
             label.rectTransform.anchorMin = new Vector2(0.05f, 0.08f);
             label.rectTransform.anchorMax = new Vector2(0.95f, 0.92f);
-            button.gameObject.AddComponent<HowToPlayButtonFeedback>().Initialize(6f,
+            button.gameObject.AddComponent<HowToPlayButtonFeedback>().Initialize(root, 6f,
                 border.rectTransform, face.rectTransform, label.rectTransform);
             return button;
         }
@@ -119,11 +119,11 @@ namespace Hackathon26Win07.Start
         {
             var target = Box(frame, "CloseX", 1026, 37, 56, 56, 0, Color.clear);
             var button = CloseButton(target);
-            var root = target.transform;
+            var root = Rect(target.transform, "Visual", 0, 0, 56, 56);
             Box(root, "Border", 0, 0, 56, 56, 28, Rgb(0xD1D1EB));
             Box(root, "Face", 3, 3, 50, 50, 25, Rgb(0x8786CC));
             Icon(root, "Cross", 16, 16, HowToPlayArt.Cross());
-            button.gameObject.AddComponent<HowToPlayButtonFeedback>().Initialize(0f);
+            button.gameObject.AddComponent<HowToPlayButtonFeedback>().Initialize(root, 0f);
             return button;
         }
 
