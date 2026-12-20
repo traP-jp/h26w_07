@@ -167,6 +167,7 @@ namespace Hackathon26Win07.EditorTools
             var candidate = new Dictionary<string, string>(loaded, StringComparer.Ordinal);
             foreach (var file in files) candidate[file] = Format(file);
             ValidateProjection(Parse(candidate));
+            ValidateCatalog(candidate);
             foreach (var file in files) Write(file, candidate[file]);
             RecomputeDirty();
         }
@@ -184,8 +185,10 @@ namespace Hackathon26Win07.EditorTools
             };
             // DTO を通して整形する（キーの順も DTO の宣言順にそろう）
             var data = Parse(texts);
+            texts[change.File] = ContentJson.Format(Select(data, change.File));
             ValidateProjection(data);
-            Write(change.File, ContentJson.Format(Select(data, change.File)));
+            ValidateCatalog(texts);
+            Write(change.File, texts[change.File]);
             RecomputeDirty();
         }
 
@@ -201,6 +204,16 @@ namespace Hackathon26Win07.EditorTools
             ValidateProjection(data);
             Current = data;
             RecomputeDirty();
+        }
+
+        // 個別保存では編集中の全項目を使わず、ディスクに残る値と保存対象を合わせて検査する。
+        static void ValidateCatalog(IReadOnlyDictionary<string, string> candidate)
+        {
+            foreach (var issue in ContentValidator.ValidateCatalog(file => Encoding.UTF8.GetBytes(candidate[file])))
+            {
+                if (issue.Severity == ContentSeverity.Error)
+                    throw new InvalidDataException($"{issue.File} {issue.Key} {issue.Message}");
+            }
         }
 
         static void ValidateProjection(ContentData data)

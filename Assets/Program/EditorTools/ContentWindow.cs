@@ -1,17 +1,20 @@
-using System.Collections.Generic;
+using Hackathon26Win07.Infrastructure.Content;
 using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Hackathon26Win07.EditorTools
 {
-    // 調整ウィンドウ（制作データ管理設計書 13.4）。今は未保存の変更の一覧と、保存・取り消しだけを持つ。
-    // 料理の数値・画像の割り当て・文言を編集するタブは W39（#79）で足す
+    // 変更一覧と編集欄は Scene のハンドルと同じ ContentStore を使う（制作データ管理設計書 13.4）。
     public sealed class ContentWindow : EditorWindow
     {
         public const string MenuRoot = "パラメータ・画像の調整/";
         const string Title = "パラメータ・画像・文言";
 
-        Vector2 scroll;
+        VisualElement header;
+        ScrollView fields;
+        ContentData bound;
+        string directory;
+        string tab = "料理";
 
         [MenuItem(MenuRoot + "調整ウィンドウを開く", priority = 0)]
         public static void Open()
@@ -19,52 +22,125 @@ namespace Hackathon26Win07.EditorTools
             GetWindow<ContentWindow>(Title).Show();
         }
 
-        void OnEnable() => ContentStore.Changed += Repaint;
+        void OnEnable() => ContentStore.Changed += Refresh;
 
-        void OnDisable() => ContentStore.Changed -= Repaint;
+        void OnDisable() => ContentStore.Changed -= Refresh;
 
-        void OnGUI()
+        void CreateGUI() => Build(rootVisualElement, ContentStore.Directory);
+
+        internal void Build(VisualElement root, string dataDirectory)
         {
-            if (ContentStore.Current == null)
+            directory = dataDirectory;
+            root.Clear();
+            header = new VisualElement();
+            root.Add(header);
+            var tabs = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            root.Add(tabs);
+            foreach (string title in new[] { "料理", "画像", "文言", "検証" })
             {
-                EditorGUILayout.HelpBox("制作データを読めない: " + ContentStore.LoadError, MessageType.Error);
-                if (GUILayout.Button("読み込み直す")) ContentStore.Reload();
+                tabs.Add(new Button(() =>
+                {
+                    tab = title;
+                    RenderTab();
+                }) { text = title, name = title, style = { flexGrow = 1 } });
+            }
+            fields = new ScrollView { style = { flexGrow = 1 } };
+            root.Add(fields);
+            bound = null;
+            Refresh();
+        }
+
+        void Refresh()
+        {
+            if (header == null) return;
+            // 個別に戻す・Undo・再読込は DTO を入れ替える。通常の入力ではフォーカスを維持する。
+            if (bound != ContentStore.Current || tab == "検証") RenderTab();
+            header.Clear();
+            if (bound == null)
+            {
+                header.Add(new HelpBox("制作データを読めない: " + ContentStore.LoadError, HelpBoxMessageType.Error));
+                header.Add(new Button(ContentStore.Reload) { text = "読み込み直す" });
                 return;
             }
-            if (ContentStore.HasExternalChange)
+            if (ContentStore.HasExternalChange && !ContentStore.AnyDirty)
             {
-                EditorGUILayout.HelpBox("未保存の変更があるあいだに、ファイルが外部で変更された。" +
-                    "このまま保存すると外部の変更を上書きするので、保存は止めている。", MessageType.Warning);
-                if (GUILayout.Button("ファイルから読み込み直す（未保存の変更は捨てる）") && ConfirmDiscard())
-                    ContentStore.Reload();
+                // 個別にすべて戻しても、表示は外部変更前の値。再読込の入口を残す。
+                header.Add(new HelpBox("制作データが外部で変更されています。表示は変更前の値です。",
+                    HelpBoxMessageType.Warning));
+                header.Add(new Button(ContentStore.Reload) { text = "外部変更を再読込", name = "reload" });
+            }
+            else if (ContentStore.HasExternalChange)
+            {
+                header.Add(new ContentConflictNotice("制作データ", ContentStore.Reload));
             }
 
             var changes = ContentStore.PendingChanges;
-            EditorGUILayout.LabelField($"未保存の変更 {changes.Count} 件", EditorStyles.boldLabel);
-            PendingChange save = null;
-            PendingChange revert = null;
-            using (var view = new EditorGUILayout.ScrollViewScope(scroll))
+            header.Add(new Label($"未保存の変更 {changes.Count} 件"));
+            if (changes.Count == 0) return;
+            var rows = new ScrollView { style = { maxHeight = 140 } };
+            header.Add(rows);
+            foreach (var change in changes)
             {
-                scroll = view.scrollPosition;
-                foreach (var change in changes)
+                var row = new VisualElement { name = change.File + ":" + change.TokenPath,
+                    style = { flexDirection = FlexDirection.Row } };
+                row.Add(new Label(change.ToString())
                 {
-                    using (new EditorGUILayout.HorizontalScope())
-                    {
-                        EditorGUILayout.LabelField(change.ToString());
-                        if (GUILayout.Button("保存", GUILayout.Width(48))) save = change;
-                        if (GUILayout.Button("戻す", GUILayout.Width(48))) revert = change;
-                    }
-                }
+                    style = { flexGrow = 1, flexShrink = 1, whiteSpace = WhiteSpace.Normal }
+                });
+                row.Add(new Button(() => ContentStore.SaveChange(change, ShowSaveError)) { text = "保存", name = "save" });
+                row.Add(new Button(() => ContentStore.RevertChange(change)) { text = "戻す", name = "revert" });
+                rows.Add(row);
             }
-            using (new EditorGUI.DisabledScope(changes.Count == 0))
-            using (new EditorGUILayout.HorizontalScope())
+            var actions = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            actions.Add(new Button(() => ContentStore.SaveAll(ShowSaveError)) { text = "すべて保存", name = "save-all" });
+            actions.Add(new Button(() =>
             {
-                if (GUILayout.Button("すべて保存")) ContentStore.SaveAll();
-                if (GUILayout.Button("すべて取り消し") && ConfirmDiscard()) ContentStore.Reload();
+                if (ConfirmDiscard()) ContentStore.Reload();
+            }) { text = "すべて取り消し" });
+            header.Add(actions);
+        }
+
+        void ShowSaveError(string message)
+        {
+            header.Q<HelpBox>("save-error")?.RemoveFromHierarchy();
+            header.Insert(0, new HelpBox("保存できませんでした。" + message, HelpBoxMessageType.Error)
+                { name = "save-error" });
+        }
+
+        void RenderTab()
+        {
+            var data = ContentStore.Current;
+            bound = data;
+            fields.Clear();
+            fields.scrollOffset = UnityEngine.Vector2.zero;
+            if (tab == "検証")
+            {
+                if (data != null)
+                {
+                    fields.Add(new Label("編集中の値と参照"));
+                    var issues = ContentValidator.ValidateCatalog(file => file switch
+                    {
+                        ContentFiles.Balance => ContentJson.ToBytes(data.Balance),
+                        ContentFiles.Visuals => ContentJson.ToBytes(data.Visuals),
+                        _ => ContentJson.ToBytes(data.Text)
+                    });
+                    fields.Add(ContentFields.Validation(issues));
+                }
+                fields.Add(new Label("保存済みのファイルと画像"));
+                fields.Add(ContentFields.Validation(ContentValidator.ValidateDirectory(directory)));
+                return;
             }
-            // 一覧を描き終えてから変える
-            if (save != null) ContentStore.SaveChange(save);
-            if (revert != null) ContentStore.RevertChange(revert);
+            if (data == null) return;
+            var editor = new ContentFields((_, change) =>
+            {
+                if (ContentStore.Current == data) ContentStore.Edit(_ => change());
+            });
+            switch (tab)
+            {
+                case "料理": fields.Add(editor.Cooking(data.Balance)); break;
+                case "画像": fields.Add(editor.Images(data.Visuals)); break;
+                case "文言": fields.Add(editor.Words(data.Text)); break;
+            }
         }
 
         public static bool ConfirmDiscard()
