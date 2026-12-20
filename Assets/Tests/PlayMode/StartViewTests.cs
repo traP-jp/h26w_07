@@ -449,7 +449,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Click("HowToPlay");
                 var button = Find(name);
                 var go = button.gameObject;
-                var rest = button.transform.Cast<RectTransform>().ToDictionary(t => t.name, t => t.anchoredPosition);
+                var visual = button.transform.Find("Visual");
+                var rest = visual.Cast<RectTransform>().ToDictionary(t => t.name, t => t.anchoredPosition);
                 float drop = name == "Close" ? 6f : 0f;
                 if (name == "Close")
                     Assert.That(rest.Keys, Is.EquivalentTo(new[] { "Shadow", "Border", "Face", "CloseLabel" }));
@@ -497,8 +498,9 @@ namespace Hackathon26Win07.Tests.PlayMode
 
                 void AssertVisual(float scale, float lowered)
                 {
-                    Assert.That(button.transform.localScale, Is.EqualTo(new Vector3(scale, scale, 1f)), name);
-                    foreach (RectTransform child in button.transform)
+                    Assert.That(button.transform.localScale, Is.EqualTo(Vector3.one), name);
+                    Assert.That(visual.localScale, Is.EqualTo(new Vector3(scale, scale, 1f)), name);
+                    foreach (RectTransform child in visual)
                     {
                         var offset = child.name == "Shadow" ? Vector2.zero : Vector2.down * lowered;
                         Assert.That(child.anchoredPosition, Is.EqualTo(rest[child.name] + offset), $"{name}/{child.name}");
@@ -517,7 +519,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             var close = Find("Close");
             var target = close.GetComponent<Image>();
-            var face = (RectTransform)close.transform.Find("Face");
+            var face = (RectTransform)close.transform.Find("Visual/Face");
             var camera = view.GetComponent<Canvas>().worldCamera;
             var raycaster = view.GetComponent<GraphicRaycaster>();
             var overlay = Part("HowToPlayOverlay").gameObject;
@@ -564,14 +566,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             void AssertState(float scale, float offset)
             {
                 // 選択だけでは等倍。見た目は面の実寸と影に対する位置で検査する。
-                Assert.That(close.transform.localScale, Is.EqualTo(new Vector3(scale, scale, 1f)));
+                Assert.That(close.transform.localScale, Is.EqualTo(Vector3.one));
+                Assert.That(face.parent.localScale, Is.EqualTo(new Vector3(scale, scale, 1f)));
                 var corners = new Vector3[4];
                 face.GetWorldCorners(corners);
                 var parent = close.transform.parent;
                 var size = parent.InverseTransformPoint(corners[2]) - parent.InverseTransformPoint(corners[0]);
                 Assert.That(size.x, Is.EqualTo(rest.x * scale).Within(0.01f));
                 Assert.That(size.y, Is.EqualTo(rest.y * scale).Within(0.01f));
-                foreach (RectTransform part in close.transform)
+                foreach (RectTransform part in face.parent)
                 {
                     float y = part.name == "Shadow" ? -8f : offset;
                     Assert.That(part.anchoredPosition.y, Is.EqualTo(y).Within(0.001f), part.name);
@@ -592,6 +595,69 @@ namespace Hackathon26Win07.Tests.PlayMode
                     Assert.That(hits, Is.Not.Empty);
                     Assert.That(hits[0].gameObject, Is.SameAs(distance < 24f ? close.gameObject : overlay));
                 }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator HowToPlayCloseKeepsTheSameScreenPointDuringPress()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            var module = (InputSystemUIInputModule)EventSystem.current.currentInputModule;
+            var oldPoint = module.point;
+            var oldClick = module.leftClick;
+            using var actions = new DefaultInputActions();
+            var point = InputActionReference.Create(actions.UI.Point);
+            var click = InputActionReference.Create(actions.UI.Click);
+            var mouse = InputSystem.AddDevice<Mouse>();
+            try
+            {
+                InputSystem.EnableDevice(mouse);
+                actions.devices = new InputDevice[] { mouse };
+                module.point = point;
+                module.leftClick = click;
+                foreach (string name in new[] { "Close", "CloseX" })
+                foreach (int sign in new[] { -1, 1 })
+                {
+                    Click("HowToPlay");
+                    yield return null;
+                    var button = Find(name);
+                    var target = button.GetComponent<Image>();
+                    var rect = target.rectTransform;
+                    var camera = view.GetComponent<Canvas>().worldCamera;
+                    int clicks = 0;
+                    void Count() => clicks++;
+                    button.onClick.AddListener(Count);
+                    // 変形前の画面座標を押下から解放まで使う。余白を含めて端から2%内側。
+                    float edge = rect.rect.xMax - target.raycastPadding.x;
+                    Vector2 ScreenPoint(float x) => RectTransformUtility.WorldToScreenPoint(camera,
+                        rect.TransformPoint(new Vector3(sign * x, 0f)));
+                    var inside = new MouseState { position = ScreenPoint(edge * 0.98f) };
+                    var outside = new MouseState { position = ScreenPoint(edge + 40f) };
+                    foreach (bool leave in new[] { true, false })
+                    {
+                        InputState.Change(mouse, inside, InputUpdateType.Dynamic);
+                        yield return null;
+                        Assert.That(module.GetLastRaycastResult(mouse.deviceId).gameObject, Is.SameAs(button.gameObject), name);
+                        InputState.Change(mouse, inside.WithButton(MouseButton.Left), InputUpdateType.Dynamic);
+                        yield return null;
+                        Assert.That(rect.Find("Visual").localScale.x, Is.EqualTo(0.96f), name);
+                        InputState.Change(mouse, (leave ? outside : inside).WithButton(MouseButton.Left, false), InputUpdateType.Dynamic);
+                        yield return null;
+                        Assert.That(clicks, Is.EqualTo(leave ? 0 : 1), name);
+                        Assert.That(button.gameObject.activeInHierarchy, Is.EqualTo(leave), name);
+                    }
+                    button.onClick.RemoveListener(Count);
+                }
+            }
+            finally
+            {
+                module.point = oldPoint;
+                module.leftClick = oldClick;
+                InputSystem.RemoveDevice(mouse);
+                Object.Destroy(point);
+                Object.Destroy(click);
             }
         }
 
@@ -701,7 +767,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Label(heat, "Or", 228.5f, 94.5f, CommonUiTextKeys.HowToPlayOr);
             Label(heat, "Device", 305.5f, 130, CommonUiTextKeys.HowToPlayKnob);
             var close = Box(panel, "Close", 427, 684, 260, 88);
-            var caption = close.Find("CloseLabel").GetComponent<TMP_Text>();
+            var caption = close.Find("Visual/CloseLabel").GetComponent<TMP_Text>();
             Assert.That(caption.text, Is.EqualTo(content.GetText(CommonUiTextKeys.Close)));
             Assert.That(caption.rectTransform.anchorMin, Is.EqualTo(new Vector2(0.05f, 0.08f)));
             Assert.That(caption.rectTransform.anchorMax, Is.EqualTo(new Vector2(0.95f, 0.92f)));

@@ -151,21 +151,28 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(RulesBuilder.Build(core, "normal").Dishes["fried_rice"].TimeLimitTicks, Is.EqualTo(481));
         }
 
-        [Test, Description("W39-01 書き込めなかった変更を残して再試行できる")]
-        public void LockedFileLeavesAnEditableChange()
+        [TestCase(false)]
+        [TestCase(true)]
+        [Description("W39-01 書き込めなかった変更を残して再試行できる")]
+        public void LockedFileLeavesAnEditableChange(bool saveAll)
         {
             Click("文言");
             root.Q<TextField>(NameKey).value = "変更";
-            using (File.Open(PathOf(ContentFiles.Text), FileMode.Open, FileAccess.Read, FileShare.Read))
+            var path = PathOf(ContentFiles.Text);
+            var before = File.ReadAllBytes(path);
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                Click("save", Row(ContentFiles.Text, NameKey));
+                if (saveAll) Click("save-all");
+                else Click("save", Row(ContentFiles.Text, NameKey));
                 Assert.That(ContentStore.AnyDirty, Is.True);
                 Assert.That(root.Q<HelpBox>("save-error"), Is.Not.Null);
             }
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
             Assert.That(ContentData.Read(ContentFiles.ReadFrom(directory)).Text.Names["fried_rice"], Is.EqualTo("チャーハン"));
             Click("save-all");
             Assert.That(ContentStore.AnyDirty, Is.False);
             Assert.That(ContentStore.ReadSaved().Text.Names["fried_rice"], Is.EqualTo("変更"));
+            Assert.That(ContentData.Read(ContentFiles.ReadFrom(directory)).Text.Names["fried_rice"], Is.EqualTo("変更"));
         }
 
         [TestCase(ContentFiles.Balance, "core.heatLevels.mid.minTemp")]

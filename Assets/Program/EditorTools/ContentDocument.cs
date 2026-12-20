@@ -273,7 +273,14 @@ namespace Hackathon26Win07.EditorTools
 
         void Write(string file, string text)
         {
-            File.WriteAllText(Path.Combine(directory, file), text, new UTF8Encoding(false));
+            // Linux の Mono では Create が共有違反を返す前にファイルを空にすることがある。
+            // 既存ファイルを切り詰めずに開き、書き込めた後に古い末尾だけを除く。
+            var bytes = Encoding.UTF8.GetBytes(text);
+            using (var stream = File.Open(Path.Combine(directory, file), FileMode.Open, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.SetLength(bytes.Length);
+            }
             loaded[file] = text;
             baseline[file] = text;
             savedRead = false;

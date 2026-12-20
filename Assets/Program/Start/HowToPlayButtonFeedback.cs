@@ -11,16 +11,18 @@ namespace Hackathon26Win07.Start
     {
         Button button;
         CanvasGroup group;
+        RectTransform visual;
         RectTransform[] raised;
         Vector2[] rest;
         float drop;
         bool hover, pressed, lastInteractable;
 
         // パネルを初めて表示する前に、押し下げる部品の位置を一度だけ記録する。影は固定。
-        internal void Initialize(float drop, params RectTransform[] raised)
+        internal void Initialize(RectTransform visual, float drop, params RectTransform[] raised)
         {
             button = GetComponent<Button>();
             group = GetComponent<CanvasGroup>();
+            this.visual = visual;
             this.drop = drop;
             this.raised = raised;
             rest = new Vector2[raised.Length];
@@ -73,7 +75,8 @@ namespace Hackathon26Win07.Start
             lastInteractable = active;
             bool down = active && pressed;
             float scale = !active ? 1f : down ? 0.96f : hover ? 1.055f : 1f;
-            transform.localScale = new Vector3(scale, scale, 1f);
+            // 解放時のレイキャストが押下点を外れないよう、透明な判定は固定する。
+            visual.localScale = new Vector3(scale, scale, 1f);
             var offset = down ? Vector2.down * drop : Vector2.zero;
             for (int i = 0; i < raised.Length; i++) raised[i].anchoredPosition = rest[i] + offset;
             group.alpha = active ? 1f : 0.6f;
