@@ -104,9 +104,14 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator TearDown()
         {
             SceneManager.SetActiveScene(previous);
+            // Additive で Game を開くと、待機用のリスナーは本番のものに交代する。
+            // Game を閉じる前に戻し、次の試験がシーンを読み込むまで音の出力先を保つ。
+            GameSceneSteps.PlaceTestListener(scenes.ToArray());
             foreach (var scene in scenes)
                 if (scene.isLoaded) yield return SceneManager.UnloadSceneAsync(scene);
             scenes.Clear();
+            Assert.That(Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None)
+                .Count(listener => listener.isActiveAndEnabled), Is.EqualTo(1), "営業の試験終了後のリスナー数");
         }
 
         T Get<T>() => scope.Container.Resolve<T>();
