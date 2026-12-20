@@ -31,7 +31,7 @@
     "ui.hint.pickup": "Shift で受け取る",
     "ui.hint.pot_move": "WASD で移動",
     "ui.hint.power_knob": "で火力操作",
-    "ui.hint.power_mouse": "ドラッグで火力操作",
+    "ui.hint.power_mouse": "ホイールで火力操作",
     "ui.new_record": "新記録！",
     "ui.pause": "一時停止",
     "ui.reset_failed": "最高得点をリセットできませんでした",

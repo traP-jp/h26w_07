@@ -131,7 +131,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(ui["ui.hint.pot_move"], Is.EqualTo("WASD で移動"));
             Assert.That(ui["ui.hint.fire_move"], Is.EqualTo("矢印キーで移動"));
             Assert.That(ui["ui.hint.power_knob"], Is.EqualTo("で火力操作"));
-            Assert.That(ui["ui.hint.power_mouse"], Is.EqualTo("ドラッグで火力操作"));
+            Assert.That(ui["ui.hint.power_mouse"], Is.EqualTo("ホイールで火力操作"));
         }
 
         [Test]

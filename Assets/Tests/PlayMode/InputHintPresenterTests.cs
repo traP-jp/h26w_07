@@ -30,7 +30,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             [GameUiTextKeys.HintPotMove] = "WASD で移動",
             [GameUiTextKeys.HintFireMove] = "矢印キーで移動",
             [GameUiTextKeys.HintPowerKnob] = "で火力操作",
-            [GameUiTextKeys.HintPowerMouse] = "ドラッグで火力操作"
+            [GameUiTextKeys.HintPowerMouse] = "ホイールで火力操作"
         };
 
         sealed class StubOutput : IGameOutput, IDisposable
@@ -259,7 +259,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var view = Begin(World());
             view.Advance(0.5f);
             var mouse = view.PowerIcon.sprite;
-            Assert.That(view.FirePowerText.text, Is.EqualTo("ドラッグで火力操作"));
+            Assert.That(view.FirePowerText.text, Is.EqualTo("ホイールで火力操作"));
 
             _activity.Knob.Value = true;
             Assert.That(Shown(view.FirePowerText), Is.True);
@@ -268,7 +268,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(view.FireGroup.alpha, Is.EqualTo(0.6f).Within(Tolerance), "出し直さない");
 
             _activity.Knob.Value = false;
-            Assert.That(view.FirePowerText.text, Is.EqualTo("ドラッグで火力操作"));
+            Assert.That(view.FirePowerText.text, Is.EqualTo("ホイールで火力操作"));
             Assert.That(view.PowerIcon.sprite, Is.SameAs(mouse));
             Assert.That(Shown(view.PowerIcon), Is.True);
             Assert.That(view.FireGroup.alpha, Is.EqualTo(0.6f).Within(Tolerance));
