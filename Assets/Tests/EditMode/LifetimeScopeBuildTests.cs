@@ -298,8 +298,8 @@ namespace Hackathon26Win07.Tests.EditMode
         public void RootProvidesDummySizesFromTheGraphicsOrder()
         {
             var slots = BuildRoot().Container.Resolve<PresentationCatalog>().Slots;
-            // W80 で左の受け渡し口の箱（任意スロット）を足して 92。
-            Assert.That(slots.Count, Is.EqualTo(92));
+            // W80 で左の受け渡し口の箱、W81 で営業結果の背景（どちらも任意スロット）を足して 93。
+            Assert.That(slots.Count, Is.EqualTo(93));
             Assert.That(slots["kitchen.pot"].DummyWidthPx, Is.EqualTo(650));
             Assert.That(slots["kitchen.pot"].DummyHeightPx, Is.EqualTo(260));
             Assert.That(slots["dish.fried_rice.cooking"].DummyWidthPx, Is.EqualTo(slots["kitchen.pot"].DummyWidthPx));
