@@ -678,6 +678,9 @@
         "startSignal": {
           "$ref": "#/definitions/StartSignalData"
         },
+        "endSignal": {
+          "$ref": "#/definitions/EndSignalData"
+        },
         "result": {
           "$ref": "#/definitions/ResultData"
         }
@@ -790,6 +793,19 @@
           "minimum": -79228162514264337593543950335,
           "maximum": 79228162514264337593543950335,
           "description": "「GO!」を出す時間（秒）。最後の 0.25 秒で消える"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "EndSignalData": {
+      "type": "object",
+      "properties": {
+        "finishSec": {
+          "type": "number",
+          "minimum": -79228162514264337593543950335,
+          "maximum": 79228162514264337593543950335,
+          "description": "営業終了時に「Finish!」を出す時間（秒）。0なら表示せず結果画面へ遷移する"
         }
       },
       "required": [],

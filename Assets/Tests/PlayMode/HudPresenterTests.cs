@@ -2513,6 +2513,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Resolve<HudView>(), Is.SameAs(_hud));
             Assert.That(Resolve<PauseMenuView>(), Is.SameAs(_menu));
             Assert.That(Resolve<HudPresenter>(), Is.Not.Null);
+            Assert.That(Resolve<EndSignalView>(), Is.SameAs(_hud.GetComponentInChildren<EndSignalView>()));
+            Assert.That(Resolve<EndSignalPresenter>(), Is.Not.Null);
             Assert.That(Resolve<PauseMenuPresenter>(), Is.Not.Null);
             Assert.That(_hud.ScoreText.text, Is.EqualTo("7"), "Initialize で購読を始める");
             handler.Events.OnNext(new DishCompleted(8, "rice", default));
