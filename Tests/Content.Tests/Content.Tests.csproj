@@ -40,6 +40,7 @@
     <None Include="../../Assets/Tests/Editor/Resources/W38/*.json" LinkBase="W38" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Assets/Content/Resources/balance.json" Link="C06/balance.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../Assets/Content/Resources/*.json" LinkBase="Production" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/Resources/Tutorial/*.json" LinkBase="Tutorial" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
   </ItemGroup>
 

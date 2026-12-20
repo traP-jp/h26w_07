@@ -80,7 +80,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 yield return SceneManager.LoadSceneAsync("Start");
                 yield return WaitFor("Start");
-                yield return new WaitForSecondsRealtime(2.5f);
+                yield return StartSceneTests.WaitForTitleButtons();
                 Canvas.ForceUpdateCanvases();
                 var view = Object.FindFirstObjectByType<StartView>();
                 var buttons = view.GetComponentsInChildren<Button>();
@@ -129,6 +129,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(menu.IsVisible && menu.ExitButton.IsInteractable(), Is.True);
                 menu.ExitButton.onClick.Invoke();
                 yield return WaitFor("Start");
+                yield return StartSceneTests.WaitForTitleButtons();
                 Click("Practice");
                 yield return WaitFor("Game");
                 scope = Object.FindFirstObjectByType<GameLifetimeScope>();
