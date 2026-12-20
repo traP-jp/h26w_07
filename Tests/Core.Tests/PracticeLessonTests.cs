@@ -63,6 +63,90 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Action));
         }
 
+        [TestCase(false, "ホイール", "上", "下")]
+        [TestCase(true, "つまみ", "時計回り", "反時計回り")]
+        public void PowerGuideFollowsDeviceAndWaitsForAction(bool dial, string device, string up, string down)
+        {
+            ToAction(2);
+            Tick(-1);
+            ToAction(3);
+            Tick(fire: -1);
+            float? target = dial ? .5f : (float?)null;
+            for (int i = 0; i < 60 && Lesson.Number == 3; i++) Tick(power: target);
+
+            Assert.That(Lesson.Number, Is.EqualTo(4));
+            string page = Lesson.Caption(game.Current);
+            Assert.That(page, Does.Contain("2P").And.Contain(device).And.Contain(up));
+            Assert.That(Lesson.Line("help_wheel"), Does.Contain(device).And.Contain(down));
+            int full = page.Length * 3;
+            for (int i = 0; i < full; i++) Tick(power: target);
+            Assert.That(Lesson.Visible, Is.EqualTo(page.Length));
+            for (int i = 0; i < 89; i++) Tick(power: target);
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Dialogue));
+            Tick(power: target);
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Action));
+            Assert.That(Lesson.Caption(game.Current), Does.Contain(device));
+            Tick(power: target);
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Action));
+            game.PracticeTick(new InputFrame(default, new FireInput(default,
+                dial ? .65f : (float?)null, dial ? 0f : .15f)), true);
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
+        }
+
+        // S08 のどの説明中に焼き上がっても、焦げの案内を一度だけ読み終えてから達成を表示する。
+        [TestCase(0, 0)]
+        [TestCase(1, 0)]
+        [TestCase(2, 0)]
+        [TestCase(2, 70)]
+        public void EarlySearKeepsBurnPageAndFreezesCooking(int page, int elapsed)
+        {
+            ToAction(2); Tick(-1);
+            ToAction(3); Tick(fire: -1);
+            ToAction(4); Tick(power: 0); Tick(power: .5f);
+            ToAction(6);
+            for (int i = 0; i < 8; i++) Tick(-1);
+            Tick(press: true);
+            for (int i = 0; i < 900 && !(Lesson.LiveCoaching && Lesson.Page == page); i++) Tick();
+            Assert.That(Lesson.LiveCoaching, Is.True);
+            Assert.That(Lesson.Page, Is.EqualTo(page));
+            for (int i = 0; i < elapsed; i++) Tick(power: 0);
+            for (int i = 0; i < 12; i++) Tick(fire: -1, power: 0);
+            for (int i = 0; i < 10; i++) Tick(power: .7f);
+
+            Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line("burn")));
+            Assert.That(Lesson.LiveCoaching, Is.False);
+            Assert.That(game.Current.Order.Heating, Is.False);
+            Assert.That(game.Current.Order.Progress, Is.EqualTo(.4f).Within(.0001f));
+            int start = page == 2 ? elapsed + 22 : 0;
+            Assert.That(Lesson.Clock, Is.EqualTo(start));
+            var position = game.Current.Pot.Position;
+            long tick = game.Current.Statistics.PlayedTicks;
+            game.Apply(ControlRequest.Pause);
+            Tick();
+            game.Apply(ControlRequest.Resume);
+            Assert.That(Lesson.Clock, Is.EqualTo(start));
+            int full = Lesson.Line("burn").Length * 3;
+            for (int i = start; i < full + 90; i++)
+            {
+                Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line("burn")));
+                if (i >= full) Assert.That(Lesson.Visible, Is.GreaterThanOrEqualTo(full / 3));
+                if (i % 2 == 0) Tick(1, 1, .3f, true);
+                else game.PracticeTick(default, false);
+            }
+            Assert.That(game.Current.Statistics.PlayedTicks, Is.EqualTo(tick));
+            Assert.That(game.Current.Order.Progress, Is.EqualTo(.4f).Within(.0001f));
+            Assert.That(Lesson.TotalTicks, Is.Zero);
+            Assert.That(Lesson.Impact, Is.EqualTo(position));
+            for (int i = 0; i < 54; i++)
+            {
+                Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
+                Lesson.Next();
+                Tick();
+            }
+            Assert.That(Lesson.Number, Is.EqualTo(9));
+            Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line("steam")));
+        }
+
         [TestCase(149, 0, 1)]
         [TestCase(150, 2, 2)]
         [TestCase(195, 2, 2)]

@@ -194,8 +194,10 @@ namespace Hackathon26Win07.Game.TypeIII
                 pausedSign.anchoredPosition = new Vector2(bottom.x, bottom.y - 88);
             }
 
+            // 強火達成後の焦げ説明では、既に弱火に移った枠に「強火」と表示しない。
             bool show = phase is PracticePhase.Dialogue or PracticePhase.Action &&
-                (n is 7 or 8 or 9 || n == 13 && (phase == PracticePhase.Action || lesson.Page > 0));
+                (n is 7 or 9 || n == 8 && (lesson.LiveCoaching || phase == PracticePhase.Action) ||
+                 n == 13 && (phase == PracticePhase.Action || lesson.Page > 0));
             var band = hud.TargetBand;
             bandGuide.gameObject.SetActive(show && band.gameObject.activeInHierarchy);
             if (!bandGuide.gameObject.activeSelf) return;

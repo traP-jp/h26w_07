@@ -32,12 +32,13 @@ namespace Hackathon26Win07.Game.Core
         float baseline;
         Vec2 pot, fire;
         bool next;
+        bool praiseAfterBurn;
         public bool Dial { get; private set; }
         public PracticePhase Phase { get; private set; }
         public int Number { get; private set; } = 1;
         public int Clock { get; private set; }
         public int Page => page;
-        public bool LiveCoaching => Number == 8 && Phase == PracticePhase.Dialogue;
+        public bool LiveCoaching => Number == 8 && Phase == PracticePhase.Dialogue && !praiseAfterBurn;
         public bool CookingPaused => Number is >= 10 and <= 12 ||
             Number == 13 && Phase == PracticePhase.Dialogue;
         public bool Previewing => Phase == PracticePhase.Dialogue &&
@@ -132,7 +133,12 @@ namespace Hackathon26Win07.Game.Core
                     if (!pressed && ++Clock < full + 90) return false;
                     Clock = 0;
                     if (++page < Step.Pages.Length) return false;
-                    if (Step.Action == null) Advance();
+                    if (praiseAfterBurn)
+                    {
+                        praiseAfterBurn = false;
+                        Phase = PracticePhase.Praise;
+                    }
+                    else if (Step.Action == null) Advance();
                     else Begin(w);
                     return false;
                 case PracticePhase.Praise:
@@ -173,6 +179,18 @@ namespace Hackathon26Win07.Game.Core
         internal void Resolve(bool success, Vec2 point)
         {
             Impact = point;
+            if (success && LiveCoaching)
+            {
+                // S08 の最終ページは検証済みの burn。表示中なら文字送りと全文後の待ち時間を保つ。
+                praiseAfterBurn = true;
+                int burnPage = Step.Pages.Length - 1;
+                if (page != burnPage)
+                {
+                    page = burnPage;
+                    Clock = 0;
+                }
+                return;
+            }
             Phase = success ? PracticePhase.Praise : PracticePhase.Retry;
             if (success) TotalTicks = 0;
             Clock = 0;
