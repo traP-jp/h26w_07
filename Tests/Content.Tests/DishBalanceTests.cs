@@ -29,7 +29,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var rules = SingleDishRules(id);
             var dish = rules.Dishes[id];
             var game = CreateGame(rules).Game;
-            for (long tick = 1; tick < rules.Difficulty.ArrivalTicks; tick++)
+            for (long tick = 1; tick < FirstPickupTick(rules); tick++)
                 game.Step(default);
             game.Step(new InputFrame(new PotInput(default, true), default));
             Assert.That(game.Current.Order.DishId, Is.EqualTo(id));
@@ -68,7 +68,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(off.HeldTicks, Is.EqualTo(elapsed));
             Assert.That(hot.HeldTicks, Is.EqualTo(elapsed));
             Assert.That(off.Score, Is.EqualTo(dish.BaseScore));
-            decimal expected = decimal.Round((decimal)dish.BaseScore * (required - DelayTicks) / required,
+            decimal graceTicks = required * (ReadProductionCore().Overcook.GracePct - 100m) / 100m;
+            decimal lostTicks = System.Math.Max(0m, DelayTicks - graceTicks);
+            decimal expected = decimal.Round(dish.BaseScore * (required - lostTicks) / required,
                 System.MidpointRounding.AwayFromZero);
             Assert.That(hot.Score, Is.Positive.And.EqualTo((int)expected));
             double seconds = (double)elapsed / GameRules.TicksPerSecond;
@@ -102,9 +104,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             double meanDifference = (double)(off - hot) / count;
             TestContext.WriteLine($"消火 / 加熱の平均 {(double)off / count:F2} / {(double)hot / count:F2} 点、" +
                 $"消火が上回った回数 {wins}/{count}、点差の平均 {meanDifference:F2}");
-            // a674ec9 の固定30組の点差合計から、丸める前の平均を求める。
-            // 平均が約56点（最小の基礎点100点の約半分）を超えて動いたら、調整内容を見直す。
-            const double baselineMeanDifference = 16_873d / 30;
+            // main 8e20693、同じ30組の消火と加熱継続の差。比較する範囲は従来と同じ±10%。
+            const double baselineMeanDifference = (96_944d - 96_800d) / 30;
             Assert.That(meanDifference, Is.EqualTo(baselineMeanDifference).Within(10).Percent,
                 "消火と加熱継続の平均点差が基準の±10%を超えました。調整内容と試験条件を確認してください。");
         }
@@ -213,7 +214,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         }
 
         // 公開状態または接触イベントに現れた個体を一度だけ数える。
-        // 出現と同じ Tick に納品し、非接触のまま消えた虫は公開されない。
+        // 納品後も残る虫は同じ ID で追う。
         static void ObserveBugs(TransitionResult result, HashSet<int> observed)
         {
             foreach (var hazard in result.State.Hazards)
@@ -226,9 +227,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         }
 
         [Test, Category("W35-03")]
-        public void DeliveryCanHideANewBugFromPublicObservations()
+        public void DeliveryPreservesTheNewBugWarning()
         {
-            // 1匹目は受取の次の Tick、2匹目は完成の次の Tick に必ず抽選する。
+            // 営業開始と同時に1匹目、調理完了時に2匹目を抽選。直後の納品をまたぐ予告を確認する。
             var core = ReadProductionCore();
             foreach (var pair in core.Difficulty.Dishes)
                 pair.Value.Early = pair.Value.Late = pair.Key == "fried_rice" ? 1 : 0;
@@ -238,12 +239,15 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var rules = RulesBuilder.Build(core, "normal");
             long required = rules.Dishes["fried_rice"].Steps.Single().RequiredTicks;
 
-            int Observed(bool deliver)
+            int WarningAfterCompletion(bool deliver)
             {
                 var game = CreateGame(rules).Game;
                 var observed = new HashSet<int>();
-                for (int tick = 1; tick <= rules.Difficulty.ArrivalTicks; tick++)
-                    game.Step(new InputFrame(new PotInput(default, true), default));
+                Assert.That(FirstPickupTick(rules), Is.EqualTo(1));
+                var pickup = game.Step(new InputFrame(new PotInput(default, true), default));
+                Assert.That(pickup.State.Pot.HasOrder, Is.True);
+                ObserveBugs(pickup, observed);
+                Assert.That(observed, Has.Count.EqualTo(1));
                 var right = new Vector2F(1, 0);
                 for (long tick = 0; tick < required; tick++)
                 {
@@ -251,15 +255,21 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                     ObserveBugs(game.Step(new InputFrame(new PotInput(right, false),
                         new FireInput(right, power, 0))), observed);
                 }
-                Assert.That(observed.Count, Is.EqualTo(1));
+                Assert.That(observed, Has.Count.EqualTo(2));
+                var warning = game.Current.Hazards.Single(h =>
+                    h.Kind == HazardKinds.Bug && h.State == HazardStates.Warning);
                 var last = game.Step(new InputFrame(new PotInput(right, deliver), new FireInput(right, 0, 0)));
                 Assert.That(last.State.Statistics.SuccessCount, Is.EqualTo(deliver ? 1 : 0));
                 ObserveBugs(last, observed);
-                return observed.Count;
+                Assert.That(observed, Has.Count.EqualTo(2));
+                Assert.That(last.State.Hazards.Count(h => h.Kind == HazardKinds.Bug &&
+                    h.Id == warning.Id && h.State == HazardStates.Warning &&
+                    h.RemainingTicks == warning.RemainingTicks - 1), Is.EqualTo(1),
+                    $"納品操作={deliver} の後に虫 {warning.Id} の予告が1 Tick 進んでいません。");
+                return warning.Id;
             }
 
-            Assert.That(Observed(false), Is.EqualTo(2));
-            Assert.That(Observed(true), Is.EqualTo(1));
+            Assert.That(WarningAfterCompletion(true), Is.EqualTo(WarningAfterCompletion(false)));
         }
 
         [Test, Category("W35-03")]
@@ -323,6 +333,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             return RulesBuilder.Build(core, "none");
         }
 
+        // 開店前に注文が届く構成では営業の最初の Tick で受け取れる。
+        static long FirstPickupTick(GameRules rules) =>
+            rules.OpeningTicks > 0 ? 1 : rules.Difficulty.ArrivalTicks;
+
         static (GameSimulation Game, int Seed) CreateGame(GameRules rules, int seed = 75)
         {
             // Movement.Step は方向を正規化するため、同じ入力で重ね続けられるのは同速の場合だけ。
@@ -336,8 +350,16 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 new Dictionary<string, Vec2> { [SpawnIds.Pot] = start, [SpawnIds.Fire] = start },
                 new[] { new Vec2(0, depth / 2), new Vec2(width, depth / 2) });
             var circle = HitShape.Circle(0.5f);
-            var shapes = new HitShapeSet(circle, circle, circle, circle, circle);
-            return (new GameSimulation(rules, shapes, layout, seed), seed);
+            // 以前の比較と同じ半径で氷と油を個別に渡す。実シーンの判定形状は用いない。
+            var shapes = new HitShapeSet(
+                pot: circle, fire: circle, bug: circle, ice: circle, oil: circle, port: circle);
+            var game = new GameSimulation(rules, shapes, layout, seed);
+            // 開店の合図は営業180秒に含まれない。
+            for (long tick = 0; tick < rules.OpeningTicks; tick++)
+                game.Step(default);
+            Assert.That(game.Current.OpeningTicks, Is.Zero);
+            Assert.That(game.Current.Statistics.PlayedTicks, Is.Zero);
+            return (game, seed);
         }
     }
 }
