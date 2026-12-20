@@ -2240,6 +2240,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             CheckLabels();
             Click(ByLabel("設定"));
             yield return null;
+            Assert.That(_audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 1)));
             Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1));
             Assert.That(_handler.SettingsOpenValue.Value, Is.True);
             // 設定画面を開いている間はメニューの3つのボタンを押せない。再開と途中退出を受け付けないのは
@@ -2262,11 +2263,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_handler.ResumeCount, Is.EqualTo(0));
             Assert.That(_handler.ExitCount, Is.EqualTo(0));
             Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1));
+            Assert.That(_audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 1)));
 
             // 再開。メニューを閉じるのは確定した営業状態（MenuOpen）だけ
             CheckLabels();
             Click(ByLabel("再開"));
             yield return null;
+            Assert.That(_audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 2)));
             Assert.That(_handler.ExitCount, Is.Zero);
             Assert.That(_handler.ResumeCount, Is.EqualTo(1));
             Assert.That(_menu.IsVisible, Is.True, "再開を要求しただけでは閉じない");
