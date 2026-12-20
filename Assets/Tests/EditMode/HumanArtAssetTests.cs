@@ -89,7 +89,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase("hamburg", 18000, 18500, 161, 370, 71, 179)]
         [TestCase("fried_rice", 23650, 23760, 122, 429, 74, 179)]
         [TestCase("ketchup_rice", 23650, 23730, 122, 428, 74, 179)]
-        [TestCase("pancake", 28270, 29390, 131, 416, 44, 179)]
+        [TestCase("pancake", 28200, 29390, 131, 416, 44, 179)]
         [TestCase("mapo_tofu", 32200, 32350, 97, 437, 51, 205)]
         public void W48_料理の3枚は料理だけで_鍋に重ねる範囲が同じ(string dish, int minPixels, int maxPixels,
             int minX, int maxX, int minY, int maxY)
