@@ -87,6 +87,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             long off = 0, hot = 0;
             int wins = 0;
             var trials = new List<(int Seed, bool KeepHeating)>();
+            TestContext.WriteLine("W35,seed,heating,ticks,score,success,failed,reasons,bugs,mixed,warnings");
             // 同じ Seed でも途中の注文や妨害は変わるので、判定には30組の平均差を使う。
             foreach (int seed in Enumerable.Range(1001, count))
             {
@@ -101,6 +102,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             }
             var expected = Enumerable.Range(1001, count).SelectMany(seed => new[] { (seed, false), (seed, true) });
             Assert.That(trials, Is.EqualTo(expected), "各 Seed を消火・加熱の順で1回ずつ比較します。");
+            TestContext.WriteLine($"消火 / 加熱の合計 {off} / {hot} 点、差 {off - hot} 点");
             double meanDifference = (double)(off - hot) / count;
             TestContext.WriteLine($"消火 / 加熱の平均 {(double)off / count:F2} / {(double)hot / count:F2} 点、" +
                 $"消火が上回った回数 {wins}/{count}、点差の平均 {meanDifference:F2}");
@@ -118,6 +120,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             // 集計のラベルだけが変わり、実際の営業が同じ Seed に固定されていないかを初回注文で照合する。
             var first = OrderDispatcher.Next(rules, 0, default, 1, null, new RandomState((uint)seed));
             Assert.That(game.Current.Order.DishId, Is.EqualTo(first.DishId), $"Seed {seed}");
+            var observedBugs = new HashSet<int>();
+            var failures = new List<DishFailureReason>();
+            int mixed = 0, falls = 0;
             long pickup = 0;
             int secondStep = 0, afterCompletion = 0;
             float power = 0;
@@ -144,7 +149,15 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 
                 var move = new Vector2F(held ? 1 : -1, 0);
                 bool interact = !held || afterCompletion >= DelayTicks;
-                var next = game.Step(new InputFrame(new PotInput(move, interact), new FireInput(move, power, 0))).State;
+                var result = game.Step(new InputFrame(new PotInput(move, interact), new FireInput(move, power, 0)));
+                var next = result.State;
+                ObserveBugs(result, observedBugs);
+                foreach (var e in result.Events)
+                {
+                    if (e is BugMixedIn) mixed++;
+                    if (e is FallingWarned) falls++;
+                    if (e is DishFailed failed) failures.Add(failed.Reason);
+                }
                 if (!held && next.Pot.HasOrder) pickup = tick;
                 if (singleDish != null && held && !next.Pot.HasOrder)
                 {
@@ -157,6 +170,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var stats = game.Current.Statistics;
             Assert.That(stats.PlayedTicks, Is.EqualTo(180 * GameRules.TicksPerSecond));
             Assert.That(stats.SuccessCount, Is.Positive, $"Seed {seed}");
+            Assert.That(stats.FailureCount, Is.EqualTo(failures.Count), $"Seed {seed}");
+            TestContext.WriteLine($"W35,{actualSeed},{keepHeating},{stats.PlayedTicks},{stats.Score}," +
+                $"{stats.SuccessCount},{stats.FailureCount},{string.Join("|", failures)},{observedBugs.Count},{mixed},{falls}");
             return (stats.Score, 0, (actualSeed, keepHeating));
         }
 
@@ -239,6 +255,12 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var rules = RulesBuilder.Build(core, "normal");
             long required = rules.Dishes["fried_rice"].Steps.Single().RequiredTicks;
 
+            // 受取入力がなくても最初の予告が出る。同じ Seed で、1匹目は納品前後に接触しない。
+            var waiting = CreateGame(rules).Game.Step(default).State;
+            Assert.That(waiting.Pot.HasOrder, Is.False);
+            var initial = waiting.Hazards.Single(h => h.Kind == HazardKinds.Bug);
+            Assert.That(initial.State, Is.EqualTo(HazardStates.Warning));
+
             int WarningAfterCompletion(bool deliver)
             {
                 var game = CreateGame(rules).Game;
@@ -256,6 +278,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                         new FireInput(right, power, 0))), observed);
                 }
                 Assert.That(observed, Has.Count.EqualTo(2));
+                var moving = game.Current.Hazards.Single(h =>
+                    h.Kind == HazardKinds.Bug && h.State == HazardStates.Moving);
+                Assert.That(moving.Id, Is.EqualTo(initial.Id));
+                Assert.That(moving.RemainingTicks, Is.GreaterThan(1));
                 var warning = game.Current.Hazards.Single(h =>
                     h.Kind == HazardKinds.Bug && h.State == HazardStates.Warning);
                 var last = game.Step(new InputFrame(new PotInput(right, deliver), new FireInput(right, 0, 0)));
@@ -266,6 +292,14 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                     h.Id == warning.Id && h.State == HazardStates.Warning &&
                     h.RemainingTicks == warning.RemainingTicks - 1), Is.EqualTo(1),
                     $"納品操作={deliver} の後に虫 {warning.Id} の予告が1 Tick 進んでいません。");
+                var active = last.State.Hazards.Where(h =>
+                    h.Kind == HazardKinds.Bug && h.State == HazardStates.Moving).ToArray();
+                Assert.That(active, Has.Length.EqualTo(1), $"納品操作={deliver} の後に移動中の虫が残りません。");
+                var retained = active.Single();
+                Assert.That(retained.Id, Is.EqualTo(moving.Id));
+                Assert.That(retained.RemainingTicks, Is.EqualTo(moving.RemainingTicks - 1));
+                TestContext.WriteLine($"納品={deliver} 虫 {moving.Id} {moving.RemainingTicks}→{retained.RemainingTicks}, " +
+                    $"予告 {warning.Id} {warning.RemainingTicks}→{warning.RemainingTicks - 1}");
                 return warning.Id;
             }
 
