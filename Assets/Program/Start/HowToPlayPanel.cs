@@ -66,6 +66,7 @@ namespace Hackathon26Win07.Start
             close.onClick.AddListener(onClose);
             closeX.onClick.AddListener(onClose);
             overlay.SetActive(true);
+            Canvas.ForceUpdateCanvases();
             close.Select();
         }
 
@@ -130,6 +131,7 @@ namespace Hackathon26Win07.Start
         static Button CloseButton(Image target)
         {
             target.raycastTarget = true;
+            target.canvasRenderer.cullTransparentMesh = false;
             var button = target.gameObject.AddComponent<Button>();
             button.targetGraphic = target;
             button.transition = Selectable.Transition.None;

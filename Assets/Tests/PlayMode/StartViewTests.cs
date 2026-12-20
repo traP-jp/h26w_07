@@ -45,6 +45,23 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator HelpSoundsOnceAndBlocksPracticeUntilClosed()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler, withPractice: true);
+            yield return null;
+            var audio = (RecordingSePlayer)scope.Resolve<IAudioPlayer>();
+            Click("HowToPlay");
+            yield return null;
+            Find("Practice").onClick.Invoke();
+            Find("Play").onClick.Invoke();
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
+            Click("Close");
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
+            Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(Find("HowToPlay").gameObject));
+        }
+
+        [UnityTest]
         public IEnumerator W20_01_SettingsReturnReplacesTheDisplayedScore()
         {
             using var handler = new Handler(850);
@@ -220,7 +237,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         public IEnumerator HowToPlayBlocksTheTitleUntilCloseOrCancelAndReusesThePanel()
         {
             using var handler = new Handler(850);
-            using var scope = Mount(handler);
+            using var scope = Mount(handler, withPractice: true);
             yield return null;
             var events = EventSystem.current;
             var menu = view.GetComponentsInChildren<Button>();

@@ -31,6 +31,7 @@ namespace Hackathon26Win07.Tests.EditMode
                 builder.RegisterInstance<ISceneNavigator>(scenes);
                 builder.RegisterInstance<IUiTextReader>(new Texts());
                 builder.RegisterInstance<ISpriteResolver>(new NoSprites());
+                builder.RegisterInstance<IAudioPlayer>(new SilentAudio());
                 builder.RegisterInstance(Presentation());
                 builder.RegisterResultApplication();
             });
@@ -384,6 +385,15 @@ namespace Hackathon26Win07.Tests.EditMode
             return new PresentationCatalog(stage, rules, new Dictionary<string, SlotVisual>(),
                 new Dictionary<string, string>(), new Dictionary<string, string>(),
                 new Dictionary<string, IReadOnlyList<string>>());
+        }
+
+        sealed class SilentAudio : IAudioPlayer
+        {
+            public void PlayBgm(string id) { }
+            public void StopBgm() { }
+            public void PlaySe(string id) { }
+            public void StartLoopSe(string id) { }
+            public void StopLoopSe(string id) { }
         }
 
         sealed class NoSprites : ISpriteResolver

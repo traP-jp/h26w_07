@@ -189,7 +189,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             yield return GameSceneSteps.WaitUntil(() => SceneManager.GetActiveScene().name == "Start" &&
                 Object.FindFirstObjectByType<StartView>() != null, "タイトル画面が開きません。");
-            yield return null;
+            yield return StartSceneTests.WaitForTitleButtons();
         }
     }
 }

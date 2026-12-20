@@ -80,7 +80,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var target = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
             Assert.That(target, Is.SameAs(button.gameObject), name);
             ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerDownHandler);
-            Assert.That(events.currentSelectedGameObject, Is.SameAs(target), name);
+            if (button.navigation.mode != UnityEngine.UI.Navigation.Mode.None) Assert.That(events.currentSelectedGameObject, Is.SameAs(target), name);
             ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerUpHandler);
             ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerClickHandler);
         }
@@ -169,7 +169,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator PracticeUsesTheReservedCapsuleAndOnlyItsButtonTakesClicks()
+        public IEnumerator PracticeAndSettingsShareTheRowAboveTheLargeStartButton()
         {
             yield return LoadTitle(new Navigation());
             yield return WaitForTitleButtons();
@@ -177,7 +177,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             var practice = Control<StartView, Button>("Practice");
             var rect = (RectTransform)practice.transform;
             var face = (Image)practice.targetGraphic;
-            Assert.That(((RectTransform)rect.parent).anchoredPosition, Is.EqualTo(new Vector2(1156, -1400)));
+            var row = (RectTransform)rect.parent;
+            var left = (RectTransform)Control<StartView, Button>("Settings").transform.parent;
+            var start = (RectTransform)Control<StartView, Button>("Play").transform;
+            var bottom = (RectTransform)start.parent;
+            Assert.That(row.anchoredPosition, Is.EqualTo(new Vector2(1156, left.anchoredPosition.y)));
+            Assert.That(left.anchoredPosition, Is.EqualTo(new Vector2(518, -1396)));
+            Assert.That(bottom.anchoredPosition, Is.EqualTo(new Vector2(904, -1778)));
+            Assert.That(start.rect.size, Is.EqualTo(new Vector2(1204, 400)));
+            foreach (var button in new[] { practice, left.GetComponentInChildren<Button>(), start.GetComponent<Button>() })
+            {
+                var shadow = button.transform.Find("Shadow").GetComponent<Image>();
+                Assert.That(shadow.sprite.border.x, Is.EqualTo(40), button.name);
+                Assert.That(shadow.rectTransform.anchoredPosition.x, Is.GreaterThan(0), button.name);
+                Assert.That(shadow.raycastTarget, Is.False);
+                Assert.That(((Image)button.targetGraphic).sprite.rect.size, Is.EqualTo(((RectTransform)button.transform).rect.size));
+            }
             Assert.That(rect.rect.size, Is.EqualTo(new Vector2(700, 184)));
             Assert.That(face.sprite.rect.width, Is.EqualTo(rect.rect.width));
             Assert.That(face.raycastTarget, Is.False);
@@ -202,6 +217,22 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Hit(340, 0), Is.SameAs(practice.gameObject));
             Assert.That(Hit(-368, 0), Is.Null, "設定との隙間");
             Assert.That(Hit(0, -100), Is.Null, "影");
+            var offset = bottom.anchoredPosition - row.anchoredPosition;
+            Assert.That(Hit(offset.x, offset.y - 185), Is.SameAs(start.gameObject), "拡張した開始の下端");
+            Assert.That(Hit(offset.x, offset.y - 205), Is.Null, "開始の影");
+            var how = Control<StartView, Button>("HowToPlay");
+            var help = (RectTransform)how.transform.parent;
+            Assert.That(help.anchorMin, Is.EqualTo(Vector2.one));
+            Assert.That(help.anchorMax, Is.EqualTo(Vector2.one));
+            Assert.That(help.anchoredPosition, Is.EqualTo(new Vector2(-164, -164)));
+            Assert.That(help.sizeDelta, Is.EqualTo(new Vector2(184, 184)));
+            Assert.That(how.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("？"));
+            ClickAtCenter<StartView>("HowToPlay");
+            yield return null;
+            Assert.That(practice.IsInteractable(), Is.False);
+            ClickAtCenter<StartView>("CloseX");
+            yield return null;
+            Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(how.gameObject));
         }
 
         [UnityTest]
@@ -250,11 +281,63 @@ namespace Hackathon26Win07.Tests.PlayMode
                     yield return null;
                     Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(practice.gameObject));
                 }
-                Assert.That(settings.FindSelectableOnRight(), Is.SameAs(practice));
-                Assert.That(practice.FindSelectableOnLeft(), Is.SameAs(settings));
-                Assert.That(practice.FindSelectableOnDown(), Is.SameAs(play));
+                Assert.That(practice.FindSelectableOnUp(), Is.SameAs(Control<StartView, Button>("HowToPlay")));
+                Assert.That(practice.FindSelectableOnDown(), Is.SameAs(settings));
+                Assert.That(play.FindSelectableOnDown(), Is.Null);
             }
             finally { InputSystem.RemoveDevice(joystick); }
+        }
+
+        [UnityTest]
+        public IEnumerator KeyboardNavigatesHelpAndStartsPractice()
+        {
+            var navigation = new Navigation();
+            yield return LoadTitle(navigation);
+            yield return WaitForTitleButtons();
+            var events = EventSystem.current;
+            events.SetSelectedGameObject(Control<StartView, Button>("Play").gameObject);
+            var route = Object.FindFirstObjectByType<RootLifetimeScope>().Container.Resolve<PracticeRequest>();
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                InputSystem.EnableDevice(keyboard);
+                IEnumerator Press(Key key, string expected)
+                {
+                    InputState.Change(keyboard, new KeyboardState(key), InputUpdateType.Dynamic);
+                    if (key == Key.Enter || key == Key.Escape) events.currentInputModule.Process();
+                    yield return null;
+                    InputState.Change(keyboard, new KeyboardState(), InputUpdateType.Dynamic);
+                    yield return null;
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>(expected).gameObject));
+                }
+                yield return Press(Key.UpArrow, "Settings");
+                yield return Press(Key.RightArrow, "Practice");
+                yield return Press(Key.LeftArrow, "Settings");
+                yield return Press(Key.UpArrow, "Practice");
+                yield return Press(Key.UpArrow, "HowToPlay");
+                yield return Press(Key.Enter, "Close");
+                Assert.That(Control<StartView, Button>("Practice").IsInteractable(), Is.False);
+                Control<StartView, Button>("Practice").onClick.Invoke();
+                Assert.That(navigation.Requests, Is.Zero);
+                Assert.That(route.Pending, Is.False);
+                yield return Press(Key.Escape, "HowToPlay");
+                yield return Press(Key.DownArrow, "Practice");
+                yield return Press(Key.DownArrow, "Settings");
+                yield return Press(Key.UpArrow, "Practice");
+                // Submit は入力された更新内だけ有効なので、同じ更新内で UI モジュールに処理させる。
+                InputState.Change(keyboard, new KeyboardState(Key.Enter), InputUpdateType.Dynamic);
+                events.currentInputModule.Process();
+                yield return null;
+                InputState.Change(keyboard, new KeyboardState(), InputUpdateType.Dynamic);
+                yield return null;
+                Assert.That(navigation.Requests, Is.EqualTo(1));
+                Assert.That(route.Pending, Is.True);
+            }
+            finally
+            {
+                route.Pending = false;
+                InputSystem.RemoveDevice(keyboard);
+            }
         }
 
         [UnityTest]
@@ -328,6 +411,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                     yield return Press(Key.UpArrow, GamepadButton.DpadUp);
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Settings").gameObject));
                     yield return Press(Key.RightArrow, GamepadButton.DpadRight);
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Practice").gameObject));
+                    yield return Press(Key.UpArrow, GamepadButton.DpadUp);
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("HowToPlay").gameObject));
                     yield return Press(Key.Enter, GamepadButton.South);
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Close").gameObject));
@@ -379,11 +464,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             var navigation = new Navigation();
             yield return LoadTitle(navigation);
             ClickAtCenter<StartView>("HowToPlay");
+            yield return null;
             var oldOpen = Control<StartView, Button>("HowToPlay").onClick;
             var oldClose = Control<StartView, Button>("Close").onClick;
             yield return LoadTitle(navigation);
             oldOpen.Invoke();
             ClickAtCenter<StartView>("HowToPlay");
+            yield return null;
             oldClose.Invoke();
             var events = EventSystem.current;
             Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Close").gameObject));
