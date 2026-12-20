@@ -13,10 +13,12 @@ namespace Hackathon26Win07.Start
         readonly IStartHandler handler;
         readonly ISpriteResolver images;
         readonly IUiTextReader texts;
-        IDisposable scores;
+        readonly CompositeDisposable subscriptions = new CompositeDisposable();
         CancellationTokenRegistration onDestroy;
+        bool initialized;
         bool disposed;
-        bool settingsOpen;
+        enum Screen { Title, Settings, HowToPlay, Starting }
+        Screen screen;
 
         public StartPresenter(StartView view, IStartHandler handler, ISpriteResolver images, IUiTextReader texts)
         {
@@ -28,22 +30,39 @@ namespace Hackathon26Win07.Start
 
         public void Initialize()
         {
-            if (disposed || scores != null) return;
+            if (disposed || initialized) return;
+            initialized = true;
             view.ShowArtwork(images.GetSprite(CommonSlotIds.TitleLogo), images.GetSprite(CommonSlotIds.PotStanding),
                 images.GetSprite(CommonSlotIds.FireStanding), images.GetSprite(CommonSlotIds.TitleButton));
             view.ShowLabels(texts.GetText(CommonUiTextKeys.HighScore), texts.GetText(CommonUiTextKeys.Start),
-                texts.GetText(CommonUiTextKeys.Settings));
-            scores = handler.HighScore.Subscribe(OnScore);
+                texts.GetText(CommonUiTextKeys.Settings), texts.GetText(CommonUiTextKeys.HowToPlay));
+            handler.HighScore.Subscribe(OnScore).AddTo(subscriptions);
             view.Play.onClick.AddListener(OnPlay);
             view.Settings.onClick.AddListener(OnSettings);
+            view.HowToPlay.onClick.AddListener(OnHowToPlay);
             onDestroy = view.destroyCancellationToken.Register(Dispose);
+        }
+
+        void OnHowToPlay()
+        {
+            if (disposed || screen != Screen.Title) return;
+            screen = Screen.HowToPlay;
+            view.ShowHowToPlay(texts.GetText, CloseHowToPlay);
+        }
+
+        void CloseHowToPlay()
+        {
+            if (disposed || screen != Screen.HowToPlay) return;
+            screen = Screen.Title;
+            view.HideHowToPlay();
         }
 
         void OnSettings()
         {
+            if (disposed || screen != Screen.Title) return;
             // 設定はタイトルの上に重なる。閉じると、変更の有無にかかわらず最新の得点が届き、そこで操作を戻す。
-            settingsOpen = true;
-            view.SetCoveredBySettings(true);
+            screen = Screen.Settings;
+            view.SetCovered(true);
             handler.OpenSettings();
         }
 
@@ -51,19 +70,24 @@ namespace Hackathon26Win07.Start
         {
             view.ShowScore(value);
             // 最初の表示や開始後の遷移中に届いた得点では、操作に触れない。
-            if (!settingsOpen) return;
-            settingsOpen = false;
-            view.SetCoveredBySettings(false);
+            if (screen != Screen.Settings) return;
+            screen = Screen.Title;
+            view.SetCovered(false);
         }
 
         void OnPlay() => StartGameAsync().Forget();
 
         async UniTask StartGameAsync()
         {
+            if (disposed || screen != Screen.Title) return;
+            screen = Screen.Starting;
             view.SetInteractable(false);
             var result = await handler.StartGameAsync(view.destroyCancellationToken);
             if (!disposed && result != SceneTransitionResult.Success)
+            {
+                screen = Screen.Title;
                 view.SetInteractable(true);
+            }
         }
 
         public void Dispose()
@@ -71,10 +95,12 @@ namespace Hackathon26Win07.Start
             if (disposed) return;
             disposed = true;
             onDestroy.Dispose();
-            scores?.Dispose();
-            if (view == null) return;
+            subscriptions.Dispose();
+            if (view == null || !initialized) return;
             view.Play.onClick.RemoveListener(OnPlay);
             view.Settings.onClick.RemoveListener(OnSettings);
+            view.HowToPlay.onClick.RemoveListener(OnHowToPlay);
+            if (screen == Screen.HowToPlay) view.HideHowToPlay();
         }
     }
 }

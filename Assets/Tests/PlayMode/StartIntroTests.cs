@@ -22,7 +22,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 条件待ちの上限（実時間の秒）。超えたら固まったと見なして失敗にする。
         const float WaitLimitSeconds = 30f;
 
-        static readonly string[] Pops = { "ScorePanel", "PlayPop", "SettingsPop" };
+        static readonly string[] Pops = { "ScorePanel", "PlayPop", "SettingsPop", "HowToPlayPop" };
 
         GameObject cameraObject;
         GameObject parent;
@@ -88,7 +88,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         bool AllShown() => Pops.All(IsShown);
 
-        // 登場が終わる（3つの部品が出きる）まで、1フレームずつ進めて待つ。
+        // 登場が終わるまで、1フレームずつ進めて待つ。
         IEnumerator WaitForIntroEnd()
         {
             float limit = Time.realtimeSinceStartup + WaitLimitSeconds;
@@ -135,6 +135,15 @@ namespace Hackathon26Win07.Tests.PlayMode
             ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
         }
 
+        // 登場中にも設定の開閉通知が届いた場合の演出だけを調べる。
+        void OpenSettingsDuringIntro()
+        {
+            var settings = FindButton("Settings");
+            Assert.That(settings.IsInteractable(), Is.False);
+            Assert.That(Group("SettingsPop").blocksRaycasts, Is.False);
+            settings.onClick.Invoke();
+        }
+
         [UnityTest]
         public IEnumerator IntroStartsOffstageAndSettlesAtThePrefabLayout()
         {
@@ -145,6 +154,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Group("ScorePanel").alpha, Is.Zero);
             Assert.That(Group("PlayPop").alpha, Is.Zero);
             Assert.That(Group("SettingsPop").alpha, Is.Zero);
+            Assert.That(Group("HowToPlayPop").alpha, Is.Zero);
 
             yield return WaitForIntroEnd();
             AssertFinalLayout();
@@ -163,24 +173,72 @@ namespace Hackathon26Win07.Tests.PlayMode
             while (!AllShown())
             {
                 Assert.That(Time.realtimeSinceStartup, Is.LessThan(limit), "登場が終わりませんでした。");
-                foreach (var name in new[] { "Play", "Settings" })
+                Assert.That(Group("HowToPlayPop").alpha, Is.EqualTo(Group("SettingsPop").alpha));
+                Assert.That(Part("HowToPlayPop").localScale, Is.EqualTo(Part("SettingsPop").localScale));
+                foreach (var name in new[] { "Play", "Settings", "HowToPlay" })
                 {
                     // 透明・縮小中のボタンは押せず、出きったら押せる。
                     bool shown = IsShown(name + "Pop");
                     Assert.That(Reaches(FindButton(name), out _), Is.EqualTo(shown), $"{name}（出きった: {shown}）");
-                    if (!shown) hidden++;
+                    var button = FindButton(name);
+                    Assert.That(button.IsInteractable(), Is.EqualTo(shown), name);
+                    if (shown) continue;
+                    hidden++;
+                    ExecuteEvents.Execute(button.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
+                    Assert.That(handler.OpenCalls, Is.Zero);
+                    Assert.That(handler.StartCalls, Is.Zero);
+                    Assert.That(view.transform.Find("HowToPlayOverlay"), Is.Null);
                 }
                 yield return null;
             }
             Assert.That(hidden, Is.Positive, "出る前のフレームを確かめられていない");
 
             // 出きった後は、本番の Presenter まで操作が届く。
+            Press("HowToPlay");
+            yield return null;
+            Press("Close");
+            yield return null;
+            AssertFinalLayout();
             Press("Settings");
             Assert.That(handler.OpenCalls, Is.EqualTo(1));
             handler.Score.ForceNotify();
             yield return null;
             Press("Play");
             Assert.That(handler.StartCalls, Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator MovingUpFromPlayWaitsUntilTheUpperButtonsAreReady()
+        {
+            Mount(true);
+            var play = FindButton("Play");
+            var settings = FindButton("Settings");
+            var howToPlay = FindButton("HowToPlay");
+            var events = EventSystem.current;
+            // 開始と上段の登場完了の差は約 0.06 秒。開始が押せる最初のフレームで移動を送る。
+            float limit = Time.realtimeSinceStartup + WaitLimitSeconds;
+            while (!play.IsInteractable())
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(limit), "開始が押せる状態になりません。");
+                yield return null;
+            }
+            Assert.That(settings.IsInteractable(), Is.False);
+            Assert.That(howToPlay.IsInteractable(), Is.False);
+            play.Select();
+            MoveUp();
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(play.gameObject));
+
+            yield return WaitForIntroEnd();
+            Assert.That(settings.IsInteractable() && howToPlay.IsInteractable(), Is.True);
+            MoveUp();
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(settings.gameObject));
+            Assert.That(settings.FindSelectableOnRight(), Is.SameAs(howToPlay));
+
+            void MoveUp()
+            {
+                var move = new AxisEventData(events) { moveDir = MoveDirection.Up, moveVector = Vector2.up };
+                Assert.That(ExecuteEvents.Execute(events.currentSelectedGameObject, move, ExecuteEvents.moveHandler), Is.True);
+            }
         }
 
         [UnityTest]
@@ -223,8 +281,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
             Assert.That(AllShown(), Is.False, "途中で開くつもりが、登場が終わっている");
 
-            // 押せるのは出きった後だけなので、途中は Button の onClick を直に呼ぶ（本番の Presenter までは同じ）。
-            FindButton("Settings").onClick.Invoke();
+            OpenSettingsDuringIntro();
             Assert.That(handler.OpenCalls, Is.EqualTo(1));
             yield return null;
             handler.Score.ForceNotify();
@@ -249,11 +306,21 @@ namespace Hackathon26Win07.Tests.PlayMode
             // 他のテストや読み込み済みのシーンが作った同名の物があっても落ちないよう、前後の差で見る。
             int textures = CountTextures();
             int sprites = CountSprites();
-            Mount(false);
+            using var handler = new StartViewTests.Handler(850);
+            Mount(false, handler);
             yield return null;
             Assert.That(CountTextures(), Is.GreaterThan(textures));
             Assert.That(CountSprites(), Is.GreaterThan(sprites));
+            int beforePanel = CountSprites();
+            Press("HowToPlay");
+            yield return null;
+            int withPanel = CountSprites();
+            Assert.That(withPanel, Is.GreaterThan(beforePanel));
+            Press("CloseX");
+            Press("HowToPlay");
+            Assert.That(CountSprites(), Is.EqualTo(withPanel));
             Object.Destroy(parent);
+            yield return null;
             yield return null;
             Assert.That(CountTextures(), Is.EqualTo(textures));
             Assert.That(CountSprites(), Is.EqualTo(sprites));

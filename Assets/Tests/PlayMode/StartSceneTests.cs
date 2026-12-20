@@ -12,6 +12,8 @@ using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -22,6 +24,10 @@ namespace Hackathon26Win07.Tests.PlayMode
 {
     public sealed class StartSceneTests
     {
+        // 次の Prefab テストの方向入力をこのシーンの StartView が受け取らないようにする。
+        [UnityTearDown]
+        public IEnumerator CloseScenes() => GameSceneSteps.CloseScenes();
+
         sealed class Navigation : ISceneNavigator
         {
             public int Requests { get; private set; }
@@ -71,19 +77,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(hits, Is.Not.Empty, $"{name} center={center}, camera={camera.pixelRect}, depth={graphic.depth}");
             var target = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
             Assert.That(target, Is.SameAs(button.gameObject), name);
+            ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerDownHandler);
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(target), name);
+            ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerUpHandler);
             ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerClickHandler);
         }
 
         // 登場の動きが終わり、タイトルのボタンにポインターが届くようになるまで待つ（実時間の固定待ちにしない）。
-        static IEnumerator WaitForTitleButtons()
+        internal static IEnumerator WaitForTitleButtons()
         {
-            float limit = Time.realtimeSinceStartup + 30f;
-            while (!new[] { "Play", "Settings" }.All(name =>
-                       Control<StartView, Button>(name).GetComponentInParent<CanvasGroup>().blocksRaycasts))
-            {
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(limit), "タイトルのボタンが押せる状態になりません。");
-                yield return null;
-            }
+            var buttons = new[] { "Play", "Settings", "HowToPlay" }.Select(Control<StartView, Button>).ToArray();
+            return GameSceneSteps.WaitUntil(() => buttons.All(button => button.IsInteractable() &&
+                button.GetComponentInParent<CanvasGroup>().blocksRaycasts), "タイトルのボタンが押せる状態になりません。");
         }
 
         static IEnumerator LoadTitle(Navigation navigation)
@@ -91,6 +96,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             using (LifetimeScope.Enqueue(builder => builder.RegisterInstance<ISceneNavigator>(navigation)))
                 yield return SceneManager.LoadSceneAsync("Start");
             yield return null;
+            yield return WaitForTitleButtons();
         }
 
         [UnityTest, Description("W32-03")]
@@ -98,8 +104,15 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var navigation = new Navigation();
             yield return LoadTitle(navigation);
-            // ポインターで押すので、登場の途中ではなく、出きるまで待つ。
-            yield return WaitForTitleButtons();
+            var root = Object.FindFirstObjectByType<RootLifetimeScope>().Container;
+            var store = (IsolateRootStorage.InMemoryStorage)root.Resolve<ISettingsStore>();
+            int saves = store.SettingsSaves;
+            ClickAtCenter<StartView>("HowToPlay");
+            Assert.That(Control<StartView, TMP_Text>("Title").text, Is.EqualTo("操作方法"));
+            ClickAtCenter<StartView>("Close");
+            Assert.That(EventSystem.current.currentSelectedGameObject,
+                Is.SameAs(Control<StartView, Button>("HowToPlay").gameObject));
+            Assert.That(store.SettingsSaves, Is.EqualTo(saves));
             ClickAtCenter<StartView>("Settings");
             yield return null;
             ClickAtCenter<SettingsView>("Close");
@@ -109,18 +122,62 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(navigation.Requests, Is.EqualTo(1));
         }
 
+        [UnityTest]
+        public IEnumerator KeyboardAndGamepadCanOpenHowToPlayAfterPointerClosesSettings()
+        {
+            var navigation = new Navigation();
+            yield return LoadTitle(navigation);
+            var events = EventSystem.current;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var gamepad = InputSystem.AddDevice<Gamepad>();
+            try
+            {
+                InputSystem.EnableDevice(keyboard);
+                InputSystem.EnableDevice(gamepad);
+                foreach (bool useGamepad in new[] { false, true })
+                {
+                    IEnumerator Press(Key key, GamepadButton button) => useGamepad
+                        ? StartViewTests.PressAndRelease(gamepad, new GamepadState().WithButton(button))
+                        : StartViewTests.PressAndRelease(keyboard, new KeyboardState(key));
+
+                    ClickAtCenter<StartView>("Settings");
+                    yield return null;
+                    var close = Control<SettingsView, Button>("Close");
+                    ClickAtCenter<SettingsView>("Close");
+                    yield return null;
+                    Assert.That(close.gameObject.activeInHierarchy, Is.False);
+
+                    // 非表示になった Close の選択はテスト側で解除しない。
+                    yield return Press(Key.UpArrow, GamepadButton.DpadUp);
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Settings").gameObject));
+                    yield return Press(Key.RightArrow, GamepadButton.DpadRight);
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("HowToPlay").gameObject));
+                    yield return Press(Key.Enter, GamepadButton.South);
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Close").gameObject));
+                    yield return Press(Key.Escape, GamepadButton.East);
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("HowToPlay").gameObject));
+                }
+                Assert.That(navigation.Requests, Is.Zero);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(gamepad);
+                InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
         [UnityTest, Category("W67"), Description("W67-03")]
         public IEnumerator SettingsCoverTheVisibleTitleAndTakeThePointer()
         {
             var navigation = new Navigation();
             yield return LoadTitle(navigation);
-            yield return WaitForTitleButtons();
             ClickAtCenter<StartView>("Settings");
             yield return null;
 
             // タイトルは消えずに残り、押せない。設定の覆いが前にあり、ポインターを受ける。
             var play = Control<StartView, Button>("Play");
             Assert.That(play.IsInteractable(), Is.False);
+            Assert.That(Control<StartView, Button>("HowToPlay").IsInteractable(), Is.False);
             Canvas.ForceUpdateCanvases();
             var rect = (RectTransform)play.transform;
             var camera = play.GetComponentInParent<Canvas>().rootCanvas.worldCamera;
@@ -135,6 +192,29 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             ClickAtCenter<SettingsView>("Close");
             yield return null;
+            ClickAtCenter<StartView>("Play");
+            Assert.That(navigation.Requests, Is.EqualTo(1));
+        }
+
+        [UnityTest, Description("W32-02")]
+        public IEnumerator ReloadRemovesOpenPanelListenersAndCancelReturnsToTheNewTitle()
+        {
+            var navigation = new Navigation();
+            yield return LoadTitle(navigation);
+            ClickAtCenter<StartView>("HowToPlay");
+            var oldOpen = Control<StartView, Button>("HowToPlay").onClick;
+            var oldClose = Control<StartView, Button>("Close").onClick;
+            yield return LoadTitle(navigation);
+            oldOpen.Invoke();
+            ClickAtCenter<StartView>("HowToPlay");
+            oldClose.Invoke();
+            var events = EventSystem.current;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Close").gameObject));
+            var cancel = new BaseEventData(events);
+            ExecuteEvents.Execute(events.currentSelectedGameObject, cancel, ExecuteEvents.cancelHandler);
+            Assert.That(cancel.used, Is.True);
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("HowToPlay").gameObject));
+            Assert.That(navigation.Requests, Is.Zero);
             ClickAtCenter<StartView>("Play");
             Assert.That(navigation.Requests, Is.EqualTo(1));
         }

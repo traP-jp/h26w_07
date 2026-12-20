@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Hackathon26Win07.Contracts.Common;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using CoreHeat = Hackathon26Win07.Game.Core.HeatLevel;
@@ -14,6 +15,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         static Func<string, byte[]> ReadFixture() =>
             ContentFiles.ReadFrom(Path.Combine(TestContext.CurrentContext.TestDirectory, "W38"));
 
+        static IEnumerable<string> HowToPlayKeys => CommonUiTextKeys.Required
+            .Where(key => key.StartsWith("ui.how_to_play", StringComparison.Ordinal));
+
+        [TestCaseSource(nameof(HowToPlayKeys))]
         [TestCase("ui.result_title")]
         [TestCase("ui.success_count")]
         [TestCase("ui.failure_count")]
@@ -21,7 +26,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase("ui.high_score_save_failed")]
         [TestCase("ui.new_record")]
         [Category("W38-01")]
-        public void ResultLabelsMustBePresentAndNonBlank(string key)
+        public void ScreenLabelsMustBePresentAndNonBlank(string key)
         {
             var read = ReadFixture();
             var json = JObject.Parse(Encoding.UTF8.GetString(read(ContentFiles.Text)));

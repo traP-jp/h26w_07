@@ -36,9 +36,10 @@ namespace Hackathon26Win07.Start
         [SerializeField] TMP_Text highScoreLabel;
         [SerializeField] Button play;
         [SerializeField] Button settings;
+        [SerializeField] Button howToPlay;
 
         [Header("文字")]
-        // 「最高得点」とその数字は共通フォント Pop SDF（Mochiy Pop One、W72）、開始・設定のボタンの文字は Body SDF（Zen Maru Gothic、W78）。元の ttf は参照しない。
+        // 「最高得点」とその数字は Pop SDF、タイトルのボタンは Body SDF。元の ttf は参照しない。
         [SerializeField] TMP_FontAsset popFont;
         [SerializeField] TMP_FontAsset bodyFont;
 
@@ -59,6 +60,7 @@ namespace Hackathon26Win07.Start
         [SerializeField] CanvasGroup scorePanel;
         [SerializeField] CanvasGroup playPop;
         [SerializeField] CanvasGroup settingsPop;
+        [SerializeField] CanvasGroup howToPlayPop;
 
         // 登場が済んだ後の位置。登場はここへ向かって終わる。
         Vector2 fireRest, potRest, logoRest, fireBobRest, potBobRest;
@@ -66,9 +68,11 @@ namespace Hackathon26Win07.Start
         readonly List<Object> generated = new List<Object>();
         float elapsed;
         bool introFinished;
+        HowToPlayPanel panel;
 
         internal Button Play => play;
         internal Button Settings => settings;
+        internal Button HowToPlay => howToPlay;
 
         void Awake()
         {
@@ -78,7 +82,7 @@ namespace Hackathon26Win07.Start
                 var events = new GameObject("Title Events", typeof(EventSystem), typeof(InputSystemUIInputModule));
                 events.transform.SetParent(transform, false);
             }
-            ConfigureNavigation();
+            ConfigureMoveInput();
 
             SetFonts();
             DrawDecoration();
@@ -133,6 +137,7 @@ namespace Hackathon26Win07.Start
 
             DrawCapsule(play);
             DrawCapsule(settings);
+            DrawCapsule(howToPlay);
         }
 
         // ボタンの絵。大きさは Button の RectTransform（外形、Canvas の単位）で、状態ごとの絵を実際の大きさで作って Selectable に渡す。
@@ -214,6 +219,27 @@ namespace Hackathon26Win07.Start
             ApplyIdle(elapsed);
         }
 
+        void LateUpdate()
+        {
+            if (panel != null && panel.Visible)
+            {
+                panel.KeepFocus();
+                return;
+            }
+
+            // 背景クリックで選択が外れた場合や、閉じた設定のボタンに選択が残った場合も復帰する。
+            var events = EventSystem.current;
+            if (events == null || !play.IsInteractable()) return;
+            var selected = events.currentSelectedGameObject;
+            if (selected != null && selected.activeInHierarchy) return;
+            if (!(events.currentInputModule is InputSystemUIInputModule input) ||
+                input.move?.action?.WasPerformedThisFrame() != true) return;
+            var direction = input.move.action.ReadValue<Vector2>();
+            if (direction == Vector2.zero) return;
+            if (direction.y > 0 && settings.IsInteractable()) settings.Select();
+            else play.Select();
+        }
+
         void ApplyIntro(float t)
         {
             TitleMotion.Dash(t - TitleMotion.FireStart, out var x, out var angle);
@@ -234,8 +260,10 @@ namespace Hackathon26Win07.Start
             }
 
             Pop(scorePanel, t - TitleMotion.ScoreStart, TitleMotion.ScoreDuration, TitleMotion.EaseOut);
-            Pop(playPop, t - TitleMotion.PlayStart, TitleMotion.PlayDuration, TitleMotion.PopEase);
-            Pop(settingsPop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase);
+            Pop(playPop, t - TitleMotion.PlayStart, TitleMotion.PlayDuration, TitleMotion.PopEase, play);
+            Pop(settingsPop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase, settings);
+            Pop(howToPlayPop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase, howToPlay);
+            UpdateNavigation();
         }
 
         static void Place(RectTransform target, Vector2 rest, float x, float angle)
@@ -244,13 +272,18 @@ namespace Hackathon26Win07.Start
             target.localRotation = Quaternion.Euler(0f, 0f, angle);
         }
 
-        static void Pop(CanvasGroup target, float seconds, float duration, Vector4 curve)
+        static void Pop(CanvasGroup target, float seconds, float duration, Vector4 curve, Button button = null)
         {
             TitleMotion.Pop(seconds, duration, curve, out var scale, out var alpha);
             target.transform.localScale = new Vector3(scale, scale, 1f);
             target.alpha = alpha;
             // 出る前（透明・縮小中・行き過ぎて戻る間）は押せない。見える姿が出きった（不透明で元の大きさ）ら押せる。
             target.blocksRaycasts = alpha >= 1f && scale == 1f;
+            if (button == null) return;
+            // Submit も止めるが、登場の途中で無効状態の灰色の絵にはしない。
+            if (!target.blocksRaycasts) button.transition = Selectable.Transition.None;
+            target.interactable = target.blocksRaycasts;
+            if (button.IsInteractable()) button.transition = Selectable.Transition.SpriteSwap;
         }
 
         void ApplyIdle(float t)
@@ -279,11 +312,12 @@ namespace Hackathon26Win07.Start
             image.preserveAspect = true;
         }
 
-        internal void ShowLabels(string highScore, string start, string openSettings)
+        internal void ShowLabels(string highScore, string start, string openSettings, string instructions)
         {
             highScoreLabel.text = highScore;
             Caption(play.transform, start, 128);
             Caption(settings.transform, openSettings, 64);
+            Caption(howToPlay.transform, instructions, 64);
         }
 
         void Caption(Transform parent, string value, int maxSize)
@@ -324,29 +358,62 @@ namespace Hackathon26Win07.Start
 
         internal void ShowScore(int value) => score.text = value.ToString();
 
-        // 設定を上に重ねている間、開始・設定ボタンの操作だけを止める。見た目は変えない。
+        internal void ShowHowToPlay(Func<string, string> text, UnityEngine.Events.UnityAction close)
+        {
+            panel ??= new HowToPlayPanel(transform, popFont, bodyFont, text, Keep);
+            SetCovered(true);
+            panel.Show(close);
+        }
+
+        internal void HideHowToPlay()
+        {
+            panel.Hide();
+            SetCovered(false);
+            if (howToPlay.isActiveAndEnabled && howToPlay.IsInteractable()) howToPlay.Select();
+        }
+
+        // 設定・操作方法を重ねている間、タイトルの操作だけを止める。見た目は変えない。
         // 無効の絵に替わらないよう、止めるときは transition を先に None にし、戻すときは interactable を先に戻す。
         // 戻すときに transition を SpriteSwap に戻すと、そのときの状態（通常・選択中など）の絵が当たる。
-        internal void SetCoveredBySettings(bool covered)
+        internal void SetCovered(bool covered)
         {
             if (covered)
             {
-                play.transition = settings.transition = Selectable.Transition.None;
-                play.interactable = settings.interactable = false;
+                play.transition = settings.transition = howToPlay.transition = Selectable.Transition.None;
+                SetInteractable(false);
             }
             else
             {
-                play.interactable = settings.interactable = true;
-                play.transition = settings.transition = Selectable.Transition.SpriteSwap;
+                SetInteractable(true);
+                play.transition = settings.transition = howToPlay.transition = Selectable.Transition.SpriteSwap;
             }
         }
 
         internal void SetInteractable(bool enabled)
         {
-            play.interactable = settings.interactable = enabled;
+            play.interactable = settings.interactable = howToPlay.interactable = enabled;
+            UpdateNavigation();
         }
 
-        void ConfigureNavigation()
+        void UpdateNavigation()
+        {
+            // uGUI の明示移動は移動先の CanvasGroup.interactable を調べない。登場前のボタンは接続しない。
+            var settingsTarget = settings.IsInteractable() ? settings : null;
+            var playTarget = play.IsInteractable() ? play : null;
+            play.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = settingsTarget };
+            settings.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnRight = howToPlay.IsInteractable() ? howToPlay : null,
+                selectOnDown = playTarget
+            };
+            howToPlay.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit, selectOnLeft = settingsTarget, selectOnDown = playTarget
+            };
+        }
+
+        void ConfigureMoveInput()
         {
             var events = EventSystem.current;
             if (events == null || events.gameObject.scene != gameObject.scene ||
@@ -468,6 +535,7 @@ namespace Hackathon26Win07.Start
 
         void OnDestroy()
         {
+            panel?.Hide();
             foreach (var asset in generated) DestroyGenerated(asset);
             generated.Clear();
         }
