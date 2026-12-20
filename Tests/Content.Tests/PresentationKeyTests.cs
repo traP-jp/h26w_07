@@ -145,6 +145,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(ContentFiles.Text, "ui", "ui.se_volume", "ui.se_volume")]
         [TestCase(ContentFiles.Text, "ui", "ui.time_left", "ui.time_left")]
         [TestCase(ContentFiles.Text, "ui", "ui.signal_ready", "ui.signal_ready")]
+        [TestCase(ContentFiles.Text, "ui", "ui.signal_finish", "ui.signal_finish")]
         [TestCase(ContentFiles.Text, "ui", "ui.signal_go", "ui.signal_go")]
         [TestCase(ContentFiles.Text, "ui", "ui.new_record", "ui.new_record")]
         [TestCase(ContentFiles.Text, "lines", "line.pot.done", "line.pot.done")]

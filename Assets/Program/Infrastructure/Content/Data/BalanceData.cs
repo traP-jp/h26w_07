@@ -299,6 +299,8 @@ namespace Hackathon26Win07.Infrastructure.Content
         // 書かなければ既定の値。presentation.startSignal ごと省いてもよい。null はエラー。
         [JsonProperty(Required = Required.DisallowNull)]
         public StartSignalData StartSignal { get; set; } = new StartSignalData();
+        [JsonProperty(Required = Required.DisallowNull)]
+        public EndSignalData EndSignal { get; set; } = new EndSignalData();
         public ResultData Result { get; set; }
     }
 
@@ -320,6 +322,14 @@ namespace Hackathon26Win07.Infrastructure.Content
         [Description("「GO!」を出す時間（秒）。最後の 0.25 秒で消える")]
         [JsonProperty(Required = Required.DisallowNull)]
         public decimal GoSec { get; set; } = 0.8m;
+    }
+
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class EndSignalData
+    {
+        [Description("営業終了時に「Finish!」を出す時間（秒）。0なら表示せず結果画面へ遷移する")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public decimal FinishSec { get; set; }
     }
 
     [JsonObject(ItemRequired = Required.Always)]
