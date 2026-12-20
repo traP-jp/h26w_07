@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
@@ -1011,6 +1012,54 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             Assert.That(problems, Is.Empty);
             Assert.That(measured, Is.EqualTo(lines.Length + 12), "測った文字の数");
+        }
+
+        // W82（#218）：停止メニューのボタンの文字の字間は、表示する文字数で決める（2〜3字は 12、4字は 8、5字以上は 5、0〜1字は 0。⚠ は数えない）。
+        // 文字の大きさは 72 のまま、自動の縮小は使わない。Prefab の字間（0）には頼らず、文字を入れるときに決める。
+        [TestCase("", 0f)]
+        [TestCase("あ", 0f)]
+        [TestCase("再開", 12f)]
+        [TestCase("あいう", 12f)]
+        [TestCase("あいうえ", 8f)]
+        [TestCase("あいうえお", 5f)]
+        [TestCase("タイトルへ戻る", 5f)]
+        [TestCase("\u26A0あい", 12f)]
+        public void W82_停止メニューの字間は文字数で決まる(string value, float expected)
+        {
+            var method = typeof(PauseMenuView).GetMethod("ButtonSpacing", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(method, Is.Not.Null);
+            Assert.That((float)method.Invoke(null, new object[] { value }), Is.EqualTo(expected), value);
+        }
+
+        [Test]
+        public void W82_停止メニューのボタンの文字は字間が当たり枠に収まる()
+        {
+            var text = ReadContent().Text;
+            var resume = text.Ui[GameUiTextKeys.Resume];
+            var settings = text.Ui[CommonUiTextKeys.Settings];
+            var exit = text.Ui[GameUiTextKeys.ReturnToTitle];
+            _menu.SetVisible(true);
+            // 入れ直しても決まりどおり（先に別の文言を入れてから、本物の文言を入れる）
+            _menu.SetLabels("あいうえおか", "あ", "あいうえ");
+            _menu.SetLabels(resume, settings, exit);
+            Canvas.ForceUpdateCanvases();
+            var buttons = new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton };
+            var expected = new[] { resume, settings, exit }.Select(value => value.Length >= 5 ? 5f : value.Length == 4 ? 8f : value.Length >= 2 ? 12f : 0f).ToArray();
+            for (var i = 0; i < buttons.Length; i++)
+            {
+                var label = buttons[i].GetComponentInChildren<TMP_Text>();
+                Assert.That(label.characterSpacing, Is.EqualTo(expected[i]), label.text);
+                Assert.That(label.fontSize, Is.EqualTo(72f).Within(0.01f), label.text);
+                Assert.That(label.enableAutoSizing, Is.False, label.text);
+                label.ForceMeshUpdate();
+                Assert.That(label.textInfo.lineCount, Is.EqualTo(1), label.text);
+                Assert.That(label.textBounds.size.x, Is.LessThanOrEqualTo(label.rectTransform.rect.width), label.text);
+            }
+            // 今の文言は「再開」「設定」が 12、「タイトルへ戻る」が 5
+            Assert.That(expected, Is.EqualTo(new[] { 12f, 12f, 5f }));
+            // 「タイトルへ戻る」を字間 5 で描いた幅は、枠の幅に収まる（計算：7字×72＋字間 5%×72×7≒530 ＜ 枠の幅）
+            var exitLabel = _menu.ExitButton.GetComponentInChildren<TMP_Text>();
+            Assert.That(exitLabel.preferredWidth, Is.LessThan(exitLabel.rectTransform.rect.width));
         }
 
         // 実行中に fontMaterial に触ると、その文字だけのマテリアルが複製される

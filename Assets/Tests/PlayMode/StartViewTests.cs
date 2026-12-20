@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Hackathon26Win07.Contracts.Common;
@@ -255,11 +256,83 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That((Color32)label.color, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), label.name);
             }
             Assert.That(labels.Count(label => label.name == "Caption"), Is.EqualTo(2));
-            // ボタンの文字は字間を付けない（0）。
+            // ボタンの文字の字間は文字数で決める（W82）。開始・設定はどちらも2字なので 12。詳しくは W82_ の試験が見る。
             foreach (var caption in labels.Where(label => label.name == "Caption"))
-                Assert.That(caption.characterSpacing, Is.Zero, caption.name);
+                Assert.That(caption.characterSpacing, Is.EqualTo(12f), caption.name);
             // 数字は字間を広めに取る。
             Assert.That(labels.Single(label => label.name == "Score").characterSpacing, Is.Positive);
+        }
+
+        // W82（#218）：ボタンの文字の字間は、表示する文字数で決める。2〜3字は 12、4字は 8、5字以上は 5、0〜1字は 0。⚠ は数えない。
+        // Start の View は内部の型なので、決まりの関数は名前で呼ぶ。
+        [TestCase("", 0f)]
+        [TestCase("あ", 0f)]
+        [TestCase("開始", 12f)]
+        [TestCase("あいう", 12f)]
+        [TestCase("あいうえ", 8f)]
+        [TestCase("あいうえお", 5f)]
+        [TestCase("あいうえおか", 5f)]
+        [TestCase("ちゅーとりある", 5f)]
+        [TestCase("最高得点をリセット", 5f)]
+        [TestCase("\u26A0最高得点をリセット", 5f)]
+        [TestCase("\u26A0あい", 12f)]
+        [TestCase("\u26A0あいう", 12f)]
+        [TestCase("\u26A0あいうえ", 8f)]
+        [TestCase("\u26A0あ", 0f)]
+        public void W82_ButtonSpacingFollowsTheCharacterCount(string text, float expected)
+        {
+            var method = typeof(StartView).GetMethod("ButtonSpacing", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(method, Is.Not.Null);
+            Assert.That((float)method.Invoke(null, new object[] { text }), Is.EqualTo(expected), text);
+        }
+
+        [UnityTest]
+        public IEnumerator W82_TitleButtonsGetTheirSpacingAndStayInsideTheButton()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            var prefab = Resources.Load<StartView>("StartView");
+            var captions = view.GetComponentsInChildren<TMP_Text>(true).Where(label => label.name == "Caption").ToArray();
+            Assert.That(captions, Has.Length.EqualTo(2));
+            foreach (var caption in captions)
+            {
+                Assert.That(caption.characterSpacing, Is.EqualTo(12f), caption.text);
+                caption.ForceMeshUpdate();
+                Assert.That(caption.textInfo.lineCount, Is.EqualTo(1), caption.text);
+                Assert.That(caption.textBounds.size.x, Is.LessThanOrEqualTo(caption.rectTransform.rect.width + 0.01f), caption.text);
+                // 書体・大きさの設定・色は変えない。
+                Assert.That(caption.enableAutoSizing, Is.True);
+                Assert.That(caption.fontSizeMax, Is.EqualTo(caption.text == "開始" ? 128f : 64f), caption.text);
+                Assert.That((Color32)caption.color, Is.EqualTo(new Color32(0x3A, 0x22, 0xA6, 255)), caption.text);
+            }
+            // ボタン以外の文字（「最高得点」とその数字）は、Prefab のままにする。
+            foreach (var name in new[] { "Score", "HighScoreLabel" })
+            {
+                var shown = view.GetComponentsInChildren<TMP_Text>(true).Single(label => label.name == name);
+                var original = prefab.GetComponentsInChildren<TMP_Text>(true).Single(label => label.name == name);
+                Assert.That(shown.characterSpacing, Is.EqualTo(original.characterSpacing), name);
+            }
+        }
+
+        // 文言が変わっても（今の「決定」でなく長い語でも）、文字数に合わせて決まる。
+        [UnityTest]
+        public IEnumerator W82_TitleButtonSpacingFollowsTheTextWhenItChanges()
+        {
+            content.Labels[CommonUiTextKeys.Start] = "ちゅーとりある";
+            content.Labels[CommonUiTextKeys.Settings] = "せっていを開く";
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            foreach (var caption in view.GetComponentsInChildren<TMP_Text>(true).Where(label => label.name == "Caption"))
+            {
+                Assert.That(caption.characterSpacing, Is.EqualTo(5f), caption.text);
+                caption.ForceMeshUpdate();
+                Assert.That(caption.textInfo.lineCount, Is.EqualTo(1), caption.text);
+                Assert.That(caption.textBounds.size.x, Is.LessThanOrEqualTo(caption.rectTransform.rect.width + 0.01f), caption.text);
+            }
         }
 
         [UnityTest]

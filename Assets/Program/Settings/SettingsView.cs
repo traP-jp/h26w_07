@@ -114,10 +114,29 @@ namespace Hackathon26Win07.Settings
             seLabel.text = seText;
             wheelLabel.text = wheelText;
             question.text = questionText;
-            reset.GetComponentInChildren<TMP_Text>(true).text = resetText;
-            close.GetComponentInChildren<TMP_Text>(true).text = closeText;
-            confirm.GetComponentInChildren<TMP_Text>(true).text = confirmText;
-            cancel.GetComponentInChildren<TMP_Text>(true).text = cancelText;
+            SetCaption(reset, resetText);
+            SetCaption(close, closeText);
+            SetCaption(confirm, confirmText);
+            SetCaption(cancel, cancelText);
+        }
+
+        // ボタンの文字を入れ、字間を文字数で決める。
+        static void SetCaption(Button button, string value)
+        {
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            label.characterSpacing = ButtonSpacing(value);
+            label.text = value;
+        }
+
+        // ボタンの文字の字間（TMP の characterSpacing。1 = 字の大きさの 1%）を、表示する文字の数で決める（W82、#218）。
+        // 2〜3字は 12、4字は 8、5字以上は 5。0〜1字は決まりが無いので 0。記号 ⚠ は絵の代わりなので数えない。
+        // Package ごとに同じ決まりの関数を1つずつ置く（Package どうしは参照しない）。
+        internal static float ButtonSpacing(string value)
+        {
+            int count = 0;
+            foreach (char c in value ?? string.Empty)
+                if (c != '\u26A0' && c != '\uFE0F' && !char.IsLowSurrogate(c)) count++;
+            return count >= 5 ? 5f : count == 4 ? 8f : count >= 2 ? 12f : 0f;
         }
 
         internal void Show(bool visible) => overlay.SetActive(visible);

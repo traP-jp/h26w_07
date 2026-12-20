@@ -306,7 +306,20 @@ namespace Hackathon26Win07.Start
             label.fontSizeMax = maxSize;
             label.color = Ink;
             label.raycastTarget = false;
+            // 字間は文字数で決める。Prefab の固定値には頼らない。
+            label.characterSpacing = ButtonSpacing(value);
             label.text = value;
+        }
+
+        // ボタンの文字の字間（TMP の characterSpacing。1 = 字の大きさの 1%）を、表示する文字の数で決める（W82、#218）。
+        // 2〜3字は 12、4字は 8、5字以上は 5。0〜1字は決まりが無いので 0。記号 ⚠ は絵の代わりなので数えない。
+        // Package ごとに同じ決まりの関数を1つずつ置く（Package どうしは参照しない）。
+        internal static float ButtonSpacing(string value)
+        {
+            int count = 0;
+            foreach (char c in value ?? string.Empty)
+                if (c != '\u26A0' && c != '\uFE0F' && !char.IsLowSurrogate(c)) count++;
+            return count >= 5 ? 5f : count == 4 ? 8f : count >= 2 ? 12f : 0f;
         }
 
         internal void ShowScore(int value) => score.text = value.ToString();

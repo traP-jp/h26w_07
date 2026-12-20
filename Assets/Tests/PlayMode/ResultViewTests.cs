@@ -168,6 +168,50 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(labels.Single(t => t.name == name).text, Is.Empty, name);
         }
 
+        // W82（#218）：ボタンの文字の字間は、表示する文字数で決める。2〜3字は 12、4字は 8、5字以上は 5、0〜1字は 0。⚠ は数えない。
+        [TestCase("", 0f)]
+        [TestCase("あ", 0f)]
+        [TestCase("戻る", 12f)]
+        [TestCase("あいう", 12f)]
+        [TestCase("あいうえ", 8f)]
+        [TestCase("あいうえお", 5f)]
+        [TestCase("タイトルへ戻る", 5f)]
+        [TestCase("最高得点をリセット", 5f)]
+        [TestCase("\u26A0最高得点をリセット", 5f)]
+        [TestCase("\u26A0あい", 12f)]
+        public void W82_ButtonSpacingFollowsTheCharacterCount(string text, float expected)
+        {
+            Assert.That(ResultView.ButtonSpacing(text), Is.EqualTo(expected), text);
+        }
+
+        [Test, Description("W82")]
+        public void BackButtonGetsItsSpacingAndStaysInsideTheButton()
+        {
+            using var scope = Mount(new Handler { Latest = First() });
+            var presenter = (ResultPresenter)scope.Resolve<IInitializable>();
+            presenter.Initialize();
+            var back = view.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "BackLabel");
+            // この試験の文言は「戻る」（2字）
+            Assert.That(back.characterSpacing, Is.EqualTo(12f));
+            // 実際の文言「タイトルへ戻る」（7字）。入れ直しても決まりどおり。
+            view.ShowLabels("集計", "今回", "記録", "成功した件数", "失敗した件数", "品質の平均", "記録の保存に失敗", "タイトルへ戻る", "新しい記録");
+            Canvas.ForceUpdateCanvases();
+            Assert.That(back.text, Is.EqualTo("タイトルへ戻る"));
+            Assert.That(back.characterSpacing, Is.EqualTo(5f));
+            back.ForceMeshUpdate();
+            Assert.That(back.textInfo.lineCount, Is.EqualTo(1));
+            Assert.That(back.textBounds.size.x, Is.LessThanOrEqualTo(back.rectTransform.rect.width + 0.01f));
+            view.ShowLabels("集計", "今回", "記録", "成功した件数", "失敗した件数", "品質の平均", "記録の保存に失敗", "戻る", "新しい記録");
+            Assert.That(back.characterSpacing, Is.EqualTo(12f));
+            // ボタン以外の文字は Prefab のまま。
+            var prefab = Resources.Load<ResultView>("ResultView");
+            var others = view.GetComponentsInChildren<TMP_Text>(true).Where(t => t.name != "BackLabel").ToArray();
+            var originals = prefab.GetComponentsInChildren<TMP_Text>(true).Where(t => t.name != "BackLabel").ToArray();
+            Assert.That(others.Select(t => t.name), Is.EqualTo(originals.Select(t => t.name)));
+            for (var i = 0; i < others.Length; i++)
+                Assert.That(others[i].characterSpacing, Is.EqualTo(originals[i].characterSpacing), others[i].name);
+        }
+
         [Test, Description("W23-01")]
         public void RefreshReplacesAllFieldsAndClearsMissingResults()
         {
