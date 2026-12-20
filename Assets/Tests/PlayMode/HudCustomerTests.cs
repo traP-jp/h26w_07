@@ -49,7 +49,12 @@ namespace Hackathon26Win07.Tests.PlayMode
             Close();
             _output.Dispose();
             _images.Dispose();
-            if (_camera != null) Object.Destroy(_camera.gameObject);
+            if (_camera != null)
+            {
+                // 描画先を付けたままのカメラを破棄する前に、先に外す（付いたまま Release すると別のエラーが出るおそれがある）
+                _camera.targetTexture = null;
+                Object.Destroy(_camera.gameObject);
+            }
             if (_screen != null)
             {
                 _screen.Release();
@@ -186,6 +191,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             _screen = new RenderTexture(3840, 2160, 0);
             _camera = new GameObject("W66_36.Camera", typeof(Camera)).GetComponent<Camera>();
+            // 描画しないカメラで測る。有効なままだと yield return null の間に実際に描画し、-nographics では描画先を作れず
+            // RenderTexture.Create failed になる。Canvas の大きさと配置の計算には、描画は要らない（GameSceneTests.LoadGameAt と同じ）
+            _camera.enabled = false;
             _camera.targetTexture = _screen;
             Close();
             var customers = UseShippedArt();

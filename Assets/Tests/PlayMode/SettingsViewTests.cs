@@ -442,8 +442,8 @@ namespace Hackathon26Win07.Tests.PlayMode
 
                     ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
                     // 待たずに、その場で沈む
-                    // 面・文字（Reset は ⚠ も）は、ふだんの 85%。枠・影の色はふだんのまま
-                    AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.Face), 0.85f), 0.85f, "押した直後");
+                    // 面は選択中の面の 85%、文字（Reset は ⚠ も）はその色の 85%（W88）。枠・影の色はふだんのまま
+                    AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押した直後");
                     ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
                     yield return new WaitForSecondsRealtime(0.25f);
                     AssertLifted(capsule, "離した後");
@@ -766,7 +766,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 確認の2つ（Cancel・Confirm）は後ろに置く。確認を開いてから調べる
         static readonly Capsule[] Capsules = { Reset, Close, Cancel, Confirm };
 
-        // 押している間の色（W86）。ふだんの RGB に 0.85 を掛け、透明度は変えない（白を混ぜない）。shade は掛ける倍率（ふだんは 1）
+        // 押している間の色（W86・W88）。元の RGB に 0.85 を掛け、透明度は変えない（白を混ぜない）。面の元は選択中の面、文字と ⚠ の元はふだんの色。shade は掛ける倍率（ふだんは 1）
         static Color Shaded(Color color, float shade) => new Color(color.r * shade, color.g * shade, color.b * shade, color.a);
 
         // face は面の色、shade は文字と ⚠ に掛ける倍率（押している間は 0.85、ほかは 1）
@@ -821,7 +821,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             return (bool)method.Invoke(null, new object[] { owner, false });
         }
 
-        // W86（#218）：押している間、面・文字・⚠ をふだんの 85% の明るさにする。離す・外れる・画面を閉じると元に戻る
+        // W86・W88（#218）：押している間、面を選択中の面の 85%、文字・⚠ をその色の 85% の明るさにする。離す・外れる・画面を閉じると元に戻る
         [UnityTest, Description("W86-06"), Category("W86")]
         public IEnumerator W86_PressedSettingsButtonsAreEightyFivePercentAndTheColorComesBack()
         {
@@ -837,14 +837,22 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var go = Part(capsule.Path).gameObject;
                 AssertAtRest(capsule, "ふだん");
 
-                // 面は 85%（ふだんの面から。選択中の白からではない）で、押すその場で替わる。白にならない
+                // ホバーも選択も無いまま押しても、押した色は同じ（選択中の面の 85%）。離すとふだんに戻る
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+                AssertColor(Picture(capsule.Path + "/Face").color, Shaded(Hex(capsule.SelectedFace), 0.85f), capsule.Path + " 何も無いまま押した面");
+                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "何も無いまま押した直後");
+                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertAtRest(capsule, "何も無いまま離した後");
+
+                // 面は選択中の面の 85%（ふだんの面からではない）で、押すその場で替わる。白にならない
                 ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
                 yield return new WaitForSecondsRealtime(0.3f);
                 ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
                 var pressedFace = Picture(capsule.Path + "/Face").color;
-                AssertColor(pressedFace, Shaded(Hex(capsule.Face), 0.85f), capsule.Path + " 押した面");
+                AssertColor(pressedFace, Shaded(Hex(capsule.SelectedFace), 0.85f), capsule.Path + " 押した面");
                 Assert.That(Mathf.Min(pressedFace.r, Mathf.Min(pressedFace.g, pressedFace.b)), Is.LessThan(0.96f), capsule.Path + " 押した面は白にならない");
-                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.Face), 0.85f), 0.85f, "押した直後");
+                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押した直後");
 
                 // 押したまま外れると元の色（ふだんの高さ）
                 ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
@@ -867,7 +875,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var close = Part(ClosePath).gameObject;
             ExecuteEvents.Execute(close, Pointer(), ExecuteEvents.pointerEnterHandler);
             ExecuteEvents.Execute(close, Pointer(), ExecuteEvents.pointerDownHandler);
-            AssertColor(Picture(ClosePath + "/Face").color, Shaded(Hex(Close.Face), 0.85f), "押している間の閉じる");
+            AssertColor(Picture(ClosePath + "/Face").color, Shaded(Hex(Close.SelectedFace), 0.85f), "押している間の閉じる");
             Click("Close");
             handler.Open();
             AssertAtRest(Close, "押したまま閉じて開き直した後");
