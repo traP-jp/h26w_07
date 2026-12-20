@@ -360,11 +360,11 @@
       }
     },
     "plate": {
-      "image": null,
-      "scale": 0.42,
+      "image": "dish/dish_plate.png",
+      "scale": 0.74,
       "pivot": [
-        0.5,
-        0.5
+        0.487,
+        0.511
       ],
       "order": 0,
       "elevation": 0.45,
@@ -498,11 +498,11 @@
       "shadow": false
     },
     "flare": {
-      "image": "effect/flare_mock.png",
-      "scale": 0.92,
+      "image": "effect/effect_flare.png",
+      "scale": 1.59,
       "pivot": [
-        0.478,
-        0.052
+        0.48,
+        0.041
       ],
       "order": 0,
       "elevation": 0,
