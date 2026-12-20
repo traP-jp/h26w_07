@@ -105,7 +105,7 @@ namespace Hackathon26Win07.Result
 
         void OnDisable()
         {
-            hover = pressed = focused = false;
+            hover = pressed = focused = focusByPointer = false;
             if (built) Refresh(true);
         }
 
@@ -151,15 +151,17 @@ namespace Hackathon26Win07.Result
 
         public void OnSelect(BaseEventData eventData)
         {
+            // クリックで選ばれたときは選択中の見た目にしない。キーボード・ゲームパッドで選んだときだけ。
+            // すでにキーボードなどで選ばれている間に押されても（Button が押すたびに、ポインターつきで選び直す）、選び方は変えない
+            focusByPointer = eventData is PointerEventData && (!focused || focusByPointer);
             focused = true;
-            // クリックで選ばれたときは選択中の見た目にしない。キーボード・ゲームパッドで選んだときだけ
-            focusByPointer = eventData is PointerEventData;
             Refresh(false);
         }
 
         public void OnDeselect(BaseEventData eventData)
         {
             focused = false;
+            focusByPointer = false;
             Refresh(false);
         }
 
