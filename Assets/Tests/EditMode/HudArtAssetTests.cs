@@ -134,7 +134,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(HudPath, "ScorePanel/Score", HudNumber, "Outline", 93.6f, 4f, White, Right)]
         [TestCase(HudPath, "MenuCard/DishRemaining", HudNumber, "Outline 62", 74f, 4f, White, Right)]
         // 客の枠の、客の左隣の円（W94、#218）。直径 280 の円の中央に出す大きな秒の数字（輪の内側に収まる）。字間は中央寄せがずれないよう 0
-        [TestCase(HudPath, "CustomerPanel/CustomerFrame/DishTimer/Seconds", HudNumber, "Outline 62", 120f, 0f, White, Center)]
+        [TestCase(HudPath, "CustomerPanel/CustomerFrame/DishTimer/Seconds", HudNumber, "Outline 62", 110f, 0f, White, Center)]
         [TestCase(HudPath, "ScorePanel/TimeLabel/TimeLabelText", Body, null, 43.2f, 0f, Ink, Center)]
         [TestCase(HudPath, "ScorePanel/ScoreLabel/ScoreLabelText", Body, null, 43.2f, 0f, Ink, Center)]
         [TestCase(HudPath, "MenuCard/Rows/RowTemplate/Large/StepName", Body, null, 72f, 0f, Ink, Left)]
