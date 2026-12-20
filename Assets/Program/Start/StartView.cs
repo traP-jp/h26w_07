@@ -38,8 +38,9 @@ namespace Hackathon26Win07.Start
         [SerializeField] Button settings;
 
         [Header("文字")]
-        // ボタンの文字・「最高得点」・その数字は、共通フォント Pop SDF（Mochiy Pop One、W72）。元の ttf は参照しない。
+        // 「最高得点」とその数字は共通フォント Pop SDF（Mochiy Pop One、W72）、開始・設定のボタンの文字は Body SDF（Zen Maru Gothic、W78）。元の ttf は参照しない。
         [SerializeField] TMP_FontAsset popFont;
+        [SerializeField] TMP_FontAsset bodyFont;
 
         [Header("背景と飾り")]
         [SerializeField] RawImage gradient;
@@ -88,9 +89,9 @@ namespace Hackathon26Win07.Start
 
         void SetFonts()
         {
-            // Scene の Scope が先に初期化したボタン文言にも同じ書体を使う。割り当てがなければ TMP の既定（Body SDF）のまま。
-            foreach (var label in GetComponentsInChildren<TMP_Text>(true))
-                UseFont(label, popFont);
+            // 「最高得点」とその数字だけ Pop SDF にする。ボタンの文字（Caption が実行時に作る）は Body SDF のまま触らない。
+            UseFont(highScoreLabel, popFont);
+            UseFont(score, popFont);
         }
 
         static void UseFont(TMP_Text label, TMP_FontAsset asset)
@@ -294,7 +295,7 @@ namespace Hackathon26Win07.Start
             label.rectTransform.anchorMax = new Vector2(0.94f, 1f);
             label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
             // Scope が View の Awake より先に呼ぶことがあるので、書体は直に渡す。
-            UseFont(label, popFont);
+            UseFont(label, bodyFont);
             label.fontStyle = FontStyles.Normal;
             label.alignment = TextAlignmentOptions.Center;
             label.textWrappingMode = TextWrappingModes.NoWrap;
