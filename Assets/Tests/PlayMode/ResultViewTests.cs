@@ -539,9 +539,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             AssertLifted("載せたまま押せるように戻したとき");
         }
 
-        // W86（#218）：押している間は、面・縞・文字をふだんの 85% の明るさにする。離す・外れる・画面を閉じると元に戻る
+        // W86・W88（#218）：押している間は、面・縞を選択中の色の 85%、文字を紺の 85% の明るさにする。
+        // マウスで押すときは必ず先に載る（選択中になる）ので、押した色はいつも選択中の色の 85% の1つ。離すと選択中の色（載っている・選ばれている間）かふだんの色に戻る
         [UnityTest, Description("W86-04"), Category("W86")]
-        public IEnumerator W86_PressedButtonIsEightyFivePercentOfTheNormalColorsAndComesBack()
+        public IEnumerator W86_PressedButtonIsEightyFivePercentOfTheSelectedColorsAndComesBack()
         {
             using var scope = Mount(new Handler { Latest = First() });
             yield return null;
@@ -561,29 +562,63 @@ namespace Hackathon26Win07.Tests.PlayMode
                 AssertColor(stripes.color, new Color(1f, 1f, 1f, 0.22f), what + " の縞");
                 AssertColor(label.color, new Color32(0x3A, 0x22, 0xA6, 255), what + " の文字");
             }
+            void AssertSelected(string what)
+            {
+                Assert.That(feedback.State, Is.EqualTo(CapsuleState.Focus), what);
+                AssertColor(tint.StartColor, new Color32(0xFF, 0xD8, 0xA8, 255), what + " の面（左）");
+                AssertColor(tint.EndColor, new Color32(0xFF, 0x9E, 0xB8, 255), what + " の面（右）");
+                AssertColor(stripes.color, new Color(1f, 1f, 1f, 0.28f), what + " の縞");
+                AssertColor(label.color, new Color32(0x3A, 0x22, 0xA6, 255), what + " の文字");
+            }
+            // 面と縞は選択中の色の 85%（縞は同じ濃さ 0.28 のまま、白が 85% の灰色になり、どの色も白にならない）。文字は紺の 85%
+            void AssertPressed(string what)
+            {
+                Assert.That(feedback.State, Is.EqualTo(CapsuleState.Pressed), what);
+                AssertColor(tint.StartColor, Dimmed(new Color32(0xFF, 0xD8, 0xA8, 255)), what + " の面（左）");
+                AssertColor(tint.EndColor, Dimmed(new Color32(0xFF, 0x9E, 0xB8, 255)), what + " の面（右）");
+                AssertColor(stripes.color, new Color(0.85f, 0.85f, 0.85f, 0.28f), what + " の縞");
+                AssertColor(label.color, Dimmed(new Color32(0x3A, 0x22, 0xA6, 255)), what + " の文字");
+                Assert.That(stripes.enabled, Is.True, what);
+                // 沈む動きと影の縮みは W85 のまま
+                AssertPose(-12f, 1f, 1f, 4f, what);
+                Assert.That(shadow.enabled, Is.True, what);
+            }
             AssertNormal("ふだん");
 
+            // ① ホバーも選択も無いまま押しても、押した色は同じ（選択中の 85%）。離すとふだんの色
             ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
-            Assert.That(feedback.State, Is.EqualTo(CapsuleState.Pressed));
-            // 押した直後に、その場で 85%。縞は同じ濃さのまま、白が 85% の灰色になる（どの色も白にならない）
-            AssertColor(tint.StartColor, Dimmed(new Color32(0xFF, 0xCA, 0x96, 255)), "押した面（左）");
-            AssertColor(tint.EndColor, Dimmed(new Color32(0xF9, 0x9B, 0xB3, 255)), "押した面（右）");
-            AssertColor(stripes.color, new Color(0.85f, 0.85f, 0.85f, 0.22f), "押した縞");
-            AssertColor(label.color, Dimmed(new Color32(0x3A, 0x22, 0xA6, 255)), "押した文字");
-            Assert.That(stripes.enabled, Is.True);
-            // 沈む動きと影の縮みは W85 のまま
-            AssertPose(-12f, 1f, 1f, 4f, "押した直後");
-            Assert.That(shadow.enabled, Is.True);
-
-            // 離す（ポインターがボタンの上にないので、ふだんの色）
+            AssertPressed("何も無いまま押した直後");
             ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerUpHandler);
-            AssertNormal("離した後");
+            AssertNormal("何も無いまま離した後");
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
 
-            // 押したまま外れて離しても元に戻る
+            // ② ホバー → 押す → 離す → 外す
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerEnterHandler);
+            AssertSelected("載せたとき");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
+            AssertPressed("載せてから押した直後");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerUpHandler);
+            AssertSelected("載せたまま離した後");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerExitHandler);
+            AssertNormal("外したとき");
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+
+            // ③ キーボードなどで選ぶ → 押す → 離す → 選択を外す
+            ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
+            AssertSelected("選んだとき");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
+            AssertPressed("選んでから押した直後");
+            ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerUpHandler);
+            AssertSelected("選んだまま離した後");
+            ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.deselectHandler);
+            AssertNormal("選択を外したとき");
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+
+            // ④ 押したまま外れて離しても元に戻る
             ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerEnterHandler);
             ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerDownHandler);
             ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerExitHandler);
-            AssertNormal("押したまま外れたとき");
+            AssertPressed("押したまま外れたとき");
             ExecuteEvents.Execute(go, LeftPointer(), ExecuteEvents.pointerUpHandler);
             AssertNormal("外れて離した後");
 
@@ -896,9 +931,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(fitter, Is.Not.Null);
             Assert.That(fitter.aspectMode, Is.EqualTo(AspectRatioFitter.AspectMode.EnvelopeParent));
             Assert.That(fitter.aspectRatio, Is.EqualTo(32f / 18f).Within(1e-4f));
-            // ほかの飾りは変えない
-            Assert.That(Raw("Awning").enabled, Is.True);
-            Assert.That(Raw("Checker").enabled, Is.True);
+            // 上下の帯は隠す（W86）。ほかの飾りは変えない
+            Assert.That(view.BandsVisible, Is.False, "背景を入れても帯は出さない");
+            Assert.That(Raw("Awning").enabled, Is.False);
+            Assert.That(Raw("Checker").enabled, Is.False);
             Assert.That(view.transform.Find("Receipt").gameObject.activeSelf, Is.True);
             Assert.That(view.transform.Find("Clip").gameObject.activeSelf, Is.True);
             Assert.That(Standing("PotStanding").enabled, Is.True);
@@ -1235,7 +1271,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(actual.yMax, Is.EqualTo(expected.yMax).Within(Tolerance), what + " の上");
         }
 
-        // 押している間の色。ふだんの RGB に 0.85 を掛け、透明度は変えない（白を混ぜない）
+        // 押している間の色。元の RGB に 0.85 を掛け、透明度は変えない（白を混ぜない）。元は面なら選択中の色、文字なら紺
         static Color Dimmed(Color color) => new Color(color.r * 0.85f, color.g * 0.85f, color.b * 0.85f, color.a);
 
         // 色は Prefab の小数と Color32 から変えた値が 1/255 未満ずれるので、成分ごとに 1/255 より小さい許容で比べる
@@ -1475,15 +1511,16 @@ namespace Hackathon26Win07.Tests.PlayMode
             AssertColor(focus.FaceEnd, new Color32(0xFF, 0x9E, 0xB8, 255), "選択中の面（右）");
             AssertColor(focus.Border, new Color32(0x3A, 0x22, 0xA6, 255), "選択中の枠（通常と同じ）");
             Assert.That((focus.BorderWidth, focus.ShadowOffset, focus.StripeAlpha), Is.EqualTo((12, 24, 0.28f)));
-            // 押下（W86）：ふだんの面・縞・文字を 85% の明るさにする。透明度は変えず、白は混ぜない。枠はふだんのまま、影の幅だけ 4 に縮む
+            // 押下（W86・W88）：選択中の面・縞と紺の文字を 85% の明るさにする。透明度は変えず、白は混ぜない。枠はふだんのまま、影の幅だけ 4 に縮む
             var pressed = CapsuleArt.StyleOf(CapsuleState.Pressed);
-            AssertColor(pressed.FaceStart, Dimmed(normal.FaceStart), "押下の面（左）");
-            AssertColor(pressed.FaceEnd, Dimmed(normal.FaceEnd), "押下の面（右）");
-            AssertColor(pressed.Label, Dimmed(normal.Label), "押下の文字");
+            AssertColor(pressed.FaceStart, Dimmed(new Color32(0xFF, 0xD8, 0xA8, 255)), "押下の面（左）");
+            AssertColor(pressed.FaceEnd, Dimmed(new Color32(0xFF, 0x9E, 0xB8, 255)), "押下の面（右）");
+            AssertColor(pressed.Label, Dimmed(new Color32(0x3A, 0x22, 0xA6, 255)), "押下の文字");
             AssertColor(pressed.Border, new Color32(0x3A, 0x22, 0xA6, 255), "押下の枠");
-            Assert.That((pressed.BorderWidth, pressed.ShadowOffset, pressed.StripeAlpha), Is.EqualTo((12, 4, 0.22f)), "縞はふだんと同じ濃さ");
+            Assert.That((pressed.BorderWidth, pressed.ShadowOffset, pressed.StripeAlpha), Is.EqualTo((12, 4, 0.28f)), "縞は選択中と同じ濃さ");
             Assert.That(pressed.StripeBrightness, Is.EqualTo(0.85f).Within(1e-6f), "縞の白も 85%");
             Assert.That(normal.StripeBrightness, Is.EqualTo(1f));
+            Assert.That(focus.StripeBrightness, Is.EqualTo(1f));
             var disabled = CapsuleArt.StyleOf(CapsuleState.Disabled);
             AssertColor(disabled.FaceStart, new Color32(0xEA, 0xE7, 0xF4, 255), "無効の面（左）");
             AssertColor(disabled.FaceEnd, disabled.FaceStart, "無効は単色");

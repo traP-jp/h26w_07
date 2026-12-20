@@ -44,7 +44,7 @@ namespace Hackathon26Win07.Start
         // 外形の中心を、縞の左の縁から 14.5（Figma の値）進んだ所に置く（開始・設定のどちらの縞の並びにも合う）。
         const float StripePhase = 14.5f * Unit;
 
-        // 押している間の明るさ（ふだんの色の 85%、W86）。
+        // 押している間の明るさ（選択中の色の 85%、W86・W88）。
         internal const float PressedBrightness = 0.85f;
         static readonly Color32 Ink = new Color32(0x3A, 0x22, 0xA6, 255);
 
@@ -214,9 +214,10 @@ namespace Hackathon26Win07.Start
                         ink, 6 * Unit, ink, 12 * Unit, 0.28f);
                 case CapsuleState.Pressed:
                 {
-                    // ふだんの面と縞（同じ濃さ）を 85% の明るさにする。枠・影の色はふだんのまま、影の幅だけ縮む。
-                    var normal = Look(CapsuleState.Normal);
-                    return new CapsuleLook(normal.From, normal.To, ink, 6 * Unit, ink, 2 * Unit, normal.Stripes, PressedBrightness);
+                    // 選択中の面と縞（同じ濃さ）を 85% の明るさにする。マウスで押すときは必ず先に載る（選択中になる）ため、
+                    // ホバーや選択の有無によらず押した色は1つ。枠・影の色はふだんのまま、影の幅だけ縮む。
+                    var focus = Look(CapsuleState.Focus);
+                    return new CapsuleLook(focus.From, focus.To, ink, 6 * Unit, ink, 2 * Unit, focus.Stripes, PressedBrightness);
                 }
                 case CapsuleState.Disabled:
                     return new CapsuleLook(new Color32(0xEA, 0xE7, 0xF4, 255), new Color32(0xEA, 0xE7, 0xF4, 255),

@@ -1281,7 +1281,28 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             var texts = _hud.GetComponentsInChildren<TMP_Text>(true).Concat(_menu.GetComponentsInChildren<TMP_Text>(true)).ToArray();
             Assert.That(texts, Is.Not.Empty);
-            Assert.That(texts.Where(text => !AssetDatabase.Contains(text.fontSharedMaterial)).Select(text => text.name), Is.Empty);
+
+            // 停止メニューのボタンの3つの文字（W84）だけは、縁取りの材質（PauseMenuView が実行時に1つ作る複製）を共有する。
+            // 文字ごとの複製ではなく、3つが同じ1つで、元は共通フォント（Pop SDF）の材質であることを確かめる。
+            var labels = new[] { _menu.SettingsButton, _menu.ExitButton, _menu.ResumeButton }
+                .Select(button => button.GetComponentInChildren<TMP_Text>(true)).ToArray();
+            Assert.That(labels, Has.Length.EqualTo(3));
+            Assert.That(labels.Distinct().Count(), Is.EqualTo(3), "3つの文字は別々の部品");
+            Assert.That(labels.Where(label => !texts.Contains(label)), Is.Empty, "3つとも停止メニューの文字");
+            foreach (var label in labels)
+            {
+                Assert.That(label.fontSharedMaterial, Is.SameAs(labels[0].fontSharedMaterial), label.name + " は3つで同じ1つの材質を共有する");
+                Assert.That(AssetDatabase.GetAssetPath(label.font), Is.EqualTo("Assets/Fonts/Pop SDF.asset"), label.name);
+            }
+            var shared = labels[0].fontSharedMaterial;
+            var origin = labels[0].font.material;
+            Assert.That(AssetDatabase.Contains(origin), Is.True, "元の共通フォントの材質はアセット");
+            Assert.That(shared, Is.Not.SameAs(origin), "共有の材質は縁取り用の複製で、共通フォントの材質そのものではない");
+            Assert.That(shared.shader, Is.SameAs(origin.shader), "元と同じシェーダー");
+            Assert.That(shared.GetTexture("_MainTex"), Is.SameAs(origin.GetTexture("_MainTex")), "元と同じ文字の絵（アトラス）");
+
+            // それ以外の文字（HUD と停止メニューの見出しなど）は、今までどおり全部アセットの材質
+            Assert.That(texts.Except(labels).Where(text => !AssetDatabase.Contains(text.fontSharedMaterial)).Select(text => text.name), Is.Empty);
 
             var names = _hud.ActiveRows().Select(row => row.NameText).ToArray();
             Assert.That(names, Has.Length.EqualTo(2));
