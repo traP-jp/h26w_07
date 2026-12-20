@@ -84,6 +84,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             _camera.orthographic = true;
             _camera.orthographicSize = 4.5f;
             _camera.transform.position = new Vector3(8f, 2f, -10f);
+            // 描画しないカメラで測る。有効なままだと yield return null の間に実際に描画し、-nographics では描画先を作れず
+            // RenderTexture.Create failed になる。Canvas の大きさと配置の計算には、描画は要らない（HudCustomerTests と同じ）
+            _camera.enabled = false;
             _camera.targetTexture = _screen;
             _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             _hud.Canvas.worldCamera = _camera;
@@ -101,7 +104,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             _activity.Dispose();
             _images.Dispose();
             Object.Destroy(_hud.gameObject);
+            // 描画先を付けたままのカメラを破棄する前に、先に外す
+            _camera.targetTexture = null;
             Object.Destroy(_camera.gameObject);
+            _screen.Release();
             Object.Destroy(_screen);
             foreach (var made in _made) Object.Destroy(made);
             _made.Clear();

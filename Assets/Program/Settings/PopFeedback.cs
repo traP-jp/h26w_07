@@ -143,15 +143,15 @@ namespace Hackathon26Win07.Settings
         public void OnPointerEnter(PointerEventData eventData)
         {
             hover = true;
-            // 押したまま出入りしたときは、戻ったところで押した形に戻す
+            // このボタンを押したまま戻ったときは押した形のまま。ほかの物を押したまま載ったときは押した形にしない
             pressed = eventData.pointerPress == gameObject;
             Apply(false);
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
+            // 押したまま外れても、離す（OnPointerUp）までは押した見た目を保つ
             hover = false;
-            pressed = false;
             Apply(false);
         }
 
