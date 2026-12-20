@@ -243,6 +243,7 @@ namespace Hackathon26Win07.Game.TypeIII
         // 拡大率は、作画の基準位置と置いた位置での、右へ1ユニットの画面上の長さの比（左右方向の大きさの変化）。
         // 箱と強調は1種類で右の納品口の向きに描いてある（D07 5章）。左半分に置いた口では、接地点を軸に横だけ裏返す。
         // ▼だけの絵は、左の受け取り口用に初めから左向きの別の絵を描いてあるので、裏返さない。
+        // 左の受け取り口の箱の絵（port_left、W80）も、初めから左向きに描いてあるので、裏返さず倍率だけをかける。
         //
         // 氷と油の予告（warning・warning.band）は落ちる範囲を示す絵なので、判定の投影（12.3）と重なるように、強さ k をかけない M をかける。
         // そのほかの絵は、強さ k をかけた M'（12.2）をかける。
@@ -253,7 +254,8 @@ namespace Hackathon26Win07.Game.TypeIII
                 return FullDistortion(logical);
             }
             var mirroredArt = slotId == GameSlotIds.Port || slotId == GameSlotIds.PortHighlight;
-            if (!mirroredArt && slotId != GameSlotIds.PortMarker && slotId != GameSlotIds.PortMarkerLeft)
+            if (!mirroredArt && slotId != GameSlotIds.PortLeft
+                && slotId != GameSlotIds.PortMarker && slotId != GameSlotIds.PortMarkerLeft)
             {
                 return Distortion(logical);
             }

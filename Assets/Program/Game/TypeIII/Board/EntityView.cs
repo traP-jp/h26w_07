@@ -46,19 +46,6 @@ namespace Hackathon26Win07.Game.TypeIII
             ApplyTransforms();
         }
 
-        // 水平ベルトの内端を盤面に固定し、外端が画面内に入る分だけ絵を延ばす。
-        // 毎回元の幅と接地点から求めるので、揺れの往復で誤差が累積しない。
-        internal void ExtendBelt(float inward)
-        {
-            if (!_hasVisual || _visualValue.Sprite == null) return;
-            float width = Size(_visualValue.Sprite).x * _visualValue.Scale;
-            if (width <= 0f) return;
-            float shift = transform.InverseTransformVector(Vector3.right * inward).x;
-            float pivot = _visualValue.Pivot.x;
-            _visual.localScale = new Vector3(1f + Mathf.Abs(shift) / width, 1f, 1f);
-            _visual.localPosition = Vector3.left * (shift * (shift > 0f ? 1f - pivot : pivot));
-        }
-
         // 表示しているスロット。Edit モードのツールはこの値から画像を選ぶ
         public string SlotId
         {

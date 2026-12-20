@@ -61,7 +61,7 @@ namespace Hackathon26Win07.Game.TypeIII
             public bool Burnt;
             public SpriteRenderer[] Smoke;
             public float Elapsed;
-            // 納品の後に右のベルトで奥へ運ぶ道すじ。右のベルトが盤面にないときは null（箱に入るところまで）
+            // 納品の後に右の外へ運ぶ道すじ。右のベルトが盤面にないときは null（箱に入るところまで）
             public BeltMotion.Route Belt;
             public bool BeltStarted;
             // 運ぶときのブラー（伸びと残像）。運び始めに作り、打ち切りでも消す
@@ -151,10 +151,10 @@ namespace Hackathon26Win07.Game.TypeIII
                     Elevation = slot.Elevation,
                     Order = slot.Order
                 };
-                if (delivery && board.TryGetFixed(GameSlotIds.RightBelt, out var belt) &&
+                if (delivery && board.TryGetFixed(GameSlotIds.RightBelt, out _) &&
                     catalog.Slots.TryGetValue(GameSlotIds.RightBelt, out var beltSlot))
                 {
-                    playing.Belt = BeltMotion.Dish(belt.transform.position, beltSlot.Scale, projection.ToWorld(logical));
+                    playing.Belt = BeltMotion.Dish(beltSlot.Scale, projection.ToWorld(logical));
                 }
                 AnimateTransfer(playing, pot);
             }
@@ -192,7 +192,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 }
                 if (effect.Flight != null)
                 {
-                    // 箱に入った後は、料理を右のベルトで奥へ運ぶ
+                    // 箱に入った後は、料理を右の外へ運ぶ
                     if (effect.Belt != null && effect.Elapsed >= TransferDuration)
                     {
                         AnimateBelt(effect);
@@ -329,7 +329,7 @@ namespace Hackathon26Win07.Game.TypeIII
             board.SetTransferPose("pot", amount * (amount < 0f ? 0.16f : 0.26f), amount * 0.13f);
         }
 
-        // 納品した料理を、箱から出して右のベルトで奥へ運ぶ。箱は元の姿勢に戻し、料理は箱の位置から現れる
+        // 納品した料理を、箱から出して右の外へ運ぶ。箱は元の姿勢に戻し、料理は箱の位置から現れる
         void AnimateBelt(Playing playing)
         {
             var flight = playing.Flight;

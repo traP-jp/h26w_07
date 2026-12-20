@@ -23,7 +23,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             GameSlotIds.KnobGrip, GameSlotIds.Check, GameSlotIds.Star,
             GameSlotIds.LabelTime, GameSlotIds.LabelScore, GameSlotIds.StepRowDone, GameSlotIds.GaugeSmallFrame,
             GameSlotIds.GaugeSmallFillDone, GameSlotIds.KnobLit, GameSlotIds.ThermometerBracket,
-            GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft,
+            GameSlotIds.PortMarker, GameSlotIds.PortMarkerLeft, GameSlotIds.PortLeft,
             GameSlotIds.ThermometerLiquid, GameSlotIds.ThermometerMark, GameSlotIds.WarningBand,
             CommonSlotIds.PotStandingHappy, CommonSlotIds.PotStandingSad,
             CommonSlotIds.FireStandingHappy, CommonSlotIds.FireStandingSad,
@@ -34,8 +34,15 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 
         static string W38Directory => Path.Combine(TestContext.CurrentContext.TestDirectory, "W38");
 
-        static JObject ReadVisuals() =>
-            JObject.Parse(Encoding.UTF8.GetString(ContentFiles.ReadFrom(W38Directory)(ContentFiles.Visuals)));
+        // W38 の見本は変えられず field.port_left が無いので、無ければ field.port の複製を足して返す（W80）。
+        static JObject ReadVisuals()
+        {
+            var visuals = JObject.Parse(Encoding.UTF8.GetString(ContentFiles.ReadFrom(W38Directory)(ContentFiles.Visuals)));
+            var field = (JObject)visuals["field"];
+            if (!field.ContainsKey("port_left"))
+                field.Add("port_left", field["port"].DeepClone());
+            return visuals;
+        }
 
         // ID は最初のドットまでがカテゴリ、残りが辞書の1キー。
         static OrdinalMap<SlotData> GroupOf(VisualsData visuals, string id) =>
@@ -107,6 +114,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(GameSlotIds.ThermometerBracket, "ui.thermometer.bracket", 35, 155)]
         [TestCase(GameSlotIds.PortMarker, "field.port_marker", 350, 384)]
         [TestCase(GameSlotIds.PortMarkerLeft, "field.port_marker_left", 350, 384)]
+        [TestCase(GameSlotIds.PortLeft, "field.port_left", 566, 470)]
         [TestCase(GameSlotIds.ThermometerLiquid, "ui.thermometer.liquid", 432, 1198)]
         [TestCase(GameSlotIds.ThermometerMark, "ui.thermometer.mark", 432, 1198)]
         [TestCase(GameSlotIds.WarningBand, "hazard.warning.band", 971, 902)]
@@ -133,7 +141,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(read);
             var catalog = new GameContent(data, "normal").Catalog;
             var sizes = SlotCatalog.GetDummySizes(DishIds);
-            Assert.That(catalog.Slots.Count, Is.EqualTo(75));
+            Assert.That(catalog.Slots.Count, Is.EqualTo(76));
             foreach (var id in removed)
             {
                 var slot = catalog.Slots[id];
@@ -154,7 +162,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var data = ContentData.Read(ContentFiles.ReadFrom(source));
             foreach (var id in OptionalIds)
             {
-                Assert.That(RemoveSlot(data.Visuals, id), Is.True, id);
+                // W38 の見本には field.port_left が無い（W80）
+                Assert.That(RemoveSlot(data.Visuals, id), Is.EqualTo(source != W38Directory || id != GameSlotIds.PortLeft), id);
             }
             File.WriteAllBytes(Path.Combine(directory, ContentFiles.Balance), ContentJson.ToBytes(data.Balance));
             File.WriteAllBytes(Path.Combine(directory, ContentFiles.Visuals), ContentJson.ToBytes(data.Visuals));
@@ -225,7 +234,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 // 書式を固定する4件。
                 var paths = new List<string>
                     { "ui['panel.window']", "ui.tape", "title['button.selected']", "hazard['warning.band']" };
-                // 34個すべて。
+                // 35個すべて。
                 paths.AddRange(OptionalIds.Select(SlotCatalog.SlotPath));
                 foreach (var key in paths.Distinct())
                 {
@@ -269,6 +278,30 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var issue = ContentValidator.ValidateCatalog(WithVisuals(visuals)).Single();
             Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
             Assert.That(issue.Key, Is.EqualTo(group[key].Path));
+        }
+
+        // 左用の箱の絵が無いとき（image が null）は、検証が通り、絵は無いものとして読む。BoardPresenter は右の絵に戻す（W80）。
+        [Test]
+        public void W80_LeftPortImageCanBeNull()
+        {
+            var visuals = ReadVisuals();
+            visuals["field"]["port_left"]["image"] = JValue.CreateNull();
+            var read = WithVisuals(visuals);
+
+            Assert.That(ContentValidator.ValidateCatalog(read), Is.Empty);
+
+            var catalog = new GameContent(ContentData.Read(read), "normal").Catalog;
+            Assert.That(catalog.Slots[GameSlotIds.PortLeft].Image, Is.Null);
+        }
+
+        [Test]
+        public void W80_ProductionLeftPortUsesTheLeftBoxArt()
+        {
+            var catalog = new GameContent(ContentData.Read(ContentFiles.ReadFrom(
+                Path.Combine(TestContext.CurrentContext.TestDirectory, "Production"))), "normal").Catalog;
+            Assert.That(catalog.Slots[GameSlotIds.PortLeft].Image, Is.EqualTo("field/belt_box_left.png"));
+            Assert.That(catalog.Slots[GameSlotIds.LeftBelt].Image, Is.EqualTo("field/belt_left_straight.png"));
+            Assert.That(catalog.Slots[GameSlotIds.RightBelt].Image, Is.EqualTo("field/belt_right_straight.png"));
         }
 
         [Test]

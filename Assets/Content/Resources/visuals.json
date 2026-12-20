@@ -40,24 +40,24 @@
       "shadow": false
     },
     "belt.left": {
-      "image": "field/belt_left.png",
-      "scale": 1,
+      "image": "field/belt_left_straight.png",
+      "scale": 0.82,
       "pivot": [
-        0.5,
-        0.5
+        0.9639,
+        0.6086
       ],
-      "order": -2,
+      "order": 0,
       "elevation": 0,
       "shadow": false
     },
     "belt.right": {
-      "image": "field/belt_right.png",
-      "scale": 1,
+      "image": "field/belt_right_straight.png",
+      "scale": 0.82,
       "pivot": [
-        0.5,
-        0.5
+        0.0361,
+        0.6086
       ],
-      "order": -2,
+      "order": 0,
       "elevation": 0,
       "shadow": false
     },
@@ -91,6 +91,17 @@
         0.0495
       ],
       "order": 2,
+      "elevation": 0,
+      "shadow": false
+    },
+    "port_left": {
+      "image": "field/belt_box_left.png",
+      "scale": 0.48,
+      "pivot": [
+        0.5671,
+        0.1319
+      ],
+      "order": 1,
       "elevation": 0,
       "shadow": false
     },
