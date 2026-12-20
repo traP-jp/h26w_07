@@ -16,7 +16,7 @@ using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Tests.PlayMode
 {
-    // W50：食材が届く前に左のベルトで運び、納品した料理を右のベルトで奥へ運ぶ（仕様書 12.2）。
+    // W50：食材が届く前に左のベルトで運び、納品した料理を右のベルトで右の外へ運ぶ（仕様書 12.2、W80 で口ごとのまっすぐなベルトにした）。
     // 届く時刻（▼と盤面の食材）は変えず、運ぶ見た目だけを出す。
     public sealed class BeltPresenterTests
     {
@@ -198,6 +198,43 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Carried(), Is.Empty);
         }
 
+        // 画面の左端（16:9 の画面の本番の配置。BeltMotionTests の W80-07 と同じ値）
+        const float ScreenLeft = -4.635f;
+
+        // 食材は、どの口でも、画面の左の外から、その口と同じ高さをまっすぐ進んで口の手前に着く（W80）
+        [TestCase(5f, TestName = "W80_09_食材は3つの口のどれでも_その口のベルトの高さを通って口の手前に着く(奥)")]
+        [TestCase(3f, TestName = "W80_09_食材は3つの口のどれでも_その口のベルトの高さを通って口の手前に着く(中央)")]
+        [TestCase(1f, TestName = "W80_09_食材は3つの口のどれでも_その口のベルトの高さを通って口の手前に着く(手前)")]
+        public void W80_09_食材は3つの口のどれでも_その口のベルトの高さを通って口の手前に着く(float z)
+        {
+            var view = new BeltView(board, content.Catalog, sprites);
+            var pickup = new Vec2(0, z);
+            var port = Foot(pickup);
+            // 口のベルトは、箱の口の中心の高さへ持ち上げて置く（W86）。道すじも同じだけ持ち上げる
+            var lift = BeltMotion.Fit(content.Catalog, projection, new Vector2(pickup.X, pickup.Z)).Lift;
+            Assert.That(lift, Is.GreaterThan(0.5f), "ベルトは足元よりかなり上に置く");
+
+            view.Begin(dish, pickup);
+            var carried = Carried().Single();
+            Assert.That(carried.transform.position.x, Is.LessThan(ScreenLeft), "画面の左の外から出てくる");
+            Assert.That(carried.transform.position.y, Is.EqualTo(port.y + lift).Within(1e-3f), "はじめからその口のベルトの高さ");
+
+            var previous = carried.transform.position.x;
+            for (var i = 0; i < 4; i++) // 口の手前で止まる（0.5 秒）まで
+            {
+                view.Advance(0.1f);
+                var position = carried.transform.position;
+                Assert.That(position.y, Is.EqualTo(port.y + lift).Within(1e-3f), "その口のベルトと同じ高さを進む");
+                Assert.That(position.x, Is.GreaterThan(previous), "右へ進み続ける");
+                previous = position.x;
+            }
+
+            view.Advance(5f); // 届くのが遅くても、口の手前で待つ
+            var distance = Vector2.Distance(carried.transform.position, port + Vector2.up * lift);
+            Assert.That(distance, Is.GreaterThan(0f));
+            Assert.That(distance, Is.LessThan(0.6f), "口のすぐ手前まで来ている");
+        }
+
         [UnityTest]
         public IEnumerator W50_食材は届くまで口の上まで進まず_最後は口の足元に近づく()
         {
@@ -205,7 +242,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.HudValue.Value = Hud(dish, false);
             var carried = Carried().Single();
             view.Advance(5f); // 届くのが遅くても、口の手前で待つ
-            var port = Foot(PickupPort);
+            // 口のベルトは箱の口の中心の高さにあるので、着く先は足元から持ち上げた点（W86）
+            var port = Foot(PickupPort) + Vector2.up * BeltMotion.Fit(content.Catalog, projection, new Vector2(PickupPort.X, PickupPort.Z)).Lift;
             float distance = Vector2.Distance(carried.transform.position, port);
             Assert.That(distance, Is.GreaterThan(0f));
             Assert.That(distance, Is.LessThan(0.6f), "口のすぐ手前まで来ている");
@@ -362,26 +400,34 @@ namespace Hackathon26Win07.Tests.PlayMode
         EntityView DeliveredDish() => board.GetComponentsInChildren<EntityView>()
             .Single(entity => entity.name == "Effect.DeliverySucceeded");
 
-        [Test]
-        public void W50_納品した料理は箱に入った後_右のベルトで奥へ運ばれ_運び終えたら消える()
+        // 納品した料理は、箱に入った後、その口のベルトの上を水平に右の外へ運ばれる（W80）
+        [TestCase(5f, TestName = "W80_10_納品した料理は箱に入った後_その口のベルトで右の外へ運ばれ_運び終えたら消える(奥)")]
+        [TestCase(3f, TestName = "W80_10_納品した料理は箱に入った後_その口のベルトで右の外へ運ばれ_運び終えたら消える(中央)")]
+        [TestCase(1f, TestName = "W80_10_納品した料理は箱に入った後_その口のベルトで右の外へ運ばれ_運び終えたら消える(手前)")]
+        public void W80_10_納品した料理は箱に入った後_その口のベルトで右の外へ運ばれ_運び終えたら消える(float z)
         {
+            var deliveryPort = new Vec2(12, z);
             var view = new EffectView(board, content.Catalog, sprites);
-            view.Play(Delivery(), DeliveryPort, PotAt);
+            view.Play(Delivery(), deliveryPort, PotAt);
             var entity = DeliveredDish();
-            var port = Foot(DeliveryPort);
+            var port = Foot(deliveryPort);
+            // 口のベルトは箱の口の中心の高さへ持ち上げて置く（W86）。料理もその高さを進む
+            var lift = BeltMotion.Fit(content.Catalog, projection, new Vector2(deliveryPort.X, deliveryPort.Z)).Lift;
+            Assert.That(lift, Is.GreaterThan(0.5f), "ベルトは足元よりかなり上に置く");
 
             view.Advance(0.37f, PotAt);
             Assert.That(entity != null, Is.True, "箱に入った後も料理は残る");
-            float first = Vector2.Distance(entity.transform.position, port);
             Assert.That(entity.transform.localScale.x, Is.GreaterThan(0f), "箱から出てくる");
 
-            view.Advance(0.8f, PotAt);
-            var middle = entity.transform.position;
-            Assert.That(middle.y, Is.GreaterThan(port.y), "奥（上）へ運ばれる");
-            Assert.That(Vector2.Distance(middle, port), Is.GreaterThan(first));
-
-            view.Advance(0.5f, PotAt);
-            Assert.That(entity.transform.position.y, Is.GreaterThan(middle.y), "上の帯まで上り続ける");
+            var previous = entity.transform.position.x;
+            foreach (var seconds in new[] { 0.8f, 0.5f })
+            {
+                view.Advance(seconds, PotAt);
+                var position = entity.transform.position;
+                Assert.That(position.x, Is.GreaterThan(previous), "右へ運ばれ続ける");
+                Assert.That(position.y, Is.EqualTo(port.y + lift).Within(1e-3f), "その口のベルトと同じ高さを進む");
+                previous = position.x;
+            }
 
             view.Advance(BeltMotion.DishSeconds, PotAt);
             Assert.That(entity == null || !entity.gameObject.activeSelf, Is.True, "運び終えたら消える");
@@ -451,6 +497,85 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(Ghosts(), Is.Not.Empty);
             view.Clear();
             Assert.That(Ghosts(), Is.Empty, "画面の退出で消える");
+        }
+
+        // W69: 納品した料理は皿に載せて運ぶ。皿は料理と同じ親（EntityView）の子なので、後始末も一緒になる。
+        SpriteRenderer[] Plates() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Where(r => r.name == EntityView.PlateName && r.enabled).ToArray();
+
+        [Test, Category("W69"), Description("W69-06b")]
+        public void W69_06b_左のベルトの食材と残像には皿を出さない()
+        {
+            using var presenter = Presenter(out var view);
+            source.HudValue.Value = Hud(dish, false);
+            view.Advance(0.02f);
+            Assert.That(Ghosts().Where(ghost => ghost.gameObject.activeSelf), Is.Not.Empty, "残像が出ている");
+            Assert.That(Carried(), Has.Length.EqualTo(1));
+            Assert.That(Plates(), Is.Empty);
+        }
+
+        [Test, Category("W69"), Description("W69-07")]
+        public void W69_07_運んでいる皿は次の受け取りと失敗と退出と運び終わりで残らない()
+        {
+            var view = new EffectView(board, content.Catalog, sprites);
+            var next = new[]
+            {
+                ("受け取り", new EffectRequest(EffectKind.DishPickedUp, 3, null, null, AudioIds.DishPickedUp, dish, 0)),
+                ("失敗", new EffectRequest(EffectKind.DishFailed, 3, null, PotAt, null, dish,
+                    failureReason: DishFailureReason.TimeUp)),
+                ("退出", (EffectRequest)null)
+            };
+            foreach (float seconds in new[] { 0.15f, 1.67f })
+            foreach (var (label, request) in next)
+            {
+                view.Play(Delivery(), DeliveryPort, PotAt);
+                view.Advance(seconds, PotAt);
+                string where = $"{seconds} 秒の{label}";
+                Assert.That(Plates(), Is.Not.Empty, where + "の前には皿がある");
+                if (seconds > 1f) Assert.That(Plates().Length, Is.GreaterThan(1), where + "の前には残像の皿もある");
+
+                if (request == null) view.Clear();
+                else view.Play(request, request.Kind == EffectKind.DishPickedUp ? PickupPort : PotAt, PotAt);
+                Assert.That(Plates(), Is.Empty, where);
+                view.Clear();
+            }
+
+            view.Play(Delivery(), DeliveryPort, PotAt);
+            view.Advance(0.37f + 1.4f, PotAt);
+            Assert.That(Plates(), Is.Not.Empty, "運び終わる前");
+            view.Advance(BeltMotion.DishSeconds, PotAt);
+            Assert.That(Plates(), Is.Empty, "運び終わり");
+        }
+
+        [Test, Category("W69"), Description("W69-08")]
+        public void W69_08_ベルトの皿と残像は料理と同じ濃さと順番で運ばれる()
+        {
+            var view = new EffectView(board, content.Catalog, sprites);
+            view.Play(Delivery(), DeliveryPort, PotAt);
+            view.Advance(0.37f + 1.3f, PotAt);
+
+            var food = Delivered().Single();
+            var plate = food.transform.Find("__visual/__plate").GetComponent<SpriteRenderer>();
+            var dishArt = food.transform.Find("__visual/__art/__content").GetComponent<SpriteRenderer>();
+            Assert.That(plate.sprite.name, Is.EqualTo(GameSlotIds.DishPlate));
+            Assert.That(plate.sortingOrder, Is.LessThan(dishArt.sortingOrder), "皿は料理より後ろ");
+            Assert.That(plate.color.a, Is.EqualTo(1f));
+            Assert.That(dishArt.color.a, Is.EqualTo(1f));
+
+            var ghosts = Ghosts().Where(ghost => ghost.gameObject.activeSelf).ToArray();
+            Assert.That(ghosts, Has.Length.EqualTo(BeltMotion.GhostCount), "残像が出ている");
+            foreach (var ghost in ghosts)
+            {
+                var ghostPlate = ghost.transform.Find("__visual/__plate");
+                Assert.That(ghostPlate, Is.Not.Null, "残像にも皿がある");
+                var ghostPlateRenderer = ghostPlate.GetComponent<SpriteRenderer>();
+                var ghostDish = ghost.transform.Find("__visual/__art/__content").GetComponent<SpriteRenderer>();
+                Assert.That(ghostPlateRenderer.enabled, Is.True);
+                Assert.That(ghostDish.color.a, Is.GreaterThan(0f).And.LessThan(1f), "残像は薄い");
+                Assert.That(ghostPlateRenderer.color.a, Is.EqualTo(ghostDish.color.a), "皿も料理と同じ濃さ");
+                Assert.That(ghostPlateRenderer.sortingOrder, Is.LessThan(plate.sortingOrder), "残像の皿は本体の皿より後ろ");
+                Assert.That(ghostDish.sortingOrder, Is.LessThan(plate.sortingOrder), "残像の料理は本体の皿より後ろ");
+            }
         }
 
         EntityView[] Delivered() => board.GetComponentsInChildren<EntityView>()

@@ -23,7 +23,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                 BuildSlots(rules, data.Visuals),
                 text.Names, text.Ui, text.Lines.ToDictionary(pair => pair.Key,
                     pair => (IReadOnlyList<string>)pair.Value, StringComparer.Ordinal),
-                rules.BugBurnThreshold);
+                rules.BugBurnThreshold, data.Visuals.Customers);
         }
 
         public GameRules GetRules() => rules;

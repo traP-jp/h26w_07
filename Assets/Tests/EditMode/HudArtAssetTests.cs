@@ -117,8 +117,8 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(gradient.bottomRight, Is.EqualTo(gradient.bottomLeft));
         }
 
-        [TestCase(HudPath, 17)]
-        [TestCase(PauseMenuPath, 3)]
+        [TestCase(HudPath, 18)]
+        [TestCase(PauseMenuPath, 4)]
         public void W47_HUDと停止メニューに古い文字とふち影の部品が残っていない(string path, int expectedCount)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -136,6 +136,7 @@ namespace Hackathon26Win07.Tests.EditMode
         const string Heading = "Heading SDF";
         const string HudNumber = "HudNumber SDF";
         const string Body = "Body SDF";
+        const string Pop = "Pop SDF";
         const string White = "FFFFFF";
         const string Pink = "F27D9A";
         const string Ink = "3A22A6";
@@ -146,7 +147,9 @@ namespace Hackathon26Win07.Tests.EditMode
 
         // 大きさと色は KURABE.md 3章。字間は px の値を字の大きさの 1/100 に直したもの（5.8 ÷ 145.1 など、どれも約4）。
         // #218 で皿の残り秒数と小さい工程名の表示だけを拡大。数字のふちは最も近い Outline 62 を使う。
-        // 温度・火力・炎の段階・停止メニューのボタンは3章に無いので、TMP に移す前の Prefab の大きさと色を引き継いだ。
+        // 温度・火力・炎の段階は3章に無いので、TMP に移す前の Prefab の大きさと色を引き継いだ。
+        // 停止メニュー（W74・W84）は Figma「停止メニュー v3」の値。ボタンは Pop SDF の 36（Canvas で 72）、色 #3A22A6。
+        // 縁取り #FFFAF1 は共通フォントを変えず、View が実行時に材質の複製で付ける（Prefab には保存しない）。見出しは Pop SDF の 40（Canvas で 80）、白、字間 12
         // 数字の色 #FFD28E はプリセットが持つので、文字の色は白。本文はプリセットが無く、Font Asset の中のマテリアルを使う
         [TestCase(HudPath, "MenuCard/DishName", Heading, "Outline", 71.8f, 0f, White, Left)]
         [TestCase(HudPath, "Face/SpeechBubble/SpeechText", Heading, "Outline 91", 91.2f, 0f, Pink, Center)]
@@ -154,6 +157,8 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(HudPath, "ScorePanel/RemainingTime", HudNumber, "Outline 145", 145.1f, 4f, White, Right)]
         [TestCase(HudPath, "ScorePanel/Score", HudNumber, "Outline", 93.6f, 4f, White, Right)]
         [TestCase(HudPath, "MenuCard/DishRemaining", HudNumber, "Outline 62", 74f, 4f, White, Right)]
+        // 客の枠の隅の札（W89、#218）。円の中に収まる小さな秒の数字。字間は中央寄せがずれないよう 0
+        [TestCase(HudPath, "CustomerPanel/CustomerFrame/DishTimer/Seconds", HudNumber, "Outline 62", 44f, 0f, White, Center)]
         [TestCase(HudPath, "ScorePanel/TimeLabel/TimeLabelText", Body, null, 43.2f, 0f, Ink, Center)]
         [TestCase(HudPath, "ScorePanel/ScoreLabel/ScoreLabelText", Body, null, 43.2f, 0f, Ink, Center)]
         [TestCase(HudPath, "MenuCard/Rows/RowTemplate/Large/StepName", Body, null, 72f, 0f, Ink, Left)]
@@ -166,9 +171,10 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(HudPath, "StartSignal/Ready", HudNumber, "Outline Signal", 330f, 0f, Gold, Center)]
         [TestCase(HudPath, "EndSignal/Finish", HudNumber, "Outline Signal", 540f, 0f, White, Center)]
         [TestCase(HudPath, "StartSignal/Go", HudNumber, "Outline Signal", 540f, 0f, Gold, Center)]
-        [TestCase(PauseMenuPath, "Panel/Box/ResumeButton/Label", Heading, "Outline 80", 80f, 0f, White, Center)]
-        [TestCase(PauseMenuPath, "Panel/Box/SettingsButton/Label", Heading, "Outline 80", 80f, 0f, White, Center)]
-        [TestCase(PauseMenuPath, "Panel/Box/ExitButton/Label", Heading, "Outline 80", 80f, 0f, White, Center)]
+        [TestCase(PauseMenuPath, "Panel/Box/Header/Label", Pop, null, 80f, 12f, White, Center)]
+        [TestCase(PauseMenuPath, "Panel/Box/ResumeButton/Label", Pop, null, 72f, 0f, Ink, Center)]
+        [TestCase(PauseMenuPath, "Panel/Box/SettingsButton/Label", Pop, null, 72f, 0f, Ink, Center)]
+        [TestCase(PauseMenuPath, "Panel/Box/ExitButton/Label", Pop, null, 72f, 0f, Ink, Center)]
         public void W47_文字ごとに決まった書体と大きさと色を使う(string prefabPath, string textPath, string font, string preset,
             float size, float spacing, string color, HorizontalAlignmentOptions alignment)
         {
@@ -189,6 +195,21 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(text.richText, Is.False);
             Assert.That(text.textWrappingMode, Is.EqualTo(
                 text.name == "SpeechText" ? TextWrappingModes.Normal : TextWrappingModes.NoWrap));
+        }
+
+        // 停止メニューの View は、見出しの帯と文字を参照で持つ。入れ替わると見出しが出ない
+        [Test]
+        public void W84_停止メニューのViewの見出しの参照は帯と文字を指す()
+        {
+            var view = AssetDatabase.LoadAssetAtPath<GameObject>(PauseMenuPath).GetComponent<PauseMenuView>();
+            using var serialized = new SerializedObject(view);
+            var band = serialized.FindProperty("headerBand").objectReferenceValue as Image;
+            var label = serialized.FindProperty("headerLabel").objectReferenceValue as TMP_Text;
+            Assert.That(band != null && label != null, Is.True, "headerBand と headerLabel");
+            Assert.That(band.transform, Is.SameAs(FindPart(PauseMenuPath, "Panel/Box/Header")));
+            Assert.That(label.transform, Is.SameAs(FindPart(PauseMenuPath, "Panel/Box/Header/Label")));
+            Assert.That(band.raycastTarget, Is.False);
+            Assert.That(label.raycastTarget, Is.False);
         }
 
         [TestCase(HudPath)]
@@ -213,6 +234,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase("", "dishNameText", "MenuCard/DishName")]
         [TestCase("", "dishRemainingText", "MenuCard/DishRemaining")]
         [TestCase("", "reactionQualityText", "CustomerPanel/Reaction/ReactionQuality")]
+        [TestCase("", "dishTimerText", "CustomerPanel/CustomerFrame/DishTimer/Seconds")]
         [TestCase("MenuCard/Rows/RowTemplate/Large", "nameText", "MenuCard/Rows/RowTemplate/Large/StepName")]
         [TestCase("MenuCard/Rows/RowTemplate/Small", "nameText", "MenuCard/Rows/RowTemplate/Small/StepName")]
         public void W47_Viewの文字の参照は決まった部品を指す(string ownerPath, string field, string textPath)
@@ -224,6 +246,42 @@ namespace Hackathon26Win07.Tests.EditMode
             var text = serialized.FindProperty(field).objectReferenceValue as TMP_Text;
             Assert.That(text != null, Is.True, $"{field} が空か、TMP の文字ではない");
             Assert.That(text.transform, Is.SameAs(FindPart(HudPath, textPath)));
+        }
+
+        // W89（#218）：客の枠。枠・切り抜き・客の絵・札の親子関係と、Viewの参照
+        [Test, Description("W89-12")]
+        public void W89_12_客の枠と切り抜きと札の部品が決まった場所にあり_Viewの参照が合っている()
+        {
+            var view = AssetDatabase.LoadAssetAtPath<GameObject>(HudPath).GetComponent<HudView>();
+            using var serialized = new SerializedObject(view);
+            Image Ref(string field, string path)
+            {
+                var image = serialized.FindProperty(field).objectReferenceValue as Image;
+                Assert.That(image != null, Is.True, field);
+                Assert.That(image.transform, Is.SameAs(FindPart(HudPath, path)), field);
+                return image;
+            }
+
+            var frame = Ref("customerFrameImage", "CustomerPanel/CustomerFrame");
+            var disc = Ref("dishTimerDiscImage", "CustomerPanel/CustomerFrame/DishTimer");
+            var ring = Ref("dishTimerRingImage", "CustomerPanel/CustomerFrame/DishTimer/Ring");
+            Ref("customerBodyImage", "CustomerPanel/CustomerFrame/Clip/CustomerBody");
+            Ref("customerPanelImage", "CustomerPanel");
+
+            Assert.That(frame.type, Is.EqualTo(Image.Type.Sliced));
+            Assert.That(frame.gameObject.activeSelf, Is.False, "客が出るまで枠は隠す");
+            Assert.That(ring.type, Is.EqualTo(Image.Type.Filled));
+            Assert.That(ring.fillMethod, Is.EqualTo(Image.FillMethod.Radial360));
+            Assert.That(ring.fillOrigin, Is.EqualTo((int)Image.Origin360.Top));
+            Assert.That(ring.fillClockwise, Is.False);
+            Assert.That(ring.fillAmount, Is.EqualTo(1f));
+            Assert.That(new[] { frame, disc, ring }.Where(image => image.raycastTarget), Is.Empty, "押せない部品");
+            Assert.That(FindPart(HudPath, "CustomerPanel/CustomerFrame/Clip").GetComponent<RectMask2D>() != null, Is.True);
+            Assert.That(FindPart(HudPath, "CustomerPanel/Reaction").GetComponentInParent<RectMask2D>(true), Is.Null,
+                "吹き出しは切り抜きの外");
+            Assert.That(FindPart(HudPath, "CustomerPanel/CustomerFrame/DishTimer").GetComponentInParent<RectMask2D>(true), Is.Null,
+                "円と数字は切り抜きの外");
+            Assert.That(FindPart(HudPath, "CustomerPanel").GetComponent<Image>().enabled, Is.False, "今のパネルの絵と二重に出さない");
         }
 
         static Transform FindPart(string prefabPath, string path)

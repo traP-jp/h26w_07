@@ -22,6 +22,7 @@ namespace Hackathon26Win07.Tests.EditMode
         const string Heading = "Heading SDF";
         const string HudNumber = "HudNumber SDF";
         const string Body = "Body SDF";
+        const string Pop = "Pop SDF";
         const string TmpDirectory = "Assets/TextMesh Pro";
         const string TemporaryParent = "Assets/Tests/EditMode";
 
@@ -40,6 +41,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
         [TestCase(Heading)]
         [TestCase(Body)]
+        [TestCase(Pop)]
         public void TextJsonIsCovered(string fontName)
         {
             const string path = ContentFiles.ResourcesDirectory + "/text.json";
@@ -62,6 +64,7 @@ namespace Hackathon26Win07.Tests.EditMode
 
         [TestCase(Heading)]
         [TestCase(Body)]
+        [TestCase(Pop)]
         public void PrefabTextsAreCovered(string fontName)
         {
             var texts = new List<(string source, string text)>();
@@ -98,6 +101,9 @@ namespace Hackathon26Win07.Tests.EditMode
                     .Where(x => x.font == fontAsset)
                     .Select(x => ($"{path} の {x.name}", x.text)));
             }
+            // Pop SDF は、画面（W73〜W76）が割り当てるまで、使う Prefab が無い
+            if (fontName == Pop && texts.Count == 0)
+                Assert.Ignore("Pop SDF を使う Prefab がまだ無い（W73〜W76 が割り当てる）");
             AssertPrefabTextsCovered(fontName, texts);
         }
 
@@ -127,6 +133,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(Heading)]
         [TestCase(HudNumber)]
         [TestCase(Body)]
+        [TestCase(Pop)]
         public void RuntimeTextsAreCovered(string fontName)
         {
             AssertCovered(fontName, new[] { "0123456789", "2:15", "1,240", "--", "100%", "--%" }
@@ -142,15 +149,20 @@ namespace Hackathon26Win07.Tests.EditMode
                 .Where(c => !contained.Contains(c)));
             string known = ToText(SharedFontBuilder.ToCodePoints(definition.KnownMissing));
             Assert.That(missing, Is.EqualTo(known), $"{fontName} に無い字が、記録（KnownMissing）と違う");
-            if (known.Length > 0)
-                AssertCovered(definition.FallbackAssetName ?? Body, new[] { ($"{fontName} に無い字", known) });
+            if (known.Length == 0) return;
+            string fallbackName = definition.FallbackAssetName ?? Body;
+            ISet<uint> fallback = Contained(fallbackName);
+            string rest = ToText(SharedFontBuilder.ToCodePoints(known).Where(c => !fallback.Contains(c)));
+            // 補う先にも無い字は、TMP が最後に探す既定フォント（本文）で出る
+            AssertCovered(Body, new[] { ($"{fontName} にも {fallbackName} にも無い字", rest) });
         }
 
         // common.txt から誤って消した字は、一覧と Font Asset の両方から消えるので、上のテストでは分からない。
         // SharedFontJoyoKanji.txt は、common.txt と別に持つ常用漢字（2010年）の一覧。
-        // Unicode の Unihan（kJoyoKanji）から作り、3書体に無い 𠮟 だけを許容字体の 叱 に替えた
+        // Unicode の Unihan（kJoyoKanji）から作り、共通フォントに収録していない 𠮟 だけを許容字体の 叱 に替えた
         [TestCase(Heading)]
         [TestCase(Body)]
+        [TestCase(Pop)]
         public void CharacterListHasKanaAndJoyoKanji(string fontName)
         {
             string path = Definition(fontName).CharacterListPath;
@@ -176,10 +188,13 @@ namespace Hackathon26Win07.Tests.EditMode
                 $"{fontName} に、中身が空か仮の箱の字がある。SharedFontDefinition の KnownMissing に足して作り直す（Assets/Fonts/README.md）");
         }
 
-        // 実際に文字を置いて、TMP が選ぶ Font Asset を確かめる。見出しに無い字は、TMP が最後に探す既定フォント（本文）で出る
+        // 実際に文字を置いて、TMP が選ぶ Font Asset を確かめる。見出しに無い字は、TMP が最後に探す既定フォント（本文）で出る。
+        // Pop SDF に無い字は見出しで補い、見出しにも無い7字は本文で出る
         [TestCase(HudNumber, "×", Heading)]
         [TestCase(Heading, "‖〓゛゜＋＾｀￣", Body)]
         [TestCase(Body, "―\u212Bゕゖ剝塡頰＄－～", Heading)]
+        [TestCase(Pop, "†‡‰※℃\u212B⇒⇔∀∂∃∇∈∋√∝∞∠∧∨∩∪∫∬∴∵∽≒≠≡≦≧≪≫⊂⊃⊆⊇⊥⌒■□▲△▼▽◆◇○◎●◯★☆♭♯〒＂＃＄＇＊－＜＞＿｜￥", Heading)]
+        [TestCase(Pop, "‖〓゛゜＾｀￣", Body)]
         public void MissingCharactersAreDrawnByOtherFont(string fontName, string characters, string expectedFont)
         {
             var gameObject = new GameObject("W47") { hideFlags = HideFlags.HideAndDontSave };
@@ -256,7 +271,7 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        public void OnlyThreeFontAssetsExist()
+        public void OnlyFourFontAssetsExist()
         {
             string[] paths = AssetDatabase.FindAssets("t:TMP_FontAsset", new[] { "Assets" })
                 .Select(AssetDatabase.GUIDToAssetPath)
@@ -264,6 +279,7 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(paths, Is.EquivalentTo(new[]
             {
                 "Assets/Fonts/Heading SDF.asset", "Assets/Fonts/HudNumber SDF.asset", "Assets/Fonts/Body SDF.asset",
+                "Assets/Fonts/Pop SDF.asset",
             }), "1書体につき Font Asset は1つ。ふちや影の違いはマテリアルプリセットで作る");
         }
 
@@ -272,6 +288,7 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             Assert.That(Fallbacks(LoadFont(HudNumber)), Is.EqualTo(new[] { LoadFont(Heading) }));
             Assert.That(Fallbacks(LoadFont(Body)), Is.EqualTo(new[] { LoadFont(Heading) }));
+            Assert.That(Fallbacks(LoadFont(Pop)), Is.EqualTo(new[] { LoadFont(Heading) }));
             Assert.That(Fallbacks(LoadFont(Heading)), Is.Empty);
             Assert.That(TMP_Settings.fallbackFontAssets == null || TMP_Settings.fallbackFontAssets.Count == 0, Is.True);
             foreach (string fontName in FontNames()) AssertNoCycle(LoadFont(fontName), new List<TMP_FontAsset>());
@@ -356,6 +373,7 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase("OFL_Kuramubon.txt")]
         [TestCase("OFL_LondrinaSolid.txt")]
         [TestCase("OFL_ZenMaruGothic.txt")]
+        [TestCase("OFL_MochiyPopOne.txt")]
         public void LicensesAreBundled(string file)
         {
             string path = SharedFontDefinition.Directory + "/Licenses/" + file;
@@ -579,9 +597,19 @@ namespace Hackathon26Win07.Tests.EditMode
                     || (x.glyph.glyphRect.width > 0 && x.glyph.glyphRect.height > 0))
                 .Select(x => x.unicode));
 
+        // Pop SDF に無い記号は、見出しで補う決まり。記録（KnownMissing）にあって見出しに入っている字は、足りない字に数えない
+        static ISet<uint> ContainedOrFilled(string fontName)
+        {
+            ISet<uint> contained = Contained(fontName);
+            if (fontName != Pop) return contained;
+            ISet<uint> heading = Contained(Heading);
+            contained.UnionWith(SharedFontBuilder.ToCodePoints(Definition(Pop).KnownMissing).Where(c => heading.Contains(c)));
+            return contained;
+        }
+
         static void AssertCovered(string fontName, IEnumerable<(string source, string text)> texts)
         {
-            string report = MissingReport(fontName, Contained(fontName), texts);
+            string report = MissingReport(fontName, ContainedOrFilled(fontName), texts);
             Assert.That(report, Is.Empty, report);
         }
 

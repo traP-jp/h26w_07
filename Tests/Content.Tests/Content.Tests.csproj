@@ -36,6 +36,7 @@
     <Compile Include="../../Assets/Program/Contracts/Game/IGameRulesProvider.cs" Link="Contracts/IGameRulesProvider.cs" />
     <Compile Include="../../Assets/Program/Infrastructure/Content/GameContent.cs" Link="Content/GameContent.cs" />
     <Compile Include="../../Assets/Program/Game/Core/**/*.cs" LinkBase="Core" />
+    <Compile Include="../../Assets/Program/Game/TypeIII/Hud/CustomerSequence.cs" Link="TypeIII/CustomerSequence.cs" />
     <None Include="../../Assets/Tests/Editor/Resources/W38/*.json" LinkBase="W38" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Assets/Content/Resources/balance.json" Link="C06/balance.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../Assets/Content/Resources/*.json" LinkBase="Production" CopyToOutputDirectory="PreserveNewest" />

@@ -68,6 +68,12 @@ namespace Hackathon26Win07.Game.TypeIII
         [SerializeField] Image customerPanelImage;
         [SerializeField] Image customerBodyImage;
         [SerializeField] Image balloonImage;
+        // 客の枠（W89）。枠の絵は実行時に作り、客の絵（customerBodyImage）は枠の内側の切り抜き（RectMask2D）の中に置く。
+        // 吹き出し（reaction）は切り抜きの外にあり、枠からはみ出してよい。皿の残り時間の札（dishTimerDiscImage の持ち主）も切り抜きの外
+        [SerializeField] Image customerFrameImage;
+        [SerializeField] Image dishTimerDiscImage;
+        [SerializeField] Image dishTimerRingImage;
+        [SerializeField] TMP_Text dishTimerText;
         [SerializeField] GameObject reaction;
         [SerializeField] Image reactionImage;
         [SerializeField] TMP_Text reactionQualityText;
@@ -113,6 +119,12 @@ namespace Hackathon26Win07.Game.TypeIII
         public TMP_Text DishNameText => dishNameText;
         public TMP_Text DishRemainingText => dishRemainingText;
         public GameObject Reaction => reaction;
+        public Image CustomerBodyImage => customerBodyImage;
+        public Image CustomerFrameImage => customerFrameImage;
+        public GameObject DishTimer => dishTimerDiscImage.gameObject;
+        public Image DishTimerRing => dishTimerRingImage;
+        public Image DishTimerDisc => dishTimerDiscImage;
+        public TMP_Text DishTimerText => dishTimerText;
         public Image ReactionImage => reactionImage;
         public TMP_Text ReactionQualityText => reactionQualityText;
 
@@ -136,6 +148,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _symbolSize = reactionImage.rectTransform.sizeDelta;
             if (mixedBugImage != null) _bugPosition = mixedBugImage.rectTransform.anchoredPosition;
             _faceMotion = new HudFaceMotion(faceImage);
+            PrepareFrame();
             CreateSparkles();
             ApplyReactionScale();
         }
@@ -170,7 +183,6 @@ namespace Hackathon26Win07.Game.TypeIII
             speechBubbleImage.sprite = images.GetSprite(GameSlotIds.BalloonWide);
             cardImage.sprite = images.GetSprite(GameSlotIds.MenuCard);
             customerPanelImage.sprite = images.GetSprite(GameSlotIds.PanelCustomer);
-            customerBodyImage.sprite = images.GetSprite(GameSlotIds.CustomerBody);
             balloonImage.sprite = images.GetSprite(GameSlotIds.Balloon);
             var star = images.GetSprite(GameSlotIds.Star);
             _faceMotion.SetStar(star);
@@ -314,6 +326,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _reactionTime = -DeliveryTiming.ReactionStart;
                 PositionReaction();
+                ApplyCustomerFace();
             }
             if (!card.activeSelf && _incoming != null && _incoming.gameObject.activeSelf)
             {
@@ -334,6 +347,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _reactionTime = 0f;
                 PositionReaction();
+                ApplyCustomerFace();
             }
             if (_cardTime < 0f)
             {
@@ -475,6 +489,7 @@ namespace Hackathon26Win07.Game.TypeIII
             {
                 _reactionTime += delta;
                 PositionReaction();
+                ApplyCustomerFace();
             }
             if (_cardTime < EnterDuration) AdvanceCardChange(delta);
             if (!card.activeInHierarchy) return;
@@ -843,6 +858,7 @@ namespace Hackathon26Win07.Game.TypeIII
             // 終わりぎわの端数でキラキラが残らないよう、終わりを少し過ぎた時刻にそろえる
             _reactionTime = ReactionTotalSeconds() + 1f;
             PositionReaction();
+            ApplyCustomerFace();
             if (card.activeSelf) return;
             StartCardChange(EnterDuration);
         }
@@ -852,6 +868,9 @@ namespace Hackathon26Win07.Game.TypeIII
         // 非表示のままの行の型には OnDestroy が届かないので、実行時に作った絵はここでまとめて破棄する
         void OnDestroy()
         {
+            CustomerFrameArt.Release(ref _frameSprite);
+            CustomerFrameArt.Release(ref _badgeSprite);
+            CustomerFrameArt.Release(ref _ringSprite);
             if (rowTemplate != null) rowTemplate.ReleaseArtwork();
             foreach (var row in _rows)
             {
@@ -986,6 +1005,66 @@ namespace Hackathon26Win07.Game.TypeIII
             reaction.SetActive(false);
             HideSparkles();
             RestReaction();
+            ApplyCustomerFace();
+        }
+
+        Sprite _customerCalm;
+        Sprite _customerFace;
+
+        // 客の枠と残り時間の札の絵（実行時に作る。HudView が壊れるときに破棄する）
+        Sprite _frameSprite;
+        Sprite _badgeSprite;
+        Sprite _ringSprite;
+        Color _timerRingColor;
+        Color _timerTextColor;
+
+        void PrepareFrame()
+        {
+            if (_frameSprite != null) return;
+            _frameSprite = CustomerFrameArt.Frame();
+            _badgeSprite = CustomerFrameArt.Badge();
+            _ringSprite = CustomerFrameArt.RingFill();
+            customerFrameImage.sprite = _frameSprite;
+            dishTimerDiscImage.sprite = _badgeSprite;
+            dishTimerRingImage.sprite = _ringSprite;
+            // 元の色は Prefab の値を最初に控え、危険の色から戻すときに使う
+            _timerRingColor = dishTimerRingImage.color;
+            _timerTextColor = dishTimerText.color;
+        }
+
+        // 客の上半身（仕様書 12.1）。営業中ずっと出す。calm はふだんの顔、face は今の反応の段の顔（反応なしなら calm と同じ）。
+        // 枠は客が出るときだけ出す（客の一覧が空なら、空の枠も円も出さない）
+        public void ShowCustomer(Sprite calm, Sprite face)
+        {
+            PrepareFrame();
+            _customerCalm = calm;
+            _customerFace = face;
+            customerBodyImage.enabled = true;
+            customerFrameImage.gameObject.SetActive(true);
+            ApplyCustomerFace();
+        }
+
+        // 皿の残り時間の札（仕様書 12.1）。fraction は円の残り（1 が満タン）、seconds は数字（null なら数字を出さない）。
+        // 残り10秒以下（danger）は、営業の時計と同じ赤にする。次の皿では danger が偽になり、元の色に戻る
+        public void ShowDishTimer(float fraction, string seconds, bool danger)
+        {
+            PrepareFrame();
+            dishTimerDiscImage.gameObject.SetActive(true);
+            dishTimerRingImage.fillAmount = float.IsNaN(fraction) ? 0f : Mathf.Clamp01(fraction);
+            dishTimerText.gameObject.SetActive(seconds != null);
+            if (seconds != null) dishTimerText.text = seconds;
+            dishTimerRingImage.color = danger ? ClockDangerColor : _timerRingColor;
+            dishTimerText.color = danger ? ClockDangerColor : _timerTextColor;
+        }
+
+        // 客の反応中は、円も数字も出さない
+        public void HideDishTimer() => dishTimerDiscImage.gameObject.SetActive(false);
+
+        // 納品の着地を待つ間はふだんの顔のままにし、吹き出しと同時に顔を変える（仕様書 12.2）。失敗は待ちが無いのですぐ変わる
+        void ApplyCustomerFace()
+        {
+            if (_customerCalm == null) return;
+            customerBodyImage.sprite = reaction.activeSelf && _reactionTime < 0f ? _customerCalm : _customerFace;
         }
 
         static void SetVertical(RectTransform rect, float min, float max)

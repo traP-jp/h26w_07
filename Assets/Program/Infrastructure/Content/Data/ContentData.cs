@@ -61,7 +61,7 @@ namespace Hackathon26Win07.Infrastructure.Content
                     MissingMemberHandling = MissingMemberHandling.Error,
                     MetadataPropertyHandling = MetadataPropertyHandling.Ignore,
                     ObjectCreationHandling = ObjectCreationHandling.Replace,
-                    Converters = { new StringEnumConverter(names, allowIntegerValues: false) }
+                    Converters = { new StringEnumConverter(names, allowIntegerValues: false), new DishSlotsConverter() }
                 };
                 CheckTypes(file, json, typeof(T), resolver);
                 return json.ToObject<T>(serializer);
@@ -107,7 +107,12 @@ namespace Hackathon26Win07.Infrastructure.Content
                     return;
                 case JsonDictionaryContract map when token is JObject entries:
                     foreach (var entry in entries.Properties())
-                        CheckTypes(file, entry.Value, map.DictionaryValueType, resolver);
+                    {
+                        // dish の直下の plate だけは、状態の辞書ではなく皿のスロット1つ。
+                        var valueType = type == typeof(DishSlots) && entry.Name == DishSlots.PlateKey
+                            ? typeof(SlotData) : map.DictionaryValueType;
+                        CheckTypes(file, entry.Value, valueType, resolver);
+                    }
                     return;
                 case JsonArrayContract list when token is JArray items:
                     foreach (var item in items)

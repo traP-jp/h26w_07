@@ -44,7 +44,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         public void EverySlotHasAnImageOrADummy()
         {
             var v = data.Visuals;
-            var sizes = SlotCatalog.GetDummySizes(DishIds);
+            var sizes = SlotCatalog.GetDummySizes(DishIds, v.Customers);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             void Check(string group, OrdinalMap<SlotData> slots)
             {
@@ -75,6 +75,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Check("ui", v.Ui);
             Check("title", v.Title);
             foreach (var dish in v.Dish) Check($"dish.{dish.Key}", dish.Value);
+            if (v.Dish.Plate != null) Check("dish", new OrdinalMap<SlotData> { [DishSlots.PlateKey] = v.Dish.Plate });
             Assert.That(seen, Is.EquivalentTo(sizes.Keys));
         }
 
@@ -102,7 +103,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 "ui.save_failed", "ui.confirm", "ui.cancel", "ui.close", "ui.time_left", "ui.score",
                 "ui.pause", "ui.resume", "ui.return_to_title",
                 "ui.result_title", "ui.success_count", "ui.failure_count", "ui.average_quality",
-                "ui.high_score_save_failed"
+                "ui.high_score_save_failed", "ui.new_record"
             };
             foreach (var key in keys) CheckText(key, data.Text.Ui[key]);
             foreach (var key in new[] { "line.pot.done", "line.pot.burn_warning", "line.pot.failed" })
@@ -111,6 +112,26 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(lines, Is.Not.Empty, key);
                 foreach (var line in lines) CheckText(key, line);
             }
+        }
+
+        // 仕様書 3章の札の文言。全角の「！」
+        [Test]
+        public void NewRecordTextIsTheSpecifiedText()
+        {
+            Assert.That(data.Text.Ui["ui.new_record"], Is.EqualTo("新記録！"));
+        }
+
+        // 営業中の操作の案内（W87、#218）
+        [Test, Category("W87")]
+        public void ProductionHintTexts()
+        {
+            var ui = data.Text.Ui;
+            Assert.That(ui["ui.hint.pickup"], Is.EqualTo("Shift で受け取る"));
+            Assert.That(ui["ui.hint.delivery"], Is.EqualTo("Shift で納品"));
+            Assert.That(ui["ui.hint.pot_move"], Is.EqualTo("WASD で移動"));
+            Assert.That(ui["ui.hint.fire_move"], Is.EqualTo("矢印キーで移動"));
+            Assert.That(ui["ui.hint.power_knob"], Is.EqualTo("で火力操作"));
+            Assert.That(ui["ui.hint.power_mouse"], Is.EqualTo("ホイールで火力操作"));
         }
 
         [Test]

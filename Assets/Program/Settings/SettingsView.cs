@@ -19,6 +19,8 @@ namespace Hackathon26Win07.Settings
             // 角の半径（Canvas の単位）。この値の角丸の絵を実行時に作って割り当てる。
             public int radius;
             public RoundedCorners corners;
+            // 0 は塗りつぶし。1 以上は、その太さで内側に描く輪郭だけ（枠の線）
+            public int thickness;
         }
 
         [SerializeField] GameObject overlay;
@@ -40,9 +42,14 @@ namespace Hackathon26Win07.Settings
         [SerializeField] Button confirm;
         [SerializeField] Button cancel;
         [SerializeField] Button close;
+        // 右上の ×。閉じるボタンと同じ働き。マウスで押すだけで、選ぶ順番には入れない（navigation は None。ほかの部品の自動の移動先にもならない）
+        [SerializeField] Button closeX;
 
         [Header("形")]
         [SerializeField] RawImage[] dashes;
+        // 実行時に作る印の絵（× と ⚠）
+        [SerializeField] Image cross;
+        [SerializeField] Image warning;
         [SerializeField] Shape[] shapes;
 
         readonly List<Object> generated = new List<Object>();
@@ -54,6 +61,7 @@ namespace Hackathon26Win07.Settings
         internal Button Confirm => confirm;
         internal Button Cancel => cancel;
         internal Button Close => close;
+        internal Button CloseX => closeX;
 
         void Awake()
         {
@@ -66,15 +74,22 @@ namespace Hackathon26Win07.Settings
             var dashTexture = Keep(ScreenSprites.Dashes());
             foreach (var dash in dashes) dash.texture = dashTexture;
 
-            var cache = new Dictionary<(int, RoundedCorners), Sprite>();
+            var cache = new Dictionary<(int, RoundedCorners, int), Sprite>();
             foreach (var shape in shapes)
             {
-                var key = (shape.radius, shape.corners);
+                var key = (shape.radius, shape.corners, shape.thickness);
                 if (!cache.TryGetValue(key, out var sprite))
-                    cache[key] = sprite = Keep(ScreenSprites.RoundedRect(shape.radius, shape.corners));
+                    cache[key] = sprite = Keep(shape.thickness > 0
+                        ? ScreenSprites.Ring(shape.radius, shape.thickness)
+                        : ScreenSprites.RoundedRect(shape.radius, shape.corners));
                 shape.image.sprite = sprite;
                 shape.image.type = Image.Type.Sliced;
             }
+
+            cross.sprite = Keep(ScreenSprites.Cross());
+            cross.type = Image.Type.Simple;
+            warning.sprite = Keep(ScreenSprites.Warning());
+            warning.type = Image.Type.Simple;
         }
 
         T Keep<T>(T asset) where T : Object
@@ -99,10 +114,29 @@ namespace Hackathon26Win07.Settings
             seLabel.text = seText;
             wheelLabel.text = wheelText;
             question.text = questionText;
-            reset.GetComponentInChildren<TMP_Text>(true).text = resetText;
-            close.GetComponentInChildren<TMP_Text>(true).text = closeText;
-            confirm.GetComponentInChildren<TMP_Text>(true).text = confirmText;
-            cancel.GetComponentInChildren<TMP_Text>(true).text = cancelText;
+            SetCaption(reset, resetText);
+            SetCaption(close, closeText);
+            SetCaption(confirm, confirmText);
+            SetCaption(cancel, cancelText);
+        }
+
+        // ボタンの文字を入れ、字間を文字数で決める。
+        static void SetCaption(Button button, string value)
+        {
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            label.characterSpacing = ButtonSpacing(value);
+            label.text = value;
+        }
+
+        // ボタンの文字の字間（TMP の characterSpacing。1 = 字の大きさの 1%）を、表示する文字の数で決める（W82、#218）。
+        // 2〜3字は 12、4字は 8、5字以上は 5。0〜1字は決まりが無いので 0。記号 ⚠ は絵の代わりなので数えない。
+        // Package ごとに同じ決まりの関数を1つずつ置く（Package どうしは参照しない）。
+        internal static float ButtonSpacing(string value)
+        {
+            int count = 0;
+            foreach (char c in value ?? string.Empty)
+                if (c != '\u26A0' && c != '\uFE0F' && !char.IsLowSurrogate(c)) count++;
+            return count >= 5 ? 5f : count == 4 ? 8f : count >= 2 ? 12f : 0f;
         }
 
         internal void Show(bool visible) => overlay.SetActive(visible);

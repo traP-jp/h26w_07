@@ -69,6 +69,94 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(label.localScale, Is.EqualTo(Vector3.one));
         }
 
+        // ---- 停止メニューの最初の選択（W74、#218） ----
+
+        [UnityTest, Category("W74")]
+        public IEnumerator W74_停止メニューを開くと再開が選ばれ_開いた入力では何も押されない()
+        {
+            var events = _eventSystem.GetComponent<EventSystem>();
+            Assert.That(events.currentSelectedGameObject == null, Is.True, "開く前は何も選ばれていない");
+
+            Time.timeScale = 0f;
+            _handler.MenuOpenValue.Value = true;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject), "開いたとき、再開が選ばれている");
+
+            // 開いたフレームの後も、押された扱いにならない（開く入力は Escape で、決定は別の入力）
+            yield return null;
+            yield return null;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject));
+            Assert.That(_handler.ResumeCount, Is.Zero, "再開は押されない");
+            Assert.That(_handler.OpenSettingsCount, Is.Zero);
+            Assert.That(_handler.ExitCount, Is.Zero);
+            Assert.That(_handler.SettingsOpenValue.Value, Is.False);
+            Assert.That(_menu.IsVisible, Is.True, "再開を押すまで閉じない");
+
+            // 閉じたら選びを外す。同じ再開をもう一度開いたときも、選んだ状態から始まる
+            _handler.MenuOpenValue.Value = false;
+            Assert.That(events.currentSelectedGameObject == null, Is.True, "閉じたら選びを残さない");
+            _handler.MenuOpenValue.Value = true;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject), "開き直しても再開が選ばれる");
+            yield return null;
+            Assert.That(_handler.ResumeCount, Is.Zero);
+        }
+
+        // 見た目の並びは上から 設定・タイトルへ戻る・再開（W84、v3）。キーボードやコントローラの上下の移動も、この並びに合う。
+        // 開いたときに選ばれるのは、いちばん下の再開
+        [UnityTest, Category("W84")]
+        public IEnumerator W84_停止メニューの上下の移動は見た目の並びに合い_最初は一番下の再開が選ばれる()
+        {
+            var events = _eventSystem.GetComponent<EventSystem>();
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject), "最初は再開");
+
+            Assert.That(_menu.ResumeButton.FindSelectableOnUp(), Is.SameAs(_menu.ExitButton), "再開の上はタイトルへ戻る");
+            Assert.That(_menu.ExitButton.FindSelectableOnUp(), Is.SameAs(_menu.SettingsButton), "タイトルへ戻るの上は設定");
+            Assert.That(_menu.SettingsButton.FindSelectableOnDown(), Is.SameAs(_menu.ExitButton), "設定の下はタイトルへ戻る");
+            Assert.That(_menu.ExitButton.FindSelectableOnDown(), Is.SameAs(_menu.ResumeButton), "タイトルへ戻るの下は再開");
+        }
+
+        [Test, Category("W74")]
+        public void W74_停止メニューを開く入力は決定の入力と重ならない()
+        {
+            // 停止の切り替えは Escape。UI の決定（Submit）に Escape は割り当てていない
+            var asset = UnityEngine.InputSystem.InputActionAsset.FromJson(
+                System.IO.File.ReadAllText("Assets/InputSystem_Actions.inputactions"));
+            try
+            {
+                var toggle = asset.FindAction("Control/TogglePause", true).bindings.Select(binding => binding.path).ToArray();
+                var submit = asset.FindAction("UI/Submit", true).bindings.Select(binding => binding.path).ToArray();
+                Assert.That(toggle, Is.Not.Empty);
+                Assert.That(submit, Is.Not.Empty);
+                Assert.That(submit.Intersect(toggle), Is.Empty, "開く入力と決定の入力が同じ");
+                Assert.That(submit.Where(path => path.IndexOf("escape", StringComparison.OrdinalIgnoreCase) >= 0), Is.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(asset);
+            }
+        }
+
+        [UnityTest, Category("W74")]
+        public IEnumerator W74_退出が決まると押せるのはタイトルへ戻るだけで_再試行できるときは選ばれる()
+        {
+            var events = _eventSystem.GetComponent<EventSystem>();
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+
+            _menuPresenter.ShowExit(canRetry: true);
+            Assert.That(_menu.ResumeButton.gameObject.activeSelf, Is.False);
+            Assert.That(_menu.SettingsButton.gameObject.activeSelf, Is.False);
+            Assert.That(_menu.ExitButton.interactable, Is.True);
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ExitButton.gameObject));
+
+            // 設定の開閉でも、再開と設定は使えるように戻らない
+            _handler.SettingsOpenValue.Value = true;
+            _handler.SettingsOpenValue.Value = false;
+            Assert.That(_menu.ResumeButton.interactable, Is.False);
+            Assert.That(_menu.SettingsButton.interactable, Is.False);
+        }
+
         [Test, Category("W65"), Description("W65-08")]
         public void 納品ごとに前の合計から数え上げて再通知で戻らない()
         {
@@ -198,10 +286,21 @@ namespace Hackathon26Win07.Tests.PlayMode
                 AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
             }
 
-            // 虫が混ざった皿は客が怒るので、品質が高くても喜ばない。次の皿には持ち越さない
+            // 虫が混ざった皿は客が怒るが、得点があれば納品は成功。反応の間だけ喜び、反応の後まで延ばさない（仕様書 3・11.2・12.2）
             _handler.Events.OnNext(new BugMixedIn(10, 1, default));
+            _handler.HudValue.Value = Display(remainingTicks: 96, face: PotFace.Completed,
+                reactionId: ReactionIds.Angry, reactionQuality: 1f, showMixedBug: true);
             _handler.Events.OnNext(new DeliverySucceeded(10, 100, 1f));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
+            _handler.HudValue.Value = Display(remainingTicks: 95);
             AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+
+            // 反応が 0 Tick なら喜ぶ間が無いので、虫の皿はふだんの顔のまま
+            _handler.Events.OnNext(new BugMixedIn(11, 1, default));
+            _handler.Events.OnNext(new DeliverySucceeded(11, 100, 1f));
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+
+            // 虫の印は次の皿に持ち越さない
             _handler.Events.OnNext(new DeliverySucceeded(12, 100, 1f));
             AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
         }
@@ -605,10 +704,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             _handler.Events.OnNext(new DishCompleted(8, "rice", default));
             // 出ていた台詞が消えたことを言うために、まず出たことを確かめる
             Assert.That(_hud.SpeechBubble.activeSelf, Is.True);
-            // 虫が混ざった納品は、得点があっても客の反応は怒りになる。同じフレームでも台詞を残さない
-            _handler.HudValue.Value = Display(remainingTicks: 12, reactionId: ReactionIds.Angry);
+            // 虫が混ざった納品は、得点があっても客の反応は怒りになる。鍋側は反応の間だけ喜ぶが、同じフレームでも台詞を残さない
+            _handler.HudValue.Value = Display(remainingTicks: 12, face: PotFace.Completed,
+                reactionId: ReactionIds.Angry, reactionQuality: 0.5f, showMixedBug: true);
             _handler.Events.OnNext(new DeliverySucceeded(8, 50, 0.5f));
-            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
             Assert.That(_hud.SpeechBubble.activeSelf, Is.False);
 
             // 前のフレームから出ている台詞も、失敗の反応が始まれば消す
@@ -1417,6 +1517,47 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(text.text, Is.EqualTo("100%"));
         }
 
+        // #359 の指摘（2026-12-20）。虫が混入すると客は怒るが、得点があれば納品は成功（仕様書 3・11.2・12.2）。
+        // 喜ぶ絵だけの検査は、Display が Completed を直接渡すので直す前でも通る。星の検査で見分ける
+        [Test, Category("W16"), Description("W16")]
+        public void W16_虫が混入しても得点のある納品なら反応の間は鍋側が喜び_客は怒ったままで虫の印も出る()
+        {
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            _handler.Events.OnNext(new BugMixedIn(6, 1, default));
+            _handler.HudValue.Value = Display(remainingTicks: 3598, face: PotFace.Completed,
+                reactionId: ReactionIds.Angry, reactionQuality: 0.7f, showMixedBug: true);
+            _handler.Events.OnNext(new DeliverySucceeded(8, 70, 0.7f));
+            _hud.Advance(0.1f);
+
+            AssertArt(_hud.FaceImage, GameSlotIds.PotHappy);
+            Assert.That(_hud.FaceImage.rectTransform.anchoredPosition.y, Is.Positive);
+            Assert.That(StarsVisible(), Is.True);
+            // 客の吹き出しは怒りのまま、虫の印も出る
+            Assert.That(_hud.ShownReactionKind, Is.EqualTo(ReactionKind.Angry));
+            AssertArt(_hud.ReactionImage, GameSlotIds.ReactionAngry);
+            var icon = _hud.Reaction.GetComponentsInChildren<Image>().Single(img => img.name == "MixedBug");
+            AssertArt(icon, GameSlotIds.Bug);
+
+            // 同じ反応の再通知では跳ね直さない
+            _hud.Advance(0.4f);
+            _handler.HudValue.Value = Display(remainingTicks: 3596, face: PotFace.Completed,
+                reactionId: ReactionIds.Angry, reactionQuality: 0.7f, showMixedBug: true);
+            _hud.Advance(0.05f);
+            AssertFaceAtRest();
+
+            // 反応が終わるとふだんの絵に戻り、吹き出しと虫の印も消える
+            _handler.HudValue.Value = Display(remainingTicks: 3594);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            Assert.That(_hud.Reaction.activeSelf, Is.False);
+            Assert.That(icon.isActiveAndEnabled, Is.False);
+
+            // 0点の反応では喜ばず、星も出さない
+            _handler.HudValue.Value = Display(remainingTicks: 3592, reactionId: ReactionIds.Angry, reactionQuality: 0f);
+            _hud.Advance(0.1f);
+            AssertArt(_hud.FaceImage, GameSlotIds.PotCalm);
+            Assert.That(StarsVisible(), Is.False);
+        }
+
         [Test]
         public void 虫の有無は絵の有無ではなく指定で決まり絵が無くても怒り記号の配置を保つ()
         {
@@ -1570,7 +1711,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var previous = balloon.anchoredPosition;
             Assert.That(_hud.Reaction.activeSelf, Is.False);
             Assert.That(balloon.parent.GetComponent<Image>().enabled, Is.False);
-            Assert.That(balloon.parent.Find("CustomerBody").GetComponent<Image>().enabled, Is.False);
+            Assert.That(_hud.CustomerBodyImage.enabled, Is.False);
             var next = Card(0, null, new[] { Row("fry", HeatLevel.High, 0f, true) });
             _handler.HudValue.Value = Display(card: next);
             _handler.HudValue.Value = Display(face: PotFace.Completed, reactionId: ReactionIds.Success, reactionQuality: 1f);
@@ -1579,7 +1720,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.FaceImage.rectTransform.localScale.x, Is.GreaterThan(1f));
             var panel = (RectTransform)balloon.parent;
             Assert.That(panel.GetComponent<Image>().enabled, Is.False);
-            Assert.That(panel.Find("CustomerBody").GetComponent<Image>().enabled, Is.False);
+            Assert.That(_hud.CustomerBodyImage.enabled, Is.False);
             Assert.That(balloon.Find("Balloon").GetComponent<Image>().isActiveAndEnabled, Is.True);
             var corners = new Vector3[4];
             balloon.GetWorldCorners(corners);

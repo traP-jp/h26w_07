@@ -56,13 +56,15 @@ namespace Hackathon26Win07.Tests.PlayMode
         sealed class Services : IAudioPlayer, ISpriteResolver
         {
             public readonly List<string> Sounds = new List<string>();
+            // BGM は効果音の列に混ぜず、別に記録する
+            public readonly List<string> Bgm = new List<string>();
             public Sprite Sprite;
             public Sprite GetSprite(string slotId) => Sprite;
             public void PlaySe(string id) => Sounds.Add(id);
             public void StartLoopSe(string id) => Sounds.Add("+" + id);
             public void StopLoopSe(string id) => Sounds.Add("-" + id);
-            public void PlayBgm(string id) => Assert.Fail();
-            public void StopBgm() => Assert.Fail();
+            public void PlayBgm(string id) => Bgm.Add("+" + id);
+            public void StopBgm() => Bgm.Add("-");
         }
 
         static readonly Vec2 Point = new Vec2(3, 2);
@@ -193,6 +195,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.State.Value = GameStatus.Finished;
             var id = EffectSeIds.CookingLoop;
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + id, "-" + id, "+" + id, "-" + id }));
+            Assert.That(services.Bgm, Is.Empty, "効果音の担当は BGM を触らない");
         }
 
         LifetimeScope BuildScope(HitShapeSet shapes = null) => LifetimeScope.Create(builder =>
@@ -232,6 +235,25 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.Heating.Dispose();
             Publish(new OilHitFire(2, 3, Point));
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.OilHitFire, "+" + AudioIds.Cooking, "-" + AudioIds.Cooking }));
+            string bgm = "+" + AudioIds.KitchenBgm;
+            Assert.That(services.Bgm, Is.EqualTo(new[] { bgm, "-", bgm }));
+        }
+
+        [Test, Category("W91"), Description("W91-06")]
+        public void W91_06_営業の状態が変わってもBGMを止めず鳴らし直さない()
+        {
+            presenter.Dispose();
+            string bgm = "+" + AudioIds.KitchenBgm;
+            using (BuildScope())
+            {
+                Assert.That(services.Bgm, Is.EqualTo(new[] { bgm }));
+                foreach (var status in new[] { GameStatus.Paused, GameStatus.Running, GameStatus.Finished })
+                {
+                    source.State.Value = status;
+                    Assert.That(services.Bgm, Is.EqualTo(new[] { bgm }), status.ToString());
+                }
+            }
+            Assert.That(services.Bgm, Is.EqualTo(new[] { bgm, "-" }));
         }
 
         [Test]
@@ -741,31 +763,56 @@ namespace Hackathon26Win07.Tests.PlayMode
         SpriteRenderer[] Smoke() => board.GetComponentsInChildren<SpriteRenderer>()
             .Where(r => r.name == "BurnSmoke" && r.enabled).ToArray();
 
-        [TestCase(GameSlotIds.LeftBelt, 0.25f)]
-        [TestCase(GameSlotIds.RightBelt, 0.75f)]
-        public void 焦げの揺れでベルトの外端が画面内へ入り込まず内端は盤面に追従する(string slot, float pivot)
+        [Test]
+        public void W80_11_焦げの揺れの間も口ごとのベルトは盤面と一緒に動き_絵の大きさは変わらない()
         {
-            var belt = board.CreateEntity(slot);
-            belt.SlotId = slot;
-            ((List<EntityView>)board.FixedViews).Add(belt);
-            belt.Show(new EntityVisual(services.Sprite, 200f, new Vector2(pivot, 0f), 0f, SortingLayers.Field));
-            var art = belt.GetComponentsInChildren<SpriteRenderer>().Single(r => r.sprite != null);
-            var initial = art.bounds;
-            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
-            CheckEdges();
-            view.Advance(0.28f);
-            CheckEdges();
-            view.Clear();
-            Assert.That(art.bounds, Is.EqualTo(initial));
-
-            void CheckEdges()
+            // シーンのベルトは、その側にベルトがある印。絵は口ごとに BoardPresenter が出す
+            foreach (var slot in new[] { GameSlotIds.LeftBelt, GameSlotIds.RightBelt })
             {
-                var x = board.transform.position.x;
-                Assert.That(art.bounds.min.x, Is.EqualTo(initial.min.x +
-                    (slot == GameSlotIds.LeftBelt ? Mathf.Min(0f, x) : x)).Within(0.0001f));
-                Assert.That(art.bounds.max.x, Is.EqualTo(initial.max.x +
-                    (slot == GameSlotIds.RightBelt ? Mathf.Max(0f, x) : x)).Within(0.0001f));
+                var marker = board.CreateEntity(slot);
+                marker.SlotId = slot;
+                ((List<EntityView>)board.FixedViews).Add(marker);
             }
+            var shape = HitShape.Circle(0.3f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
+            var display = new BoardDisplay(new BoardItem(new Vec2(5, 3), GameSlotIds.Pot), null,
+                new BoardItem(new Vec2(4, 3), GameSlotIds.Fire(1)), false, null,
+                new[] { new PortDisplay(new Vec2(0, 1), false), new PortDisplay(new Vec2(12, 3), false) },
+                Array.Empty<HazardDisplay>());
+            source.SetBoard(display);
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(scene.TryGetView("belt.0", out var left), Is.True);
+            Assert.That(scene.TryGetView("belt.1", out var right), Is.True);
+            var belts = new[] { left, right };
+            var rest = belts.Select(belt => belt.transform.position).ToArray();
+            SpriteRenderer Art(EntityView belt) => belt.GetComponentsInChildren<SpriteRenderer>().Single(r => r.sprite != null);
+            var size = belts.Select(belt => Art(belt).bounds.size).ToArray();
+            var origin = board.transform.position;
+
+            void CheckFollowing(string label)
+            {
+                var shift = board.transform.position - origin;
+                for (var i = 0; i < belts.Length; i++)
+                {
+                    Assert.That(Vector3.Distance(belts[i].transform.position, rest[i] + shift), Is.LessThan(1e-4f),
+                        $"{label}: belt.{i} は盤面と同じだけ動く");
+                    Assert.That(Vector3.Distance(Art(belts[i]).bounds.size, size[i]), Is.LessThan(1e-4f),
+                        $"{label}: belt.{i} の絵の大きさは変わらない");
+                }
+            }
+
+            Publish(new DishFailed(1, dish, Point, DishFailureReason.Burn));
+            Assert.That(board.transform.position.x, Is.Not.EqualTo(origin.x), "揺れている");
+            CheckFollowing("揺れの直後");
+            view.Advance(0.28f);
+            CheckFollowing("揺れの途中");
+            source.SetBoard(display); // 揺れの途中に描き直しても、揺れの分だけずれない
+            CheckFollowing("揺れの途中の描き直し");
+            view.Clear();
+            Assert.That(board.transform.position, Is.EqualTo(origin));
+            for (var i = 0; i < belts.Length; i++)
+                Assert.That(Vector3.Distance(belts[i].transform.position, rest[i]), Is.LessThan(1e-4f), $"belt.{i} は元の位置に戻る");
         }
 
         [UnityTest]
@@ -979,6 +1026,145 @@ namespace Hackathon26Win07.Tests.PlayMode
             Publish(new StepAdvanced(1, dish, 1));
             Assert.That(Active, Is.Empty);
             Assert.That(services.Sounds, Is.EqualTo(new[] { AudioIds.StepAdvanced }));
+        }
+
+        // W69: 納品した料理を皿（dish.plate）に載せて見せる（仕様書 12.2）。
+        SpriteRenderer[] Plates() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Where(r => r.name == EntityView.PlateName).ToArray();
+
+        [Test, Category("W69"), Description("W69-05")]
+        public void W69_05_納品した料理の後ろに皿が出て箱へ飛び込む間いっしょに動く()
+        {
+            Deliver(ReactionKind.Good);
+            foreach (float seconds in new[] { 0f, 0.15f })
+            {
+                presenter.Advance(seconds);
+                var food = Active.Single(entity => entity.name == "Effect.DeliverySucceeded");
+                var root = food.transform.Find(EntityView.VisualName);
+                var art = root.Find(EntityView.ArtName);
+                var plate = root.Find(EntityView.PlateName);
+                Assert.That(plate, Is.Not.Null, seconds + " 秒の皿");
+                var plateRenderer = plate.GetComponent<SpriteRenderer>();
+                var contentRenderer = art.Find(EntityView.ContentName).GetComponent<SpriteRenderer>();
+                Assert.That(plateRenderer.enabled, Is.True, seconds + " 秒の皿");
+                Assert.That(plateRenderer.sortingLayerName, Is.EqualTo(contentRenderer.sortingLayerName));
+                Assert.That(plateRenderer.sortingOrder, Is.LessThan(contentRenderer.sortingOrder), "料理より後ろ");
+                Assert.That(Quaternion.Angle(plate.localRotation, art.localRotation), Is.LessThan(0.01f),
+                    seconds + " 秒でも料理と同じ歪みの回転");
+            }
+        }
+
+        [Test, Category("W69"), Description("W69-06")]
+        public void W69_06_受け取りと失敗と炎上では皿を出さない()
+        {
+            const string id = "hamburg_steak";
+            var shape = HitShape.Circle(0.5f);
+            var shapes = new HitShapeSet(shape, shape, shape, shape, shape, shape);
+            source.SetBoard(new BoardDisplay(new BoardItem(Point, GameSlotIds.Pot),
+                new BoardItem(Point, GameSlotIds.DishDone(id)), new BoardItem(Point, GameSlotIds.Fire(1)),
+                false, null, new[] { new PortDisplay(new Vec2(0, 1), true) }, Array.Empty<HazardDisplay>()));
+            using var scene = new BoardPresenter(source, source, board, content.Catalog, services, shapes);
+            scene.Initialize();
+            Assert.That(board.GetComponentsInChildren<SpriteRenderer>()
+                .Any(r => r.name == EntityView.ContentName && r.enabled), Is.True, "鍋の中に料理がある");
+            Assert.That(Plates(), Is.Empty, "盤面の鍋の中身には皿を付けない");
+
+            source.Requests.OnNext(new EffectRequest(EffectKind.DishPickedUp, 1, null, null, null, id, 0));
+            Assert.That(Active.Any(entity => entity.SlotId == GameSlotIds.DishIngredients(id)), Is.True);
+            Assert.That(Plates(), Is.Empty, "受け取り");
+            foreach (var reason in new[]
+                { DishFailureReason.Burn, DishFailureReason.Oil, DishFailureReason.Overcook, DishFailureReason.TimeUp })
+            {
+                view.Clear();
+                Publish(new DishFailed(1, id, Point, reason));
+                Assert.That(Active.Any(entity => entity.name.StartsWith("Effect.", StringComparison.Ordinal)), Is.True,
+                    reason.ToString());
+                Assert.That(Plates(), Is.Empty, "失敗 " + reason);
+            }
+            view.Clear();
+            Publish(new OilHitFire(1, 3, Point));
+            Assert.That(Active.Any(entity => entity.name == "Effect.OilHitFire"), Is.True);
+            Assert.That(Plates(), Is.Empty, "炎上");
+
+            // 皿を探す検査が空振りしていないことを、納品で確かめる
+            view.Clear();
+            Deliver(ReactionKind.Good);
+            Assert.That(Plates().Where(plate => plate.enabled).ToArray(), Has.Length.EqualTo(1), "納品には皿が出る");
+        }
+
+        public enum PlateSetup { NoImage, MissingFile, Omitted }
+
+        // 本物の ISpriteResolver（PresentationService）で皿の絵を解決する Scope。catalog の皿の指定を setup で変える
+        LifetimeScope PlateScope(PlateSetup setup, string image, out EffectView plateView)
+        {
+            var data = ContentData.Read(file => Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes);
+            switch (setup)
+            {
+                case PlateSetup.NoImage: data.Visuals.Dish.Plate.Image = image; break;
+                case PlateSetup.MissingFile: data.Visuals.Dish.Plate.Image = "dish/w69_missing.png"; break;
+                default: data.Visuals.Dish.Plate = null; break;
+            }
+            var catalog = new GameContent(data, "normal").Catalog;
+            var scope = LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance(catalog);
+                builder.RegisterPresentationServices();
+            });
+            plateView = new EffectView(board, catalog, scope.Container.Resolve<ISpriteResolver>());
+            return scope;
+        }
+
+        static readonly Vec2 PlatePort = new Vec2(12, 3);
+
+        EffectRequest PlateDelivery() => new EffectRequest(EffectKind.DeliverySucceeded, 2, null, null,
+            AudioIds.DeliverySucceeded, "hamburg_steak", 1);
+
+        Sprite PlateSprite() => board.GetComponentsInChildren<SpriteRenderer>()
+            .Single(r => r.name == EntityView.PlateName && r.enabled).sprite;
+
+        [UnityTest, Category("W69"), Description("W69-09")]
+        public IEnumerator W69_09_皿の絵が無くても白い楕円が出て使い回され最後に捨てられる([Values] PlateSetup setup)
+        {
+            var scope = PlateScope(setup, null, out var plateView);
+            Sprite first;
+            Texture2D texture;
+            try
+            {
+                plateView.Play(PlateDelivery(), PlatePort, Point);
+                first = PlateSprite();
+                texture = first.texture;
+                Assert.That(first.name, Is.EqualTo(GameSlotIds.DishPlate));
+                Assert.That(texture.GetPixel(0, 0).a, Is.EqualTo(0f), "四隅は透明");
+                Assert.That(texture.GetPixel(texture.width - 1, texture.height - 1).a, Is.EqualTo(0f), "四隅は透明");
+                Assert.That(texture.GetPixel(texture.width / 2, texture.height / 2), Is.EqualTo(Color.white), "中央は不透明の白");
+
+                plateView.Play(PlateDelivery(), PlatePort, Point);
+                Assert.That(PlateSprite(), Is.SameAs(first), "次の納品でも同じ絵を使い回す");
+            }
+            finally
+            {
+                plateView.Clear();
+                scope.Dispose();
+            }
+            yield return null;
+            Assert.That(first == null, Is.True, "Scope を破棄すると絵が消える");
+            Assert.That(texture == null, Is.True, "画像も消える");
+        }
+
+        [Test, Category("W69"), Description("W69-10")]
+        public void W69_10_皿に画像を割り当てるとその画像が出る()
+        {
+            var scope = PlateScope(PlateSetup.NoImage, "w41_shared.png", out var plateView);
+            try
+            {
+                plateView.Play(PlateDelivery(), PlatePort, Point);
+                Assert.That(PlateSprite(), Is.SameAs(Resources.Load<Sprite>("art/w41_shared")));
+            }
+            finally
+            {
+                plateView.Clear();
+                scope.Dispose();
+            }
         }
 
         [Test, Category("W65"), Description("W65-04")]

@@ -87,10 +87,10 @@ namespace Hackathon26Win07.Tests.EditMode
         // 範囲（左上が原点）と画素の数は、原画との差を測った値。麻婆豆腐は、鍋の縁の線と少し違う画素が下に数十個残る。パンケーキの焦げは上のバターが無く、画素が約1,100少ない
         [Description("W37-02")]
         [TestCase("hamburg", 18000, 18500, 161, 370, 71, 179)]
-        [TestCase("fried_rice", 23700, 23760, 122, 429, 74, 179)]
-        [TestCase("ketchup_rice", 23700, 23730, 122, 428, 74, 179)]
-        [TestCase("pancake", 28270, 29390, 131, 416, 44, 179)]
-        [TestCase("mapo_tofu", 32300, 32350, 97, 437, 51, 205)]
+        [TestCase("fried_rice", 23650, 23760, 122, 429, 74, 179)]
+        [TestCase("ketchup_rice", 23650, 23730, 122, 428, 74, 179)]
+        [TestCase("pancake", 28200, 29390, 131, 416, 44, 179)]
+        [TestCase("mapo_tofu", 32200, 32350, 97, 437, 51, 205)]
         public void W48_料理の3枚は料理だけで_鍋に重ねる範囲が同じ(string dish, int minPixels, int maxPixels,
             int minX, int maxX, int minY, int maxY)
         {
@@ -105,7 +105,8 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(shown, Has.Length.InRange(minPixels, maxPixels), name + " の料理の画素の数");
                 Assert.That(shown.Where(p => p.X < minX || p.X > maxX || p.Y < minY || p.Y > maxY), Is.Empty,
                     name + " は料理の場所だけ");
-                Assert.That(shown.Count(p => food[p.Index].a != 255), Is.Zero, name + " に半透明の画素が無い");
+                // W79：鍋ごとの新しい絵から鍋を差し引いて作ったので、料理の縁だけが半透明になる（全体の1割未満）
+                Assert.That(shown.Count(p => food[p.Index].a != 255), Is.LessThan(shown.Length / 10), name + " の半透明は縁だけ");
                 Assert.That(shown.Count(p => pot[p.Index].a != 255), Is.Zero, name + " は鍋の中だけ");
             }
         }

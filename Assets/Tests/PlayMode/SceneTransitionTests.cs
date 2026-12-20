@@ -133,8 +133,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             var joystick = InputSystem.AddDevice<Joystick>();
             _subscriptions.Add(Disposable.Create(() => InputSystem.RemoveDevice(joystick)));
             InputSystem.EnableDevice(joystick);
+            // Figma v2（W73）のタイトルは、設定（とちゅーとりある）の段の下に開始がある。
             foreach (float end in new[] { -1f, 1f })
-                yield return KnobUiNavigationTests.CheckStick(joystick, play, settings, end);
+                yield return KnobUiNavigationTests.CheckStick(joystick, settings, play, end);
 
             current = second;
             yield return EnterGame(root, second, rules);
@@ -148,7 +149,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return GameSceneSteps.OpenPauseMenu(game);
             var menu = game.Resolve<PauseMenuView>();
             foreach (float end in new[] { -1f, 1f })
-                yield return KnobUiNavigationTests.CheckStick(joystick, menu.ResumeButton, menu.SettingsButton, end);
+                yield return KnobUiNavigationTests.CheckStick(joystick, menu.SettingsButton, menu.ExitButton, end);
             var paused = second.Simulation.Current;
             GameSceneSteps.ClickAtCenter(menu.ExitButton);
             yield return WaitForTitle(root);

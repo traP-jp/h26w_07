@@ -10,9 +10,12 @@ namespace Hackathon26Win07.Game.TypeIII
     public sealed class HudUseCase
     {
         readonly PresentationCatalog _catalog;
+        readonly CustomerSequence _customers;
 
-        public HudUseCase(PresentationCatalog catalog)
+        // customers を省くと客を出さない
+        public HudUseCase(PresentationCatalog catalog, CustomerSequence customers = null)
         {
+            _customers = customers;
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         }
 
@@ -28,6 +31,9 @@ namespace Hackathon26Win07.Game.TypeIII
             var order = world.Order;
             // 客の反応中は、メニューカード・指定口の強調・皿の残り時間を出さない（仕様書 12.1 の表）
             var activeOrder = order.DishId != null && world.Customer.ReactionId == null;
+            // 納品の成功（1点以上）は、客の反応の種類ではなく品質で見分ける。
+            // 虫が混入すると客は怒るが、得点があれば納品は成功（仕様書 3・11.2・12.2）。0点と失敗の品質は必ず 0
+            var scoredDelivery = world.Customer.ReactionId != null && world.Customer.Quality > 0f;
 
             return new HudDisplay(
                 world.RemainingTicks,
@@ -38,7 +44,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 activeOrder,
                 activeOrder ? order.MinTemperature : 0f,
                 activeOrder ? order.MaxTemperature : 0f,
-                burntReaction ? PotFace.Burnt : Face(pot, order, world.Customer.ReactionId == ReactionIds.Success),
+                burntReaction ? PotFace.Burnt : Face(pot, order, scoredDelivery),
                 fire.Power,
                 fire.EffectivePower,
                 fire.Chilled,
@@ -56,7 +62,8 @@ namespace Hackathon26Win07.Game.TypeIII
                 showMixedBug: world.Customer.ReactionId == ReactionIds.Angry &&
                     world.Customer.Quality > 0f && order.Bugs > 0,
                 reactionRemainingTicks: world.Customer.ReactionRemainingTicks,
-                beforeOpening: world.OpeningTicks > 0);
+                beforeOpening: world.OpeningTicks > 0,
+                customerId: _customers?.For(world.Customer.CustomerId));
         }
 
         MenuCardDisplay Card(PotState pot, OrderState order)
@@ -87,12 +94,12 @@ namespace Hackathon26Win07.Game.TypeIII
 
         // 焦げ警告→完成→通常 の優先順（#123）。焦げ割合がしきい値を超えている間だけ警告にする。
         // 鍋に皿がないときは前の皿の警告を残さない
-        PotFace Face(PotState pot, OrderState order, bool successReaction)
+        PotFace Face(PotState pot, OrderState order, bool scoredDelivery)
         {
             if (!pot.HasOrder || order.DishId == null)
             {
-                // 納品後は鍋が空でも、客の成功反応が終わるまで温度計で喜ぶ。
-                return successReaction ? PotFace.Completed : PotFace.Normal;
+                // 納品後は鍋が空でも、得点のある納品への反応が終わるまで温度計で喜ぶ。
+                return scoredDelivery ? PotFace.Completed : PotFace.Normal;
             }
             if (order.BurnRatio > _catalog.Rules.NearBurnSmokeThreshold)
             {

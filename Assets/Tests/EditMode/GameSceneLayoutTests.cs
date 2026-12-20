@@ -253,7 +253,7 @@ namespace Hackathon26Win07.Tests.EditMode
         }
 
         [Test]
-        public void W48_固定の絵は背景_ベルト_調理台の順に重なり_口と強調はその手前に出る()
+        public void W48_固定の絵は背景_調理台_ベルトの順に重なり_口と強調はその手前に出る()
         {
             Assert.That(Only<BoardView>().FixedViews.Select(view => view.SlotId), Is.EquivalentTo(new[]
             {
@@ -261,46 +261,202 @@ namespace Hackathon26Win07.Tests.EditMode
             }));
 
             var slots = Catalog().Slots;
-            // どれも Field の Layer なので、前後は order だけで決まる
+            // どれも Field の Layer なので、前後は order だけで決まる。ベルトの口側の先端は調理台の上に出て、箱がその手前にある（W80）
             foreach (var belt in new[] { GameSlotIds.LeftBelt, GameSlotIds.RightBelt })
-                Assert.That(new[] { GameSlotIds.Backdrop, belt, GameSlotIds.Board, GameSlotIds.Port, GameSlotIds.PortHighlight, GameSlotIds.PortMarker }
+                Assert.That(new[] { GameSlotIds.Backdrop, GameSlotIds.Board, belt, GameSlotIds.Port, GameSlotIds.PortHighlight, GameSlotIds.PortMarker }
                     .Select(id => slots[id].Order), Is.Ordered.Ascending.And.Unique, belt);
-            // ▼は強調の手前。左右の口のどちらか一方だけが出るので、同じ重なり順でよい
+            // 左の口の箱は右の箱と同じ重なり順。▼は強調の手前で、左右の口のどちらか一方だけが出るので、同じ重なり順でよい
+            Assert.That(slots[GameSlotIds.PortLeft].Order, Is.EqualTo(slots[GameSlotIds.Port].Order));
             Assert.That(slots[GameSlotIds.PortMarkerLeft].Order, Is.EqualTo(slots[GameSlotIds.PortMarker].Order));
         }
 
-        // カメラの Size・背景とベルトの位置・四隅のどれかを片方だけ変えると、画面の端や調理台との間に隙間ができる。
-        // 画面は 16:9（3840×2160 で撮る基準）。固定の絵はスロットの接地点が置いた位置に来る
+        // カメラの Size・背景の位置のどれかを片方だけ変えると、画面の端に隙間ができる。
+        // 画面は 16:9（3840×2160 で撮る基準）。固定の絵はスロットの接地点が置いた位置に来る。ベルトは口ごとに置くので W80_06 で確かめる
         [Test]
-        public void W48_背景はカメラの範囲を覆い_ベルトの外側の端は画面の端に届く()
+        public void W48_背景はカメラの範囲を覆う()
         {
             var camera = All<Camera>().Single(c => c.CompareTag("MainCamera"));
             Assert.That(camera.orthographic, Is.True);
             float halfHeight = camera.orthographicSize, halfWidth = halfHeight * 16f / 9f;
             Vector2 center = camera.transform.position;
 
-            var slots = Catalog().Slots;
-            Rect Placed(string slotId)
-            {
-                var view = Only<BoardView>().FixedViews.Single(v => v.SlotId == slotId);
-                var slot = slots[slotId];
-                var art = ReadArt(slot.Image);
-                float width = art.Width * slot.Scale / 100f, height = art.Height * slot.Scale / 100f;
-                Vector2 position = view.transform.position;
-                return new Rect(position.x - slot.Pivot.X * width, position.y - slot.Pivot.Y * height, width, height);
-            }
+            var slot = Catalog().Slots[GameSlotIds.Backdrop];
+            var view = Only<BoardView>().FixedViews.Single(v => v.SlotId == GameSlotIds.Backdrop);
+            var art = ReadArt(slot.Image);
+            float width = art.Width * slot.Scale / 100f, height = art.Height * slot.Scale / 100f;
+            Vector2 position = view.transform.position;
+            var backdrop = new Rect(position.x - slot.Pivot.X * width, position.y - slot.Pivot.Y * height, width, height);
 
             const float tolerance = 0.05f; // 1ユニットは 100px。画面の端と数px の違いは許す
-            var backdrop = Placed(GameSlotIds.Backdrop);
             Assert.That(backdrop.xMin, Is.LessThanOrEqualTo(center.x - halfWidth + tolerance), "背景の左端");
             Assert.That(backdrop.xMax, Is.GreaterThanOrEqualTo(center.x + halfWidth - tolerance), "背景の右端");
             Assert.That(backdrop.yMin, Is.LessThanOrEqualTo(center.y - halfHeight + tolerance), "背景の下端");
             Assert.That(backdrop.yMax, Is.GreaterThanOrEqualTo(center.y + halfHeight - tolerance), "背景の上端");
+        }
 
-            Assert.That(Placed(GameSlotIds.LeftBelt).xMin, Is.LessThanOrEqualTo(center.x - halfWidth + tolerance),
-                "左のベルトの外側の端が画面の左端に届く");
-            Assert.That(Placed(GameSlotIds.RightBelt).xMax, Is.GreaterThanOrEqualTo(center.x + halfWidth - tolerance),
-                "右のベルトの外側の端が画面の右端に届く");
+        // ベルトは口ごとに、口の足元に絵の接地点（帯の中心線の口側の端）を合わせて置く（W80）。
+        // 画面は常に 16:9 の範囲だけを映す（Letterbox）ので、ウィンドウの比率が変わっても端のすき間は出ない。残るのは焦げの揺れだけ
+        [Test]
+        public void W80_06_まっすぐなベルトは片側3本で_画面の端の外から口の箱まで届く()
+        {
+            const float shakeMax = 0.34f; // 焦げの揺れの最大の大きさ（ユニット）
+            const float pivotTolerance = 0.001f;
+            var camera = All<Camera>().Single(c => c.CompareTag("MainCamera"));
+            Assert.That(camera.orthographic, Is.True);
+            float halfWidth = camera.orthographicSize * 16f / 9f;
+            Vector2 center = camera.transform.position;
+            float leftEdge = center.x - halfWidth, rightEdge = center.x + halfWidth;
+
+            var catalog = Catalog();
+            var projection = new StageProjection(catalog.Stage);
+            var ports = Only<StageLayout>().Ports;
+            Assert.That(ports.Count(port => projection.IsLeftHalf(port)), Is.EqualTo(3), "左の口の数");
+            Assert.That(ports.Count(port => !projection.IsLeftHalf(port)), Is.EqualTo(3), "右の口の数");
+
+            // 絵の大きさと接地点は、BeltMotion の定数と同じ点を指す
+            var left = catalog.Slots[GameSlotIds.LeftBelt];
+            var right = catalog.Slots[GameSlotIds.RightBelt];
+            var leftArt = ReadArt(left.Image);
+            var rightArt = ReadArt(right.Image);
+            foreach (var art in new[] { leftArt, rightArt })
+            {
+                Assert.That(art.Width, Is.EqualTo(BeltMotion.ImageWidthPx));
+                Assert.That(art.Height, Is.EqualTo(BeltMotion.ImageHeightPx));
+            }
+            Assert.That(left.Pivot.X, Is.EqualTo(BeltMotion.PortPx / BeltMotion.ImageWidthPx).Within(pivotTolerance), "左の接地点 x");
+            Assert.That(right.Pivot.X, Is.EqualTo(1f - BeltMotion.PortPx / BeltMotion.ImageWidthPx).Within(pivotTolerance), "右の接地点 x");
+            foreach (var slot in new[] { left, right })
+                Assert.That(slot.Pivot.Y, Is.EqualTo(1f - BeltMotion.TreadPx / BeltMotion.ImageHeightPx).Within(pivotTolerance), "接地点 y");
+
+            // 帯の中心線の行（絵の上から TreadPx）。画素の y は下から数える
+            int tread = (int)BeltMotion.ImageHeightPx - 1 - (int)BeltMotion.TreadPx;
+            Assert.That(leftArt.IsOpaque(0, tread), Is.True, "左のベルトの外側の端に帯がある");
+            Assert.That(rightArt.IsOpaque((int)BeltMotion.ImageWidthPx - 1, tread), Is.True, "右のベルトの外側の端に帯がある");
+            Assert.That(leftArt.IsOpaque((int)BeltMotion.PortPx - 5, tread), Is.True, "左のベルトは口の足元まで帯が続く");
+            Assert.That(rightArt.IsOpaque((int)(BeltMotion.ImageWidthPx - BeltMotion.PortPx) + 5, tread), Is.True,
+                "右のベルトは口の足元まで帯が続く");
+
+            for (int i = 0; i < ports.Count; i++)
+            {
+                bool isLeft = projection.IsLeftHalf(ports[i]);
+                var belt = isLeft ? left : right;
+                var foot = projection.ToWorld(ports[i]);
+                float length = BeltMotion.PortPx / BeltMotion.PixelsPerUnit * belt.Scale;
+                if (isLeft)
+                    Assert.That(foot.x - length, Is.LessThanOrEqualTo(leftEdge - shakeMax), $"口{i} のベルトの外側の端が画面の左端より外");
+                else
+                    Assert.That(foot.x + length, Is.GreaterThanOrEqualTo(rightEdge + shakeMax), $"口{i} のベルトの外側の端が画面の右端より外");
+
+                // 箱の外側の端は口の足元より外にあり、ベルトの口側の先端と重なる
+                var box = catalog.Slots[isLeft ? GameSlotIds.PortLeft : GameSlotIds.Port];
+                var boxArt = ReadArt(box.Image);
+                float boxWidth = boxArt.Width * box.Scale / 100f;
+                if (isLeft)
+                    Assert.That(foot.x - box.Pivot.X * boxWidth, Is.LessThan(foot.x), $"口{i} の箱の外側の端");
+                else
+                    Assert.That(foot.x + (1f - box.Pivot.X) * boxWidth, Is.GreaterThan(foot.x), $"口{i} の箱の外側の端");
+
+                // 運ぶ道すじの外側の端も画面の外。道すじは、ベルトの帯の高さへ持ち上げても、横の位置と長さは変わらない（W86）
+                var lift = BeltMotion.Fit(catalog, projection, ports[i]).Lift;
+                if (isLeft)
+                    Assert.That(BeltMotion.Ingredient(belt.Scale, foot, lift).Start.x, Is.LessThan(leftEdge), $"口{i} の食材の始点");
+                else
+                    Assert.That(BeltMotion.Dish(belt.Scale, foot, lift).End.x, Is.GreaterThan(rightEdge), $"口{i} の料理の終点");
+            }
+        }
+
+        // W86：まっすぐなベルトの太さを、つながる箱の口の幅に合わせる。
+        // 絵の不透明な画素から、箱のベルト側の縦の辺の上下の幅（斜めの受け皿は含めない）とベルト全体の太さ（上の面・横の面・枠の線を含む）を測り、
+        // 実際の倍率（スロットの倍率と、箱の奥行きによる拡大、ベルトの縦の倍率）をかけた画面上の長さを、6口それぞれで比べる。
+        // 太さの差は箱の口の幅の 2% まで、中心の高さの差は 0.03 ユニット（3px）まで許す
+        [Test]
+        public void W86_01_ベルトの太さは6口とも箱の口の幅に合い_ベルトの中心は箱の口の中心にそろう()
+        {
+            const float widthTolerance = 0.02f;
+            const float centerTolerance = 0.03f;
+            const float minimumSquash = 0.6f; // 丸いローラーのつぶれ（縦÷横）の下限。これを下回るなら絵の描き直しを相談する
+            const int faceSearchPx = 40; // 箱のベルト側の端から、縦の辺の下の端を探す横の幅
+
+            var catalog = Catalog();
+            var projection = new StageProjection(catalog.Stage);
+            var ports = Only<StageLayout>().Ports;
+
+            // 絵から測った値が、BeltMotion の定数と同じであること（絵を差し替えたらここで気づく）
+            var beltArt = ReadArt(catalog.Slots[GameSlotIds.LeftBelt].Image);
+            var beltRows = RowsOf(beltArt, 0, beltArt.Width);
+            Assert.That(beltRows.Top, Is.EqualTo(BeltMotion.BeltTopPx), "ベルトの上の端");
+            Assert.That(beltRows.Bottom, Is.EqualTo(BeltMotion.BeltBottomPx), "ベルトの下の端");
+            foreach (var isLeft in new[] { true, false })
+            {
+                var art = ReadArt(catalog.Slots[isLeft ? GameSlotIds.PortLeft : GameSlotIds.Port].Image);
+                Assert.That(art.Height, Is.EqualTo(BeltMotion.BoxImageHeightPx), "箱の絵の高さ");
+                var face = FaceRows(art, isLeft, faceSearchPx);
+                Assert.That(face.Top, Is.EqualTo(BeltMotion.BoxFaceTopPx), (isLeft ? "左" : "右") + "の箱の口の上の端");
+                Assert.That(face.Bottom, Is.EqualTo(BeltMotion.BoxFaceBottomPx), (isLeft ? "左" : "右") + "の箱の口の下の端");
+            }
+
+            var report = new List<string>();
+            for (int i = 0; i < ports.Count; i++)
+            {
+                var isLeft = projection.IsLeftHalf(ports[i]);
+                var belt = catalog.Slots[isLeft ? GameSlotIds.LeftBelt : GameSlotIds.RightBelt];
+                var boxId = isLeft ? GameSlotIds.PortLeft : GameSlotIds.Port;
+                var box = catalog.Slots[boxId];
+                var boxArt = ReadArt(box.Image);
+                var face = FaceRows(boxArt, isLeft, faceSearchPx);
+                var fit = BeltMotion.Fit(catalog, projection, ports[i]);
+                var foot = projection.ToWorld(ports[i]);
+
+                // 箱は左右の大きさの比だけを縦横同じにかけて描く
+                float boxDraw = Mathf.Abs(projection.Distortion(boxId, ports[i]).M11);
+                float faceHeight = (face.Bottom - face.Top) / 100f * box.Scale * boxDraw;
+                float beltThickness = (beltRows.Bottom - beltRows.Top) / 100f * belt.Scale * fit.Squash;
+                Assert.That(beltThickness, Is.EqualTo(faceHeight).Within(faceHeight * widthTolerance), $"口{i} のベルトの太さ");
+
+                // 足元から上向きの高さ。箱の口の中心と、ベルト全体の中心（接地点は帯の中心線）
+                float faceCenter = foot.y + (boxArt.Height * (1f - box.Pivot.Y) - (face.Top + face.Bottom) / 2f) / 100f * box.Scale * boxDraw;
+                float tread = beltArt.Height * (1f - belt.Pivot.Y);
+                float beltCenter = foot.y + fit.Lift - ((beltRows.Top + beltRows.Bottom) / 2f - tread) / 100f * belt.Scale * fit.Squash;
+                Assert.That(beltCenter, Is.EqualTo(faceCenter).Within(centerTolerance), $"口{i} のベルトの中心");
+
+                Assert.That(fit.Squash, Is.GreaterThanOrEqualTo(minimumSquash), $"口{i} のローラーのつぶれ（縦÷横）");
+                report.Add($"口{i}: 箱の口 {faceHeight:0.000}、ベルト {beltThickness:0.000}、縦÷横 {fit.Squash:0.00}、持ち上げ {fit.Lift:0.000}");
+            }
+            TestContext.WriteLine(string.Join("\n", report));
+        }
+
+        // 絵のうち、x が [from, to) の列にある不透明な画素の、絵の上からの行の範囲（上の端と、下の端。その行は含まない）
+        static (int Top, int Bottom) RowsOf((int Width, int Height, System.Func<int, int, bool> IsOpaque) art, int from, int to)
+        {
+            int top = int.MaxValue, bottom = -1;
+            for (int row = 0; row < art.Height; row++)
+            for (int x = from; x < to; x++)
+            {
+                if (!art.IsOpaque(x, art.Height - 1 - row)) continue;
+                top = Mathf.Min(top, row);
+                bottom = Mathf.Max(bottom, row + 1);
+            }
+            return (top, bottom);
+        }
+
+        // 箱の絵で、ベルトが入る側（左の箱は左端、右の箱は右端）の縦の辺の上下の幅。
+        // 上の端は、いちばん外側の列の不透明な画素のいちばん上。下の端は、そこから searchPx 列の内側までの不透明な画素のいちばん下。
+        // 箱の上の面は内側ほど高く、斜めの受け皿は反対側にあるので、含まない
+        static (int Top, int Bottom) FaceRows((int Width, int Height, System.Func<int, int, bool> IsOpaque) art, bool beltOnLeft, int searchPx)
+        {
+            int edge = -1;
+            for (int n = 0; n < art.Width && edge < 0; n++)
+            {
+                int x = beltOnLeft ? n : art.Width - 1 - n;
+                for (int y = 0; y < art.Height; y++)
+                    if (art.IsOpaque(x, y)) { edge = x; break; }
+            }
+            Assert.That(edge, Is.GreaterThanOrEqualTo(0), "箱の絵に不透明な画素がある");
+            int top = -1;
+            for (int row = 0; row < art.Height && top < 0; row++)
+                if (art.IsOpaque(edge, art.Height - 1 - row)) top = row;
+            var bottom = RowsOf(art, beltOnLeft ? edge : edge - searchPx + 1, beltOnLeft ? edge + searchPx : edge + 1).Bottom;
+            return (top, bottom);
         }
 
         [Test]
@@ -334,8 +490,9 @@ namespace Hackathon26Win07.Tests.EditMode
         {
             var catalog = Catalog();
             var projection = new StageProjection(catalog.Stage);
-            var box = catalog.Slots[GameSlotIds.Port];
-            var boxArt = ReadArt(box.Image);
+            // 箱は、左の口なら左用の絵（port_left）、右の口なら port。左用は初めから左向きなので裏返さない（W80）
+            string BoxSlot(Vector2 port) => projection.IsLeftHalf(port) ? GameSlotIds.PortLeft : GameSlotIds.Port;
+            var boxArts = new[] { GameSlotIds.Port, GameSlotIds.PortLeft }.ToDictionary(id => id, id => ReadArt(catalog.Slots[id].Image));
             var ports = Only<StageLayout>().Ports;
             var overlaps = new List<string>();
             for (int i = 0; i < ports.Count; i++)
@@ -365,7 +522,10 @@ namespace Hackathon26Win07.Tests.EditMode
                         if (i == j) continue;
                         // 強調の画素 → ワールド座標 → 隣の箱の画素
                         Vector2 from = projection.ToWorld(ports[i]) + shift, to = projection.ToWorld(ports[j]);
-                        var undraw = projection.Distortion(GameSlotIds.Port, ports[j]).Inverse();
+                        var boxSlotId = BoxSlot(ports[j]);
+                        var box = catalog.Slots[boxSlotId];
+                        var boxArt = boxArts[boxSlotId];
+                        var undraw = projection.Distortion(boxSlotId, ports[j]).Inverse();
                         int count = 0;
                         for (int y = 0; y < art.Height; y++)
                         for (int x = 0; x < art.Width; x++)

@@ -5,9 +5,19 @@ using Newtonsoft.Json;
 
 namespace Hackathon26Win07.Infrastructure.Content
 {
-    public sealed class OrdinalMap<T> : SortedDictionary<string, T>
+    public class OrdinalMap<T> : SortedDictionary<string, T>
     {
         public OrdinalMap() : base(StringComparer.Ordinal) { }
+    }
+
+    // dish は「料理 ID → 状態」の2段の辞書に、全料理共通の皿（dish.plate）を1つ加えたもの。
+    // 皿は dish の直下の "plate" として書く。料理 ID に plate は使えない。
+    public sealed class DishSlots : OrdinalMap<OrdinalMap<SlotData>>
+    {
+        internal const string PlateKey = "plate";
+
+        // null は省略の意味（読み込み時に既定値で補い、JSON には書かない）。
+        public SlotData Plate { get; set; }
     }
 
     [JsonObject(ItemRequired = Required.Always)]
@@ -17,14 +27,21 @@ namespace Hackathon26Win07.Infrastructure.Content
         public string Schema { get; set; }
         public StageData Stage { get; set; }
         public OrdinalMap<SlotData> Field { get; set; }
-        public OrdinalMap<OrdinalMap<SlotData>> Dish { get; set; }
+        public DishSlots Dish { get; set; }
         public OrdinalMap<SlotData> Kitchen { get; set; }
         public OrdinalMap<SlotData> Hazard { get; set; }
         public OrdinalMap<SlotData> Effect { get; set; }
         public OrdinalMap<SlotData> Character { get; set; }
+        // 書かなければ客なし。null はエラー。
+        [Description("客の見た目の一覧（客 ID）。並べた客は customer に calm・happy・meh・angry の4枚が要る")]
+        [JsonProperty(Required = Required.DisallowNull)]
+        public string[] Customers { get; set; } = Array.Empty<string>();
         public OrdinalMap<SlotData> Customer { get; set; }
         public OrdinalMap<SlotData> Ui { get; set; }
         public OrdinalMap<SlotData> Title { get; set; }
+
+        // Newtonsoft の決まった名前。客なし（空）は省略と同じ意味なので、皿（dish.plate）と同じく JSON に書かない。
+        public bool ShouldSerializeCustomers() => Customers == null || Customers.Length > 0;
     }
 
     [JsonObject(ItemRequired = Required.Always)]
@@ -81,5 +98,44 @@ namespace Hackathon26Win07.Infrastructure.Content
         public OrdinalMap<string> Ui { get; set; }
         [Description("台詞の候補")]
         public OrdinalMap<string[]> Lines { get; set; }
+    }
+
+    // dish の直下の plate だけを SlotData として読み、ほかのキーは料理（状態の辞書）として読む。
+    // JObject に読み直さないのは、エラーのパス（dish.plate.scale など）を変えないため。
+    internal sealed class DishSlotsConverter : JsonConverter<DishSlots>
+    {
+        public override DishSlots ReadJson(JsonReader reader, Type objectType, DishSlots existingValue,
+            bool hasExistingValue, JsonSerializer serializer)
+        {
+            if (reader.TokenType == JsonToken.Null) return null;
+            if (reader.TokenType != JsonToken.StartObject)
+                throw new JsonSerializationException($"dish はオブジェクトで指定します（{reader.Path}）");
+            var result = new DishSlots();
+            while (reader.Read() && reader.TokenType == JsonToken.PropertyName)
+            {
+                string key = (string)reader.Value;
+                reader.Read();
+                if (key == DishSlots.PlateKey)
+                    result.Plate = serializer.Deserialize<SlotData>(reader);
+                else
+                    result.Add(key, serializer.Deserialize<OrdinalMap<SlotData>>(reader));
+            }
+            return result;
+        }
+
+        public override void WriteJson(JsonWriter writer, DishSlots value, JsonSerializer serializer)
+        {
+            // 皿と料理 ID を合わせて文字コード順に並べる。皿が null なら書かない。
+            var entries = new SortedDictionary<string, object>(StringComparer.Ordinal);
+            foreach (var dish in value) entries.Add(dish.Key, dish.Value);
+            if (value.Plate != null) entries.Add(DishSlots.PlateKey, value.Plate);
+            writer.WriteStartObject();
+            foreach (var entry in entries)
+            {
+                writer.WritePropertyName(entry.Key);
+                serializer.Serialize(writer, entry.Value);
+            }
+            writer.WriteEndObject();
+        }
     }
 }

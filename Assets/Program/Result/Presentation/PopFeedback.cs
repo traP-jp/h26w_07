@@ -1,63 +1,98 @@
+using System.Collections.Generic;
+using DG.Tweening;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using Object = UnityEngine.Object;
 
 namespace Hackathon26Win07.Result
 {
-    // ボタンの反応。載せると大きく、押すと小さくなって影が縮み、フォーカスは枠の形で示す。
-    // 時間をかけず、イベントを受けたその場で見た目を決める（0〜1コマで反応する）。
+    // 通常のカプセルのボタンの反応。選ぶ（載せる・キーボードなどのフォーカス）と持ち上がって呼吸し、押すと沈む。
+    // 色・縞・枠は状態（通常・選択中・押下・無効）ごとの値（CapsuleArt.StyleOf）へ、イベントを受けたその場で替える。
+    // 当たり判定を持つボタン自身は動かさず、影・面・縞・枠・文字だけを同じ姿勢で動かす（動きで載せた・外れたが繰り返されないように）。
     public sealed class PopFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         IPointerDownHandler, IPointerUpHandler, ISelectHandler, IDeselectHandler
     {
-        [SerializeField] Selectable control;
-        // 大きさを変える部品（ボタン全体、またはスライダーのつまみ）
-        [SerializeField] RectTransform body;
-        // 押すと影が縮む。なければ動かさない
-        [SerializeField] RectTransform shadow;
-        // 押すと下へ下がる部品（縁・面・文字・枠）
-        [SerializeField] RectTransform[] raised;
-        // フォーカスの枠。なければ出さない
-        [SerializeField] Image ring;
-        [SerializeField] int ringRadius;
-        [SerializeField] int ringThickness = 10;
-        [SerializeField] float hoverScale = 1.055f;
-        [SerializeField] float pressScale = 0.96f;
-        // 押したときに面が下がる量（Canvas の単位）
-        [SerializeField] float drop = 10.4f;
-        // 押したときに影が上がる量。面が下がる分より小さく、影の見える幅が縮む
-        [SerializeField] float shadowLift = 2.3f;
+        // 動きの値。長さは Canvas の単位（Figma の 2 倍）。Package ごとに同じ値を1つずつ置く（Package どうしは参照しない）
+        const float SelectedScale = 1.05f;
+        const float SelectedLift = 12f;
+        const float PressedDrop = 12f;
+        const float LiftSeconds = 0.18f;
+        const float ReturnSeconds = 0.12f;
+        // OutBack の行き過ぎ。1 で、動く量の約 3.7%
+        const float Overshoot = 1f;
+        const float BreathSeconds = 1.2f;
+        const float BreathAmount = 0.015f;
 
-        Vector2[] raisedRest;
-        Vector2 shadowRest;
-        CanvasGroup group;
-        Sprite ringSprite;
+        // ボタンの姿勢。Shadow は、拡大する前の影の幅（真下へのずれ）
+        struct Pose
+        {
+            public float Scale, Lift, Shadow;
+
+            public Pose(float scale, float lift, float shadow)
+            {
+                Scale = scale;
+                Lift = lift;
+                Shadow = shadow;
+            }
+        }
+
+        [SerializeField] Selectable control;
+        // 真下にずれる影。無効のときは消す
+        [SerializeField] Image shadow;
+        [SerializeField] Image face;
+        [SerializeField] GradientTint faceTint;
+        // 斜めの縞。無効のときは消す
+        [SerializeField] RawImage stripes;
+        // 面の上に重ねる枠（外形は変えず、内側に描く）
+        [SerializeField] Image border;
+        [SerializeField] TMP_Text label;
+
+        readonly List<Object> generated = new List<Object>();
+        readonly Dictionary<int, Sprite> borders = new Dictionary<int, Sprite>();
         bool hover;
         bool pressed;
         bool focused;
         bool focusByPointer;
         bool lastInteractable = true;
+        bool built;
+        Pose current;
+        Tween move, breath;
+
+        // いまの状態と、そのときの見た目の値（試験が読む）
+        internal CapsuleState State { get; private set; }
+        internal CapsuleStyle Style { get; private set; }
 
         void Awake()
         {
-            if (body == null) body = (RectTransform)transform;
-            raisedRest = new Vector2[raised.Length];
-            for (int i = 0; i < raised.Length; i++) raisedRest[i] = raised[i].anchoredPosition;
-            if (shadow != null) shadowRest = shadow.anchoredPosition;
-            // 押せない間は薄くする（色の切り替えは使わない）
-            group = GetComponent<CanvasGroup>();
-            if (group == null) group = gameObject.AddComponent<CanvasGroup>();
-            if (ring != null)
+            Build();
+            Refresh(true);
+        }
+
+        void Build()
+        {
+            var capsule = Keep(ScreenSprites.RoundedRect(CapsuleArt.Radius, RoundedCorners.All));
+            shadow.sprite = face.sprite = capsule;
+            shadow.type = face.type = Image.Type.Sliced;
+            shadow.color = CapsuleArt.Shadow;
+            // 面は白のまま、頂点の色で横のグラデーションにする
+            face.color = Color.white;
+            foreach (var state in new[] { CapsuleState.Normal, CapsuleState.Focus, CapsuleState.Pressed, CapsuleState.Disabled })
             {
-                if (ringRadius > 0)
-                {
-                    ringSprite = ScreenSprites.Ring(ringRadius, ringThickness);
-                    ring.sprite = ringSprite;
-                    ring.type = Image.Type.Sliced;
-                }
-                ring.raycastTarget = false;
-                ring.gameObject.SetActive(false);
+                int width = CapsuleArt.StyleOf(state).BorderWidth;
+                if (!borders.ContainsKey(width)) borders[width] = Keep(ScreenSprites.Ring(CapsuleArt.Radius, width));
             }
-            Apply();
+            border.type = Image.Type.Sliced;
+            stripes.texture = Keep(CapsuleArt.Stripes());
+            built = true;
+        }
+
+        T Keep<T>(T asset) where T : Object
+        {
+            generated.Add(asset);
+            if (asset is Sprite sprite) generated.Add(sprite.texture);
+            return asset;
         }
 
         void Update()
@@ -65,21 +100,25 @@ namespace Hackathon26Win07.Result
             bool now = control == null || control.IsInteractable();
             if (now == lastInteractable) return;
             lastInteractable = now;
-            Apply();
+            Refresh(false);
         }
 
         void OnDisable()
         {
-            hover = pressed = focused = false;
-            if (body != null && group != null) Apply();
+            hover = pressed = focused = focusByPointer = false;
+            if (built) Refresh(true);
         }
 
         void OnDestroy()
         {
-            if (ringSprite == null) return;
-            var texture = ringSprite.texture;
-            Destroy(ringSprite);
-            Destroy(texture);
+            KillTweens();
+            foreach (var asset in generated)
+            {
+                if (asset == null) continue;
+                if (Application.isPlaying) Destroy(asset);
+                else DestroyImmediate(asset);
+            }
+            generated.Clear();
         }
 
         public void OnPointerEnter(PointerEventData eventData)
@@ -87,54 +126,147 @@ namespace Hackathon26Win07.Result
             hover = true;
             // 押したまま出入りしたときは、戻ったところで押した形に戻す
             pressed = eventData.pointerPress == gameObject;
-            Apply();
+            Refresh(false);
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
             hover = false;
             pressed = false;
-            Apply();
+            Refresh(false);
         }
 
         public void OnPointerDown(PointerEventData eventData)
         {
             if (eventData.button != PointerEventData.InputButton.Left) return;
             pressed = true;
-            Apply();
+            Refresh(false);
         }
 
         public void OnPointerUp(PointerEventData eventData)
         {
             pressed = false;
-            Apply();
+            Refresh(false);
         }
 
         public void OnSelect(BaseEventData eventData)
         {
+            // クリックで選ばれたときは選択中の見た目にしない。キーボード・ゲームパッドで選んだときだけ。
+            // すでにキーボードなどで選ばれている間に押されても（Button が押すたびに、ポインターつきで選び直す）、選び方は変えない
+            focusByPointer = eventData is PointerEventData && (!focused || focusByPointer);
             focused = true;
-            // クリックで選ばれたときは枠を出さない。キーボード・ゲームパッドで選んだときだけ出す
-            focusByPointer = eventData is PointerEventData;
-            Apply();
+            Refresh(false);
         }
 
         public void OnDeselect(BaseEventData eventData)
         {
             focused = false;
-            Apply();
+            focusByPointer = false;
+            Refresh(false);
         }
 
-        void Apply()
+        static Pose PoseOf(CapsuleState state)
+        {
+            float width = CapsuleArt.StyleOf(state).ShadowOffset;
+            switch (state)
+            {
+                case CapsuleState.Focus: return new Pose(SelectedScale, SelectedLift, width);
+                case CapsuleState.Pressed: return new Pose(1f, -PressedDrop, width);
+                default: return new Pose(1f, 0f, width);
+            }
+        }
+
+        // snap は、動かさずにその場で決める（最初と、画面を閉じたとき）
+        void Refresh(bool snap)
         {
             bool active = control == null || control.IsInteractable();
-            bool down = active && pressed;
-            float scale = !active ? 1f : down ? pressScale : hover ? hoverScale : 1f;
-            body.localScale = new Vector3(scale, scale, 1f);
-            float lowered = down ? drop : 0f;
-            for (int i = 0; i < raised.Length; i++) raised[i].anchoredPosition = raisedRest[i] + new Vector2(0f, -lowered);
-            if (shadow != null) shadow.anchoredPosition = shadowRest + new Vector2(0f, down ? shadowLift : 0f);
-            group.alpha = active ? 1f : 0.6f;
-            if (ring != null) ring.gameObject.SetActive(active && focused && !focusByPointer);
+            var next = !active ? CapsuleState.Disabled : pressed ? CapsuleState.Pressed
+                : hover || (focused && !focusByPointer) ? CapsuleState.Focus : CapsuleState.Normal;
+            // 状態が変わらないイベント（載せている間のフォーカスなど）では、動きを作り直さない
+            if (next == State && !snap) return;
+            var before = State;
+            State = next;
+            Paint(CapsuleArt.StyleOf(next));
+            var goal = PoseOf(next);
+            if (snap || next == CapsuleState.Pressed || next == CapsuleState.Disabled) Snap(goal);
+            else if (next == CapsuleState.Focus)
+                MoveTo(goal, before == CapsuleState.Pressed ? ReturnSeconds : LiftSeconds, Ease.OutBack);
+            else if (before == CapsuleState.Disabled) Snap(goal);
+            else MoveTo(goal, ReturnSeconds, Ease.OutCubic);
+        }
+
+        void Paint(CapsuleStyle style)
+        {
+            Style = style;
+            faceTint.SetColors(style.FaceStart, style.FaceEnd);
+            // 縞は白の濃さ（不透明度）を変えずに、押している間だけ白を面と同じ割合で暗くする
+            stripes.color = new Color(style.StripeBrightness, style.StripeBrightness, style.StripeBrightness, style.StripeAlpha);
+            stripes.enabled = style.StripeAlpha > 0f;
+            border.sprite = borders[style.BorderWidth];
+            border.color = style.Border;
+            shadow.enabled = style.ShadowOffset > 0;
+            label.color = style.Label;
+        }
+
+        // 今見えている姿勢（呼吸の分も含む）から、goal へ動かす
+        void MoveTo(Pose goal, float seconds, Ease ease)
+        {
+            KillTweens();
+            var from = current;
+            move = DOTween.To(p =>
+                {
+                    current = new Pose(Mathf.LerpUnclamped(from.Scale, goal.Scale, p),
+                        Mathf.LerpUnclamped(from.Lift, goal.Lift, p), Mathf.LerpUnclamped(from.Shadow, goal.Shadow, p));
+                    Place();
+                }, 0f, 1f, seconds)
+                .SetEase(ease, Overshoot).SetUpdate(true).SetTarget(this)
+                .OnComplete(() =>
+                {
+                    move = null;
+                    current = goal;
+                    Place();
+                    if (State == CapsuleState.Focus) StartBreath();
+                });
+        }
+
+        void Snap(Pose goal)
+        {
+            KillTweens();
+            current = goal;
+            Place();
+        }
+
+        void StartBreath()
+        {
+            breath = DOTween.To(p =>
+                {
+                    current.Scale = SelectedScale * (1f + BreathAmount * Mathf.Sin(2f * Mathf.PI * p));
+                    Place();
+                }, 0f, 1f, BreathSeconds)
+                .SetEase(Ease.Linear).SetLoops(-1, LoopType.Restart).SetUpdate(true).SetTarget(this);
+        }
+
+        void KillTweens()
+        {
+            move?.Kill();
+            breath?.Kill();
+            move = breath = null;
+        }
+
+        // どの部品もボタンの中心に置いてあるので、同じ倍率と持ち上がりでまとまって動く
+        void Place()
+        {
+            Place(face.rectTransform, 0f);
+            Place(stripes.rectTransform, 0f);
+            Place(border.rectTransform, 0f);
+            Place(label.rectTransform, 0f);
+            Place(shadow.rectTransform, current.Shadow * current.Scale);
+        }
+
+        void Place(RectTransform part, float below)
+        {
+            part.localScale = new Vector3(current.Scale, current.Scale, 1f);
+            part.anchoredPosition = new Vector2(0f, current.Lift - below);
         }
     }
 }

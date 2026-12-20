@@ -34,19 +34,20 @@ namespace Hackathon26Win07.Game.TypeIII
         // 運んでいる最中か
         public bool IsCarrying => entity != null;
 
-        // 食材 dishId を、受け取り口 port（論理座標）まで運び始める。左のベルトが盤面にないときは何も出さない
+        // 食材 dishId を、受け取り口 port（論理座標）まで、その口のベルトの上を運び始める。左のベルトが盤面にないときは何も出さない
         public void Begin(string dishId, Vec2 port)
         {
             End();
             slotId = GameSlotIds.DishIngredients(dishId);
-            if (!board.TryGetFixed(GameSlotIds.LeftBelt, out var belt) ||
+            if (!board.TryGetFixed(GameSlotIds.LeftBelt, out _) ||
                 !catalog.Slots.TryGetValue(GameSlotIds.LeftBelt, out var beltSlot) ||
                 !catalog.Slots.TryGetValue(slotId, out slot))
             {
                 return;
             }
-            var foot = projection.ToWorld(new Vector2(port.X, port.Z));
-            route = BeltMotion.Ingredient(belt.transform.position, beltSlot.Scale, foot);
+            var logical = new Vector2(port.X, port.Z);
+            var foot = projection.ToWorld(logical);
+            route = BeltMotion.Ingredient(beltSlot.Scale, foot, BeltMotion.Fit(catalog, projection, logical).Lift);
             elapsed = 0f;
             entity = board.CreateEntity("Belt.Ingredients");
             entity.SlotId = slotId;

@@ -16,13 +16,13 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly IHudHandler _handler;
         readonly PauseMenuView _view;
         readonly IUiTextReader _texts;
-        readonly ISpriteResolver _images;
         readonly CompositeDisposable _subscriptions = new CompositeDisposable();
         bool _exitStarted;
 
         public PauseMenuPresenter(IHudHandler handler, PauseMenuView view, IUiTextReader texts, ISpriteResolver images)
         {
-            _images = images ?? throw new ArgumentNullException(nameof(images));
+            // 絵は View が実行時に作る（W74）ので、共有の画像は受け取るだけで使わない
+            if (images == null) throw new ArgumentNullException(nameof(images));
             _texts = texts ?? throw new ArgumentNullException(nameof(texts));
             _handler = handler ?? throw new ArgumentNullException(nameof(handler));
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
@@ -30,9 +30,9 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Initialize()
         {
-            _view.ShowArtwork(_images);
-            _view.SetLabels(_texts.GetText(GameUiTextKeys.Resume), _texts.GetText(CommonUiTextKeys.Settings),
-                _texts.GetText(GameUiTextKeys.ReturnToTitle));
+            _view.ShowArtwork();
+            _view.SetLabels(_texts.GetText(GameUiTextKeys.Pause), _texts.GetText(GameUiTextKeys.Resume),
+                _texts.GetText(CommonUiTextKeys.Settings), _texts.GetText(GameUiTextKeys.ReturnToTitle));
             _handler.MenuOpen.Subscribe(open => _view.SetVisible(open)).AddTo(_subscriptions);
             _handler.SettingsOpen.Subscribe(open =>
             {

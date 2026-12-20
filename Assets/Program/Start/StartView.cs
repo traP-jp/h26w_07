@@ -16,8 +16,7 @@ namespace Hackathon26Win07.Start
 {
     public sealed class StartView : MonoBehaviour
     {
-        // 色と形はモック案F。Canvas の単位はモックの px の3倍。
-        static readonly Color Ink = new Color32(0x3A, 0x22, 0xA6, 255);
+        // 色と形は Figma「v2 カプセル統一」（1920×1080）。Canvas の単位はその2倍。
         // 1 フレームで進める時間の上限（秒）。
         const float MaxStep = 0.05f;
 
@@ -29,7 +28,6 @@ namespace Hackathon26Win07.Start
             public int radius;
         }
 
-        [SerializeField] GameObject menu;
         [SerializeField] Image logo;
         [SerializeField] Image pot;
         [SerializeField] Image fire;
@@ -39,9 +37,9 @@ namespace Hackathon26Win07.Start
         [SerializeField] Button settings;
 
         [Header("文字")]
-        // W47 の共通フォント（Static の Font Asset。見出しは Heading SDF、数字は HudNumber SDF）。元の ttf・otf は参照しない。
+        // 「最高得点」とその数字は共通フォント Pop SDF（Mochiy Pop One、W72）、開始・設定のボタンの文字は Heading SDF（くらむぼん、W86）。元の ttf は参照しない。
+        [SerializeField] TMP_FontAsset popFont;
         [SerializeField] TMP_FontAsset headingFont;
-        [SerializeField] TMP_FontAsset numberFont;
 
         [Header("背景と飾り")]
         [SerializeField] RawImage gradient;
@@ -90,9 +88,9 @@ namespace Hackathon26Win07.Start
 
         void SetFonts()
         {
-            // Scene の Scope が先に初期化したボタン文言にも同じ書体を使う。割り当てがなければ TMP の既定（Body SDF）のまま。
-            foreach (var label in GetComponentsInChildren<TMP_Text>(true))
-                UseFont(label, label == score ? numberFont : headingFont);
+            // 「最高得点」とその数字だけ Pop SDF にする。ボタンの文字（Caption が実行時に作る）は Heading SDF で、Caption の中で渡す。
+            UseFont(highScoreLabel, popFont);
+            UseFont(score, popFont);
         }
 
         static void UseFont(TMP_Text label, TMP_FontAsset asset)
@@ -131,6 +129,50 @@ namespace Hackathon26Win07.Start
             }
             foreach (var streak in streaks)
                 streak.raycastTarget = false;
+
+            DrawCapsule(play);
+            DrawCapsule(settings);
+        }
+
+        // ボタンの絵。大きさは Button の RectTransform（外形、Canvas の単位）で、状態ごとの絵を実際の大きさで作って Selectable に渡す。
+        // 影は選択中・押下で伸び縮みするので、絵に含めず別の部品（面の後ろの Shadow）にする。当たり判定は外形の Button だけが持つ。
+        void DrawCapsule(Button button)
+        {
+            var size = ((RectTransform)button.transform).sizeDelta;
+            int width = Mathf.RoundToInt(size.x), height = Mathf.RoundToInt(size.y);
+            var face = (Image)button.targetGraphic;
+            var rect = face.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            face.type = Image.Type.Simple;
+            face.preserveAspect = false;
+            face.raycastTarget = false;
+            face.color = Color.white;
+            face.sprite = Keep(TitleArt.Capsule(width, height, CapsuleState.Normal));
+
+            // 選ぶ（ポインターを乗せる・フォーカス）は選択中の見た目にそろえる。別の光や枠は足さない。
+            var focus = Keep(TitleArt.Capsule(width, height, CapsuleState.Focus));
+            button.spriteState = new SpriteState
+            {
+                highlightedSprite = focus,
+                selectedSprite = focus,
+                pressedSprite = Keep(TitleArt.Capsule(width, height, CapsuleState.Pressed)),
+                disabledSprite = Keep(TitleArt.Capsule(width, height, CapsuleState.Disabled))
+            };
+            button.transition = Selectable.Transition.SpriteSwap;
+
+            var shadow = new GameObject("Shadow", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            shadow.transform.SetParent(button.transform, false);
+            shadow.transform.SetAsFirstSibling();
+            shadow.rectTransform.anchorMin = Vector2.zero;
+            shadow.rectTransform.anchorMax = Vector2.one;
+            shadow.rectTransform.offsetMin = shadow.rectTransform.offsetMax = Vector2.zero;
+            shadow.sprite = Keep(TitleArt.RoundedRect(height / 2));
+            shadow.type = Image.Type.Sliced;
+            shadow.color = TitleArt.Look(CapsuleState.Normal).ShadowColor;
+            shadow.raycastTarget = false;
+            button.GetComponent<TitleButtonMotion>().Bind(shadow);
         }
 
         // Awake の時点では親の大きさが決まっていないことがある。ここで使う面は中央固定の大きさなので sizeDelta で足りる。
@@ -154,7 +196,7 @@ namespace Hackathon26Win07.Start
             for (int i = 0; i < streaks.Length; i++) streakRest[i] = streaks[i].rectTransform.anchoredPosition;
         }
 
-        // 登場を最初から始める。Awake が1回だけ呼ぶ（設定を閉じて表示が戻ったときには呼ばない）。
+        // 登場を最初から始める。Awake が1回だけ呼ぶ（設定を閉じたときには呼ばない）。
         void StartIntro()
         {
             elapsed = 0f;
@@ -230,13 +272,13 @@ namespace Hackathon26Win07.Start
             stripes.uvRect = rect;
         }
 
+        // button（TitleButton のスロット）は受け取るだけで使わない。v2 のボタンは実行時に作るカプセル（DrawCapsule）。
+        // 受け渡しの形（StartPresenter が渡すもの）は変えない。
         internal void ShowArtwork(Sprite title, Sprite potStanding, Sprite fireStanding, Sprite button)
         {
             SetArtwork(logo, title);
             SetArtwork(pot, potStanding);
             SetArtwork(fire, fireStanding);
-            SetArtwork(play.image, button);
-            SetArtwork(settings.image, button);
         }
 
         static void SetArtwork(Image image, Sprite sprite)
@@ -250,17 +292,17 @@ namespace Hackathon26Win07.Start
         internal void ShowLabels(string highScore, string start, string openSettings)
         {
             highScoreLabel.text = highScore;
-            Caption(play.transform, start, 120);
-            Caption(settings.transform, openSettings, 72);
+            Caption(play.transform, start, 147);
+            Caption(settings.transform, openSettings, 74);
         }
 
         void Caption(Transform parent, string value, int maxSize)
         {
             var label = new GameObject("Caption", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
             label.transform.SetParent(parent, false);
-            // 絵の枠の中（下の影と、未納画像に描くスロットIDを避けた上側 78%）に収める。
-            label.rectTransform.anchorMin = new Vector2(0.04f, 0.26f);
-            label.rectTransform.anchorMax = new Vector2(0.94f, 0.90f);
+            // カプセルの外形の真ん中に置く（両端の丸みを避けて左右に少し余白を取る）。
+            label.rectTransform.anchorMin = new Vector2(0.06f, 0f);
+            label.rectTransform.anchorMax = new Vector2(0.94f, 1f);
             label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
             // Scope が View の Awake より先に呼ぶことがあるので、書体は直に渡す。
             UseFont(label, headingFont);
@@ -272,18 +314,47 @@ namespace Hackathon26Win07.Start
             label.enableAutoSizing = true;
             label.fontSizeMin = 8;
             label.fontSizeMax = maxSize;
-            label.color = Ink;
+            label.color = TitleArt.LabelColor(CapsuleState.Normal);
             label.raycastTarget = false;
+            // 字間は文字数で決める。Prefab の固定値には頼らない。
+            label.characterSpacing = ButtonSpacing(value);
             label.text = value;
         }
 
-        internal void ShowScore(int value)
+        // ボタンの文字の字間（TMP の characterSpacing。1 = 字の大きさの 1%）を、表示する文字の数で決める（W82、#218）。
+        // 2〜3字は 12、4字は 8、5字以上は 5。0〜1字は決まりが無いので 0。記号 ⚠ は絵の代わりなので数えない。
+        // Package ごとに同じ決まりの関数を1つずつ置く（Package どうしは参照しない）。
+        internal static float ButtonSpacing(string value)
         {
-            score.text = value.ToString();
-            menu.SetActive(true);
+            int count = 0;
+            foreach (char c in value ?? string.Empty)
+                if (c != '\u26A0' && c != '\uFE0F' && !char.IsLowSurrogate(c)) count++;
+            return count >= 5 ? 5f : count == 4 ? 8f : count >= 2 ? 12f : 0f;
         }
 
-        internal void HideMenu() => menu.SetActive(false);
+        internal void ShowScore(int value) => score.text = value.ToString();
+
+        // 設定を上に重ねている間、開始・設定ボタンの操作だけを止める。見た目は変えない。
+        // 無効の絵に替わらないよう、止めるときは transition を先に None にし、戻すときは interactable を先に戻す。
+        // 戻すときに transition を SpriteSwap に戻すと、そのときの状態（通常・選択中など）の絵が当たる。
+        // ボタンの姿勢も同じ順で、止める前に今の姿のまま保ち、戻した後に状態を決め直す。
+        internal void SetCoveredBySettings(bool covered)
+        {
+            if (covered)
+            {
+                play.GetComponent<TitleButtonMotion>().SetCovered(true);
+                settings.GetComponent<TitleButtonMotion>().SetCovered(true);
+                play.transition = settings.transition = Selectable.Transition.None;
+                play.interactable = settings.interactable = false;
+            }
+            else
+            {
+                play.interactable = settings.interactable = true;
+                play.transition = settings.transition = Selectable.Transition.SpriteSwap;
+                play.GetComponent<TitleButtonMotion>().SetCovered(false);
+                settings.GetComponent<TitleButtonMotion>().SetCovered(false);
+            }
+        }
 
         internal void SetInteractable(bool enabled)
         {

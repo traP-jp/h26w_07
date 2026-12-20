@@ -44,9 +44,11 @@ namespace Hackathon26Win07.Infrastructure.Content
             // 料理・工程 ID の重複や重みの不整合はスロット・文言の補完では直さない。
             RulesBuilder.Build(core, "normal");
             var ids = core.Dishes.Select(d => d.Id).ToArray();
-            var sizes = SlotCatalog.GetDummySizes(ids);
+            var sizes = SlotCatalog.GetDummySizes(ids, SlotCatalog.CustomerIds(data.Visuals));
             var visuals = data.Visuals;
             SyncMap(visuals.Dish, ids, _ => new OrdinalMap<SlotData>());
+            // 全料理共通の皿は不足のときだけ補い、prune では消さない。
+            if (!prune && visuals.Dish.Plate == null) visuals.Dish.Plate = NewSlot(GameSlotIds.DishPlate);
             foreach (var group in SlotCatalog.Groups(visuals))
                 SyncSlots(group.Category, group.Slots);
             foreach (var dish in visuals.Dish)
@@ -54,7 +56,8 @@ namespace Hackathon26Win07.Infrastructure.Content
 
             var names = TextCatalog.Names(core.Dishes).ToDictionary(n => n.Key, n => n.Id, StringComparer.Ordinal);
             SyncMap(data.Text.Names, names.Keys, key => names[key]);
-            SyncMap(data.Text.Ui, TextCatalog.Ui, key => key);
+            // 無くてもよい文言は、prune では消さず、勝手に足さない。
+            SyncMap(data.Text.Ui, prune ? TextCatalog.Ui.Concat(TextCatalog.OptionalUi) : TextCatalog.Ui, key => key);
             SyncMap(data.Text.Lines, TextCatalog.Lines, key => new[] { key });
 
             void SyncSlots(string category, OrdinalMap<SlotData> slots)
@@ -111,6 +114,13 @@ namespace Hackathon26Win07.Infrastructure.Content
                 throw new InvalidDataException($"ID が空か重複しています: {id}");
         }
 
+        // plate は dish.plate（全料理共通の皿）の名前なので、料理 ID には使えない。
+        static void CheckNotPlate(string id)
+        {
+            if (id == DishSlots.PlateKey)
+                throw new InvalidDataException($"料理 ID に {id} は使えません（dish.plate は全料理共通の皿のスロットです）");
+        }
+
         public void AddDish(DishData dish, DishWeightData weight) => Edit(data =>
         {
             var core = data.Balance.Core;
@@ -119,6 +129,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             if (core.Difficulty == null || weight == null)
                 throw new InvalidDataException("複数の料理には難易度設定と抽選の重みが必要です");
             CheckId(dish.Id, core.Dishes.Select(d => d.Id));
+            CheckNotPlate(dish.Id);
             core.Dishes = core.Dishes.Append(dish).ToArray();
             core.Difficulty.Dishes.Add(dish.Id, weight);
             // 全体補完は明示的な Fix だけで行い、未指定の装飾スロットには触れない。
@@ -147,6 +158,7 @@ namespace Hackathon26Win07.Infrastructure.Content
             var core = data.Balance.Core;
             var dish = Dish(data, id);
             CheckId(newId, core.Dishes.Select(d => d.Id));
+            CheckNotPlate(newId);
             if (core.Difficulty != null) Rename(core.Difficulty.Dishes, id, newId);
             Rename(data.Visuals.Dish, id, newId);
             Rename(data.Text.Names, id, newId);

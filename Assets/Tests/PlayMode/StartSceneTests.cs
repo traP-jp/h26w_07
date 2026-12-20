@@ -109,6 +109,36 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(navigation.Requests, Is.EqualTo(1));
         }
 
+        [UnityTest, Category("W67"), Description("W67-03")]
+        public IEnumerator SettingsCoverTheVisibleTitleAndTakeThePointer()
+        {
+            var navigation = new Navigation();
+            yield return LoadTitle(navigation);
+            yield return WaitForTitleButtons();
+            ClickAtCenter<StartView>("Settings");
+            yield return null;
+
+            // タイトルは消えずに残り、押せない。設定の覆いが前にあり、ポインターを受ける。
+            var play = Control<StartView, Button>("Play");
+            Assert.That(play.IsInteractable(), Is.False);
+            Canvas.ForceUpdateCanvases();
+            var rect = (RectTransform)play.transform;
+            var camera = play.GetComponentInParent<Canvas>().rootCanvas.worldCamera;
+            var pointer = new PointerEventData(EventSystem.current)
+            {
+                position = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center))
+            };
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(pointer, hits);
+            Assert.That(hits, Is.Not.Empty);
+            Assert.That(hits[0].gameObject.GetComponentInParent<SettingsView>() != null, Is.True);
+
+            ClickAtCenter<SettingsView>("Close");
+            yield return null;
+            ClickAtCenter<StartView>("Play");
+            Assert.That(navigation.Requests, Is.EqualTo(1));
+        }
+
         [UnityTest, Description("W32-02")]
         public IEnumerator ResetRefreshesTheTitleAndOnlyTheNewSceneCanStart()
         {

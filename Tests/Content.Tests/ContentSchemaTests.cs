@@ -64,6 +64,10 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Is.EquivalentTo(ImageTypes));
             Assert.That((string)schema["properties"]["dish"]["additionalProperties"]["additionalProperties"]["$ref"],
                 Is.EqualTo("#/definitions/SlotData"));
+            // W69: 全料理共通の皿（dish.plate）は dish の直下の1つ。料理の2段は残す。
+            Assert.That((string)schema["properties"]["dish"]["properties"]["plate"]["$ref"],
+                Is.EqualTo("#/definitions/SlotData"));
+            Assert.That(schema["properties"]["dish"]["required"], Is.Null);
         }
 
         [Test]
@@ -189,6 +193,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(ContentFiles.Visuals, "field['belt.left'].scale")]
         [TestCase(ContentFiles.Visuals, "field['belt.left']")]
         [TestCase(ContentFiles.Visuals, "dish.fried_rice.cooking.scale")]
+        [TestCase(ContentFiles.Visuals, "dish.plate.scale")]
         [TestCase(ContentFiles.Balance, "core.dishes[0].baseScore")]
         [TestCase(ContentFiles.Balance, "presentation.result.happyScore")]
         [TestCase(ContentFiles.Balance, "presentation.result.sadScore")]

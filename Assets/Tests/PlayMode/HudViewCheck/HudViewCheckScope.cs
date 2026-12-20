@@ -15,6 +15,7 @@ namespace Hackathon26Win07.Tests.PlayMode
     {
         public string GetText(string key) => key switch
         {
+            GameUiTextKeys.Pause => "ゲームを中断中",
             GameUiTextKeys.Resume => "再開",
             CommonUiTextKeys.Settings => "設定",
             GameUiTextKeys.ReturnToTitle => "タイトルへ戻る",

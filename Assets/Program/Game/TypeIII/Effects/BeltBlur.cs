@@ -29,8 +29,9 @@ namespace Hackathon26Win07.Game.TypeIII
         public int GhostCount => ghosts.Count;
 
         // 本体と同じ絵の残像を、隠した状態で作る。slotId は歪みを決めるスロット、visual は本体の見た目、
-        // content は鍋の中の料理（食材は null）、order はスロットの重なり順
-        public void Begin(string slotId, EntityVisual visual, Sprite content, int order)
+        // content は鍋の中の料理（食材は null）、order はスロットの重なり順、
+        // plate は料理の下に敷く皿（なければ null）。残像にも付けて、皿だけが取り残されて見えないようにする
+        public void Begin(string slotId, EntityVisual visual, Sprite content, int order, EntityVisual? plate = null)
         {
             End();
             this.slotId = slotId;
@@ -46,6 +47,10 @@ namespace Hackathon26Win07.Game.TypeIII
                 {
                     ghost.ShowContent(content);
                 }
+                if (plate.HasValue)
+                {
+                    ghost.ShowPlate(plate.Value);
+                }
                 ghost.gameObject.SetActive(false);
                 ghosts.Add(ghost);
             }
@@ -56,7 +61,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public void Pose(EntityView main, BeltMotion.Route route, float progress, float speed, float scale)
         {
             var stretch = BeltMotion.Stretch(speed);
-            PlaceOne(main, route.At(progress), route.Direction(progress), stretch, 0);
+            PlaceOne(main, route.At(progress), route.Lift, route.Direction(progress), stretch, 0);
             for (var i = 0; i < ghosts.Count; i++)
             {
                 var ghost = ghosts[i];
@@ -73,7 +78,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 var ghostProgress = route.Length > 0f ? Mathf.Max(0f, progress - behind / route.Length) : 0f;
                 ghost.gameObject.SetActive(true);
                 ghost.transform.localScale = Vector3.one * scale;
-                PlaceOne(ghost, route.At(ghostProgress), route.Direction(ghostProgress), stretch, -2 * (i + 1));
+                PlaceOne(ghost, route.At(ghostProgress), route.Lift, route.Direction(ghostProgress), stretch, -2 * (i + 1));
                 if (contentOnly)
                 {
                     ghost.SetContentAlpha(alpha);
@@ -100,10 +105,11 @@ namespace Hackathon26Win07.Game.TypeIII
             ghosts.Clear();
         }
 
-        void PlaceOne(EntityView entity, Vector2 point, Vector2 direction, float stretch, int orderBias)
+        void PlaceOne(EntityView entity, Vector2 point, float lift, Vector2 direction, float stretch, int orderBias)
         {
-            // ベルトは調理台の外にも続くので、歪みと奥行きは調理台の中に収めた位置で決める
-            var logical = projection.FromWorld(point);
+            // ベルトは調理台の外にも続くので、歪みと奥行きは調理台の中に収めた位置で決める。
+            // 道すじはベルトの帯の高さへ lift だけ持ち上げてあるので、奥行きは持ち上げる前の足元の高さで決める
+            var logical = projection.FromWorld(point - Vector2.up * lift);
             logical = new Vector2(Mathf.Clamp(logical.x, 0f, projection.Board.x), Mathf.Clamp(logical.y, 0f, projection.Board.y));
             board.Place(entity, point);
             entity.SetDistortion(StretchAlong(direction, stretch) * projection.Distortion(slotId, logical));

@@ -163,6 +163,17 @@
         "elevation": 0,
         "shadow": false
       }
+    },
+    "plate": {
+      "image": null,
+      "scale": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "order": 0,
+      "elevation": 0,
+      "shadow": false
     }
   },
   "kitchen": {
