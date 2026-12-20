@@ -34,25 +34,28 @@ namespace Hackathon26Win07.Infrastructure
             }).AddTo(subscriptions);
         }
 
+        // 終了時は Root の音源が先に消えることがある（Scope の破棄順）。消えた音源には触らない。
         public void PlayBgm(AudioClip clip)
         {
+            if (bgm == null) return;
             if (bgm.clip == clip && bgm.isPlaying) return;
             bgm.clip = clip;
             bgm.Play();
         }
 
-        public void StopBgm() => bgm.Stop();
+        public void StopBgm() { if (bgm != null) bgm.Stop(); }
 
-        public void PlaySe(AudioClip clip) => se.PlayOneShot(clip);
+        public void PlaySe(AudioClip clip) { if (se != null) se.PlayOneShot(clip); }
 
         public void StartLoopSe(AudioClip clip)
         {
+            if (loopSe == null) return;
             loopSe.Stop();
             loopSe.clip = clip;
             loopSe.Play();
         }
 
-        public void StopLoopSe() => loopSe.Stop();
+        public void StopLoopSe() { if (loopSe != null) loopSe.Stop(); }
 
         public void Dispose()
         {
