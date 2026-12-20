@@ -11,26 +11,6 @@ namespace Hackathon26Win07.Start
         static readonly Color Pink = new Color32(0xFF, 0x6D, 0x8A, 255);
         static readonly Color Yellow = new Color32(0xFF, 0xD0, 0x56, 255);
 
-        // 設定画面と同じ、外周から内側へ線を引く 9 分割の枠。寸法は Canvas の単位。
-        internal static Sprite Ring(int radius, int thickness)
-        {
-            int size = radius * 2 + 2;
-            float half = size * 0.5f;
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                float qx = Mathf.Abs(x + 0.5f - half) - (half - radius);
-                float qy = Mathf.Abs(y + 0.5f - half) - (half - radius);
-                float outside = new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude;
-                float d = outside + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
-                float outer = Mathf.Clamp01(0.5f - d);
-                float inner = Mathf.Clamp01(0.5f - (d + thickness));
-                pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(outer * (1f - inner) * 255f));
-            }
-            return Build(size, size, pixels, radius);
-        }
-
         internal static Sprite Cross() => Draw(24, 24, p =>
             Line(p, 6, 6, 18, 18, 3.2f) || Line(p, 18, 6, 6, 18, 3.2f) ? Color.white : Color.clear);
 
@@ -158,20 +138,19 @@ namespace Hackathon26Win07.Start
             return Build(width, height, pixels);
         }
 
-        static Sprite Build(int width, int height, Color32[] pixels, int border = 0)
+        static Sprite Build(int width, int height, Color32[] pixels)
         {
-            bool mipmaps = border == 0;
-            var texture = new Texture2D(width, height, TextureFormat.RGBA32, mipmaps)
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, true)
             {
                 name = "StartView Generated",
                 wrapMode = TextureWrapMode.Clamp,
-                filterMode = mipmaps ? FilterMode.Trilinear : FilterMode.Bilinear,
+                filterMode = FilterMode.Trilinear,
                 hideFlags = HideFlags.HideAndDontSave
             };
             texture.SetPixels32(pixels);
-            texture.Apply(mipmaps, true);
+            texture.Apply(true, true);
             var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), Vector2.one * 0.5f,
-                100, 0, SpriteMeshType.FullRect, Vector4.one * border);
+                100, 0, SpriteMeshType.FullRect);
             sprite.name = texture.name;
             return sprite;
         }

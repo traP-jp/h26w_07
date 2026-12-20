@@ -7,27 +7,24 @@ namespace Hackathon26Win07.Start
     // 設定画面の PopFeedback と同じ反応を、操作方法の閉じるボタンに付ける。
     [RequireComponent(typeof(Button), typeof(CanvasGroup))]
     sealed class HowToPlayButtonFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
-        IPointerDownHandler, IPointerUpHandler, ISelectHandler, IDeselectHandler
+        IPointerDownHandler, IPointerUpHandler
     {
         Button button;
         CanvasGroup group;
-        Image ring;
         RectTransform[] raised;
         Vector2[] rest;
         float drop;
-        bool hover, pressed, focused, focusByPointer, lastInteractable;
+        bool hover, pressed, lastInteractable;
 
         // パネルを初めて表示する前に、押し下げる部品の位置を一度だけ記録する。影は固定。
-        internal void Initialize(Image ring, float drop, params RectTransform[] raised)
+        internal void Initialize(float drop, params RectTransform[] raised)
         {
             button = GetComponent<Button>();
             group = GetComponent<CanvasGroup>();
-            this.ring = ring;
             this.drop = drop;
             this.raised = raised;
             rest = new Vector2[raised.Length];
             for (int i = 0; i < raised.Length; i++) rest[i] = raised[i].anchoredPosition;
-            ring.gameObject.SetActive(false);
         }
 
         void OnEnable() => Apply();
@@ -39,7 +36,7 @@ namespace Hackathon26Win07.Start
 
         void OnDisable()
         {
-            hover = pressed = focused = focusByPointer = false;
+            hover = pressed = false;
             Apply();
         }
 
@@ -70,19 +67,6 @@ namespace Hackathon26Win07.Start
             Apply();
         }
 
-        public void OnSelect(BaseEventData eventData)
-        {
-            focused = true;
-            focusByPointer = eventData is PointerEventData;
-            Apply();
-        }
-
-        public void OnDeselect(BaseEventData eventData)
-        {
-            focused = false;
-            Apply();
-        }
-
         void Apply()
         {
             bool active = button.IsInteractable();
@@ -93,7 +77,6 @@ namespace Hackathon26Win07.Start
             var offset = down ? Vector2.down * drop : Vector2.zero;
             for (int i = 0; i < raised.Length; i++) raised[i].anchoredPosition = rest[i] + offset;
             group.alpha = active ? 1f : 0.6f;
-            ring.gameObject.SetActive(active && focused && !focusByPointer);
         }
     }
 }
