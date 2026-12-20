@@ -52,6 +52,8 @@ namespace Hackathon26Win07.Game.TypeIII
         bool _bugMixed;
         // 皿の残り時間の円の分母（その客・その注文で最初に見えた値）を覚える（W89）
         readonly DishTimerMemory _dishTimer = new DishTimerMemory();
+        // 客の反応が始まってから次の注文が来るまで真（皿の残り時間の円を戻さない間）
+        bool _timerDismissed;
 
         public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech,
             ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions, PresentationCatalog catalog,
@@ -305,16 +307,27 @@ namespace Hackathon26Win07.Game.TypeIII
             }
         }
 
-        // 皿の残り時間（仕様書 12.1）。客の反応中は円も数字も出さない。受け取る前（注文なしと開店前を含む）は円だけ満タンにする。
-        // 受け取った後は Core の残り Tick から円の割合を出し、数字は注文カードの秒と同じ値（Seconds）を使う
+        // 皿の残り時間（仕様書 12.1、W94）。受け取る前（注文なしと開店前を含む）は円だけ満タンにする。
+        // 受け取った後は Core の残り Tick から円の割合を出し、数字は注文カードの秒と同じ値（Seconds）を使う。
+        // 客の反応が始まったら、最後に出した円と数字をそのまま止めて残し、View が吹き出しの出た瞬間に消す。
+        // 反応が終わっても、次の注文（メニューカードが出る）までは消したままにする。
+        // 客の一覧が1人だけで同じ客が続いても、次の注文なら満タンから出し直す
         void ApplyDishTimer(MenuCardDisplay card, bool reacting, string customerId)
         {
             if (reacting)
+            {
+                _timerDismissed = true;
+                _dishTimer.Forget();
+                _view.HoldDishTimer();
+                return;
+            }
+            if (card == null && _timerDismissed)
             {
                 _dishTimer.Forget();
                 _view.HideDishTimer();
                 return;
             }
+            _timerDismissed = false;
             if (card?.DishRemainingTicks == null)
             {
                 _dishTimer.Forget();

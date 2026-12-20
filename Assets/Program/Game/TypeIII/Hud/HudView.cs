@@ -327,6 +327,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 _reactionTime = -DeliveryTiming.ReactionStart;
                 PositionReaction();
                 ApplyCustomerFace();
+                RefreshDishTimer();
             }
             if (!card.activeSelf && _incoming != null && _incoming.gameObject.activeSelf)
             {
@@ -348,6 +349,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 _reactionTime = 0f;
                 PositionReaction();
                 ApplyCustomerFace();
+                RefreshDishTimer();
             }
             if (_cardTime < 0f)
             {
@@ -490,6 +492,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 _reactionTime += delta;
                 PositionReaction();
                 ApplyCustomerFace();
+                RefreshDishTimer();
             }
             if (_cardTime < EnterDuration) AdvanceCardChange(delta);
             if (!card.activeInHierarchy) return;
@@ -859,6 +862,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _reactionTime = ReactionTotalSeconds() + 1f;
             PositionReaction();
             ApplyCustomerFace();
+            RefreshDishTimer();
             if (card.activeSelf) return;
             StartCardChange(EnterDuration);
         }
@@ -985,6 +989,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _reactionExit = ticksLeft > 0 ? Mathf.Clamp01(1f - ticksLeft / 8f) : 0f;
             PositionReaction();
             reaction.SetActive(true);
+            RefreshDishTimer();
             reactionImage.sprite = reactionSprite;
             reactionQualityText.enabled = false;
             reactionQualityText.gameObject.SetActive(qualityText != null);
@@ -1003,6 +1008,8 @@ namespace Hackathon26Win07.Game.TypeIII
         {
             if (!reaction.activeSelf) return;
             reaction.SetActive(false);
+            // 保持中に反応が終わったら、次の注文まで消したままにする（吹き出しが消えたので、保持だけが外れて円が戻らないように）
+            if (_timerHold) HideDishTimer();
             HideSparkles();
             RestReaction();
             ApplyCustomerFace();
@@ -1049,16 +1056,42 @@ namespace Hackathon26Win07.Game.TypeIII
         public void ShowDishTimer(float fraction, string seconds, bool danger)
         {
             PrepareFrame();
-            dishTimerDiscImage.gameObject.SetActive(true);
+            _timerShown = true;
+            _timerHold = false;
             dishTimerRingImage.fillAmount = float.IsNaN(fraction) ? 0f : Mathf.Clamp01(fraction);
             dishTimerText.gameObject.SetActive(seconds != null);
             if (seconds != null) dishTimerText.text = seconds;
             dishTimerRingImage.color = danger ? ClockDangerColor : _timerRingColor;
             dishTimerText.color = danger ? ClockDangerColor : _timerTextColor;
+            RefreshDishTimer();
         }
 
-        // 客の反応中は、円も数字も出さない
-        public void HideDishTimer() => dishTimerDiscImage.gameObject.SetActive(false);
+        // 次の注文が来るまで、円も数字も出さない
+        public void HideDishTimer()
+        {
+            _timerShown = false;
+            _timerHold = false;
+            RefreshDishTimer();
+        }
+
+        // 客の反応が始まった（W94）。最後に出した円と数字をそのまま残し、客の吹き出しが出た瞬間に消す（フェードなし）。
+        // 納品の吹き出しは料理の着地まで遅れて出る（_reactionTime が負の間）。失敗のように待ちの無い反応では、すぐ消える。
+        // 反応が終わっても戻さない。次の注文で ShowDishTimer が呼ばれたときに、満タンで出し直す
+        public void HoldDishTimer()
+        {
+            _timerHold = true;
+            RefreshDishTimer();
+        }
+
+        bool _timerShown = true;
+        bool _timerHold;
+
+        // 円の出し入れの決まりはここだけに置く。保持中（_timerHold）は、吹き出しが出ている間（反応が出ていて着地の待ちが終わった後）だけ消す
+        void RefreshDishTimer()
+        {
+            var bubbleOut = reaction.activeSelf && _reactionTime >= 0f;
+            dishTimerDiscImage.gameObject.SetActive(_timerShown && !(_timerHold && bubbleOut));
+        }
 
         // 納品の着地を待つ間はふだんの顔のままにし、吹き出しと同時に顔を変える（仕様書 12.2）。失敗は待ちが無いのですぐ変わる
         void ApplyCustomerFace()
