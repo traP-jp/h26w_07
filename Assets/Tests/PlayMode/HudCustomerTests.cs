@@ -188,8 +188,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             _camera = new GameObject("W66_36.Camera", typeof(Camera)).GetComponent<Camera>();
             _camera.targetTexture = _screen;
             Close();
-            UseShippedArt();
-            Open(TwoCustomers);
+            var customers = UseShippedArt();
+            Open(customers);
             _hud.Canvas.worldCamera = _camera;
             yield return null;
             Canvas.ForceUpdateCanvases();
@@ -206,12 +206,14 @@ namespace Hackathon26Win07.Tests.PlayMode
                 .GetComponentsInChildren<Image>(true).Single(image => image.name == "MixedBug");
             var balloon = _hud.transform.Find("CustomerPanel/Reaction/Balloon").GetComponent<Image>();
             var problems = new List<string>();
-            // 同じ客は続かないので、1人目と2人目で2種類の客がそろう
-            foreach (var number in new[] { 1, 2 })
+            // 一覧の客それぞれについて、最初に来る番号を求める
+            var sequence = new CustomerSequence(customers, Seed);
+            var numbers = customers.Select(id => Enumerable.Range(1, 100).First(n => sequence.For(n.ToString()) == id)).ToArray();
+            foreach (var number in numbers)
             {
                 foreach (var (name, reactionId, quality, bugs) in cases)
                 {
-                    var label = $"{Customer(number)} の{name}";
+                    var label = $"{sequence.For(number.ToString())} の{name}";
                     _output.SetWorld(Waiting(number));
                     var customer = VisibleRect(Body);
                     _output.SetWorld(Reacting(number, reactionId, quality, bugs));
@@ -239,12 +241,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(problems, Is.Empty);
         }
 
-        // 本番の制作データが割り当てている絵を使う
-        void UseShippedArt()
+        // 本番の制作データが割り当てている絵を使う。本番の客の一覧を返す
+        string[] UseShippedArt()
         {
             var data = ContentData.Read(file => Resources.Load<TextAsset>(Path.GetFileNameWithoutExtension(file)).bytes);
-            var slots = new GameContent(data, "normal").Catalog.Slots;
-            var ids = TwoCustomers.SelectMany(id => new[]
+            var catalog = new GameContent(data, "normal").Catalog;
+            var slots = catalog.Slots;
+            var ids = catalog.Customers.SelectMany(id => new[]
             {
                 GameSlotIds.CustomerCalm(id), GameSlotIds.CustomerHappy(id), GameSlotIds.CustomerMeh(id), GameSlotIds.CustomerAngry(id)
             }).Concat(new[]
@@ -258,6 +261,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(sprite != null, Is.True, id);
                 _images.Use(id, sprite);
             }
+            return catalog.Customers.ToArray();
         }
 
         Image Body => _hud.transform.Find("CustomerPanel/CustomerBody").GetComponent<Image>();

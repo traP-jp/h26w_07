@@ -91,8 +91,9 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         {
             var read = ContentFiles.ReadFrom(Path.Combine(TestContext.CurrentContext.TestDirectory, "Production"));
             var visuals = JObject.Parse(Encoding.UTF8.GetString(read(ContentFiles.Visuals)));
+            var shipped = visuals["customers"].Values<string>().ToArray();
             visuals["customers"] = new JArray(Customers(customers));
-            foreach (var unused in new[] { "c1", "c2" }.Skip(customers))
+            foreach (var unused in shipped.Except(Customers(customers)))
             foreach (var face in new[] { "calm", "happy", "meh", "angry" })
                 ((JObject)visuals["customer"]).Remove($"{unused}.{face}");
             var content = new GameContent(ContentData.Read(file => file == ContentFiles.Visuals

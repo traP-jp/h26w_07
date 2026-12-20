@@ -14,7 +14,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
     {
         static readonly string[] Faces = { "calm", "happy", "meh", "angry" };
         static readonly string[] DishIds = { "fried_rice", "ketchup_rice", "pancake", "mapo_tofu", "hamburg_steak" };
-        static readonly string[] ProductionCustomers = { "c1", "c2" };
+        static readonly string[] ProductionCustomers = { "c1", "c2", "c3", "c4" };
         static readonly string[] OtherCustomerKeys =
             { "body", "reaction.angry", "reaction.good", "reaction.great", "reaction.meh" };
 
@@ -57,14 +57,14 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
 
             // 種類はあとから増やせる。一覧に足したら4枚とも要る
             var added = ReadVisuals();
-            ((JArray)added["customers"]).Add("c3");
-            Assert.That(SingleError(added).Message, Does.Contain("customer.c3."));
+            ((JArray)added["customers"]).Add("c5");
+            Assert.That(SingleError(added).Message, Does.Contain("customer.c5."));
             foreach (var face in Faces)
-                added["customer"][$"c3.{face}"] = added["customer"][$"c1.{face}"].DeepClone();
+                added["customer"][$"c5.{face}"] = added["customer"][$"c1.{face}"].DeepClone();
             Assert.That(ContentValidator.ValidateCatalog(With(added)), Is.Empty);
             var catalog = Catalog(added);
-            Assert.That(catalog.Customers, Is.EqualTo(new[] { "c1", "c2", "c3" }));
-            Assert.That(catalog.Slots[GameSlotIds.CustomerAngry("c3")].DummyHeightPx, Is.EqualTo(712));
+            Assert.That(catalog.Customers, Is.EqualTo(ProductionCustomers.Append("c5")));
+            Assert.That(catalog.Slots[GameSlotIds.CustomerAngry("c5")].DummyHeightPx, Is.EqualTo(712));
         }
 
         [TestCase("c1", TestName = "W66_02_客の一覧の誤りを見つける(重複)")]
@@ -80,7 +80,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         {
             var visuals = ReadVisuals();
             ((JArray)visuals["customers"]).Add(id == null ? JValue.CreateNull() : new JValue(id));
-            Assert.That(SingleError(visuals).Key, Is.EqualTo("customers[2]"));
+            Assert.That(SingleError(visuals).Key, Is.EqualTo($"customers[{ProductionCustomers.Length}]"));
         }
 
         [Test, Description("W66-02")]
@@ -120,11 +120,11 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         }
 
         [Test, Description("W66-04")]
-        public void W66_04_本番は2種類の客と4段階の青い炎を持ち_fixとpruneで一覧に合う()
+        public void W66_04_本番は4種類の客と4段階の青い炎を持ち_fixとpruneで一覧に合う()
         {
             var catalog = Catalog(ReadVisuals());
             Assert.That(catalog.Customers, Is.EqualTo(ProductionCustomers));
-            foreach (var number in new[] { 1, 2 })
+            foreach (var number in new[] { 1, 2, 3, 4 })
             {
                 Assert.That(catalog.Slots[GameSlotIds.CustomerCalm("c" + number)].Image, Is.EqualTo($"customer/customer_{number}_calm.png"));
                 Assert.That(catalog.Slots[GameSlotIds.CustomerHappy("c" + number)].Image, Is.EqualTo($"customer/customer_{number}_happy.png"));

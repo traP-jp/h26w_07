@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Hackathon26Win07.Tests.EditMode
 {
-    // W66：客の上半身8枚と、氷で弱った炎4枚の割り当て。ファイル名を取り違えても、ほかのテストは絵の中身を見ないので、ここで固定する
+    // W66：客の上半身16枚と、氷で弱った炎4枚の割り当て。ファイル名を取り違えても、ほかのテストは絵の中身を見ないので、ここで固定する
     public sealed class CustomerArtAssetTests
     {
         [Description("W66-25")]
@@ -17,6 +17,14 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase("customer.c2.happy", "customer/customer_2_happy.png", 600, 712)]
         [TestCase("customer.c2.meh", "customer/customer_2_meh.png", 600, 712)]
         [TestCase("customer.c2.angry", "customer/customer_2_angry.png", 600, 712)]
+        [TestCase("customer.c3.calm", "customer/customer_3_calm.png", 600, 712)]
+        [TestCase("customer.c3.happy", "customer/customer_3_happy.png", 600, 712)]
+        [TestCase("customer.c3.meh", "customer/customer_3_meh.png", 600, 712)]
+        [TestCase("customer.c3.angry", "customer/customer_3_angry.png", 600, 712)]
+        [TestCase("customer.c4.calm", "customer/customer_4_calm.png", 600, 712)]
+        [TestCase("customer.c4.happy", "customer/customer_4_happy.png", 600, 712)]
+        [TestCase("customer.c4.meh", "customer/customer_4_meh.png", 600, 712)]
+        [TestCase("customer.c4.angry", "customer/customer_4_angry.png", 600, 712)]
         [TestCase("kitchen.fire.0.ice", "kitchen/kitchen_fire_0_ice.png", 220, 270)]
         [TestCase("kitchen.fire.1.ice", "kitchen/kitchen_fire_1_ice.png", 220, 270)]
         [TestCase("kitchen.fire.2.ice", "kitchen/kitchen_fire_2_ice.png", 220, 270)]
