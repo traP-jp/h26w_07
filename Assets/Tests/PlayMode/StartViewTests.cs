@@ -1863,7 +1863,37 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
-        IObjectResolver Mount(IStartHandler handler, Transform parent = null)
+        [UnityTest, Category("W85")]
+        public IEnumerator PracticeKeepsOneShadowAndResumesMotionAfterSettings()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler, withPractice: true);
+            yield return null;
+            var button = Find("Practice");
+            Assert.That(button.GetComponentsInChildren<Image>().Count(part => part.name == "Shadow"), Is.EqualTo(1));
+            var caption = button.GetComponentInChildren<TMP_Text>();
+            var settings = Find("Settings").GetComponentInChildren<TMP_Text>();
+            Assert.That(caption.font, Is.SameAs(settings.font));
+            Assert.That(caption.fontSizeMax, Is.EqualTo(settings.fontSizeMax));
+            Assert.That(caption.characterSpacing, Is.EqualTo(5f));
+            EventSystem.current.SetSelectedGameObject(button.gameObject);
+            yield return new WaitForSecondsRealtime(0.3f);
+            AssertLifted(button, "練習を選択");
+            Assert.That(HasTween(Motion(button)), Is.True);
+            Click("Settings");
+            yield return new WaitForSecondsRealtime(0.25f);
+            Assert.That(button.IsInteractable(), Is.False);
+            AssertPose(button, 12f, SelectedScale, SelectedScale, 24f, "設定の背後");
+            Assert.That(HasTween(Motion(button)), Is.False);
+            handler.Score.ForceNotify();
+            EventSystem.current.SetSelectedGameObject(button.gameObject);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Assert.That(button.IsInteractable(), Is.True);
+            AssertLifted(button, "設定から復帰");
+            Assert.That(HasTween(Motion(button)), Is.True);
+        }
+
+        IObjectResolver Mount(IStartHandler handler, Transform parent = null, bool withPractice = false)
         {
             var prefab = Resources.Load<StartView>("StartView");
             Assert.That(prefab, Is.Not.Null);
@@ -1872,6 +1902,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             builder.RegisterInstance(handler);
             builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
             builder.RegisterInstance(content).As<ISpriteResolver, IUiTextReader>();
+            if (withPractice) builder.RegisterInstance(new PracticeRequest(() => { }));
             builder.RegisterStartView(view);
             return builder.Build();
         }

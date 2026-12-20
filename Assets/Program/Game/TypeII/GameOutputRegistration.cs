@@ -10,8 +10,12 @@ namespace Hackathon26Win07.Game.TypeII
         // Game Scope が Root に登録する営業IDと同じ値を受け取る。
         public static void RegisterGameOutput(this IContainerBuilder builder, Guid sessionId)
         {
-            builder.Register(resolver => new GameOutput(resolver.Resolve<GameSimulation>().Current,
-                    sessionId, resolver.Resolve<IGameResultSink>()), Lifetime.Scoped)
+            builder.Register(resolver =>
+            {
+                var game = resolver.Resolve<GameSimulation>();
+                IGameResultSink sink = game.Lesson == null ? resolver.Resolve<IGameResultSink>() : new PracticeData();
+                return new GameOutput(game.Current, sessionId, sink) { Lesson = game.Lesson };
+            }, Lifetime.Scoped)
                 .AsSelf().As<IGameStatusReader, IGameOutput>();
         }
     }

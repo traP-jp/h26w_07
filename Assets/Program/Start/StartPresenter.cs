@@ -40,6 +40,7 @@ namespace Hackathon26Win07.Start
                 texts.GetText(CommonUiTextKeys.Settings), texts.GetText(CommonUiTextKeys.HowToPlay));
             handler.HighScore.Subscribe(OnScore).AddTo(subscriptions);
             view.Play.onClick.AddListener(OnPlay);
+            view.PracticeSelected += OnPractice;
             view.Settings.onClick.AddListener(OnSettings);
             view.HowToPlay.onClick.AddListener(OnHowToPlay);
             onDestroy = view.destroyCancellationToken.Register(Dispose);
@@ -70,6 +71,21 @@ namespace Hackathon26Win07.Start
             handler.OpenSettings();
         }
 
+        void OnPractice()
+        {
+            if (!view.Play.interactable) return;
+            try { view.PracticeRoute.Validate(); }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogWarning("[Practice] " + e.Message);
+                view.ShowPracticeError();
+                return;
+            }
+            view.RestorePracticeLabel();
+            view.PracticeRoute.Pending = true;
+            OnPlay();
+        }
+
         void OnScore(int value)
         {
             view.ShowScore(value);
@@ -94,6 +110,7 @@ namespace Hackathon26Win07.Start
             if (!disposed && result != SceneTransitionResult.Success)
             {
                 screen = Screen.Title;
+                if (view.PracticeRoute != null) view.PracticeRoute.Pending = false;
                 view.SetInteractable(true);
             }
         }
@@ -105,6 +122,7 @@ namespace Hackathon26Win07.Start
             onDestroy.Dispose();
             subscriptions.Dispose();
             if (view == null || !initialized) return;
+            view.PracticeSelected -= OnPractice;
             view.Play.onClick.RemoveListener(OnPlay);
             view.Settings.onClick.RemoveListener(OnSettings);
             view.HowToPlay.onClick.RemoveListener(OnHowToPlay);

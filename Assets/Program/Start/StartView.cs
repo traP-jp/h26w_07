@@ -70,6 +70,46 @@ namespace Hackathon26Win07.Start
         bool introFinished;
         HowToPlayPanel panel;
 
+        Button practice;
+        const string PracticeTitle = "ちゅーとりある";
+        CanvasGroup practicePop;
+        internal event Action PracticeSelected;
+        internal Hackathon26Win07.Contracts.Common.PracticeRequest PracticeRoute { get; private set; }
+        internal void EnablePractice(Hackathon26Win07.Contracts.Common.PracticeRequest route)
+        {
+            PracticeRoute = route;
+            // v2 の予約枠 (403,654) 350×92。Canvas は 2 倍で、影を含まない外形が当たり判定。
+            var copy = Instantiate(settingsPop.gameObject, settingsPop.transform.parent);
+            copy.name = "PracticePop";
+            practicePop = copy.GetComponent<CanvasGroup>();
+            practice = copy.GetComponentInChildren<Button>(true);
+            practice.name = "Practice";
+            var pop = (RectTransform)copy.transform;
+            // 3段（#380 の決定）：上の段に横長の練習、中の段に設定・操作方法、下の段に開始。
+            pop.anchoredPosition = new Vector2(904, -1318);
+            pop.sizeDelta = new Vector2(1204, 160);
+            foreach (var row in new[] { (RectTransform)settingsPop.transform, (RectTransform)howToPlayPop.transform })
+                row.anchoredPosition = new Vector2(row.anchoredPosition.x, -1500);
+            ((RectTransform)practice.transform).sizeDelta = pop.sizeDelta;
+            DrawCapsule(practice);
+            var label = practice.GetComponentInChildren<TMP_Text>(true);
+            if (label == null) Caption(practice.transform, PracticeTitle, 74);
+            else SetPracticeLabel(PracticeTitle);
+
+            // 選ぶ順番は UpdateNavigation でまとめて決める（開始→上で設定、中の段→上で練習）。
+            practice.onClick.AddListener(() => PracticeSelected?.Invoke());
+        }
+
+        internal void ShowPracticeError() => SetPracticeLabel("読込失敗　もう一度");
+        internal void RestorePracticeLabel() => SetPracticeLabel(PracticeTitle);
+
+        void SetPracticeLabel(string text)
+        {
+            var label = practice.GetComponentInChildren<TMP_Text>();
+            label.text = text;
+            label.characterSpacing = ButtonSpacing(text);
+        }
+
         internal Button Play => play;
         internal Button Settings => settings;
         internal Button HowToPlay => howToPlay;
@@ -168,9 +208,14 @@ namespace Hackathon26Win07.Start
             };
             button.transition = Selectable.Transition.SpriteSwap;
 
-            var shadow = new GameObject("Shadow", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            shadow.transform.SetParent(button.transform, false);
-            shadow.transform.SetAsFirstSibling();
+            // Awake 後に設定ボタンを複製するときは、すでに付いている影を使う。
+            var shadow = button.transform.Find("Shadow")?.GetComponent<Image>();
+            if (shadow == null)
+            {
+                shadow = new GameObject("Shadow", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                shadow.transform.SetParent(button.transform, false);
+                shadow.transform.SetAsFirstSibling();
+            }
             shadow.rectTransform.anchorMin = Vector2.zero;
             shadow.rectTransform.anchorMax = Vector2.one;
             shadow.rectTransform.offsetMin = shadow.rectTransform.offsetMax = Vector2.zero;
@@ -274,6 +319,8 @@ namespace Hackathon26Win07.Start
             Pop(playPop, t - TitleMotion.PlayStart, TitleMotion.PlayDuration, TitleMotion.PopEase, play);
             Pop(settingsPop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase, settings);
             Pop(howToPlayPop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase, howToPlay);
+            if (practicePop != null)
+                Pop(practicePop, t - TitleMotion.SettingsStart, TitleMotion.SettingsDuration, TitleMotion.PopEase, practice);
             UpdateNavigation();
         }
 
@@ -395,6 +442,11 @@ namespace Hackathon26Win07.Start
                 settings.GetComponent<TitleButtonMotion>().SetCovered(true);
                 howToPlay.GetComponent<TitleButtonMotion>().SetCovered(true);
                 play.transition = settings.transition = howToPlay.transition = Selectable.Transition.None;
+                if (practice != null)
+                {
+                    practice.GetComponent<TitleButtonMotion>().SetCovered(true);
+                    practice.transition = Selectable.Transition.None;
+                }
                 SetInteractable(false);
             }
             else
@@ -404,12 +456,18 @@ namespace Hackathon26Win07.Start
                 play.GetComponent<TitleButtonMotion>().SetCovered(false);
                 settings.GetComponent<TitleButtonMotion>().SetCovered(false);
                 howToPlay.GetComponent<TitleButtonMotion>().SetCovered(false);
+                if (practice != null)
+                {
+                    practice.transition = Selectable.Transition.SpriteSwap;
+                    practice.GetComponent<TitleButtonMotion>().SetCovered(false);
+                }
             }
         }
 
         internal void SetInteractable(bool enabled)
         {
             play.interactable = settings.interactable = howToPlay.interactable = enabled;
+            if (practice != null) practice.interactable = enabled;
             UpdateNavigation();
         }
 
@@ -429,6 +487,11 @@ namespace Hackathon26Win07.Start
             {
                 mode = Navigation.Mode.Explicit, selectOnLeft = settingsTarget, selectOnDown = playTarget
             };
+            if (practice == null) return;
+            var practiceTarget = practice.IsInteractable() ? practice : null;
+            var settingsNav = settings.navigation; settingsNav.selectOnUp = practiceTarget; settings.navigation = settingsNav;
+            var howNav = howToPlay.navigation; howNav.selectOnUp = practiceTarget; howToPlay.navigation = howNav;
+            practice.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = settingsTarget };
         }
 
         void ConfigureMoveInput()

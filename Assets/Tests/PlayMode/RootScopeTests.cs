@@ -56,7 +56,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 SettingsSaves++;
                 return true;
             }
-            public bool TrySave(int value) { score = value; return true; }
+            public int ScoreSaves { get; private set; }
+            public bool TrySave(int value) { score = value; ScoreSaves++; return true; }
         }
     }
 
