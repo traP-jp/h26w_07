@@ -65,6 +65,62 @@ namespace Hackathon26Win07.Tests.EditMode
             }
         }
 
+        // W86：ベルトの太さを、つながる箱の口（ベルト側の縦の辺）の幅に合わせる。
+        // 定数は絵の画素から測った値で、絵との一致は GameSceneLayoutTests の W86_01 が確かめる
+        [TestCase(0.48f)]
+        [TestCase(0.67f)]
+        [TestCase(0.75f)]
+        [TestCase(0.85f)]
+        public void W86_01_ベルトの太さは箱の口の幅に等しく_ベルト全体の中心も箱の口の中心にそろう(float boxScale)
+        {
+            const float beltScale = 0.82f;
+            const float boxPivotY = 0.1319f;
+            var fit = BeltMotion.Fit(boxScale, boxPivotY, beltScale);
+
+            var face = (BeltMotion.BoxFaceBottomPx - BeltMotion.BoxFaceTopPx) / BeltMotion.PixelsPerUnit * boxScale;
+            var belt = (BeltMotion.BeltBottomPx - BeltMotion.BeltTopPx) / BeltMotion.PixelsPerUnit * beltScale * fit.Squash;
+            Assert.That(belt, Is.EqualTo(face).Within(1e-4f), "ベルトの太さ = 箱の口の幅");
+
+            // 足元から上向きの高さ。箱の口の中心と、ベルト全体の中心
+            var faceCenter = (BeltMotion.BoxImageHeightPx * (1f - boxPivotY)
+                - (BeltMotion.BoxFaceTopPx + BeltMotion.BoxFaceBottomPx) / 2f) / BeltMotion.PixelsPerUnit * boxScale;
+            var beltCenter = fit.Lift - ((BeltMotion.BeltTopPx + BeltMotion.BeltBottomPx) / 2f - BeltMotion.TreadPx)
+                / BeltMotion.PixelsPerUnit * beltScale * fit.Squash;
+            Assert.That(beltCenter, Is.EqualTo(faceCenter).Within(1e-4f), "ベルトの中心 = 箱の口の中心");
+            Assert.That(fit.Lift, Is.GreaterThan(0f), "ベルトは足元より上に持ち上がる");
+        }
+
+        [Test]
+        public void W86_01_箱が大きい口ほどベルトは太く_箱が無い・倍率が不正なら何も変えない()
+        {
+            Assert.That(BeltMotion.Fit(0.8f, 0.13f, 0.82f).Squash, Is.GreaterThan(BeltMotion.Fit(0.6f, 0.13f, 0.82f).Squash));
+            foreach (var fit in new[] { BeltMotion.Fit(0f, 0.13f, 0.82f), BeltMotion.Fit(0.7f, 0.13f, 0f), BeltMotion.Fit(-1f, 0.13f, 0.82f) })
+            {
+                Assert.That(fit.Squash, Is.EqualTo(1f));
+                Assert.That(fit.Lift, Is.Zero);
+            }
+        }
+
+        [TestCase(3.861f, 7.916f, 0.95f)]
+        [TestCase(2.592f, 5.314f, 1.1f)]
+        [TestCase(0.98f, 2.01f, 1.3f)]
+        public void W86_02_道すじはベルトの面の高さまで持ち上げて水平に進み_長さと向きは変わらない(float x, float y, float lift)
+        {
+            var port = new Vector2(x, y);
+            var flat = BeltMotion.Ingredient(0.82f, port);
+            var food = BeltMotion.Ingredient(0.82f, port, lift);
+            var dish = BeltMotion.Dish(0.82f, new Vector2(25.26f, y), lift);
+
+            Assert.That(food.Lift, Is.EqualTo(lift));
+            Assert.That(food.End, Is.EqualTo(port + Vector2.up * lift).Using(Vector2EqualityComparer.Instance), "食材は持ち上げた高さで口に着く");
+            Assert.That(food.Start.x, Is.EqualTo(flat.Start.x).Within(1e-4f), "始点の横の位置は変わらない");
+            Assert.That(food.Length, Is.EqualTo(flat.Length).Within(1e-4f), "長さは変わらない");
+            Assert.That(dish.Start.y, Is.EqualTo(y + lift).Within(1e-4f), "料理は持ち上げた高さから出る");
+            Assert.That(dish.End.y, Is.EqualTo(y + lift).Within(1e-4f), "料理は水平に進む");
+            Assert.That(dish.Length, Is.EqualTo(BeltMotion.Dish(0.82f, new Vector2(25.26f, y)).Length).Within(1e-4f));
+            Assert.That(BeltMotion.Ingredient(0.82f, port).Lift, Is.Zero, "持ち上げを渡さなければ、今までどおり");
+        }
+
         [Test]
         public void W50_食材の動きは約0_5秒で口の手前に着き_届くまでは口の上まで進まない()
         {

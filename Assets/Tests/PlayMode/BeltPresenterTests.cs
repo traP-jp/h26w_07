@@ -210,24 +210,27 @@ namespace Hackathon26Win07.Tests.PlayMode
             var view = new BeltView(board, content.Catalog, sprites);
             var pickup = new Vec2(0, z);
             var port = Foot(pickup);
+            // 口のベルトは、箱の口の中心の高さへ持ち上げて置く（W86）。道すじも同じだけ持ち上げる
+            var lift = BeltMotion.Fit(content.Catalog, projection, new Vector2(pickup.X, pickup.Z)).Lift;
+            Assert.That(lift, Is.GreaterThan(0.5f), "ベルトは足元よりかなり上に置く");
 
             view.Begin(dish, pickup);
             var carried = Carried().Single();
             Assert.That(carried.transform.position.x, Is.LessThan(ScreenLeft), "画面の左の外から出てくる");
-            Assert.That(carried.transform.position.y, Is.EqualTo(port.y).Within(1e-3f), "はじめからその口の高さ");
+            Assert.That(carried.transform.position.y, Is.EqualTo(port.y + lift).Within(1e-3f), "はじめからその口のベルトの高さ");
 
             var previous = carried.transform.position.x;
             for (var i = 0; i < 4; i++) // 口の手前で止まる（0.5 秒）まで
             {
                 view.Advance(0.1f);
                 var position = carried.transform.position;
-                Assert.That(position.y, Is.EqualTo(port.y).Within(1e-3f), "その口のベルトと同じ高さを進む");
+                Assert.That(position.y, Is.EqualTo(port.y + lift).Within(1e-3f), "その口のベルトと同じ高さを進む");
                 Assert.That(position.x, Is.GreaterThan(previous), "右へ進み続ける");
                 previous = position.x;
             }
 
             view.Advance(5f); // 届くのが遅くても、口の手前で待つ
-            var distance = Vector2.Distance(carried.transform.position, port);
+            var distance = Vector2.Distance(carried.transform.position, port + Vector2.up * lift);
             Assert.That(distance, Is.GreaterThan(0f));
             Assert.That(distance, Is.LessThan(0.6f), "口のすぐ手前まで来ている");
         }
@@ -239,7 +242,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             source.HudValue.Value = Hud(dish, false);
             var carried = Carried().Single();
             view.Advance(5f); // 届くのが遅くても、口の手前で待つ
-            var port = Foot(PickupPort);
+            // 口のベルトは箱の口の中心の高さにあるので、着く先は足元から持ち上げた点（W86）
+            var port = Foot(PickupPort) + Vector2.up * BeltMotion.Fit(content.Catalog, projection, new Vector2(PickupPort.X, PickupPort.Z)).Lift;
             float distance = Vector2.Distance(carried.transform.position, port);
             Assert.That(distance, Is.GreaterThan(0f));
             Assert.That(distance, Is.LessThan(0.6f), "口のすぐ手前まで来ている");
@@ -407,6 +411,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             view.Play(Delivery(), deliveryPort, PotAt);
             var entity = DeliveredDish();
             var port = Foot(deliveryPort);
+            // 口のベルトは箱の口の中心の高さへ持ち上げて置く（W86）。料理もその高さを進む
+            var lift = BeltMotion.Fit(content.Catalog, projection, new Vector2(deliveryPort.X, deliveryPort.Z)).Lift;
+            Assert.That(lift, Is.GreaterThan(0.5f), "ベルトは足元よりかなり上に置く");
 
             view.Advance(0.37f, PotAt);
             Assert.That(entity != null, Is.True, "箱に入った後も料理は残る");
@@ -418,7 +425,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 view.Advance(seconds, PotAt);
                 var position = entity.transform.position;
                 Assert.That(position.x, Is.GreaterThan(previous), "右へ運ばれ続ける");
-                Assert.That(position.y, Is.EqualTo(port.y).Within(1e-3f), "その口のベルトと同じ高さを進む");
+                Assert.That(position.y, Is.EqualTo(port.y + lift).Within(1e-3f), "その口のベルトと同じ高さを進む");
                 previous = position.x;
             }
 

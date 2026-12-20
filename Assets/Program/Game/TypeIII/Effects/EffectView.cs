@@ -154,7 +154,8 @@ namespace Hackathon26Win07.Game.TypeIII
                 if (delivery && board.TryGetFixed(GameSlotIds.RightBelt, out _) &&
                     catalog.Slots.TryGetValue(GameSlotIds.RightBelt, out var beltSlot))
                 {
-                    playing.Belt = BeltMotion.Dish(beltSlot.Scale, projection.ToWorld(logical));
+                    playing.Belt = BeltMotion.Dish(beltSlot.Scale, projection.ToWorld(logical),
+                        BeltMotion.Fit(catalog, projection, logical).Lift);
                 }
                 AnimateTransfer(playing, pot);
             }

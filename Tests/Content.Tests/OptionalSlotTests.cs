@@ -310,6 +310,19 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(catalog.Slots[GameSlotIds.RightBelt].Image, Is.EqualTo("field/belt_right_straight.png"));
         }
 
+        // W86：箱はベルトの太さに合わせて大きくした（0.48 → 0.75）。ベルトは長さ（横）の倍率を変えず、太さ（縦）は口ごとに実行時に縮めるので、
+        // スロットの倍率は 1 つのまま（0.82）。箱の倍率が変わると口ごとのベルトの太さの前提が崩れるので、気づけるよう固定する
+        [Test]
+        public void W86_ProductionBoxesAreBigEnoughForTheBeltAndBeltLengthIsUnchanged()
+        {
+            var catalog = new GameContent(ContentData.Read(ContentFiles.ReadFrom(
+                Path.Combine(TestContext.CurrentContext.TestDirectory, "Production"))), "normal").Catalog;
+            Assert.That(catalog.Slots[GameSlotIds.Port].Scale, Is.EqualTo(0.75f));
+            Assert.That(catalog.Slots[GameSlotIds.PortLeft].Scale, Is.EqualTo(0.75f));
+            Assert.That(catalog.Slots[GameSlotIds.LeftBelt].Scale, Is.EqualTo(0.82f));
+            Assert.That(catalog.Slots[GameSlotIds.RightBelt].Scale, Is.EqualTo(0.82f));
+        }
+
         // 結果画面の背景の絵が無いとき（image が null）は、検証が通り、絵は無いものとして読む。ResultPresenter は今のグラデーションのままにする（W81）。
         [Test]
         public void W81_ResultBackdropImageCanBeNull()
