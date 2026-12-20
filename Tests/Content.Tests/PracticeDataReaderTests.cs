@@ -63,6 +63,47 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Reject("steps");
         }
 
+        [TestCase(5, "pot")]
+        [TestCase(6, "delivery")]
+        [TestCase(7, "recipe")]
+        [TestCase(8, "power")]
+        [TestCase(10, "pot")]
+        [TestCase(11, "recipe")]
+        [TestCase(12, "recipe")]
+        public void ValidFocusOnTheWrongStepIsRejected(int number, string replacement)
+        {
+            var focus = scenario["steps"][number - 1]["focus"];
+            focus[focus.Count() - 1] = replacement;
+            Reject($"S{number:00}.focus");
+        }
+
+        [TestCase("good", "fire")]
+        [TestCase("hint", "fire_hint")]
+        [TestCase("retry", "bug_retry")]
+        public void PickupRejectsAnActionForAnotherStep(string key, string value)
+        {
+            scenario["steps"][5]["action"][key] = value;
+            Reject("S06.action." + key);
+        }
+
+        [Test]
+        public void MissingTimingIsRejected()
+        {
+            scenario.Remove("timing");
+            Reject("timing");
+        }
+
+        [TestCase("holdTicks", 0)]
+        [TestCase("goodTicks", 3601)]
+        [TestCase("ticksPerCharacter", "3")]
+        [TestCase("retryTicks", 0.5)]
+        [TestCase("holdTicks", null)]
+        public void InvalidTimingIdentifiesTheField(string key, object value)
+        {
+            scenario["timing"][key] = new JValue(value);
+            Reject("timing." + key);
+        }
+
         [TestCase("unknown")]
         [TestCase("none")]
         [TestCase("pot")]
