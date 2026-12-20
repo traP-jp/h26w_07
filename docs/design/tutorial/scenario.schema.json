@@ -1,0 +1,703 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "v1.1 TutorialScenario",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "dish",
+    "pickupRow",
+    "deliveryRow",
+    "timing",
+    "thresholds",
+    "dialOverride",
+    "buttons",
+    "steps",
+    "assistance"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "dish": {
+      "const": "hamburg_steak"
+    },
+    "pickupRow": {
+      "const": "middle"
+    },
+    "deliveryRow": {
+      "const": "front"
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticksPerCharacter",
+        "holdTicks",
+        "goodTicks",
+        "retryTicks"
+      ],
+      "properties": {
+        "ticksPerCharacter": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "holdTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "goodTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "retryTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "distance",
+        "power"
+      ],
+      "properties": {
+        "distance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "power": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.5
+        }
+      }
+    },
+    "dialOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "power_wheel",
+        "wheel_hint",
+        "help_wheel"
+      ],
+      "properties": {
+        "power_wheel": {
+          "const": "power_dial"
+        },
+        "wheel_hint": {
+          "const": "dial_hint"
+        },
+        "help_wheel": {
+          "const": "help_dial"
+        }
+      }
+    },
+    "buttons": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "play",
+        "back",
+        "next",
+        "practice",
+        "error"
+      ],
+      "properties": {
+        "play": {
+          "const": "play"
+        },
+        "back": {
+          "const": "back"
+        },
+        "next": {
+          "const": "next"
+        },
+        "practice": {
+          "const": "practice"
+        },
+        "error": {
+          "const": "error"
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 15,
+      "maxItems": 15,
+      "uniqueItems": true,
+      "items": false,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S01"
+            },
+            "action": false
+          }
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S02"
+            },
+            "action": {
+              "const": {
+                "condition": "potMoved",
+                "hint": "pot_hint",
+                "controls": [
+                  "pot"
+                ],
+                "good": "pot"
+              }
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S03"
+            },
+            "action": {
+              "const": {
+                "condition": "fireMoved",
+                "hint": "fire_hint",
+                "controls": [
+                  "fire"
+                ],
+                "good": "fire"
+              }
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S04"
+            },
+            "action": {
+              "const": {
+                "condition": "powerChanged",
+                "hint": "wheel_hint",
+                "controls": [
+                  "power"
+                ],
+                "good": "fire"
+              }
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S05"
+            },
+            "pages": {
+              "const": [
+                "order"
+              ]
+            },
+            "focus": {
+              "const": [
+                "recipe"
+              ]
+            },
+            "action": false
+          }
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S06"
+            },
+            "pages": {
+              "const": [
+                "pickup"
+              ]
+            },
+            "focus": {
+              "const": [
+                "pot",
+                "pickup"
+              ]
+            },
+            "action": {
+              "const": {
+                "condition": "pickedUp",
+                "hint": "pickup_hint",
+                "controls": [
+                  "pot",
+                  "interact"
+                ],
+                "good": "pickup"
+              }
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S07"
+            },
+            "pages": {
+              "const": [
+                "band"
+              ]
+            },
+            "focus": {
+              "const": [
+                "thermometer"
+              ]
+            },
+            "action": false
+          }
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S08"
+            },
+            "pages": {
+              "const": [
+                "temperature",
+                "sear",
+                "burn"
+              ]
+            },
+            "focus": {
+              "const": [
+                "pot",
+                "fire",
+                "thermometer"
+              ]
+            },
+            "action": {
+              "const": {
+                "condition": "stepAdvanced",
+                "hint": "sear_hint",
+                "controls": [
+                  "pot",
+                  "fire",
+                  "power"
+                ],
+                "good": "pot"
+              }
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S09"
+            },
+            "action": {
+              "const": {
+                "condition": "secondStepHalf",
+                "hint": "steam_hint",
+                "controls": [
+                  "pot",
+                  "fire",
+                  "power"
+                ],
+                "good": "pot"
+              }
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S10"
+            },
+            "action": {
+              "const": {
+                "condition": "burned",
+                "hint": "bug_hint",
+                "controls": [
+                  "fire",
+                  "power"
+                ],
+                "good": "burnPoint",
+                "retry": "bug_retry"
+              }
+            },
+            "focus": {
+              "const": [
+                "hazard",
+                "fire",
+                "power"
+              ]
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S11"
+            },
+            "action": {
+              "const": {
+                "condition": "avoided",
+                "hint": "ice_hint",
+                "controls": [
+                  "pot",
+                  "fire"
+                ],
+                "good": "impactPoint",
+                "retry": "ice_retry"
+              }
+            },
+            "focus": {
+              "const": [
+                "hazard",
+                "pot",
+                "fire"
+              ]
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S12"
+            },
+            "action": {
+              "const": {
+                "condition": "oilAvoided",
+                "hint": "oil_hint",
+                "controls": [
+                  "fire"
+                ],
+                "good": "impactPoint",
+                "retry": "oil_retry"
+              }
+            },
+            "focus": {
+              "const": [
+                "hazard",
+                "fire"
+              ]
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S13"
+            },
+            "action": {
+              "const": {
+                "condition": "completed",
+                "hint": "resume_hint",
+                "controls": [
+                  "pot",
+                  "fire",
+                  "power"
+                ],
+                "good": "pot"
+              }
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S14"
+            },
+            "action": {
+              "const": {
+                "condition": "delivered",
+                "hint": "deliver_hint",
+                "controls": [
+                  "pot",
+                  "interact"
+                ],
+                "good": "delivery"
+              }
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "$ref": "#/$defs/step",
+          "properties": {
+            "id": {
+              "const": "S15"
+            },
+            "action": false
+          }
+        }
+      ]
+    },
+    "assistance": {
+      "const": {
+        "ringTicks": 600,
+        "captionTicks": 1200,
+        "repeatTicks": 1800,
+        "captions": {
+          "potStill": "help_pot",
+          "wrongPort": "help_port",
+          "held": "help_press",
+          "lowPower": "help_low",
+          "tooFar": "help_far",
+          "highPower": "help_wheel",
+          "bug": "help_bug",
+          "ice": "help_ice",
+          "oil": "help_oil"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "line": {
+      "type": "string",
+      "enum": [
+        "intro",
+        "pot",
+        "pot_hint",
+        "fire",
+        "fire_hint",
+        "power_wheel",
+        "power_dial",
+        "wheel_hint",
+        "dial_hint",
+        "temperature",
+        "band",
+        "order",
+        "pickup",
+        "pickup_hint",
+        "sear",
+        "burn",
+        "sear_hint",
+        "steam",
+        "cool",
+        "steam_hint",
+        "deliver",
+        "deliver_hint",
+        "pause",
+        "bug",
+        "bug_hint",
+        "bug_retry",
+        "ice",
+        "ice_effect",
+        "ice_hint",
+        "ice_retry",
+        "finish",
+        "play",
+        "back",
+        "next",
+        "practice",
+        "error",
+        "oil",
+        "oil_hint",
+        "oil_retry",
+        "recap",
+        "resume",
+        "resume_hint",
+        "help_pot",
+        "help_port",
+        "help_press",
+        "help_low",
+        "help_far",
+        "help_wheel",
+        "help_dial",
+        "help_bug",
+        "help_ice",
+        "help_oil"
+      ]
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "pages",
+        "focus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": [
+            "S01",
+            "S02",
+            "S03",
+            "S04",
+            "S05",
+            "S06",
+            "S07",
+            "S08",
+            "S09",
+            "S10",
+            "S11",
+            "S12",
+            "S13",
+            "S14",
+            "S15"
+          ]
+        },
+        "pages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "focus": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "pot",
+              "fire",
+              "power",
+              "thermometer",
+              "recipe",
+              "pickup",
+              "delivery",
+              "hazard",
+              "none"
+            ]
+          }
+        },
+        "action": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "condition",
+            "hint",
+            "controls",
+            "good"
+          ],
+          "properties": {
+            "condition": {
+              "type": "string",
+              "enum": [
+                "potMoved",
+                "fireMoved",
+                "powerChanged",
+                "pickedUp",
+                "stepAdvanced",
+                "secondStepHalf",
+                "burned",
+                "avoided",
+                "oilAvoided",
+                "completed",
+                "delivered"
+              ]
+            },
+            "hint": {
+              "$ref": "#/$defs/line"
+            },
+            "controls": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pot",
+                  "fire",
+                  "interact",
+                  "power"
+                ]
+              }
+            },
+            "good": {
+              "type": "string",
+              "enum": [
+                "pot",
+                "fire",
+                "pickup",
+                "delivery",
+                "burnPoint",
+                "impactPoint"
+              ]
+            },
+            "retry": {
+              "$ref": "#/$defs/line"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "focus": {
+            "contains": {
+              "const": "hazard"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "id": {
+            "enum": [
+              "S10",
+              "S11",
+              "S12"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

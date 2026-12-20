@@ -60,6 +60,9 @@ namespace Hackathon26Win07.Contracts.Game
         public const string ThermometerBracket = "ui.thermometer.bracket";
         public const string ThermometerLiquid = "ui.thermometer.liquid";
         public const string ThermometerMark = "ui.thermometer.mark";
+        // 火力の案内の絵（W87）。つまみの機器とマウス。どちらも無くてよい。
+        public const string HintController = "ui.hint.controller";
+        public const string HintMouse = "ui.hint.mouse";
         // 納品した料理を載せる、全料理共通の皿（W69）。
         public const string DishPlate = "dish.plate";
 
@@ -99,6 +102,21 @@ namespace Hackathon26Win07.Contracts.Game
                 TimeLeft, Score, Pause, Resume, ReturnToTitle,
                 ResultTitle, SuccessCount, FailureCount, AverageQuality, HighScoreSaveFailed,
                 SignalReady, SignalGo, NewRecord
+            });
+
+        // 営業中の操作の案内（W87）。無ければその案内を出さない。
+        // IUiTextReader.GetText はキーが無いと例外を投げるので、PresentationCatalog.UiTexts で有無を確かめて読む。
+        public const string HintPickup = "ui.hint.pickup";
+        public const string HintDelivery = "ui.hint.delivery";
+        public const string HintPotMove = "ui.hint.pot_move";
+        public const string HintFireMove = "ui.hint.fire_move";
+        public const string HintPowerKnob = "ui.hint.power_knob";
+        public const string HintPowerMouse = "ui.hint.power_mouse";
+
+        public static IReadOnlyList<string> Optional { get; } =
+            Array.AsReadOnly(new[]
+            {
+                HintPickup, HintDelivery, HintPotMove, HintFireMove, HintPowerKnob, HintPowerMouse
             });
     }
 

@@ -195,6 +195,7 @@ flowchart LR
 | `startSignal.readySec` | 秒 | 0 以上で `core.opening.sec` 以下。省略時は 0 | 開店前の最後に「Ready?」を出す時間（仕様書 12.3） |
 | `result.happyScore` / `result.sadScore` | 点 / 点 | 0〜100000、sadScore ≤ happyScore | 結果画面の立ち絵の表情の境目（仕様書 3 章）。得点が happyScore 以上なら喜ぶ、sadScore 未満なら悲しむ、それ以外はふだん |
 | `startSignal.goSec` | 秒 | (0, 5]。省略時は 0.8 | 「GO!」を出す時間。最後の 0.25 秒で消える |
+| `endSignal.finishSec` | 秒 | [0, 5]。省略時は 0 | 営業が時間で終わってから結果画面へ移るまで「Finish!」を出す時間（仕様書 12.4）。0 なら出さない |
 
 [D06](design/D06_受け渡し口と同一Tickの判定順.md) の調整値も `balance.json` で管理する。氷による火力の倍率（%）・鍋の冷却量（℃）・各効果の持続時間（秒）、虫の追尾の強さ、妨害頻度や難易度などの判定用の値は `core` に置く。具体値はプレイテストで調整する。
 

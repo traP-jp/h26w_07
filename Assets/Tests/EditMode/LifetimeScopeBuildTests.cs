@@ -175,6 +175,9 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(game.Resolve<IGameOutput>(), Is.TypeOf<GameOutput>());
                 Assert.That(game.Resolve<IGameControl>(), Is.TypeOf<FixedTickDriver>());
                 Assert.That(game.Resolve<LayoutRule>().Ports, Has.Count.EqualTo(6));
+                // 操作の案内（W87）と、それが読む入力の様子
+                Assert.That(game.Resolve<IInputActivityReader>(), Is.Not.Null);
+                Assert.That(game.Resolve<InputHintPresenter>().View != null, Is.True);
             }
         }
 
@@ -298,8 +301,8 @@ namespace Hackathon26Win07.Tests.EditMode
         public void RootProvidesDummySizesFromTheGraphicsOrder()
         {
             var slots = BuildRoot().Container.Resolve<PresentationCatalog>().Slots;
-            // W80 で左の受け渡し口の箱、W81 で営業結果の背景、W66 で客の上半身16枚と氷の炎4枚を足して 113。
-            Assert.That(slots.Count, Is.EqualTo(113));
+            // W80 で左の受け渡し口の箱、W81 で営業結果の背景、W66 で客の上半身16枚と氷の炎4枚、W87 で火力の案内の絵2つを足して 115。
+            Assert.That(slots.Count, Is.EqualTo(115));
             Assert.That(slots["kitchen.pot"].DummyWidthPx, Is.EqualTo(650));
             Assert.That(slots["kitchen.pot"].DummyHeightPx, Is.EqualTo(260));
             Assert.That(slots["dish.fried_rice.cooking"].DummyWidthPx, Is.EqualTo(slots["kitchen.pot"].DummyWidthPx));

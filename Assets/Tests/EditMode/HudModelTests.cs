@@ -752,6 +752,59 @@ namespace Hackathon26Win07.Tests.EditMode
 #pragma warning restore IDISP010
         }
 
+        // ---- W89（#218）：皿の残り時間の円の分母。最初に見えた値を満タンにして、客か注文が替わったら忘れる ----
+
+        [Test, Description("W89-13")]
+        public void W89_13_最初に見えた値が満タンで_減るにつれて割合が下がる()
+        {
+            var memory = new DishTimerMemory();
+            Assert.That(memory.Fraction("c1/rice", 1200), Is.EqualTo(1f), "受け取った直後");
+            Assert.That(memory.Fraction("c1/rice", 600), Is.EqualTo(0.5f).Within(1e-6f), "半分の時間");
+            Assert.That(memory.Fraction("c1/rice", 1), Is.EqualTo(1f / 1200f).Within(1e-6f), "時間切れの直前");
+            Assert.That(memory.Fraction("c1/rice", 0), Is.EqualTo(0f), "時間切れ");
+        }
+
+        [Test, Description("W89-14")]
+        public void W89_14_客か注文が替わると新しい値が満タンになる()
+        {
+            var memory = new DishTimerMemory();
+            memory.Fraction("c1/rice", 1200);
+            Assert.That(memory.Fraction("c1/rice", 300), Is.EqualTo(0.25f).Within(1e-6f));
+
+            Assert.That(memory.Fraction("c2/rice", 900), Is.EqualTo(1f), "客が替わった");
+            Assert.That(memory.Fraction("c2/rice", 450), Is.EqualTo(0.5f).Within(1e-6f), "新しい満タンが分母になる");
+            Assert.That(memory.Fraction("c2/tofu", 1500), Is.EqualTo(1f), "注文が替わった");
+        }
+
+        [Test, Description("W89-15")]
+        public void W89_15_同じ組でも残りが増えたら次の皿として満タンにし直す()
+        {
+            // 客の一覧が空だと客の ID が無く、続けて同じ料理が来ても組が替わらない
+            var memory = new DishTimerMemory();
+            memory.Fraction("/rice", 1200);
+            memory.Fraction("/rice", 60);
+            Assert.That(memory.Fraction("/rice", 1200), Is.EqualTo(1f));
+            Assert.That(memory.Fraction("/rice", 600), Is.EqualTo(0.5f).Within(1e-6f));
+        }
+
+        [Test, Description("W89-16")]
+        public void W89_16_忘れた後は次に見えた値が満タンになる()
+        {
+            var memory = new DishTimerMemory();
+            memory.Fraction("c1/rice", 1200);
+            memory.Forget();
+            Assert.That(memory.Fraction("c1/rice", 600), Is.EqualTo(1f), "営業の途中から表示を作り直した場合も同じ");
+            Assert.That(memory.Fraction("c1/rice", 300), Is.EqualTo(0.5f).Within(1e-6f));
+        }
+
+        [Test, Description("W89-17")]
+        public void W89_17_最初の値が0なら割合は0で_0で割らない()
+        {
+            var memory = new DishTimerMemory();
+            Assert.That(memory.Fraction("c1/rice", 0), Is.EqualTo(0f));
+            Assert.That(memory.Fraction("c1/rice", 0), Is.EqualTo(0f));
+        }
+
         sealed class FakeGameControl : IGameControl
         {
             public readonly List<ControlRequest> Requests = new List<ControlRequest>();

@@ -24,7 +24,7 @@ namespace Hackathon26Win07.Settings
         const float Overshoot = 1f;
         const float BreathSeconds = 1.2f;
         const float BreathAmount = 0.015f;
-        // 押している間の明るさ（面・文字はふだんの 85%、W86）。RGB にだけ掛け、透明度は変えず、白は混ぜない
+        // 押している間の明るさ（面は選択中の面の 85%、文字はその文字の色の 85%、W86・W88）。RGB にだけ掛け、透明度は変えず、白は混ぜない
         const float PressedBrightness = 0.85f;
 
         enum State
@@ -127,7 +127,7 @@ namespace Hackathon26Win07.Settings
 
         void OnDisable()
         {
-            hover = pressed = focused = false;
+            hover = pressed = focused = focusByPointer = false;
             if (built) Apply(true);
         }
 
@@ -170,15 +170,17 @@ namespace Hackathon26Win07.Settings
 
         public void OnSelect(BaseEventData eventData)
         {
+            // クリックで選ばれたときは選択中の見た目にしない。キーボード・ゲームパッドで選んだときだけ。
+            // すでにキーボードなどで選ばれている間に押されても（Button が押すたびに、ポインターつきで選び直す）、選び方は変えない
+            focusByPointer = eventData is PointerEventData && (!focused || focusByPointer);
             focused = true;
-            // クリックで選ばれたときは選択中の見た目にしない。キーボード・ゲームパッドで選んだときだけ
-            focusByPointer = eventData is PointerEventData;
             Apply(false);
         }
 
         public void OnDeselect(BaseEventData eventData)
         {
             focused = false;
+            focusByPointer = false;
             Apply(false);
         }
 
@@ -226,10 +228,10 @@ namespace Hackathon26Win07.Settings
             else MoveTo(goal, ReturnSeconds, Ease.OutCubic);
         }
 
-        // 色は動きを待たず、状態が替わったその場で決める。押している間は、ふだんの面と文字を 85% の明るさにする
+        // 色は動きを待たず、状態が替わったその場で決める。押している間は、選択中の面と文字の色を 85% の明るさにする（ホバーや選択の有無によらない）
         void Paint(State next)
         {
-            face.color = next == State.Selected ? selectedFace : next == State.Pressed ? Dimmed(faceRest) : faceRest;
+            face.color = next == State.Selected ? selectedFace : next == State.Pressed ? Dimmed(selectedFace) : faceRest;
             for (int i = 0; i < labels.Length; i++)
                 labels[i].color = next == State.Pressed ? Dimmed(labelsRest[i]) : labelsRest[i];
         }

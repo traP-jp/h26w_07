@@ -247,6 +247,33 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(edit.Save(), Is.Empty);
         }
 
+        // 無くてもよい文言（W87）は、prune で消さず、fix で勝手に足さない。
+        [Test, Category("W87")]
+        public void OptionalHintTextsSurvivePruneAndAreNotAddedByFix()
+        {
+            var data = Read();
+            var hints = data.Text.Ui.Keys.Where(key => key.StartsWith("ui.hint.", StringComparison.Ordinal)).ToArray();
+            Assert.That(hints, Has.Length.EqualTo(6));
+            data.Text.Ui["ui.hint.old"] = "旧案内";
+            WriteFixture(data);
+            var edit = new ContentEditing(directory);
+            edit.Prune();
+            edit.Save();
+            data = ReadValid();
+            Assert.That(data.Text.Ui.Keys.Where(key => key.StartsWith("ui.hint.", StringComparison.Ordinal)),
+                Is.EquivalentTo(hints));
+
+            foreach (var key in hints) data.Text.Ui.Remove(key);
+            data.Text.Ui.Remove("ui.start");
+            WriteFixture(data);
+            edit = new ContentEditing(directory);
+            edit.Fix();
+            edit.Save();
+            data = ReadValid();
+            Assert.That(data.Text.Ui.ContainsKey("ui.start"), Is.True);
+            Assert.That(data.Text.Ui.Keys.Intersect(hints), Is.Empty);
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void MixedDefectsRequireBothExplicitOperations(bool fixFirst)

@@ -1,4 +1,6 @@
+using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
+using Hackathon26Win07.Game.Core;
 using VContainer;
 using VContainer.Unity;
 
@@ -24,6 +26,11 @@ namespace Hackathon26Win07.Game.TypeIII
             builder.RegisterEntryPoint<PracticePresenter>();
             builder.RegisterComponentInHierarchy<StartSignalView>();
             builder.RegisterEntryPoint<StartSignalPresenter>().AsSelf();
+            // 操作の案内（W87）。入力の様子（Type I）と配置が無い組み立てでも、出ない案内があるだけで動く
+            builder.RegisterEntryPoint<InputHintPresenter>(resolver => new InputHintPresenter(
+                resolver.Resolve<IGameOutput>(), resolver.ResolveOrDefault<IInputActivityReader>(),
+                resolver.ResolveOrDefault<LayoutRule>(), resolver.Resolve<HudView>(),
+                resolver.Resolve<PresentationCatalog>(), resolver.Resolve<ISpriteResolver>()), Lifetime.Scoped).AsSelf();
         }
 
         public static void RegisterHudView(this IContainerBuilder builder, PotSpeechSource speech)

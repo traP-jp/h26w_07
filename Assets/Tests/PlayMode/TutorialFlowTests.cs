@@ -109,6 +109,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var driver = scope.Container.Resolve<FixedTickDriver>();
                 var sim = scope.Container.Resolve<GameSimulation>();
                 Assert.That(sim.Lesson, Is.Not.Null);
+                Assert.That(Object.FindFirstObjectByType<InputHintView>(), Is.Null, "練習の説明に営業の操作案内を重ねない");
                 driver.Request(ControlRequest.Pause);
                 yield return null;
                 yield return null;
@@ -144,6 +145,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                     if (item is DeliverySucceeded) deliveries++;
                 });
                 Assert.That(lesson.Number, Is.EqualTo(1));
+                Assert.That(Object.FindFirstObjectByType<InputHintView>(), Is.Null, "練習に入り直しても営業の案内を出さない");
                 var writer = scope.Container.Resolve<IInputSessionWriter>();
                 var previews = new Dictionary<int, HazardState>();
                 var started = new HashSet<int>();
@@ -153,6 +155,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var seen = new HashSet<string>();
                 var hud = Object.FindFirstObjectByType<HudView>();
                 Assert.That(hud.Card.transform.parent.Find("CustomerPanel").gameObject.activeInHierarchy, Is.False);
+                Assert.That(hud.CustomerFrameImage.gameObject.activeInHierarchy, Is.False);
+                Assert.That(hud.DishTimer.activeInHierarchy, Is.False);
                 var effects = scope.Container.Resolve<IEffectHandler>();
                 var deliveryPorts = new List<int?>();
                 using var landings = effects.Effects.Subscribe(request =>
@@ -285,9 +289,17 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Click("play");
                 for (int i=0; i<900 && scope != null; i++) yield return null;
                 yield return WaitFor("Game");
-                var game = Object.FindFirstObjectByType<GameLifetimeScope>().Container.Resolve<GameSimulation>();
+                var business = Object.FindFirstObjectByType<GameLifetimeScope>().Container;
+                var game = business.Resolve<GameSimulation>();
                 Assert.That(game.Lesson, Is.Null);
                 Assert.That(game.Current.OpeningTicks, Is.GreaterThan(0));
+                Assert.That(business.Resolve<IInputActivityReader>(), Is.Not.Null);
+                Assert.That(Object.FindFirstObjectByType<InputHintView>(), Is.Null, "本番の開店合図中");
+                GameSceneSteps.OpenShop(business);
+                var hints = Object.FindObjectsByType<InputHintView>(FindObjectsSortMode.None);
+                Assert.That(hints.Length, Is.EqualTo(1), "開店後に通常の操作案内を1組だけ表示");
+                Assert.That(hints[0].Pot.gameObject.activeInHierarchy, Is.True);
+                Assert.That(hints[0].Fire.gameObject.activeInHierarchy, Is.True);
                 Debug.Log("TutorialTrace PASS 11 successes + 3 retries + pause/exit + fresh business");
             }
             finally { Time.captureFramerate = previous; }

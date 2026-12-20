@@ -704,7 +704,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test, Description("W80-04")]
-        public void W80_04_ベルトは口ごとに1本ずつ_口の足元に歪まずに出る()
+        public void W80_04_ベルトは口ごとに1本ずつ_奥行きで歪まず_太さだけ箱の口に合わせて出る()
         {
             UsePresenter(Catalog(belts: true), GameSlotIds.LeftBelt, GameSlotIds.RightBelt);
             _board.Value = Display(ports: SixPorts.Select(position => new PortDisplay(position, false)));
@@ -736,13 +736,26 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(view.SlotId, Is.EqualTo(left ? GameSlotIds.LeftBelt : GameSlotIds.RightBelt), $"ベルト{i}");
                 var logical = new Vector2(SixPorts[i].X, SixPorts[i].Z);
                 var foot = Projection().ToWorld(logical);
+
+                // 太さは、つながる箱の口の幅に合わせる（W86）。期待値は、絵の画素から測った値（上の端・下の端）で独立に求める。
+                // 箱は左右の大きさの比だけを縦横同じにかけて描く。このテストの箱は、倍率 1・接地点の高さ PortPivot.Y
+                const float boxImageHeight = 470f, faceTop = 198f, faceBottom = 399f; // 箱の絵（566×470px）の、ベルト側の縦の辺
+                const float beltTop = 49f, beltBottom = 283f, beltHeight = 327f; // ベルトの絵（1135×327px）の、全体の上下
+                var boxDraw = Projection().Distortion(GameSlotIds.Port, logical).M11;
+                var face = (faceBottom - faceTop) / 100f * boxDraw;
+                var squash = face / ((beltBottom - beltTop) / 100f * BeltScale);
+                var faceCenter = (boxImageHeight * (1f - PortPivot.Y) - (faceTop + faceBottom) / 2f) / 100f * boxDraw;
+                var tread = beltHeight * (1f - pivot.Y);
+                var lift = faceCenter + ((beltTop + beltBottom) / 2f - tread) / 100f * BeltScale * squash;
+
                 var art = Art(view).transform;
                 var pivotPoint = art.TransformPoint(new Vector2(pivot.X, pivot.Y) - new Vector2(0.5f, 0.5f)); // 取り込みの接地点は中央
-                Assert.That(Vector2.Distance(pivotPoint, foot), Is.LessThan(1e-3f), $"ベルト{i} の接地点は口の足元");
-                // 回転も歪みもなく、縦横ともスロットの倍率だけ
+                Assert.That(Vector2.Distance(pivotPoint, foot + Vector2.up * lift), Is.LessThan(1e-3f),
+                    $"ベルト{i} の接地点は口の足元から箱の口の中心の高さへ持ち上げた位置");
+                // 回転もせん断もなく、横はスロットの倍率のまま、縦だけが口ごとに縮む
                 Vector2 right = art.TransformVector(Vector3.right), up = art.TransformVector(Vector3.up);
                 Assert.That(right.x, Is.EqualTo(BeltScale).Within(1e-3f), $"ベルト{i} の横の大きさ");
-                Assert.That(up.y, Is.EqualTo(BeltScale).Within(1e-3f), $"ベルト{i} の縦の大きさ");
+                Assert.That(up.y, Is.EqualTo(BeltScale * squash).Within(1e-3f), $"ベルト{i} の縦の大きさ");
                 Assert.That(right.y, Is.EqualTo(0f).Within(1e-4f), $"ベルト{i} 横軸は水平");
                 Assert.That(up.x, Is.EqualTo(0f).Within(1e-4f), $"ベルト{i} 縦軸は垂直");
                 Assert.That(SortingOrder($"belt.{i}"), Is.EqualTo(BeltOrder), $"ベルト{i} の重なり順");
