@@ -35,6 +35,7 @@ namespace Hackathon26Win07.Game.TypeI
             builder.Register<GameInputHandler>(Lifetime.Scoped).As<IGameInputHandler>();
             builder.Register(_ => new GameInputView(Object.Instantiate(source)), Lifetime.Scoped);
             builder.RegisterEntryPoint<GameInputPresenter>(Lifetime.Scoped);
+            builder.RegisterEntryPoint<PracticeAdvance>(Lifetime.Scoped);
             // 操作の案内（W87）が読む、入力の様子
             builder.Register<InputActivity>(Lifetime.Scoped).As<IInputActivityReader>();
         }

@@ -9,14 +9,26 @@ namespace Hackathon26Win07.Tests.EditMode
 {
     public sealed class AudioPlayerTests
     {
+        [TestCase(AudioIds.UiConfirm, "ui_confirm")]
         [TestCase(AudioIds.OrderArrived, "order_arrived")]
         [TestCase(AudioIds.DishPickedUp, "dish_picked_up")]
         [TestCase(AudioIds.StepAdvanced, "step_advanced")]
         [TestCase(AudioIds.DishCompleted, "dish_completed")]
         [TestCase(AudioIds.DeliverySucceeded, "delivery_succeeded")]
         [TestCase(AudioIds.DishFailed, "dish_failed")]
+        [TestCase(AudioIds.BurnWarning, "burn_warning")]
+        [TestCase(AudioIds.FallingWarned, "falling_warned")]
+        [TestCase(AudioIds.IceHit, "ice_hit")]
+        [TestCase(AudioIds.OilHitFire, "oil_hit_fire")]
+        [TestCase(AudioIds.BugBurned, "bug_burned")]
+        [TestCase(AudioIds.BugMixedIn, "bug_mixed_in")]
+        [TestCase(AudioIds.BusinessEnded, "business_ended")]
         public void W46_PlaysTheAssignedKitchenCue(string id, string clipName)
         {
+            var clip = Resources.Load<AudioClip>("Audio/" + id);
+            Assert.That(clip, Is.Not.Null);
+            Assert.That(clip.channels, Is.EqualTo(2));
+            Assert.That(clip.length, Is.Positive);
             var output = new RecordingOutput();
             new AudioPlayer(output).PlaySe(id);
             Assert.That(output.History, Is.EqualTo(new[] { "SE " + clipName }));
@@ -51,6 +63,10 @@ namespace Hackathon26Win07.Tests.EditMode
         [Test]
         public void LoopRequestsAreIdempotentAndCanRestartAfterStopping()
         {
+            var clip = Resources.Load<AudioClip>("Audio/" + AudioIds.Cooking);
+            Assert.That(clip, Is.Not.Null);
+            Assert.That(clip.channels, Is.EqualTo(2));
+            Assert.That(clip.length, Is.Positive);
             var output = new RecordingOutput();
             var player = new AudioPlayer(output);
             player.StopLoopSe(AudioIds.Cooking);

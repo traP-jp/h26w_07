@@ -334,6 +334,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return GameSceneSteps.WaitUntil(() => Object.FindFirstObjectByType<StartView>() != null,
                 "タイトル画面が開きません。");
             yield return null;
+            yield return StartSceneTests.WaitForTitleButtons();
             Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Count(e => e.isActiveAndEnabled),
                 Is.EqualTo(1), "タイトル画面で有効な EventSystem は1つ");
         }

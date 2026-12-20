@@ -245,7 +245,15 @@ namespace Hackathon26Win07.Game.Core
                 steps[i] = new StepState(rule.Id, rule.Heat, (float)ticks / rule.RequiredTicks);
                 remaining -= ticks;
             }
-            var item = new OrderState(recipe.Id, phase.Id, (float)heated / requiredTicks,
+            // The practice checkpoint can split a heating tick on odd-duration recipes.
+            float amount = heated;
+            if (Lesson != null && dish.HasValue)
+            {
+                float fraction = (float)dish.Value.HeatCredit;
+                amount += fraction;
+                steps[step] = new StepState(phase.Id, phase.Heat, steps[step].Progress + fraction / phase.RequiredTicks);
+            }
+            var item = new OrderState(recipe.Id, phase.Id, amount / requiredTicks,
                 phase.MinTemperature, phase.MaxTemperature, dish?.RemainingTicks ?? 0, pickup, delivery,
                 order.UntilArrival == 0 && !result.HasValue, burn, dish?.Bugs ?? result?.Bugs ?? 0,
                 burn == 0 ? 0f : (float)(burn / rules.BurnLimitTicks), step, steps, heating);

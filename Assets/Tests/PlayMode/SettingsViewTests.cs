@@ -148,6 +148,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var builder = new ContainerBuilder();
             builder.RegisterInstance(view);
             builder.RegisterInstance<ISettingsHandler>(handler);
+            builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
             builder.RegisterInstance<IUiTextReader>(texts);
             builder.RegisterInstance<IGameControl>(game);
             builder.Register<SettingsPresenter>(Lifetime.Scoped);
@@ -194,6 +195,33 @@ namespace Hackathon26Win07.Tests.PlayMode
             Find<Slider>("Se").value = 0.6f;
             Assert.That(handler.Changes, Is.EqualTo(new[] { ("Se", 0.4f), ("Se", 0.6f) }));
             Assert.That(handler.BgmVolume.CurrentValue, Is.EqualTo(0.2f));
+        }
+
+        [Test]
+        public void ConfirmSoundPlaysOnceForEachButtonAndNotForSliderChangesOrOpening()
+        {
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            var presenter = scope.Resolve<SettingsPresenter>();
+            presenter.Initialize();
+            var audio = (RecordingSePlayer)scope.Resolve<IAudioPlayer>();
+            handler.Open();
+            Find<Slider>("Se").value = 0.4f;
+            Assert.That(audio.Played, Is.Empty);
+
+            Click("Reset");
+            Click("Cancel");
+            Click("Reset");
+            Click("Confirm");
+            Click("Close");
+            handler.Open();
+            var close = Find<Button>("Close");
+            Click("CloseX");
+            Assert.That(audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 6)));
+
+            presenter.Dispose();
+            close.onClick.Invoke();
+            Assert.That(audio.Played, Has.Count.EqualTo(6));
         }
 
         [Test, Description("W25-02")]
@@ -1122,6 +1150,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 builder.RegisterInstance(new GameContent(data, "normal").Catalog);
                 builder.RegisterPresentationServices();
                 builder.RegisterInstance<ISettingsStore>(storage);
+                builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
                 builder.RegisterInstance<IHighScoreResetter>(storage);
                 builder.Register<SettingsService>(Lifetime.Singleton).As<ISettingsReader, ISettingsWriter>();
             });

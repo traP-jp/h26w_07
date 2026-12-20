@@ -13,6 +13,11 @@ namespace Hackathon26Win07.Start
         public static void RegisterStartView(this IContainerBuilder builder, StartView view)
         {
             builder.RegisterComponent(view);
+            builder.RegisterBuildCallback(resolver =>
+            {
+                if (resolver.TryResolve<Hackathon26Win07.Contracts.Common.PracticeRequest>(out var request))
+                    view.EnablePractice(request);
+            });
             builder.RegisterEntryPoint<StartPresenter>(Lifetime.Scoped);
         }
     }

@@ -49,6 +49,9 @@ namespace Hackathon26Win07.Game.TypeIII
 
         public void Initialize()
         {
+            // 練習は課題ごとに受け付ける操作が違うため、案内は PracticePresenter に任せる。
+            if (_output is IPracticeOutput practice && practice.Lesson != null) return;
+
             var text = _hud.DishNameText;
             View = InputHintView.Create((RectTransform)_hud.Canvas.transform, text.font, text.fontSharedMaterial);
             if (_activity != null)

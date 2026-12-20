@@ -37,6 +37,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         PauseMenuView _menu;
         HudPresenter _hudPresenter;
         PauseMenuPresenter _menuPresenter;
+        RecordingSePlayer _audio;
         GameObject _eventSystem;
         float _timeScale;
 
@@ -964,7 +965,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             _menu = Instantiate<PauseMenuView>(PauseMenuPrefabPath);
             _eventSystem = new GameObject("EventSystem", typeof(EventSystem));
             _hudPresenter = CreateHudPresenter();
-            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts(), _images);
+            _audio = new RecordingSePlayer();
+            _menuPresenter = new PauseMenuPresenter(_handler, _menu, new PauseMenuTexts(), _images, _audio);
             _hudPresenter.Initialize();
             _menuPresenter.Initialize();
         }
@@ -2251,6 +2253,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_handler.ResumeCount, Is.EqualTo(0), "設定画面の裏から再開しない");
             Assert.That(_handler.ExitCount, Is.EqualTo(0), "設定画面の裏からタイトルへ戻らない");
             Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1), "設定画面を重ねて開かない");
+            Assert.That(_audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
 
             _handler.SettingsOpenValue.Value = false;
             yield return null;
@@ -2276,6 +2279,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_handler.OpenSettingsCount, Is.EqualTo(1));
             Assert.That(_handler.ResumeCount, Is.EqualTo(1));
             Assert.That(Time.timeScale, Is.EqualTo(0f), "メニューは timeScale を変えない");
+            Assert.That(_audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 3)));
 
             _handler.MenuOpenValue.Value = false;
             yield return null;
@@ -2305,6 +2309,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Click(_menu.SettingsButton);
             Click(_menu.ExitButton);
             Assert.That(_handler.ResumeCount + _handler.OpenSettingsCount + _handler.ExitCount, Is.EqualTo(0));
+            Assert.That(_audio.Played, Is.Empty);
 
             Assert.DoesNotThrow(() => _hudPresenter.Dispose(), "2回目の Dispose で例外を出さない");
             Assert.DoesNotThrow(() => _menuPresenter.Dispose());
@@ -2520,6 +2525,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 builder.RegisterInstance<IHudHandler>(handler);
                 builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
                 builder.RegisterInstance<ISpriteResolver>(images);
+                builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
                 builder.RegisterInstance<IGameOutput>(new SpeechOutput(handler.Events, world));
                 builder.RegisterInstance(Catalog());
                 builder.RegisterHudView();
