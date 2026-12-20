@@ -48,8 +48,7 @@ namespace Hackathon26Win07.Start
             Label(frame, "Title", text(Keys.HowToPlay), 556.8f, 65, 800, 90, pop, 55, Color.white)
                 .characterSpacing = 8;
 
-            var x = Border(frame, "CloseX", 1026, 37, 56, 56, 28, 3, Rgb(0xD1D1EB), Rgb(0x8786CC));
-            Icon(x.transform, "Cross", 16, 16, HowToPlayArt.Cross());
+            closeX = CreateCloseX(frame);
             var pan = Card(frame, 48, "Pan", Rgb(0xC9CCF0), Rgb(0xF4F5FF), Lavender,
                 text(Keys.HowToPlayPanRole), HowToPlayArt.Pan(), 182);
             var fire = Card(frame, 570, "Fire", Rgb(0xF7C8D2), Rgb(0xFFF5F3), Rgb(0xFF6D8A),
@@ -58,13 +57,7 @@ namespace Hackathon26Win07.Start
             FireControls(fire, text);
 
             Icon(frame, "Divider", 48, 653, HowToPlayArt.Divider());
-            Box(frame, "CloseShadow", 427, 688, 260, 88, 44, Rgb(0xC5BFE8));
-            var footer = Border(frame, "Close", 427, 684, 260, 88, 44, 4, Rgb(0x8F88C7), Rgb(0xFAF8FF));
-            Label(footer.transform, "CloseLabel", text(Keys.Close), 130, 44, 210, 62, pop, 30, Rgb(0x554B8F));
-            close = CloseButton(footer);
-            closeX = CloseButton(x);
-            close.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = closeX };
-            closeX.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = close };
+            close = CreateClose(frame, text(Keys.Close));
         }
 
         internal void Show(UnityAction requestClose)
@@ -90,20 +83,56 @@ namespace Hackathon26Win07.Start
             // 余白のクリックで EventSystem が選択を外した場合も次の Cancel を受け取る。
             var events = EventSystem.current;
             if (events == null || events.alreadySelecting) return;
-            var selected = events.currentSelectedGameObject;
-            if (selected != close.gameObject && selected != closeX.gameObject) close.Select();
+            if (events.currentSelectedGameObject != close.gameObject) close.Select();
         }
 
-        static Button CloseButton(Image border)
+        Button CreateClose(Transform frame, string closeText)
         {
-            border.raycastTarget = true;
-            var button = border.gameObject.AddComponent<Button>();
-            button.targetGraphic = border;
-            border.gameObject.AddComponent<HowToPlayCancel>();
-            var colors = button.colors;
-            colors.selectedColor = colors.highlightedColor = Rgb(0xB1C2FF);
-            colors.pressedColor = Rgb(0x7771CA);
-            button.colors = colors;
+            var target = Box(frame, "Close", 427, 684, 260, 88, 0, Color.clear);
+            target.raycastPadding = Vector4.one * -24f;
+            var button = CloseButton(target);
+            var root = target.transform;
+            Box(root, "Shadow", 0, 4, 260, 88, 44, Rgb(0xC5BFE8));
+            var border = Box(root, "Border", 0, 0, 260, 88, 44, Rgb(0x8F88C7));
+            var face = Box(root, "Face", 4, 4, 252, 80, 40, Rgb(0xFAF8FF));
+            var label = Label(root, "CloseLabel", closeText, 130, 44, 210, 62, pop, 30, Rgb(0x554B8F));
+            label.characterSpacing = StartView.ButtonSpacing(closeText);
+            var ring = FocusRing(root, 0, 0, 260, 88);
+            button.gameObject.AddComponent<HowToPlayButtonFeedback>().Initialize(ring, 6f,
+                border.rectTransform, face.rectTransform, label.rectTransform, ring.rectTransform);
+            return button;
+        }
+
+        Button CreateCloseX(Transform frame)
+        {
+            var target = Box(frame, "CloseX", 1026, 37, 56, 56, 0, Color.clear);
+            var button = CloseButton(target);
+            var root = target.transform;
+            Box(root, "Border", 0, 0, 56, 56, 28, Rgb(0xD1D1EB));
+            Box(root, "Face", 3, 3, 50, 50, 25, Rgb(0x8786CC));
+            Icon(root, "Cross", 16, 16, HowToPlayArt.Cross());
+            var ring = FocusRing(root, -7, -7, 70, 70);
+            button.gameObject.AddComponent<HowToPlayButtonFeedback>().Initialize(ring, 0f);
+            return button;
+        }
+
+        Image FocusRing(Transform parent, float x, float y, float w, float h)
+        {
+            var ring = Box(parent, "Ring", x, y, w, h, 0, Rgb(0x009DAB));
+            ring.sprite = keep(HowToPlayArt.Ring(Mathf.RoundToInt(h * Unit / 2), 14));
+            ring.type = Image.Type.Sliced;
+            return ring;
+        }
+
+        static Button CloseButton(Image target)
+        {
+            target.raycastTarget = true;
+            var button = target.gameObject.AddComponent<Button>();
+            button.targetGraphic = target;
+            button.transition = Selectable.Transition.None;
+            // × はマウス専用。方向入力で移動する先はなく、選択は Close に保つ。
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            target.gameObject.AddComponent<HowToPlayCancel>();
             return button;
         }
 

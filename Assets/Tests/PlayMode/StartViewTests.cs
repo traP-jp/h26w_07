@@ -223,7 +223,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var open = Find("HowToPlay");
             Assert.That(view.transform.Find("HowToPlayOverlay"), Is.Null);
             Transform overlay = null;
-            foreach (string path in new[] { "CloseX", "Close", "Cancel", "CancelX" })
+            foreach (string path in new[] { "CloseX", "Close", "Cancel", "CancelAfterSelectingX" })
             {
                 Click("HowToPlay");
                 yield return null;
@@ -252,13 +252,12 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(menu.Select(b => b.IsInteractable()), Is.All.False);
                 Assert.That(overlay.gameObject.activeSelf, Is.True);
 
-                if (path == "Cancel" || path == "CancelX")
+                if (path == "Cancel" || path == "CancelAfterSelectingX")
                 {
-                    // 余白のクリックが選択を解除した後も、次の Cancel を受け取れる。
-                    events.SetSelectedGameObject(null);
+                    // 余白で選択が外れても、外部から × が選ばれても、Cancel は Close で受ける。
+                    events.SetSelectedGameObject(path == "Cancel" ? null : Find("CloseX").gameObject);
                     yield return null;
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(Find("Close").gameObject));
-                    if (path == "CancelX") Find("CloseX").Select();
                     var cancel = new BaseEventData(events);
                     ExecuteEvents.Execute(events.currentSelectedGameObject, cancel, ExecuteEvents.cancelHandler);
                     Assert.That(cancel.used, Is.True);
@@ -314,15 +313,19 @@ namespace Hackathon26Win07.Tests.PlayMode
                 yield return Press(Key.UpArrow, "Settings");
                 yield return Press(Key.RightArrow, "HowToPlay");
                 yield return Press(Key.Enter, "Close");
-                yield return Press(Key.UpArrow, "CloseX");
-                yield return Press(Key.RightArrow, "CloseX");
+                Assert.That(Find("Close").transform.Find("Ring").gameObject.activeSelf, Is.True);
+                yield return Press(Key.UpArrow, "Close");
+                yield return Press(Key.RightArrow, "Close");
                 yield return Press(Key.DownArrow, "Close");
                 yield return Press(Key.Escape, "HowToPlay");
                 yield return Pad(GamepadButton.South, "Close");
-                yield return Pad(GamepadButton.DpadUp, "CloseX");
+                Assert.That(Find("Close").transform.Find("Ring").gameObject.activeSelf, Is.True);
+                yield return Pad(GamepadButton.DpadUp, "Close");
                 yield return ClickBackground();
                 Assert.That(events.currentSelectedGameObject, Is.SameAs(Find("Close").gameObject));
                 yield return Pad(GamepadButton.East, "HowToPlay");
+                yield return Press(Key.Enter, "Close");
+                yield return Press(Key.Enter, "HowToPlay");
                 Assert.That(handler.StartCalls, Is.Zero);
                 Assert.That(handler.OpenCalls, Is.Zero);
             }
@@ -356,6 +359,131 @@ namespace Hackathon26Win07.Tests.PlayMode
             {
                 yield return PressAndRelease(gamepad, new GamepadState().WithButton(button));
                 Assert.That(events.currentSelectedGameObject, Is.SameAs(Find(expected).gameObject), button.ToString());
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator HowToPlayCloseButtonsHaveTransparentTargetsAndSlicedFocusRings()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            Click("HowToPlay");
+            Canvas.ForceUpdateCanvases();
+            var overlay = Part("HowToPlayOverlay").gameObject;
+            AssertButton("Close", -24f, new Vector2(520, 176), 88);
+            AssertButton("CloseX", 0f, new Vector2(140, 140), 70);
+            Assert.That(Part("CloseLabel").GetComponent<TMP_Text>().characterSpacing, Is.EqualTo(12f));
+
+            void AssertButton(string name, float padding, Vector2 ringSize, int radius)
+            {
+                var button = Find(name);
+                Assert.That(button.transition, Is.EqualTo(Selectable.Transition.None), name);
+                Assert.That(button.navigation.mode, Is.EqualTo(Navigation.Mode.None), name);
+                var target = button.GetComponent<Image>();
+                Assert.That(button.targetGraphic, Is.SameAs(target), name);
+                Assert.That(target.color, Is.EqualTo(Color.clear), name);
+                Assert.That(target.raycastPadding, Is.EqualTo(Vector4.one * padding), name);
+                Assert.That(button.GetComponentsInChildren<Graphic>(true).Where(g => g.raycastTarget),
+                    Is.EqualTo(new[] { target }), name);
+
+                // 外形から 12 離れた点は Close のみが拾い、36 離れればどちらも暗幕が受ける。
+                var rect = target.rectTransform;
+                foreach (float distance in new[] { 12f, 36f })
+                {
+                    var point = rect.TransformPoint(new Vector3(rect.rect.xMax + distance, 0f));
+                    var pointer = new PointerEventData(EventSystem.current)
+                    {
+                        position = RectTransformUtility.WorldToScreenPoint(view.GetComponent<Canvas>().worldCamera, point)
+                    };
+                    var hits = new List<RaycastResult>();
+                    view.GetComponent<GraphicRaycaster>().Raycast(pointer, hits);
+                    Assert.That(hits, Is.Not.Empty, name);
+                    Assert.That(hits[0].gameObject, Is.SameAs(distance < -padding ? button.gameObject : overlay), name);
+                }
+
+                var ring = button.transform.Find("Ring").GetComponent<Image>();
+                Assert.That(ring.type, Is.EqualTo(Image.Type.Sliced), name);
+                Assert.That(ring.sprite.border, Is.EqualTo(Vector4.one * radius), name);
+                Assert.That(ring.rectTransform.rect.size, Is.EqualTo(ringSize), name);
+                Assert.That(ring.rectTransform.localPosition, Is.EqualTo(Vector3.zero), name);
+                Assert.That((Color32)ring.color, Is.EqualTo(new Color32(0, 0x9D, 0xAB, 255)), name);
+                Assert.That(ring.gameObject.activeSelf, Is.EqualTo(name == "Close"), name);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator HowToPlayCloseButtonsTrackPointerFocusAndResetOnHide()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            var events = EventSystem.current;
+            foreach (var name in new[] { "Close", "CloseX" })
+            {
+                Click("HowToPlay");
+                var button = Find(name);
+                var go = button.gameObject;
+                var ring = button.transform.Find("Ring").gameObject;
+                var rest = button.transform.Cast<RectTransform>().ToDictionary(t => t.name, t => t.anchoredPosition);
+                float drop = name == "Close" ? 6f : 0f;
+                if (name == "Close")
+                    Assert.That(rest.Keys, Is.EquivalentTo(new[] { "Shadow", "Border", "Face", "CloseLabel", "Ring" }));
+                else
+                    Assert.That(rest.Keys, Is.EquivalentTo(new[] { "Border", "Face", "Cross", "Ring" }));
+
+                var pointer = new PointerEventData(events) { button = PointerEventData.InputButton.Right };
+                events.SetSelectedGameObject(null);
+                events.SetSelectedGameObject(go, pointer);
+                Assert.That(ring.activeSelf, Is.False, "ポインターで選択");
+                ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerEnterHandler);
+                AssertVisual(1.055f, 0f);
+                ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerDownHandler);
+                AssertVisual(1.055f, 0f);
+                Assert.That(ring.activeSelf, Is.False, "右クリック");
+
+                pointer.button = PointerEventData.InputButton.Left;
+                ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerDownHandler);
+                AssertVisual(0.96f, drop);
+                Assert.That(ring.activeSelf, Is.False, "左クリック");
+                pointer.pointerPress = go;
+                ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerExitHandler);
+                AssertVisual(1f, 0f);
+                ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerEnterHandler);
+                AssertVisual(0.96f, drop);
+                ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerUpHandler);
+                AssertVisual(1.055f, 0f);
+                pointer.pointerPress = null;
+                ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerExitHandler);
+                AssertVisual(1f, 0f);
+
+                events.SetSelectedGameObject(null);
+                button.Select();
+                Assert.That(ring.activeSelf, Is.True, "ポインター以外で選択");
+                events.SetSelectedGameObject(null);
+                Assert.That(ring.activeSelf, Is.False, "選択解除");
+                button.Select();
+                ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerEnterHandler);
+                ExecuteEvents.Execute(go, pointer, ExecuteEvents.pointerDownHandler);
+                AssertVisual(0.96f, drop);
+                // 押したまま閉じても次の表示に状態を持ち越さない。
+                button.onClick.Invoke();
+                Assert.That(ring.activeSelf, Is.False, name);
+                AssertVisual(1f, 0f);
+                Click("HowToPlay");
+                AssertVisual(1f, 0f);
+                Assert.That(ring.activeSelf, Is.EqualTo(name == "Close"), name);
+                Click(name);
+
+                void AssertVisual(float scale, float lowered)
+                {
+                    Assert.That(button.transform.localScale, Is.EqualTo(new Vector3(scale, scale, 1f)), name);
+                    foreach (RectTransform child in button.transform)
+                    {
+                        var offset = child.name == "Shadow" ? Vector2.zero : Vector2.down * lowered;
+                        Assert.That(child.anchoredPosition, Is.EqualTo(rest[child.name] + offset), $"{name}/{child.name}");
+                    }
+                }
             }
         }
 
@@ -635,6 +763,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             content.Labels[CommonUiTextKeys.Start] = "ちゅーとりある";
             content.Labels[CommonUiTextKeys.Settings] = "せっていを開く";
             content.Labels[CommonUiTextKeys.HowToPlay] = "操作方法を開く";
+            content.Labels[CommonUiTextKeys.Close] = "画面を閉じる";
             using var handler = new Handler(850);
             using var scope = Mount(handler);
             yield return null;
@@ -649,6 +778,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                     Is.LessThanOrEqualTo(caption.rectTransform.rect.width + caption.characterSpacing * 0.01f * caption.fontSize + 0.01f),
                     caption.text);
             }
+            Click("HowToPlay");
+            Assert.That(Part("CloseLabel").GetComponent<TMP_Text>().characterSpacing, Is.EqualTo(5f));
         }
 
         [UnityTest]
