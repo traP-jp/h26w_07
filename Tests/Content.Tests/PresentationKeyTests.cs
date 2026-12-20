@@ -70,6 +70,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             var slots = SlotCatalog.GetDummySizes(new[] { "fried_rice" });
             Assert.That(slots[CommonSlotIds.TitleLogo], Is.EqualTo((1920, 530)));
             Assert.That(CommonUiTextKeys.Start, Is.EqualTo("ui.start"));
+            Assert.That(CommonUiTextKeys.HowToPlay, Is.EqualTo("ui.how_to_play"));
+            Assert.That(CommonUiTextKeys.HowToPlayKeyShift, Is.EqualTo("ui.how_to_play_key_shift"));
             Assert.That(CommonUiTextKeys.WheelSensitivity, Is.EqualTo("ui.wheel_sensitivity"));
             Assert.That(GameUiTextKeys.TimeLeft, Is.EqualTo("ui.time_left"));
             Assert.That(GameSlotIds.DishIngredients("fried_rice"), Is.EqualTo("dish.fried_rice.ingredients"));
@@ -81,6 +83,21 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 Assert.That(GameSlotIds.Fire(index), Is.EqualTo($"kitchen.fire.{index}"));
                 Assert.That(slots[GameSlotIds.Fire(index)], Is.EqualTo((220, 270)));
             }
+        }
+
+        [Test]
+        public void UnknownHowToPlayLabelReportsItsOwnKey()
+        {
+            var read = ReadFixture();
+            var json = JObject.Parse(Encoding.UTF8.GetString(read(ContentFiles.Text)));
+            const string key = "ui.how_to_play_unknown";
+            json["ui"][key] = "未定義";
+            var issue = ContentValidator.ValidateCatalog(file =>
+                file == ContentFiles.Text ? Encoding.UTF8.GetBytes(json.ToString()) : read(file)).Single();
+            Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
+            Assert.That(issue.File, Is.EqualTo(ContentFiles.Text));
+            Assert.That(issue.Key, Is.EqualTo($"ui['{key}']"));
+            Assert.That(issue.Message, Does.Contain("未定義"));
         }
 
         static readonly string[] HintTextKeys =
@@ -142,6 +159,8 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         [TestCase(ContentFiles.Visuals, "dish.fried_rice", "done", "dish.fried_rice.done")]
         [TestCase(ContentFiles.Visuals, "kitchen", "fire.2", "kitchen.fire.2")]
         [TestCase(ContentFiles.Text, "ui", "ui.start", "ui.start")]
+        [TestCase(ContentFiles.Text, "ui", "ui.how_to_play", "ui.how_to_play")]
+        [TestCase(ContentFiles.Text, "ui", "ui.how_to_play_key_shift", "ui.how_to_play_key_shift")]
         [TestCase(ContentFiles.Text, "ui", "ui.se_volume", "ui.se_volume")]
         [TestCase(ContentFiles.Text, "ui", "ui.time_left", "ui.time_left")]
         [TestCase(ContentFiles.Text, "ui", "ui.signal_ready", "ui.signal_ready")]
