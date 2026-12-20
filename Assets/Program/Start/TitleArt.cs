@@ -5,15 +5,18 @@ namespace Hackathon26Win07.Start
     // ボタンの状態（Selectable の状態に当てる）。SPEC の「通常・選択中（Focus）・押下（Pressed）・無効（Disabled）」。
     internal enum CapsuleState { Normal, Focus, Pressed, Disabled }
 
-    // カプセルの見た目の値。長さは Canvas の単位。
+    // カプセルの見た目の値。長さは Canvas の単位。影（Shadow・ShadowColor）は絵に含めず、別の部品が使う。
     internal readonly struct CapsuleLook
     {
         internal readonly Color32 From, To, Border, ShadowColor;
         internal readonly int BorderWidth, Shadow;
         // 縞の白の濃さ（0〜1）。
         internal readonly float Stripes;
+        // 面・縞・文字の明るさの倍率（0〜1）。RGB にだけ掛け、透明度は変えず、白は混ぜない。枠と影の色には掛けない。
+        internal readonly float Brightness;
 
-        internal CapsuleLook(Color32 from, Color32 to, Color32 border, int borderWidth, Color32 shadowColor, int shadow, float stripes)
+        internal CapsuleLook(Color32 from, Color32 to, Color32 border, int borderWidth, Color32 shadowColor, int shadow, float stripes,
+            float brightness = 1f)
         {
             From = from;
             To = to;
@@ -22,6 +25,7 @@ namespace Hackathon26Win07.Start
             ShadowColor = shadowColor;
             Shadow = shadow;
             Stripes = stripes;
+            Brightness = brightness;
         }
     }
 
@@ -39,8 +43,10 @@ namespace Hackathon26Win07.Start
         const float StripePitch = 54f * Unit;
         // 外形の中心を、縞の左の縁から 14.5（Figma の値）進んだ所に置く（開始・設定のどちらの縞の並びにも合う）。
         const float StripePhase = 14.5f * Unit;
-        // 影の余白。いちばん深い影（選択中の 10）の分。
-        internal const int CapsuleShadowRoom = 10 * Unit;
+
+        // 押している間の明るさ（ふだんの色の 85%、W86）。
+        internal const float PressedBrightness = 0.85f;
+        static readonly Color32 Ink = new Color32(0x3A, 0x22, 0xA6, 255);
 
         // linear-gradient(120deg, #8C89D6 0%, #8C89D6 30%, #FFB9A6 75%, #FFB9A6 100%) を 1280×720 の箱に敷いたもの。
         internal static Texture2D Gradient()
@@ -145,19 +151,18 @@ namespace Hackathon26Win07.Start
         // Figma「v2 カプセル統一」のボタンの絵（SPEC の「色と形の決まり」）。押せるものは両端が丸いカプセル。
         // 値は Figma（1920×1080）の2倍（Canvas の基準は 3840×2160）。呼び出し側の大きさ（width・height）も Canvas の単位で渡す。
         // 横のグラデーションと斜めの縞は 9 分割で伸ばすと崩れるので、大きさごとに実際の大きさで作る。
-        // 絵は、外形（枠を含む）の下に影の分の余白（CapsuleShadowRoom）を足した大きさ。外形は上に寄せて置く。
+        // 絵は外形（枠を含む）ちょうどの大きさで、影は含まない。影は状態で伸び縮みするので、別の部品にする（StartView.DrawCapsule）。
         internal static Sprite Capsule(int width, int height, CapsuleState state)
         {
             var look = Look(state);
-            int total = height + CapsuleShadowRoom;
             float radius = height * 0.5f;
             float cos = Mathf.Cos(StripeDegrees * Mathf.Deg2Rad), sin = Mathf.Sin(StripeDegrees * Mathf.Deg2Rad);
             // 縞は外形の中心を基準に並べる。外形の中心では、縞の左の縁から StripePhase だけ進んだ所に当たる。
             float centerX = width * 0.5f, centerY = height * 0.5f;
             float pitch = StripePitch * cos;
             var bleed = Rgb(look.Border);
-            var pixels = new Color32[width * total];
-            for (int top = 0; top < total; top++)
+            var pixels = new Color32[width * height];
+            for (int top = 0; top < height; top++)
             {
                 float py = top + 0.5f;
                 for (int x = 0; x < width; x++)
@@ -165,8 +170,6 @@ namespace Hackathon26Win07.Start
                     float px = x + 0.5f;
                     float r = bleed.r, g = bleed.g, b = bleed.b, a = 0f;
                     float body = Distance(px, py, width, radius);
-                    if (look.Shadow > 0)
-                        Over(ref r, ref g, ref b, ref a, Rgb(look.ShadowColor), Coverage(Distance(px, py - look.Shadow, width, radius)));
                     Over(ref r, ref g, ref b, ref a, Rgb(look.Border), Coverage(body));
                     float inner = Coverage(body + look.BorderWidth);
                     if (inner > 0f)
@@ -180,28 +183,41 @@ namespace Hackathon26Win07.Start
                             float white = look.Stripes * Coverage(-inside);
                             fill = Color.Lerp(fill, Color.white, white);
                         }
+                        // 縞を重ねた後の色を暗くする（縞だけ薄くしたり、白を混ぜたりしない）。
+                        fill = new Color(fill.r * look.Brightness, fill.g * look.Brightness, fill.b * look.Brightness, 1f);
                         Over(ref r, ref g, ref b, ref a, fill, inner);
                     }
-                    pixels[(total - 1 - top) * width + x] = new Color32(Byte(r), Byte(g), Byte(b), Byte(a));
+                    pixels[(height - 1 - top) * width + x] = new Color32(Byte(r), Byte(g), Byte(b), Byte(a));
                 }
             }
-            var texture = Build(width, total, pixels, TextureWrapMode.Clamp, true);
-            var sprite = Sprite.Create(texture, new Rect(0, 0, width, total), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+            var texture = Build(width, height, pixels, TextureWrapMode.Clamp, true);
+            var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
             sprite.name = AssetName;
             return sprite;
         }
 
+        // ボタンの文字の色。ふだんは紺で、押している間はその 85%。
+        internal static Color LabelColor(CapsuleState state)
+        {
+            float brightness = Look(state).Brightness;
+            return new Color(Ink.r / 255f * brightness, Ink.g / 255f * brightness, Ink.b / 255f * brightness, 1f);
+        }
+
         internal static CapsuleLook Look(CapsuleState state)
         {
-            var ink = new Color32(0x3A, 0x22, 0xA6, 255);
+            var ink = Ink;
             switch (state)
             {
                 case CapsuleState.Focus:
-                    return new CapsuleLook(new Color32(0xFF, 0xD8, 0xAA, 255), new Color32(0xFF, 0xA8, 0xBF, 255),
-                        new Color32(0x00, 0x9D, 0xAB, 255), 7 * Unit, ink, 10 * Unit, 0.28f);
+                    // 枠はふだんのまま。選択中は、明るい面と、持ち上がり・呼吸（TitleButtonMotion）で示す。
+                    return new CapsuleLook(new Color32(0xFF, 0xD8, 0xA8, 255), new Color32(0xFF, 0x9E, 0xB8, 255),
+                        ink, 6 * Unit, ink, 12 * Unit, 0.28f);
                 case CapsuleState.Pressed:
-                    return new CapsuleLook(new Color32(0xF0, 0xB5, 0x7D, 255), new Color32(0xE8, 0x82, 0x9C, 255),
-                        ink, 6 * Unit, ink, 2 * Unit, 0.14f);
+                {
+                    // ふだんの面と縞（同じ濃さ）を 85% の明るさにする。枠・影の色はふだんのまま、影の幅だけ縮む。
+                    var normal = Look(CapsuleState.Normal);
+                    return new CapsuleLook(normal.From, normal.To, ink, 6 * Unit, ink, 2 * Unit, normal.Stripes, PressedBrightness);
+                }
                 case CapsuleState.Disabled:
                     return new CapsuleLook(new Color32(0xEA, 0xE7, 0xF4, 255), new Color32(0xEA, 0xE7, 0xF4, 255),
                         new Color32(0xA1, 0x9B, 0xC4, 255), 5 * Unit, ink, 0, 0f);

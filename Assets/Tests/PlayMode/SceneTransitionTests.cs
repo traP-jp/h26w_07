@@ -142,7 +142,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return GameSceneSteps.OpenPauseMenu(game);
             var menu = game.Resolve<PauseMenuView>();
             foreach (float end in new[] { -1f, 1f })
-                yield return KnobUiNavigationTests.CheckStick(joystick, menu.ResumeButton, menu.SettingsButton, end);
+                yield return KnobUiNavigationTests.CheckStick(joystick, menu.SettingsButton, menu.ExitButton, end);
             var paused = second.Simulation.Current;
             GameSceneSteps.ClickAtCenter(menu.ExitButton);
             yield return WaitForTitle(root);

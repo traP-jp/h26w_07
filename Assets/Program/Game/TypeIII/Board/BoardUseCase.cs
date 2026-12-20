@@ -12,11 +12,13 @@ namespace Hackathon26Win07.Game.TypeIII
     {
         readonly LayoutRule _layout;
         readonly PresentationRules _rules;
+        readonly IReadOnlyDictionary<string, SlotVisual> _slots;
 
         public BoardUseCase(LayoutRule layout, PresentationCatalog catalog)
         {
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
             _rules = (catalog ?? throw new ArgumentNullException(nameof(catalog))).Rules;
+            _slots = catalog.Slots;
         }
 
         public BoardDisplay Build(WorldState world)
@@ -32,12 +34,25 @@ namespace Hackathon26Win07.Game.TypeIII
             return new BoardDisplay(
                 new BoardItem(world.Pot.Position, GameSlotIds.Pot),
                 Dish(world.Pot, order),
-                new BoardItem(world.Fire.Position, GameSlotIds.Fire(world.Fire.FlameStage),
-                    world.Fire.Chilled ? GameSlotIds.Chill : null),
+                Flame(world.Fire),
                 world.Fire.Chilled,
                 Ingredients(world.Pot, order, activeOrder),
                 Ports(order, activeOrder, world.Pot.HasOrder),
                 Hazards(world.Hazards));
+        }
+
+        // 氷で火が弱っている間は、その段階の青い炎に差し替える（仕様書 12.2）。絵が無いときだけ、弱体の絵を重ねる。
+        // 省略したスロットも既定値で補われるので、有無ではなく画像が割り当ててあるかで決める
+        BoardItem Flame(FireState fire)
+        {
+            if (!fire.Chilled)
+            {
+                return new BoardItem(fire.Position, GameSlotIds.Fire(fire.FlameStage));
+            }
+            var ice = GameSlotIds.FireIce(fire.FlameStage);
+            return _slots.TryGetValue(ice, out var slot) && slot.Image != null
+                ? new BoardItem(fire.Position, ice)
+                : new BoardItem(fire.Position, GameSlotIds.Fire(fire.FlameStage), GameSlotIds.Chill);
         }
 
         // 鍋に料理が入っている間だけ、進捗が 100% 未満なら調理中、以上なら完成の絵を重ねる。

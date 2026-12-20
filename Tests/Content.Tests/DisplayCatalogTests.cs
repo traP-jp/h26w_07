@@ -44,7 +44,7 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
         public void EverySlotHasAnImageOrADummy()
         {
             var v = data.Visuals;
-            var sizes = SlotCatalog.GetDummySizes(DishIds);
+            var sizes = SlotCatalog.GetDummySizes(DishIds, v.Customers);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             void Check(string group, OrdinalMap<SlotData> slots)
             {

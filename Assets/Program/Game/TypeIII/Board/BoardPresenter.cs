@@ -175,9 +175,11 @@ namespace Hackathon26Win07.Game.TypeIII
             }
 
             var rules = _catalog.Rules;
+            // 青い炎の絵（FireIce）には色を掛けない。掛けるのは、絵が無くて弱体の絵を重ねるときだけ（仕様書 12.2）
+            var tinted = display.FireChilled && display.Fire.OverlaySlotId == GameSlotIds.Chill;
             _entries.Add(new Entry("fire", display.Fire, shadow: _shapes.Fire,
                 scale: display.FireChilled ? rules.ChillFlameScale : 1f,
-                color: display.FireChilled ? _chillTint : (Color?)null));
+                color: tinted ? _chillTint : (Color?)null));
             if (display.Fire.OverlaySlotId != null)
             {
                 _entries.Add(new Entry("fire.overlay", Overlay(display.Fire)));

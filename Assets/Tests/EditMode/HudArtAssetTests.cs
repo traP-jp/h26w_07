@@ -94,7 +94,7 @@ namespace Hackathon26Win07.Tests.EditMode
         // ---- 文字（W47、#220 の2章） ----
 
         [TestCase(HudPath, 16)]
-        [TestCase(PauseMenuPath, 3)]
+        [TestCase(PauseMenuPath, 4)]
         public void W47_HUDと停止メニューに古い文字とふち影の部品が残っていない(string path, int expectedCount)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -124,7 +124,8 @@ namespace Hackathon26Win07.Tests.EditMode
         // 大きさと色は KURABE.md 3章。字間は px の値を字の大きさの 1/100 に直したもの（5.8 ÷ 145.1 など、どれも約4）。
         // #218 で皿の残り秒数と小さい工程名の表示だけを拡大。数字のふちは最も近い Outline 62 を使う。
         // 温度・火力・炎の段階は3章に無いので、TMP に移す前の Prefab の大きさと色を引き継いだ。
-        // 停止メニューのボタン（W74）は Figma「v2 カプセル統一」の値。Pop SDF の 36（Canvas で 72）、色 #3A22A6、ふち・影なし
+        // 停止メニュー（W74・W84）は Figma「停止メニュー v3」の値。ボタンは Pop SDF の 36（Canvas で 72）、色 #3A22A6。
+        // 縁取り #FFFAF1 は共通フォントを変えず、View が実行時に材質の複製で付ける（Prefab には保存しない）。見出しは Pop SDF の 40（Canvas で 80）、白、字間 12
         // 数字の色 #FFD28E はプリセットが持つので、文字の色は白。本文はプリセットが無く、Font Asset の中のマテリアルを使う
         [TestCase(HudPath, "MenuCard/DishName", Heading, "Outline", 71.8f, 0f, White, Left)]
         [TestCase(HudPath, "Face/SpeechBubble/SpeechText", Heading, "Outline 91", 91.2f, 0f, Pink, Center)]
@@ -143,6 +144,7 @@ namespace Hackathon26Win07.Tests.EditMode
         // 開始の合図（W56）。字の高さ（大きさの72%）が画面の約11%と約18%になる
         [TestCase(HudPath, "StartSignal/Ready", HudNumber, "Outline Signal", 330f, 0f, Gold, Center)]
         [TestCase(HudPath, "StartSignal/Go", HudNumber, "Outline Signal", 540f, 0f, Gold, Center)]
+        [TestCase(PauseMenuPath, "Panel/Box/Header/Label", Pop, null, 80f, 12f, White, Center)]
         [TestCase(PauseMenuPath, "Panel/Box/ResumeButton/Label", Pop, null, 72f, 0f, Ink, Center)]
         [TestCase(PauseMenuPath, "Panel/Box/SettingsButton/Label", Pop, null, 72f, 0f, Ink, Center)]
         [TestCase(PauseMenuPath, "Panel/Box/ExitButton/Label", Pop, null, 72f, 0f, Ink, Center)]
@@ -166,6 +168,21 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(text.richText, Is.False);
             Assert.That(text.textWrappingMode, Is.EqualTo(
                 text.name == "SpeechText" ? TextWrappingModes.Normal : TextWrappingModes.NoWrap));
+        }
+
+        // 停止メニューの View は、見出しの帯と文字を参照で持つ。入れ替わると見出しが出ない
+        [Test]
+        public void W84_停止メニューのViewの見出しの参照は帯と文字を指す()
+        {
+            var view = AssetDatabase.LoadAssetAtPath<GameObject>(PauseMenuPath).GetComponent<PauseMenuView>();
+            using var serialized = new SerializedObject(view);
+            var band = serialized.FindProperty("headerBand").objectReferenceValue as Image;
+            var label = serialized.FindProperty("headerLabel").objectReferenceValue as TMP_Text;
+            Assert.That(band != null && label != null, Is.True, "headerBand と headerLabel");
+            Assert.That(band.transform, Is.SameAs(FindPart(PauseMenuPath, "Panel/Box/Header")));
+            Assert.That(label.transform, Is.SameAs(FindPart(PauseMenuPath, "Panel/Box/Header/Label")));
+            Assert.That(band.raycastTarget, Is.False);
+            Assert.That(label.raycastTarget, Is.False);
         }
 
         [TestCase(HudPath)]
