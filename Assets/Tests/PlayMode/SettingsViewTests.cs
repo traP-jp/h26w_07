@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Hackathon26Win07.Contracts.Common;
 using Hackathon26Win07.Contracts.Game;
 using Hackathon26Win07.Game.Core;
@@ -103,7 +104,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         sealed class Texts : IUiTextReader
         {
             public string Prefix;
-            public string GetText(string key) => Prefix + key;
+            // 実際の文言を当てる試験用。ここに無いキーは Prefix + キー。
+            public readonly Dictionary<string, string> Fixed = new Dictionary<string, string>();
+            public string GetText(string key) => Fixed.TryGetValue(key, out var text) ? text : Prefix + key;
         }
 
         sealed class Storage : ISettingsStore, IHighScoreResetter
@@ -301,6 +304,73 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Click("Close");
             }
             Assert.That(handler.Changes, Is.Empty);
+        }
+
+        // W82（#218）：ボタンの文字の字間は、表示する文字数で決める。2〜3字は 12、4字は 8、5字以上は 5、0〜1字は 0。⚠ は数えない。
+        // Settings の View の決まりの関数は内部なので、名前で呼ぶ。
+        [TestCase("", 0f)]
+        [TestCase("あ", 0f)]
+        [TestCase("閉じる", 12f)]
+        [TestCase("決定", 12f)]
+        [TestCase("あいうえ", 8f)]
+        [TestCase("キャンセル", 5f)]
+        [TestCase("リセットする", 5f)]
+        [TestCase("最高得点をリセット", 5f)]
+        [TestCase("\u26A0最高得点をリセット", 5f)]
+        [TestCase("\u26A0あい", 12f)]
+        [TestCase("\u26A0あいうえ", 8f)]
+        public void W82_ButtonSpacingFollowsTheCharacterCount(string text, float expected)
+        {
+            var method = typeof(SettingsView).GetMethod("ButtonSpacing", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(method, Is.Not.Null);
+            Assert.That((float)method.Invoke(null, new object[] { text }), Is.EqualTo(expected), text);
+        }
+
+        [TestCase("決定", 12f)]
+        [TestCase("リセットする", 5f)]
+        public void W82_SettingsButtonsGetTheirSpacingAndStayInsideTheButton(string confirmText, float confirmSpacing)
+        {
+            texts.Fixed[CommonUiTextKeys.Close] = "閉じる";
+            texts.Fixed[CommonUiTextKeys.ResetHighScore] = "最高得点をリセット";
+            texts.Fixed[CommonUiTextKeys.Cancel] = "キャンセル";
+            texts.Fixed[CommonUiTextKeys.Confirm] = confirmText;
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            scope.Resolve<SettingsPresenter>().Initialize();
+            handler.Open();
+            // 開き直しても、文言を入れ直しても変わらない。
+            for (var round = 0; round < 2; round++)
+            {
+                if (round == 1)
+                {
+                    Click("Close");
+                    handler.Open();
+                }
+                var expected = new[] { ("Close", 12f), ("Reset", 5f) };
+                Canvas.ForceUpdateCanvases();
+                foreach (var (name, spacing) in expected) AssertCaption(name, spacing);
+                Click("Reset");
+                Canvas.ForceUpdateCanvases();
+                AssertCaption("Cancel", 5f);
+                AssertCaption("Confirm", confirmSpacing);
+                Click("Cancel");
+            }
+            // ボタン以外の文字（見出し・項目名・数字・問いかけ）は Prefab のまま。
+            var prefab = Resources.Load<GameObject>("SettingsView");
+            var others = view.GetComponentsInChildren<TMP_Text>(true).Where(t => t.GetComponentInParent<Button>(true) == null).ToArray();
+            var originals = prefab.GetComponentsInChildren<TMP_Text>(true).Where(t => t.GetComponentInParent<Button>(true) == null).ToArray();
+            Assert.That(others.Select(t => t.name), Is.EqualTo(originals.Select(t => t.name)));
+            for (var i = 0; i < others.Length; i++)
+                Assert.That(others[i].characterSpacing, Is.EqualTo(originals[i].characterSpacing), others[i].name);
+        }
+
+        void AssertCaption(string buttonName, float spacing)
+        {
+            var caption = Find<Button>(buttonName).GetComponentInChildren<TMP_Text>();
+            Assert.That(caption.characterSpacing, Is.EqualTo(spacing), buttonName + " の字間");
+            caption.ForceMeshUpdate();
+            Assert.That(caption.textInfo.lineCount, Is.EqualTo(1), buttonName);
+            Assert.That(caption.textBounds.size.x, Is.LessThanOrEqualTo(caption.rectTransform.rect.width + 0.01f), buttonName + " の幅");
         }
 
         // W55：画面の形は画像ファイルを使わず実行時に作り、押せる部分は決まったところだけにする
