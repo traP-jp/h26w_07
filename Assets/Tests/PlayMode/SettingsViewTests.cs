@@ -210,11 +210,17 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(audio.Played, Is.Empty);
 
             Click("Reset");
+            Assert.That(audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 1)));
             Click("Cancel");
+            Assert.That(audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 2)));
             Click("Reset");
+            Assert.That(audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 3)));
             Click("Confirm");
+            Assert.That(audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 4)));
             Click("Close");
+            Assert.That(audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 5)));
             handler.Open();
+            Assert.That(audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 5)));
             var close = Find<Button>("Close");
             Click("CloseX");
             Assert.That(audio.Played, Is.EqualTo(Enumerable.Repeat(AudioIds.UiConfirm, 6)));
