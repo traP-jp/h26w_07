@@ -21,7 +21,8 @@ namespace Hackathon26Win07.Start
         readonly Func<Sprite, Sprite> keep;
         readonly GameObject overlay;
         readonly Button close, closeX;
-        UnityAction onClose;
+        readonly HowToPlayCancel closeCancel, closeXCancel;
+        UnityAction onConfirm, onCancel;
 
         internal bool Visible => overlay.activeSelf;
 
@@ -49,6 +50,7 @@ namespace Hackathon26Win07.Start
                 .characterSpacing = 8;
 
             closeX = CreateCloseX(frame);
+            closeXCancel = closeX.GetComponent<HowToPlayCancel>();
             var pan = Card(frame, 48, "Pan", Rgb(0xC9CCF0), Rgb(0xF4F5FF), Lavender,
                 text(Keys.HowToPlayPanRole), HowToPlayArt.Pan(), 182);
             var fire = Card(frame, 570, "Fire", Rgb(0xF7C8D2), Rgb(0xFFF5F3), Rgb(0xFF6D8A),
@@ -58,13 +60,17 @@ namespace Hackathon26Win07.Start
 
             Icon(frame, "Divider", 48, 653, HowToPlayArt.Divider());
             close = CreateClose(frame, text(Keys.Close));
+            closeCancel = close.GetComponent<HowToPlayCancel>();
         }
 
-        internal void Show(UnityAction requestClose)
+        internal void Show(UnityAction confirm, UnityAction cancel)
         {
-            onClose = requestClose;
-            close.onClick.AddListener(onClose);
-            closeX.onClick.AddListener(onClose);
+            onConfirm = confirm;
+            onCancel = cancel;
+            close.onClick.AddListener(onConfirm);
+            closeX.onClick.AddListener(onConfirm);
+            closeCancel.Cancelled = onCancel;
+            closeXCancel.Cancelled = onCancel;
             overlay.SetActive(true);
             Canvas.ForceUpdateCanvases();
             close.Select();
@@ -72,10 +78,13 @@ namespace Hackathon26Win07.Start
 
         internal void Hide()
         {
-            if (onClose == null) return;
-            close.onClick.RemoveListener(onClose);
-            closeX.onClick.RemoveListener(onClose);
-            onClose = null;
+            if (onConfirm == null) return;
+            close.onClick.RemoveListener(onConfirm);
+            closeX.onClick.RemoveListener(onConfirm);
+            closeCancel.Cancelled = null;
+            closeXCancel.Cancelled = null;
+            onConfirm = null;
+            onCancel = null;
             if (overlay != null) overlay.SetActive(false);
         }
 

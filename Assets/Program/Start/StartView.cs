@@ -439,11 +439,12 @@ namespace Hackathon26Win07.Start
 
         internal void ShowScore(int value) => score.text = value.ToString();
 
-        internal void ShowHowToPlay(Func<string, string> text, UnityEngine.Events.UnityAction close)
+        internal void ShowHowToPlay(Func<string, string> text, UnityEngine.Events.UnityAction confirm,
+            UnityEngine.Events.UnityAction cancel)
         {
             panel ??= new HowToPlayPanel(transform, popFont, bodyFont, text, Keep);
             SetCovered(true);
-            panel.Show(close);
+            panel.Show(confirm, cancel);
         }
 
         internal void HideHowToPlay()

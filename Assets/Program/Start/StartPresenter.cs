@@ -51,7 +51,15 @@ namespace Hackathon26Win07.Start
             if (disposed || screen != Screen.Title) return;
             screen = Screen.HowToPlay;
             audio.PlaySe(AudioIds.UiConfirm);
-            view.ShowHowToPlay(texts.GetText, CloseHowToPlay);
+            view.ShowHowToPlay(texts.GetText, ConfirmCloseHowToPlay, CloseHowToPlay);
+        }
+
+        // 「閉じる」と「×」。Cancel 入力は音を鳴らさず CloseHowToPlay に直接入る。
+        void ConfirmCloseHowToPlay()
+        {
+            if (disposed || screen != Screen.HowToPlay) return;
+            audio.PlaySe(AudioIds.UiConfirm);
+            CloseHowToPlay();
         }
 
         void CloseHowToPlay()
