@@ -452,6 +452,34 @@ namespace Hackathon26Win07.Tests.EditMode
             InputSystem.Update();
         }
 
+        // macOS では Pico が "Raspberry Pi Pico" の製品名になるので、Mac でだけ別の割り当てを足す（#248）。
+        // どの OS でも走らせ、期待値だけを切り替える。Mac 以外の CI でも、ほかの OS に Mac の割り当てが漏れたら落ちる（事後審査 M17 B1）
+        [Test]
+        public void H01_Macの製品名のPicoはMacのEditorでだけ割り当てる()
+        {
+            const string WindowsPath = "<HID::Raspberry Pi CircuitPython HID>/stick/x";
+            const string MacPath = "<HID::Raspberry Pi Pico>/stick/x";
+            var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+            var actions = Object.Instantiate(source);
+            using var view = new GameInputView(actions, null);
+            using var presenter = new GameInputPresenter(view, handler);
+            presenter.Start();
+            AddPico("Pico");
+            InputSystem.Update();
+#if UNITY_EDITOR_OSX
+            const bool mac = true;
+#else
+            const bool mac = false;
+#endif
+            var knob = actions.FindAction("Fire/Knob");
+            var paths = new List<string>();
+            foreach (var binding in knob.bindings) paths.Add(binding.path);
+            Assert.That(source.FindAction("Fire/Knob").bindings.Count, Is.Zero, "元の Asset には割り当てを書き込まない");
+            Assert.That(paths, Does.Contain(WindowsPath), "CircuitPython の製品名は OS を問わず割り当てる");
+            Assert.That(paths.Contains(MacPath), Is.EqualTo(mac), "Mac の製品名の割り当ては Mac の Editor でだけ");
+            Assert.That(knob.controls, Has.Count.EqualTo(mac ? 1 : 0), "製品名が Pico の機器は Mac でだけつまみとして読む");
+        }
+
         [TestCase("CircuitPython HID")]
 #if UNITY_EDITOR_OSX
         [TestCase("Pico")]

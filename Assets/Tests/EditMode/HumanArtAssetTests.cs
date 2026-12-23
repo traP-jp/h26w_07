@@ -105,10 +105,38 @@ namespace Hackathon26Win07.Tests.EditMode
                 Assert.That(shown, Has.Length.InRange(minPixels, maxPixels), name + " の料理の画素の数");
                 Assert.That(shown.Where(p => p.X < minX || p.X > maxX || p.Y < minY || p.Y > maxY), Is.Empty,
                     name + " は料理の場所だけ");
-                // W79：鍋ごとの新しい絵から鍋を差し引いて作ったので、料理の縁だけが半透明になる（全体の1割未満）
-                Assert.That(shown.Count(p => food[p.Index].a != 255), Is.LessThan(shown.Length / 10), name + " の半透明は縁だけ");
+                // W79：鍋ごとの新しい絵から鍋を差し引いて作ったので、料理の縁だけが半透明になる。
+                // PR #375 の手順5（外側 2px の帯だけを分ける）と、本文の「料理の内側（3px 内側）でアルファが255でない画素は 0」に合わせる（事後審査 M07 B1）。
+                // 距離は正方形で測り、画像の外は透明とみなす
+                var semi = shown.Where(p => food[p.Index].a != 255).ToArray();
+                Assert.That(shown.Where(p => food[p.Index].a != 255 && !NearTransparent(food, size, p.Index, 3)), Is.Empty,
+                    name + " の料理の内側（3px）は不透明");
+                Assert.That(semi.Where(p => !NearTransparent(food, size, p.Index, 2)), Is.Empty, name + " の半透明は外側 2px の帯だけ");
+                // 差し引きに失敗すると、縁の画素に鍋の色が残る
+                Assert.That(semi.Where(p => Mathf.Abs(food[p.Index].r - pot[p.Index].r) + Mathf.Abs(food[p.Index].g - pot[p.Index].g)
+                    + Mathf.Abs(food[p.Index].b - pot[p.Index].b) < 30), Is.Empty, name + " の縁に鍋の色が残らない");
+                Assert.That(semi, Has.Length.LessThan(shown.Length / 20), name + " の半透明は5%未満");
                 Assert.That(shown.Count(p => pot[p.Index].a != 255), Is.Zero, name + " は鍋の中だけ");
             }
+        }
+
+        // index の画素からチェビシェフ距離 radius 以内（(2r+1)×(2r+1) の正方形）に、透明の画素か画像の外があるか。
+        // 距離は上下に対称なので、GetPixels32 の左下の原点のままでよい
+        static bool NearTransparent(Color32[] pixels, Vector2Int size, int index, int radius)
+        {
+            int x = index % size.x;
+            int y = index / size.x;
+            for (int dy = -radius; dy <= radius; dy++)
+            {
+                for (int dx = -radius; dx <= radius; dx++)
+                {
+                    int nx = x + dx;
+                    int ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= size.x || ny >= size.y) return true;
+                    if (pixels[ny * size.x + nx].a == 0) return true;
+                }
+            }
+            return false;
         }
 
         // 取り込みの設定に左右されないように、PNG を直接読む
