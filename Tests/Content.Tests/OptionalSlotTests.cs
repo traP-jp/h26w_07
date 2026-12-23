@@ -352,15 +352,18 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(catalog.Slots[GameSlotIds.Backdrop].Image, Is.EqualTo("field/kitchen_background.png"));
         }
 
-        [Test]
-        public void NullIsNotTreatedAsMissing()
+        // スロットそのものが null ならエラー（制作データ管理設計書 9.1）。省略と同じに扱って既定値で補わない。
+        // dish.plate は料理の分類の中にあり、ui とは別の読み方をするので、両方で確かめる（事後審査 M02 B2）
+        [TestCase("ui", "tape")]
+        [TestCase("dish", "plate")]
+        public void NullIsNotTreatedAsMissing(string category, string key)
         {
             var visuals = ReadVisuals();
-            visuals["ui"]["tape"] = JValue.CreateNull();
+            visuals[category][key] = JValue.CreateNull();
 
             var issue = ContentValidator.ValidateCatalog(WithVisuals(visuals)).Single();
             Assert.That(issue.Severity, Is.EqualTo(ContentSeverity.Error));
-            Assert.That(issue.Key, Is.EqualTo("ui.tape"));
+            Assert.That(issue.Key, Is.EqualTo(category + "." + key));
         }
 
         [TestCase("ui['panel.window'].scale", 0)]

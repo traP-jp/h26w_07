@@ -23,6 +23,9 @@ namespace Hackathon26Win07.Tests.EditMode
         const string HudNumber = "HudNumber SDF";
         const string Body = "Body SDF";
         const string Pop = "Pop SDF";
+        // Pop SDF に無くてよい75字（Assets/Fonts/README.md）。68字は見出しで補い、見出しにも無い7字は本文で出る
+        const string PopFilledByHeading = "†‡‰※℃\u212B⇒⇔∀∂∃∇∈∋√∝∞∠∧∨∩∪∫∬∴∵∽≒≠≡≦≧≪≫⊂⊃⊆⊇⊥⌒■□▲△▼▽◆◇○◎●◯★☆♭♯〒＂＃＄＇＊－＜＞＿｜￥";
+        const string PopFilledByBody = "‖〓゛゜＾｀￣";
         const string TmpDirectory = "Assets/TextMesh Pro";
         const string TemporaryParent = "Assets/Tests/EditMode";
 
@@ -193,8 +196,8 @@ namespace Hackathon26Win07.Tests.EditMode
         [TestCase(HudNumber, "×", Heading)]
         [TestCase(Heading, "‖〓゛゜＋＾｀￣", Body)]
         [TestCase(Body, "―\u212Bゕゖ剝塡頰＄－～", Heading)]
-        [TestCase(Pop, "†‡‰※℃\u212B⇒⇔∀∂∃∇∈∋√∝∞∠∧∨∩∪∫∬∴∵∽≒≠≡≦≧≪≫⊂⊃⊆⊇⊥⌒■□▲△▼▽◆◇○◎●◯★☆♭♯〒＂＃＄＇＊－＜＞＿｜￥", Heading)]
-        [TestCase(Pop, "‖〓゛゜＾｀￣", Body)]
+        [TestCase(Pop, PopFilledByHeading, Heading)]
+        [TestCase(Pop, PopFilledByBody, Body)]
         public void MissingCharactersAreDrawnByOtherFont(string fontName, string characters, string expectedFont)
         {
             var gameObject = new GameObject("W47") { hideFlags = HideFlags.HideAndDontSave };
@@ -218,6 +221,17 @@ namespace Hackathon26Win07.Tests.EditMode
             {
                 UnityEngine.Object.DestroyImmediate(gameObject);
             }
+        }
+
+        // ContainedOrFilled は KnownMissing のうち見出しにある字を足りている字に数えるので、KnownMissing をここで決まった字に縛る（事後審査 M04 B2）。
+        // 縛らないと、Pop SDF から本文の字（あ など）を落として KnownMissing に足しても、ほかの試験は通ってしまう
+        [Test]
+        public void PopKnownMissingIsOnlyTheFixedSymbols()
+        {
+            string expected = ToText(SharedFontBuilder.ToCodePoints(PopFilledByHeading + PopFilledByBody));
+            Assert.That(expected, Has.Length.EqualTo(75));
+            Assert.That(ToText(SharedFontBuilder.ToCodePoints(Definition(Pop).KnownMissing)), Is.EqualTo(expected),
+                "Pop SDF に無くてよい字は、見出しで補う68字と本文で出る7字だけ。本文の字を KnownMissing に足さない（Assets/Fonts/README.md）");
         }
 
         [Test]
