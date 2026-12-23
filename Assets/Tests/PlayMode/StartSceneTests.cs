@@ -498,7 +498,8 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(button.gameObject.activeInHierarchy, Is.True, name);
                 Assert.That(EffectiveAlpha(button.targetGraphic), Is.EqualTo(1f).Within(1e-3f), name + " の見える濃さ");
             }
-            Assert.That(hits.Any(h => h.gameObject == play.targetGraphic.gameObject), Is.True, "覆いの奥にタイトルの開始の絵がある");
+            // 絵（Face）は当たり判定を持たない（StartView.cs:206、219）。当たるのは Play 自身の透明な Image
+            Assert.That(hits.Any(h => h.gameObject == play.gameObject), Is.True, "覆いの奥にタイトルの開始のボタンがある");
             // 覆いは一番手前で、色味の無い暗い半透明（仕様書 13 章。具体値は SettingsViewTests）
             var cover = hits[0].gameObject.GetComponentInParent<SettingsView>().GetComponentsInChildren<Image>().Single(i => i.name == "Overlay");
             var c = cover.color;
