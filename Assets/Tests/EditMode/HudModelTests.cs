@@ -752,57 +752,32 @@ namespace Hackathon26Win07.Tests.EditMode
 #pragma warning restore IDISP010
         }
 
-        // ---- W89（#218）：皿の残り時間の円の分母。最初に見えた値を満タンにして、客か注文が替わったら忘れる ----
+        // ---- W100（#218、事後審査 M13-A2）：皿の残り時間の円の割合。分母は制作データの料理の制限時間 ----
+        // W89-13〜17（DishTimerMemory の試験）は消した。推定をやめ、制作データの制限時間を分母にした（M13-A2）
 
-        [Test, Description("W89-13")]
-        public void W89_13_最初に見えた値が満タンで_減るにつれて割合が下がる()
+        // long? は TestCase に直接書けないので、TestCaseSource で渡す
+        static IEnumerable<TestCaseData> DishTimerFractionCases()
         {
-            var memory = new DishTimerMemory();
-            Assert.That(memory.Fraction("c1/rice", 1200), Is.EqualTo(1f), "受け取った直後");
-            Assert.That(memory.Fraction("c1/rice", 600), Is.EqualTo(0.5f).Within(1e-6f), "半分の時間");
-            Assert.That(memory.Fraction("c1/rice", 1), Is.EqualTo(1f / 1200f).Within(1e-6f), "時間切れの直前");
-            Assert.That(memory.Fraction("c1/rice", 0), Is.EqualTo(0f), "時間切れ");
+            yield return new TestCaseData(1800L, (long?)1800L, 1f);
+            yield return new TestCaseData(900L, (long?)1800L, 0.5f);
+            yield return new TestCaseData(600L, (long?)1800L, 1f / 3f);
+            yield return new TestCaseData(1L, (long?)1800L, 1f / 1800f);
+            yield return new TestCaseData(0L, (long?)1800L, 0f);
+            yield return new TestCaseData(-5L, (long?)1800L, 0f);
+            yield return new TestCaseData(2000L, (long?)1800L, 1f).SetName("W100_05_残りが制限時間を超えても1に収める");
+            yield return new TestCaseData(600L, (long?)null, 1f).SetName("W100_05_制限時間が分からなければ残りがある間は1");
+            yield return new TestCaseData(600L, (long?)0L, 1f).SetName("W100_05_制限時間が0なら0で割らず1");
+            yield return new TestCaseData(600L, (long?)-1L, 1f).SetName("W100_05_制限時間が負なら1");
+            yield return new TestCaseData(0L, (long?)null, 0f).SetName("W100_05_制限時間が分からなくても時間切れは0");
         }
 
-        [Test, Description("W89-14")]
-        public void W89_14_客か注文が替わると新しい値が満タンになる()
+        [TestCaseSource(nameof(DishTimerFractionCases)), Description("W100-05")]
+        public void W100_05_円の割合は残りを制限時間で割り0から1に収めて0で割らない(long remaining, long? limit, float expected)
         {
-            var memory = new DishTimerMemory();
-            memory.Fraction("c1/rice", 1200);
-            Assert.That(memory.Fraction("c1/rice", 300), Is.EqualTo(0.25f).Within(1e-6f));
-
-            Assert.That(memory.Fraction("c2/rice", 900), Is.EqualTo(1f), "客が替わった");
-            Assert.That(memory.Fraction("c2/rice", 450), Is.EqualTo(0.5f).Within(1e-6f), "新しい満タンが分母になる");
-            Assert.That(memory.Fraction("c2/tofu", 1500), Is.EqualTo(1f), "注文が替わった");
-        }
-
-        [Test, Description("W89-15")]
-        public void W89_15_同じ組でも残りが増えたら次の皿として満タンにし直す()
-        {
-            // 客の一覧が空だと客の ID が無く、続けて同じ料理が来ても組が替わらない
-            var memory = new DishTimerMemory();
-            memory.Fraction("/rice", 1200);
-            memory.Fraction("/rice", 60);
-            Assert.That(memory.Fraction("/rice", 1200), Is.EqualTo(1f));
-            Assert.That(memory.Fraction("/rice", 600), Is.EqualTo(0.5f).Within(1e-6f));
-        }
-
-        [Test, Description("W89-16")]
-        public void W89_16_忘れた後は次に見えた値が満タンになる()
-        {
-            var memory = new DishTimerMemory();
-            memory.Fraction("c1/rice", 1200);
-            memory.Forget();
-            Assert.That(memory.Fraction("c1/rice", 600), Is.EqualTo(1f), "営業の途中から表示を作り直した場合も同じ");
-            Assert.That(memory.Fraction("c1/rice", 300), Is.EqualTo(0.5f).Within(1e-6f));
-        }
-
-        [Test, Description("W89-17")]
-        public void W89_17_最初の値が0なら割合は0で_0で割らない()
-        {
-            var memory = new DishTimerMemory();
-            Assert.That(memory.Fraction("c1/rice", 0), Is.EqualTo(0f));
-            Assert.That(memory.Fraction("c1/rice", 0), Is.EqualTo(0f));
+            var fraction = DishTimerFraction.Of(remaining, limit);
+            Assert.That(float.IsNaN(fraction) || float.IsInfinity(fraction), Is.False);
+            Assert.That(fraction, Is.InRange(0f, 1f));
+            Assert.That(fraction, Is.EqualTo(expected).Within(1e-6f));
         }
 
         sealed class FakeGameControl : IGameControl

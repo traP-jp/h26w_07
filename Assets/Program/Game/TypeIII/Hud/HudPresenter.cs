@@ -41,6 +41,8 @@ namespace Hackathon26Win07.Game.TypeIII
         readonly ReactionSlots _reactions;
         readonly PresentationCatalog _catalog;
         readonly HeatingSource _heating;
+        // 料理ごとの制限時間（皿の残り時間の円の分母、W100）。制作データが無い組み立てでは null
+        readonly IReadOnlyDictionary<string, DishRule> _dishes;
         PotFace? _previousFace;
         long? _lastSeconds;
         int? _completionFrame;
@@ -50,15 +52,15 @@ namespace Hackathon26Win07.Game.TypeIII
         bool _failureReaction;
         // 今の皿に虫が混入したか。反応が 0 Tick だと、公開状態に怒りの反応が残らないので事象から覚える
         bool _bugMixed;
-        // 皿の残り時間の円の分母（その客・その注文で最初に見えた値）を覚える（W89）
-        readonly DishTimerMemory _dishTimer = new DishTimerMemory();
         // 客の反応が始まってから次の注文が来るまで真（皿の残り時間の円を戻さない間）
         bool _timerDismissed;
 
         public HudPresenter(IHudHandler handler, HudView view, PotSpeechSource speech,
             ISpriteResolver images, IUiTextReader texts, ReactionSlots reactions, PresentationCatalog catalog,
-            HeatingSource heating = null)
+            HeatingSource heating = null, IGameRulesProvider rules = null)
         {
+            // 省くと、皿の残り時間の円は分母が分からない扱い（残りがあれば満タン）になる。GetRules() はここで1回だけ読む
+            _dishes = rules?.GetRules().Dishes;
             // 省くと、進捗バーのしまは流れない（HudDisplay に加熱の有無は入っていない）
             _heating = heating;
             _images = images ?? throw new ArgumentNullException(nameof(images));
@@ -216,7 +218,7 @@ namespace Hackathon26Win07.Game.TypeIII
             _previousFace = hud.Face;
 
             ApplyCard(hud.Card, hud.ReactionId != null);
-            ApplyDishTimer(hud.Card, hud.ReactionId != null, hud.CustomerId);
+            ApplyDishTimer(hud.Card, hud.ReactionId != null);
 
             if (hud.ReactionId == null)
             {
@@ -311,33 +313,38 @@ namespace Hackathon26Win07.Game.TypeIII
         // 受け取った後は Core の残り Tick から円の割合を出し、数字は注文カードの秒と同じ値（Seconds）を使う。
         // 客の反応が始まったら、最後に出した円と数字をそのまま止めて残し、View が吹き出しの出た瞬間に消す。
         // 反応が終わっても、次の注文（メニューカードが出る）までは消したままにする。
-        // 客の一覧が1人だけで同じ客が続いても、次の注文なら満タンから出し直す
-        void ApplyDishTimer(MenuCardDisplay card, bool reacting, string customerId)
+        // 円の分母は制作データのその料理の制限時間（W100）。受け取った Tick の残りは制限時間と同じなので、次の注文は満タンから出る。
+        // 分母を覚えないので、営業の途中で作り直しても、最新の WorldState だけで同じ割合に戻る（D03 #121）
+        void ApplyDishTimer(MenuCardDisplay card, bool reacting)
         {
             if (reacting)
             {
                 _timerDismissed = true;
-                _dishTimer.Forget();
                 _view.HoldDishTimer();
                 return;
             }
             if (card == null && _timerDismissed)
             {
-                _dishTimer.Forget();
                 _view.HideDishTimer();
                 return;
             }
             _timerDismissed = false;
             if (card?.DishRemainingTicks == null)
             {
-                _dishTimer.Forget();
                 _view.ShowDishTimer(1f, null, false);
                 return;
             }
             var ticks = card.DishRemainingTicks.Value;
             var seconds = Seconds(ticks);
-            _view.ShowDishTimer(_dishTimer.Fraction(customerId + "/" + card.DishId, ticks),
+            _view.ShowDishTimer(DishTimerFraction.Of(ticks, LimitOf(card.DishId)),
                 seconds.ToString(CultureInfo.InvariantCulture), seconds <= ClockDangerSeconds);
+        }
+
+        // 料理の制限時間（Tick）。制作データが無い、または料理が見つからなければ null
+        long? LimitOf(string dishId)
+        {
+            if (_dishes == null || dishId == null) return null;
+            return _dishes.TryGetValue(dishId, out var dish) ? dish.TimeLimitTicks : (long?)null;
         }
 
         static string FaceSlot(PotFace face)
