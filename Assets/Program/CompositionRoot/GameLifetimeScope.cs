@@ -14,10 +14,12 @@ namespace Hackathon26Win07.CompositionRoot
         protected override void Configure(IContainerBuilder builder)
         {
             var id = Guid.NewGuid();
+            // 営業の Seed。Core の乱数（Type II）と客の並び（Type III）に同じ値を渡す（仕様書 12.1）
+            var seed = id.GetHashCode();
             builder.RegisterSession();
             builder.RegisterTypeI();
-            builder.RegisterTypeII(id, id.GetHashCode());
-            builder.RegisterTypeIII();
+            builder.RegisterTypeII(id, seed);
+            builder.RegisterTypeIII(seed);
             builder.RegisterBoard();
             builder.RegisterHudView();
             builder.RegisterSettingsUI();
