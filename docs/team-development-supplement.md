@@ -218,7 +218,7 @@ public class GameLifetimeScope : LifetimeScope
         // 営業 ID（sessionId）と乱数の種（seed）は GameLifetimeScope が渡す。ここでは両者の準備を省略する。
         // 営業 ID の発行と Root への登録は W33（#73）
         builder.RegisterTypeII(sessionId, seed);
-        builder.RegisterTypeIII();
+        builder.RegisterTypeIII(seed);   // 客の並びも同じ営業の Seed で決める（仕様書 12.1、W98）
         builder.RegisterSettingsUI();
     }
 }
@@ -229,7 +229,7 @@ public class GameLifetimeScope : LifetimeScope
 | `RegisterSession()` | 統合担当 | OfflineInputSession（入力の書込契約と取得契約の両方として） | 2人分の入力を保持し、Type II に1 Tick 分ずつ取り出させる |
 | `RegisterTypeI()` | 該当する実装タスクの作業者 | View、Presenter、Handler、UseCase | キーボードとつまみの入力、一時停止・再開の操作を受け付ける |
 | `RegisterTypeII(sessionId, seed)` | 該当する実装タスクの作業者 | FixedTickDriver、UseCase、Core | 一定の周期で入力を取り出して Core を進め、制御要求を直列化し、結果を出力契約に渡す |
-| `RegisterTypeIII()` | 該当する実装タスクの作業者・View の担当 | UseCase、Handler、Presenter、View | 公開状態を受け取り、表示・演出・一時停止画面を扱う |
+| `RegisterTypeIII(seed)` | 該当する実装タスクの作業者・View の担当 | UseCase、Handler、Presenter、View | 公開状態を受け取り、表示・演出・一時停止画面を扱う。営業の Seed で客の並びを決める |
 | `RegisterSettingsUI()` | Settings の View の担当（決まるまでは統合担当が調整） | 設定画面のプレハブ | Start Scene と共通 |
 
 #### ルール
