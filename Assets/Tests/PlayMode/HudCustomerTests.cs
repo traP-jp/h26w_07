@@ -15,6 +15,8 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using VContainer;
+using VContainer.Unity;
 using HeatLevel = Hackathon26Win07.Game.Core.HeatLevel;
 using Object = UnityEngine.Object;
 
@@ -36,6 +38,9 @@ namespace Hackathon26Win07.Tests.PlayMode
         RenderTexture _screen;
         // 円の分母（料理ごとの制限時間）を出す制作データの代役（W100）
         readonly FakeRules _rules = new FakeRules();
+        // 本番の登録（HudViewRegistration）を通す試験だけが使う（W100-06）
+        LifetimeScope _scope;
+        PauseMenuView _menu;
 
         [SetUp]
         public void SetUp()
@@ -48,6 +53,15 @@ namespace Hackathon26Win07.Tests.PlayMode
         [TearDown]
         public void TearDown()
         {
+            if (_scope != null)
+            {
+                _scope.Dispose();
+                Object.Destroy(_scope.gameObject);
+            }
+            if (_menu != null)
+            {
+                Object.Destroy(_menu.gameObject);
+            }
             Close();
             _output.Dispose();
             _images.Dispose();
@@ -776,6 +790,45 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.DishTimer.activeInHierarchy, Is.True, "作り直した直後の円");
             Assert.That(Ring.gameObject.activeInHierarchy, Is.True, "作り直した直後の輪");
             Assert.That(_hud.DishTimerText.gameObject.activeInHierarchy, Is.True, "作り直した直後の数字");
+        }
+
+        // 本番の Game Scope と同じ登録（HudViewRegistration のファクトリ）を通しても、制作データの制限時間が円の分母に届く。
+        // W100-01〜04 は HudPresenter を直接 new するので、ファクトリの ResolveOrDefault<IGameRulesProvider>() を null に替えたり
+        // 書き忘れたりしても落ちない。その穴をこの試験で埋める（事後審査 M13 の再審査 B1）
+        [UnityTest, Description("W100-06")]
+        public IEnumerator W100_06_本番の登録を通しても円の分母に料理の制限時間が届く()
+        {
+            // SetUp で直接組んだ HUD を片付け、シーンから消えるのを待つ（RegisterComponentInHierarchy が古い HUD を拾わないように）
+            Close();
+            yield return null;
+
+            _handler = new HudHandler(_output,
+                new HudUseCase(HudPresenterTests.Catalog(), new CustomerSequence(TwoCustomers, Seed)),
+                new FakeGameControl(), new FakeSettingsScreen());
+            _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
+            _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
+            _scope = LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance<IHudHandler>(_handler);
+                builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
+                builder.RegisterInstance<ISpriteResolver>(_images);
+                builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
+                builder.RegisterInstance(HudPresenterTests.Catalog());
+                // 本番では Root の RegisterContent が GameContent を IGameRulesProvider として登録する
+                builder.RegisterInstance<IGameRulesProvider>(_rules);
+                builder.RegisterHudView(HudViewCheckScope.Speech(_output.Events));
+            });
+            yield return null;
+            _presenter = _scope.Container.Resolve<HudPresenter>();
+
+            _output.SetWorld(Received(1, 1800));
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f).Within(1e-5f), "受け取った Tick は満タン");
+            _output.SetWorld(Received(1, 600));
+            // 分母が届いていなければ（rules が null）、残りがある間は満タンの 1 のままになる
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f / 3f).Within(1e-5f), "残り 600 ÷ 制限 1800");
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo("10"));
+            _output.SetWorld(Received(1, 600, dishId: "tofu"));
+            Assert.That(Ring.fillAmount, Is.EqualTo(0.5f).Within(1e-5f), "料理ごとの制限時間（tofu は 1200）");
         }
 
         // 3840×2160 の画面に HUD を組み、Canvas の大きさと配置が決まるまで待つ（W66_36 と同じ形。描画しないカメラで測る）
