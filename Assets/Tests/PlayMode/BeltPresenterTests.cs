@@ -394,8 +394,8 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(ghost.transform.position, Is.Not.EqualTo(before), "再開すると続きから動く");
         }
 
-        EffectRequest Delivery() => new EffectRequest(EffectKind.DeliverySucceeded, 2, null, null,
-            AudioIds.DeliverySucceeded, dish, 1);
+        EffectRequest Delivery(int portIndex = 1) => new EffectRequest(EffectKind.DeliverySucceeded, 2, null, null,
+            AudioIds.DeliverySucceeded, dish, portIndex);
 
         EntityView DeliveredDish() => board.GetComponentsInChildren<EntityView>()
             .Single(entity => entity.name == "Effect.DeliverySucceeded");
@@ -757,6 +757,30 @@ namespace Hackathon26Win07.Tests.PlayMode
             foreach (var part in Parts(carried)) Assert.That(part.maskInteraction, Is.EqualTo(SpriteMaskInteraction.None));
             foreach (var ghost in Ghosts())
                 foreach (var part in Parts(ghost)) Assert.That(part.maskInteraction, Is.EqualTo(SpriteMaskInteraction.None));
+        }
+
+        // 口が複数あるとき、切り抜きは納品した口の箱の絵にだけ付く（箱の番号を決め打ちしても、ずらしても落ちる）
+        [TestCase(3, TestName = "W95_08_口が複数あるとき指定した口の箱の絵だけで切り抜く(口3)")]
+        [TestCase(4, TestName = "W95_08_口が複数あるとき指定した口の箱の絵だけで切り抜く(口4)")]
+        [TestCase(5, TestName = "W95_08_口が複数あるとき指定した口の箱の絵だけで切り抜く(口5)")]
+        public void W95_08_口が複数あるとき指定した口の箱の絵だけで切り抜く(int portIndex)
+        {
+            var ports = new[] { new Vec2(0, 1), new Vec2(0, 3), new Vec2(0, 5), new Vec2(12, 1), new Vec2(12, 3), new Vec2(12, 5) };
+            var boxes = ports.Select((p, i) => Box(i, p)).ToArray();
+            var view = new EffectView(board, content.Catalog, sprites);
+            view.Play(Delivery(portIndex), ports[portIndex], PotAt);
+            view.Advance(0.22f, PotAt);
+
+            var mask = Masks().Single();
+            var art = Parts(boxes[portIndex]).Single(part => part.name == EntityView.ArtName);
+            Assert.That(mask.transform.parent, Is.SameAs(art.transform), "口" + portIndex + " の箱の絵の子");
+            Assert.That(mask.sprite, Is.SameAs(art.sprite));
+            for (int i = 0; i < boxes.Length; ++i)
+            {
+                if (i == portIndex) continue;
+                Assert.That(boxes[i].GetComponentsInChildren<SpriteMask>(true), Is.Empty, "口" + i + " の箱には切り抜きを付けない");
+            }
+            AssertMasked(DeliveredDish(), SpriteMaskInteraction.VisibleOutsideMask, "口" + portIndex);
         }
 
         EntityView[] Delivered() => board.GetComponentsInChildren<EntityView>()

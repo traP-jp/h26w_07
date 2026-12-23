@@ -353,6 +353,8 @@ namespace Hackathon26Win07.Tests.PlayMode
         [TestCase("\u26A0最高得点をリセット", 5f)]
         [TestCase("\u26A0あい", 12f)]
         [TestCase("\u26A0あいうえ", 8f)]
+        [TestCase("\u26A0\uFE0Fあいう", 12f)]
+        [TestCase("\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00", 8f)]
         public void W82_ButtonSpacingFollowsTheCharacterCount(string text, float expected)
         {
             var method = typeof(SettingsView).GetMethod("ButtonSpacing", BindingFlags.NonPublic | BindingFlags.Static);
@@ -863,82 +865,94 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var scope = Connect(handler);
             scope.Resolve<SettingsPresenter>().Initialize();
             handler.Open();
+            // W92 の確認には EventSystem が要る。無いときだけ作り、作ったものだけ片付ける
+            EventSystem ownedEventSystem = null;
+            if (EventSystem.current == null) ownedEventSystem = new GameObject("W92.EventSystem").AddComponent<EventSystem>();
             PointerEventData Pointer() => new PointerEventData(null) { button = PointerEventData.InputButton.Left };
 
-            foreach (var capsule in Capsules)
+            try
             {
-                if (capsule.Path == CancelPath) Click("Reset");
-                var go = Part(capsule.Path).gameObject;
-                AssertAtRest(capsule, "ふだん");
+                Assert.That(EventSystem.current, Is.Not.Null, "W92 の確認には EventSystem が要る");
+                foreach (var capsule in Capsules)
+                {
+                    if (capsule.Path == CancelPath) Click("Reset");
+                    var go = Part(capsule.Path).gameObject;
+                    AssertAtRest(capsule, "ふだん");
 
-                // ホバーも選択も無いまま押しても、押した色は同じ（選択中の面の 85%）。離すとふだんに戻る
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
-                AssertColor(Picture(capsule.Path + "/Face").color, Shaded(Hex(capsule.SelectedFace), 0.85f), capsule.Path + " 何も無いまま押した面");
-                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "何も無いまま押した直後");
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
-                yield return new WaitForSecondsRealtime(0.25f);
-                AssertAtRest(capsule, "何も無いまま離した後");
+                    // ホバーも選択も無いまま押しても、押した色は同じ（選択中の面の 85%）。離すとふだんに戻る
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+                    AssertColor(Picture(capsule.Path + "/Face").color, Shaded(Hex(capsule.SelectedFace), 0.85f), capsule.Path + " 何も無いまま押した面");
+                    AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "何も無いまま押した直後");
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    AssertAtRest(capsule, "何も無いまま離した後");
 
-                // 面は選択中の面の 85%（ふだんの面からではない）で、押すその場で替わる。白にならない
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
-                yield return new WaitForSecondsRealtime(0.3f);
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
-                var pressedFace = Picture(capsule.Path + "/Face").color;
-                AssertColor(pressedFace, Shaded(Hex(capsule.SelectedFace), 0.85f), capsule.Path + " 押した面");
-                Assert.That(Mathf.Min(pressedFace.r, Mathf.Min(pressedFace.g, pressedFace.b)), Is.LessThan(0.96f), capsule.Path + " 押した面は白にならない");
-                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押した直後");
+                    // 面は選択中の面の 85%（ふだんの面からではない）で、押すその場で替わる。白にならない
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+                    var pressedFace = Picture(capsule.Path + "/Face").color;
+                    AssertColor(pressedFace, Shaded(Hex(capsule.SelectedFace), 0.85f), capsule.Path + " 押した面");
+                    Assert.That(Mathf.Min(pressedFace.r, Mathf.Min(pressedFace.g, pressedFace.b)), Is.LessThan(0.96f), capsule.Path + " 押した面は白にならない");
+                    AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押した直後");
 
-                // 押したまま外れても、離すまでは押した色と高さを保つ。押したまま戻っても同じ。外で離すと元に戻る
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
-                yield return new WaitForSecondsRealtime(0.25f);
-                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押したまま外れた後");
-                var held = Pointer();
-                held.pointerPress = go;
-                ExecuteEvents.Execute(go, held, ExecuteEvents.pointerEnterHandler);
-                yield return new WaitForSecondsRealtime(0.25f);
-                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押したまま戻ったとき");
-                ExecuteEvents.Execute(go, held, ExecuteEvents.pointerExitHandler);
-                ExecuteEvents.Execute(go, held, ExecuteEvents.pointerUpHandler);
-                yield return new WaitForSecondsRealtime(0.25f);
-                AssertAtRest(capsule, "外れて離した後");
+                    // 押したまま外れても、離すまでは押した色と高さを保つ。押したまま戻っても同じ。外で離すと元に戻る
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押したまま外れた後");
+                    var held = Pointer();
+                    held.pointerPress = go;
+                    ExecuteEvents.Execute(go, held, ExecuteEvents.pointerEnterHandler);
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "押したまま戻ったとき");
+                    ExecuteEvents.Execute(go, held, ExecuteEvents.pointerExitHandler);
+                    ExecuteEvents.Execute(go, held, ExecuteEvents.pointerUpHandler);
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    AssertAtRest(capsule, "外れて離した後");
 
-                // 押して離すと、載せたままなら選択中の色、外せばふだんの色
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
-                yield return new WaitForSecondsRealtime(0.25f);
-                AssertLifted(capsule, "離した後");
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
-                yield return new WaitForSecondsRealtime(0.25f);
-                AssertAtRest(capsule, "離して外した後");
+                    // 押して離すと、載せたままなら選択中の色、外せばふだんの色
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerEnterHandler);
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    AssertLifted(capsule, "離した後");
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerExitHandler);
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    AssertAtRest(capsule, "離して外した後");
 
-                // ここまでの押す操作で Button が選んだ状態（ポインターで選ばれた）を、いったん外す
-                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-                yield return null;
-                // キーボードなどで選ぶ → 押す → 離す。選んだままなので選択中に戻り（Button が押すたびにポインターつきで選び直しても、選び方は変わらない）、選択を外すとふだんに戻る
-                ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
-                yield return new WaitForSecondsRealtime(0.3f);
-                AssertLifted(capsule, "選んだとき");
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
-                AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "選んでから押した直後");
-                ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
-                yield return new WaitForSecondsRealtime(0.3f);
-                AssertLifted(capsule, "選んだまま離した後");
-                ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.deselectHandler);
-                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-                yield return new WaitForSecondsRealtime(0.25f);
-                AssertAtRest(capsule, "選択を外したとき");
+                    // ここまでの押す操作で Button が選んだ状態（ポインターで選ばれた）を、いったん外す
+                    if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                    yield return null;
+                    // キーボードなどで選ぶ → 押す → 離す。選んだままなので選択中に戻り（Button が押すたびにポインターつきで選び直しても、選び方は変わらない）、選択を外すとふだんに戻る
+                    ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.selectHandler);
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    AssertLifted(capsule, "選んだとき");
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerDownHandler);
+                    Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(go), capsule.Path + " 押すと Button がポインターつきで選び直す");
+                    AssertPose(capsule, -12f, 1f, 1f, 4f, Shaded(Hex(capsule.SelectedFace), 0.85f), 0.85f, "選んでから押した直後");
+                    ExecuteEvents.Execute(go, Pointer(), ExecuteEvents.pointerUpHandler);
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    AssertLifted(capsule, "選んだまま離した後");
+                    ExecuteEvents.Execute(go, new BaseEventData(EventSystem.current), ExecuteEvents.deselectHandler);
+                    if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    AssertAtRest(capsule, "選択を外したとき");
+                }
+                Click("Cancel");
+
+                // 押している間に画面を閉じて開き直すと、ふだんの色から始まる
+                var close = Part(ClosePath).gameObject;
+                ExecuteEvents.Execute(close, Pointer(), ExecuteEvents.pointerEnterHandler);
+                ExecuteEvents.Execute(close, Pointer(), ExecuteEvents.pointerDownHandler);
+                AssertColor(Picture(ClosePath + "/Face").color, Shaded(Hex(Close.SelectedFace), 0.85f), "押している間の閉じる");
+                Click("Close");
+                handler.Open();
+                AssertAtRest(Close, "押したまま閉じて開き直した後");
             }
-            Click("Cancel");
-
-            // 押している間に画面を閉じて開き直すと、ふだんの色から始まる
-            var close = Part(ClosePath).gameObject;
-            ExecuteEvents.Execute(close, Pointer(), ExecuteEvents.pointerEnterHandler);
-            ExecuteEvents.Execute(close, Pointer(), ExecuteEvents.pointerDownHandler);
-            AssertColor(Picture(ClosePath + "/Face").color, Shaded(Hex(Close.SelectedFace), 0.85f), "押している間の閉じる");
-            Click("Close");
-            handler.Open();
-            AssertAtRest(Close, "押したまま閉じて開き直した後");
+            finally
+            {
+                if (ownedEventSystem != null) Object.Destroy(ownedEventSystem.gameObject);
+            }
         }
 
         [UnityTest, Description("W85-08"), Category("W85")]

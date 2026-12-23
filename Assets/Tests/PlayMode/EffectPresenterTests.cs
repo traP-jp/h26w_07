@@ -1086,6 +1086,15 @@ namespace Hackathon26Win07.Tests.PlayMode
         public void W69_05_納品した料理の後ろに皿が出て箱へ飛び込む間いっしょに動く()
         {
             Deliver(ReactionKind.Good);
+            // 期待値は皿のスロットと絵から計算する（鍋の値を当てる・皿を置かない実装を検出するため）
+            var plateSlot = content.Catalog.Slots[GameSlotIds.DishPlate];
+            var potSlot = content.Catalog.Slots[GameSlotIds.Pot];
+            Assert.That(plateSlot.Scale, Is.Not.EqualTo(potSlot.Scale), "皿と鍋の倍率が同じだと取り違えを検出できない");
+            var sprite = services.Sprite;
+            var size = sprite.rect.size / sprite.pixelsPerUnit;
+            var importPivot = new Vector2(sprite.pivot.x / sprite.rect.width, sprite.pivot.y / sprite.rect.height);
+            var offset = Vector2.Scale(importPivot - new Vector2(plateSlot.Pivot.X, plateSlot.Pivot.Y), size) * plateSlot.Scale
+                + Vector2.up * plateSlot.Elevation;
             foreach (float seconds in new[] { 0f, 0.15f })
             {
                 presenter.Advance(seconds);
@@ -1099,8 +1108,17 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(plateRenderer.enabled, Is.True, seconds + " 秒の皿");
                 Assert.That(plateRenderer.sortingLayerName, Is.EqualTo(contentRenderer.sortingLayerName));
                 Assert.That(plateRenderer.sortingOrder, Is.LessThan(contentRenderer.sortingOrder), "料理より後ろ");
+                Assert.That(Quaternion.Angle(art.localRotation, Quaternion.identity), Is.GreaterThan(0.01f),
+                    seconds + " 秒の歪みの回転 θ が 0 でない（回転の比較が空振りしない）");
                 Assert.That(Quaternion.Angle(plate.localRotation, art.localRotation), Is.LessThan(0.01f),
                     seconds + " 秒でも料理と同じ歪みの回転");
+                Assert.That(plate.localScale.x, Is.EqualTo(plateSlot.Scale).Within(1e-5f), seconds + " 秒の皿の倍率 x");
+                Assert.That(plate.localScale.y, Is.EqualTo(plateSlot.Scale).Within(1e-5f), seconds + " 秒の皿の倍率 y");
+                Assert.That(plate.localScale.z, Is.EqualTo(1f).Within(1e-5f), seconds + " 秒の皿の倍率 z");
+                var expected = art.localRotation * new Vector3(offset.x, offset.y, 0f);
+                Assert.That(plate.localPosition.x, Is.EqualTo(expected.x).Within(1e-4f), seconds + " 秒の皿の位置 x");
+                Assert.That(plate.localPosition.y, Is.EqualTo(expected.y).Within(1e-4f), seconds + " 秒の皿の位置 y");
+                Assert.That(plate.localPosition.z, Is.EqualTo(expected.z).Within(1e-4f), seconds + " 秒の皿の位置 z");
             }
         }
 
