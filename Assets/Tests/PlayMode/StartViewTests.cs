@@ -57,8 +57,45 @@ namespace Hackathon26Win07.Tests.PlayMode
             Find("Play").onClick.Invoke();
             Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
             Click("Close");
-            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm, AudioIds.UiConfirm }));
             Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(Find("HowToPlay").gameObject));
+        }
+
+        [UnityTest, Category("W103"), Description("W103-01")]
+        public IEnumerator HowToPlayCloseAndCrossSoundOnceButCancelStaysSilent()
+        {
+            using var handler = new Handler(850);
+            using var scope = Mount(handler);
+            yield return null;
+            var audio = (RecordingSePlayer)scope.Resolve<IAudioPlayer>();
+            foreach (string path in new[] { "Close", "CloseX", "Cancel", "CancelOnX" })
+            {
+                int before = audio.Played.Count;
+                Click("HowToPlay");
+                yield return null;
+                Assert.That(audio.Played.Skip(before), Is.EqualTo(new[] { AudioIds.UiConfirm }), path);
+                if (path == "Close" || path == "CloseX") Click(path);
+                else
+                {
+                    var cancel = new BaseEventData(EventSystem.current);
+                    var target = Find(path == "Cancel" ? "Close" : "CloseX").gameObject;
+                    ExecuteEvents.Execute(target, cancel, ExecuteEvents.cancelHandler);
+                    Assert.That(cancel.used, Is.True, path);
+                }
+                Assert.That(Part("HowToPlayOverlay").gameObject.activeSelf, Is.False, path);
+                var expected = path == "Close" || path == "CloseX"
+                    ? new[] { AudioIds.UiConfirm, AudioIds.UiConfirm }
+                    : new[] { AudioIds.UiConfirm };
+                Assert.That(audio.Played.Skip(before), Is.EqualTo(expected), path);
+
+                int after = audio.Played.Count;
+                Find("Close").onClick.Invoke();
+                Find("CloseX").onClick.Invoke();
+                Assert.That(audio.Played.Count, Is.EqualTo(after), path);
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(Find("HowToPlay").gameObject), path);
+            }
+            Assert.That(handler.StartCalls, Is.Zero);
+            Assert.That(handler.OpenCalls, Is.Zero);
         }
 
         [UnityTest]
@@ -779,10 +816,13 @@ namespace Hackathon26Win07.Tests.PlayMode
             using var handler = new Handler(850);
             Button.ButtonClickedEvent open, close;
             RectTransform overlay;
-            using (Mount(handler))
+            RecordingSePlayer audio;
+            using (var scope = Mount(handler))
             {
                 yield return null;
+                audio = (RecordingSePlayer)scope.Resolve<IAudioPlayer>();
                 Click("HowToPlay");
+                Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
                 close = Find("Close").onClick;
                 open = Find("HowToPlay").onClick;
                 overlay = Part("HowToPlayOverlay");
@@ -790,6 +830,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(overlay.gameObject.activeSelf, Is.False);
             close.Invoke();
             open.Invoke();
+            Assert.That(audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
             handler.Score.Value = 100;
             Assert.That(Score(), Is.EqualTo("850"));
             Assert.That(overlay.gameObject.activeSelf, Is.False);
