@@ -70,7 +70,9 @@ namespace Hackathon26Win07.Tests.PlayMode
             var game = Object.FindFirstObjectByType<GameLifetimeScope>().Container;
             Assert.That(probe.Begun.Count, Is.EqualTo(1), "Game Scope の営業が差し替えた登録に1回だけ始まる");
             var customers = game.Resolve<PresentationCatalog>().Customers;
-            Assert.That(customers.Count, Is.GreaterThanOrEqualTo(2), "前提：客の種類が2つ以上ある");
+            // CustomerSequence は2人目から直前の客を除いて選ぶので、2種類だと並びは2通りしかなく、
+            // 営業ごとの比較が半分の確率で偶然そろう。3種類なら 3×2^19 通りで、偶然の一致は無視できる
+            Assert.That(customers.Count, Is.GreaterThanOrEqualTo(3), "前提：客の種類が3つ以上ある（2種類以下では並びがほとんど変わらない）");
             // For は覚えた並びを返すので、HUD が先に For("1") を呼んでいても結果は変わらない
             var order = Order(game.Resolve<CustomerSequence>());
             Assert.That(order, Is.EqualTo(Order(new CustomerSequence(customers, probe.Begun[0].GetHashCode()))),
