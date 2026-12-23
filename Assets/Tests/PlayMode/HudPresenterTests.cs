@@ -158,6 +158,62 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_menu.SettingsButton.interactable, Is.False);
         }
 
+        [UnityTest, Category("W74")]
+        public IEnumerator W74_設定を閉じると停止メニューの設定が選ばれ直す()
+        {
+            var events = _eventSystem.GetComponent<EventSystem>();
+            Time.timeScale = 0f;
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+
+            // × を押した場合（選択が空）
+            events.SetSelectedGameObject(_menu.SettingsButton.gameObject);
+            _handler.SettingsOpenValue.Value = true;
+            Assert.That(events.currentSelectedGameObject == null, Is.True, "押せなくなると uGUI が選択を外す（前提）");
+            _handler.SettingsOpenValue.Value = false;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.SettingsButton.gameObject), "× で閉じた後は設定が選ばれる");
+            yield return null;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.SettingsButton.gameObject), "次のフレームも設定が選ばれる");
+
+            // 「閉じる」を押した場合（非表示になった別の部品に選択が残る）
+            _handler.SettingsOpenValue.Value = true;
+            var stale = new GameObject("Close");
+            events.SetSelectedGameObject(stale);
+            stale.SetActive(false);
+            _handler.SettingsOpenValue.Value = false;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.SettingsButton.gameObject), "閉じるで閉じた後も設定が選ばれる");
+            Object.Destroy(stale);
+
+            Assert.That(_handler.OpenSettingsCount, Is.Zero);
+            Assert.That(_handler.ResumeCount, Is.Zero);
+        }
+
+        [UnityTest, Category("W74")]
+        public IEnumerator W74_設定を閉じたとき_メニューが隠れていれば選ばず_有効な選択は動かさない()
+        {
+            var events = _eventSystem.GetComponent<EventSystem>();
+            Time.timeScale = 0f;
+
+            // (1) メニューが閉じているときは、隠れたボタンを選ばない
+            _handler.SettingsOpenValue.Value = true;
+            _handler.SettingsOpenValue.Value = false;
+            Assert.That(events.currentSelectedGameObject == null, Is.True, "隠れたメニューのボタンは選ばない");
+            yield return null;
+
+            // (2) 設定が使えないときは再開を選ぶ
+            _handler.MenuOpenValue.Value = true;
+            _handler.SettingsOpenValue.Value = true;
+            _menu.SettingsButton.gameObject.SetActive(false);
+            _handler.SettingsOpenValue.Value = false;
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ResumeButton.gameObject));
+            _menu.SettingsButton.gameObject.SetActive(true);
+
+            // (3) 有効なボタンの選択は動かさない
+            events.SetSelectedGameObject(_menu.ExitButton.gameObject);
+            _menu.SetInteractable(true);
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(_menu.ExitButton.gameObject));
+        }
+
         [Test, Category("W65"), Description("W65-08")]
         public void 納品ごとに前の合計から数え上げて再通知で戻らない()
         {

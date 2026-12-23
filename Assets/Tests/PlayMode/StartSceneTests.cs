@@ -428,6 +428,42 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
+        // M01-B1：閉じた直後に、入力が無くても開始が選ばれている（LateUpdate の救済に頼らない）
+        [UnityTest, Category("W67")]
+        public IEnumerator SettingsClosedByPointerSelectsStartWithoutInput()
+        {
+            var navigation = new Navigation();
+            yield return LoadTitle(navigation);
+            var events = EventSystem.current;
+            var play = Control<StartView, Button>("Play");
+            foreach (var close in new[] { "Close", "CloseX" })
+            {
+                ClickAtCenter<StartView>("Settings");
+                yield return null;
+                Assert.That(play.IsInteractable(), Is.False);
+                ClickAtCenter<SettingsView>(close);
+                yield return null;
+                Assert.That(Control<SettingsView, Button>("Close").gameObject.activeInHierarchy, Is.False);
+                Assert.That(events.currentSelectedGameObject, Is.SameAs(play.gameObject), close + " で閉じた直後に開始が選ばれる");
+                yield return null;
+                Assert.That(events.currentSelectedGameObject, Is.SameAs(play.gameObject), close + " で閉じた次のフレームも開始が選ばれる");
+                Assert.That(play.IsInteractable(), Is.True);
+            }
+            Assert.That(navigation.Requests, Is.Zero);
+        }
+
+        // 親をたどり、有効な CanvasGroup の alpha を掛け合わせる（ignoreParentGroups で止める）
+        static float EffectiveAlpha(Component target)
+        {
+            float alpha = 1f;
+            foreach (var group in target.GetComponentsInParent<CanvasGroup>(false))
+            {
+                alpha *= group.alpha;
+                if (group.ignoreParentGroups) break;
+            }
+            return alpha;
+        }
+
         [UnityTest, Category("W67"), Description("W67-03")]
         public IEnumerator SettingsCoverTheVisibleTitleAndTakeThePointer()
         {
@@ -451,6 +487,25 @@ namespace Hackathon26Win07.Tests.PlayMode
             EventSystem.current.RaycastAll(pointer, hits);
             Assert.That(hits, Is.Not.Empty);
             Assert.That(hits[0].gameObject.GetComponentInParent<SettingsView>() != null, Is.True);
+
+            // M01-B2：タイトルが実際に見えている（隠す・透明にする・Canvas を切る実装を通さない）
+            var view = Object.FindFirstObjectByType<StartView>();
+            Assert.That(view.gameObject.activeInHierarchy, Is.True);
+            Assert.That(view.GetComponentsInParent<Canvas>(true).All(canvas => canvas.enabled), Is.True, "タイトルの Canvas が有効");
+            foreach (var name in new[] { "Play", "Settings", "HowToPlay" })
+            {
+                var button = Control<StartView, Button>(name);
+                Assert.That(button.gameObject.activeInHierarchy, Is.True, name);
+                Assert.That(EffectiveAlpha(button.targetGraphic), Is.EqualTo(1f).Within(1e-3f), name + " の見える濃さ");
+            }
+            Assert.That(hits.Any(h => h.gameObject == play.targetGraphic.gameObject), Is.True, "覆いの奥にタイトルの開始の絵がある");
+            // 覆いは一番手前で、色味の無い暗い半透明（仕様書 13 章。具体値は SettingsViewTests）
+            var cover = hits[0].gameObject.GetComponentInParent<SettingsView>().GetComponentsInChildren<Image>().Single(i => i.name == "Overlay");
+            var c = cover.color;
+            Assert.That(cover.isActiveAndEnabled, Is.True);
+            Assert.That(Mathf.Max(c.r, c.g, c.b) - Mathf.Min(c.r, c.g, c.b), Is.LessThanOrEqualTo(0.02f), "色味が無い");
+            Assert.That(Mathf.Max(c.r, c.g, c.b), Is.LessThanOrEqualTo(0.25f), "暗い");
+            Assert.That(c.a, Is.InRange(0.4f, 0.85f), "後ろがうっすら見える");
 
             ClickAtCenter<SettingsView>("Close");
             yield return null;

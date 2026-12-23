@@ -262,7 +262,28 @@ namespace Hackathon26Win07.Game.TypeIII
             resumeButton.interactable = interactable;
             settingsButton.interactable = interactable;
             exitButton.interactable = interactable;
+            if (interactable) RestoreSelection();
         }
+
+        // 設定を閉じて押せるように戻したら、開いた元の「設定」を選び直す（キーボード・コントローラの起点。M05-B1）。
+        // interactable を戻した後に選ぶ（戻す前だと押せないので選ばれない）。設定が使えなければ再開
+        void RestoreSelection()
+        {
+            var events = EventSystem.current;
+            if (events == null || !panel.activeInHierarchy) return;
+            var selected = events.currentSelectedGameObject;
+            if (selected != null)
+            {
+                foreach (var button in new[] { resumeButton, settingsButton, exitButton })
+                {
+                    if (selected == button.gameObject && Usable(button)) return;
+                }
+            }
+            if (Usable(settingsButton)) settingsButton.Select();
+            else if (Usable(resumeButton)) resumeButton.Select();
+        }
+
+        static bool Usable(Button button) => button.IsActive() && button.IsInteractable();
 
         // 退出が確定した後は「タイトルへ戻る」だけを残し、再試行できるときに選択する。
         public void ShowExitOnly(bool canRetry)
