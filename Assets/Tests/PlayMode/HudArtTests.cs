@@ -1231,6 +1231,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         [TestCase("あいうえお", 5f)]
         [TestCase("タイトルへ戻る", 5f)]
         [TestCase("\u26A0あい", 12f)]
+        [TestCase("\u26A0あいう", 12f)]
+        [TestCase("\u26A0あいうえ", 8f)]
+        [TestCase("\u26A0あ", 0f)]
+        [TestCase("\u26A0\uFE0Fあいう", 12f)]
+        [TestCase("\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00", 8f)]
         public void W82_停止メニューの字間は文字数で決まる(string value, float expected)
         {
             var method = typeof(PauseMenuView).GetMethod("ButtonSpacing", BindingFlags.NonPublic | BindingFlags.Static);

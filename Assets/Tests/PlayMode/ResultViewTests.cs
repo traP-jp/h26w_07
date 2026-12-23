@@ -180,6 +180,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         [TestCase("最高得点をリセット", 5f)]
         [TestCase("\u26A0最高得点をリセット", 5f)]
         [TestCase("\u26A0あい", 12f)]
+        [TestCase("\u26A0あいう", 12f)]
+        [TestCase("\u26A0あいうえ", 8f)]
+        [TestCase("\u26A0あ", 0f)]
+        [TestCase("\u26A0\uFE0Fあいう", 12f)]
+        [TestCase("\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00", 8f)]
         public void W82_ButtonSpacingFollowsTheCharacterCount(string text, float expected)
         {
             Assert.That(ResultView.ButtonSpacing(text), Is.EqualTo(expected), text);
