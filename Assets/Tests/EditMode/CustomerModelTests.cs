@@ -60,15 +60,16 @@ namespace Hackathon26Win07.Tests.EditMode
             }
         }
 
+        // 登録メソッド単体の確認。本番の GameLifetimeScope が営業の Seed を渡すことは PlayMode の W98-01（CustomerSeedWiringTests）で確かめる。引数を省いたときの値は期待しない
         [Test, Description("W66-22")]
-        public void W66_22_RegisterTypeIIIに渡したSeedで客の並びが決まる()
+        public void W66_22_RegisterTypeIII単体_渡したSeedで客の並びが決まる()
         {
-            var seeded = Resolve(builder => builder.RegisterTypeIII(7));
-            var omitted = Resolve(builder => builder.RegisterTypeIII());
+            var seven = Resolve(b => b.RegisterTypeIII(7));
+            var eight = Resolve(b => b.RegisterTypeIII(8));
 
-            Assert.That(seeded, Is.EqualTo(Order(new CustomerSequence(Customers, 7))));
-            Assert.That(omitted, Is.EqualTo(Order(new CustomerSequence(Customers, 0))));
-            Assert.That(seeded, Is.Not.EqualTo(omitted), "前提：Seed 7 と 0 で並びが違う");
+            Assert.That(seven, Is.EqualTo(Order(new CustomerSequence(Customers, 7))));
+            Assert.That(eight, Is.EqualTo(Order(new CustomerSequence(Customers, 8))));
+            Assert.That(seven, Is.Not.EqualTo(eight), "前提：Seed 7 と 8 で並びが違う");
         }
 
         static string[] Resolve(Action<IContainerBuilder> register)
