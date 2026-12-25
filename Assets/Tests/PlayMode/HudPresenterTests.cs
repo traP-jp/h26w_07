@@ -41,33 +41,293 @@ namespace Hackathon26Win07.Tests.PlayMode
         GameObject _eventSystem;
         float _timeScale;
 
-        [UnityTest]
-        public IEnumerator 停止メニューではボタンの当たりを動かさず文字が反応し設定と閉じる操作で戻る()
+        // ---- 停止メニューのボタンの反応（W85b、#218）：選ぶと持ち上がって呼吸し、押すと沈む。長さは Canvas の単位 ----
+
+        // 押している間の色。RGB に 0.85 を掛け、透明度は変えない
+        static Color Shaded(Color color) => new Color(color.r * 0.85f, color.g * 0.85f, color.b * 0.85f, color.a);
+
+        static readonly Color PauseLabelInk = new Color32(0x3A, 0x22, 0xA6, 255);
+
+        Button[] PauseButtons => new[] { _menu.SettingsButton, _menu.ExitButton, _menu.ResumeButton };
+
+        PointerEventData LeftPointer() =>
+            new PointerEventData(_eventSystem.GetComponent<EventSystem>()) { button = PointerEventData.InputButton.Left };
+
+        static void Send<T>(Button button, BaseEventData data, ExecuteEvents.EventFunction<T> handler) where T : IEventSystemHandler =>
+            ExecuteEvents.Execute(button.gameObject, data, handler);
+
+        static RectTransform Child(Button button, string name) => (RectTransform)button.transform.Find(name);
+
+        // 影・絵・文字が同じ姿勢で、当たり判定を持つボタン自身は大きさを変えない。shadow は拡大する前の影の長さ（右下）
+        static void AssertPose(Button button, float lift, float minScale, float maxScale, float shadow, string what)
+        {
+            what = button.name + " " + what;
+            float scale = Child(button, "Art").localScale.x;
+            Assert.That(scale, Is.InRange(minScale - 0.0001f, maxScale + 0.0001f), what + " の大きさ");
+            foreach (var name in new[] { "Art", "Label", "Shadow" })
+            {
+                var part = Child(button, name);
+                Assert.That(part.localScale.x, Is.EqualTo(scale).Within(0.0001f), what + " " + name);
+                Assert.That(part.localScale.y, Is.EqualTo(scale).Within(0.0001f), what + " " + name);
+                float offset = name == "Shadow" ? shadow * scale : 0f;
+                Assert.That(part.anchoredPosition.x, Is.EqualTo(offset).Within(0.01f), what + " " + name + " の横");
+                Assert.That(part.anchoredPosition.y, Is.EqualTo(lift - offset).Within(0.01f), what + " " + name + " の高さ");
+            }
+            Assert.That(button.transform.localScale, Is.EqualTo(Vector3.one), what + " ボタン自身");
+        }
+
+        static void AssertLifted(Button button, string what)
+        {
+            AssertPose(button, 12f, 1.05f * 0.985f, 1.05f * 1.015f, 24f, what);
+            Assert.That(button.image.sprite, Is.SameAs(button.spriteState.selectedSprite), button.name + " " + what);
+            Assert.That(button.GetComponentInChildren<TMP_Text>().color, Is.EqualTo(PauseLabelInk), button.name + " " + what);
+        }
+
+        static void AssertAtRest(Button button, Sprite normal, string what)
+        {
+            AssertPose(button, 0f, 1f, 1f, 16f, what);
+            Assert.That(button.image.sprite, Is.SameAs(normal), button.name + " " + what);
+            Assert.That(button.GetComponentInChildren<TMP_Text>().color, Is.EqualTo(PauseLabelInk), button.name + " " + what);
+        }
+
+        static void AssertPressed(Button button, string what)
+        {
+            AssertPose(button, -12f, 1f, 1f, 4f, what);
+            Assert.That(button.image.sprite, Is.SameAs(button.spriteState.pressedSprite), button.name + " " + what);
+            var color = button.GetComponentInChildren<TMP_Text>().color;
+            var expected = Shaded(PauseLabelInk);
+            Assert.That(color.r, Is.EqualTo(expected.r).Within(0.003f), button.name + " " + what);
+            Assert.That(color.g, Is.EqualTo(expected.g).Within(0.003f), button.name + " " + what);
+            Assert.That(color.b, Is.EqualTo(expected.b).Within(0.003f), button.name + " " + what);
+            Assert.That(color.a, Is.EqualTo(1f), button.name + " " + what);
+        }
+
+        // PlayMode の試験は DOTween を参照しないので、名前で呼ぶ
+        static bool HasTween(Button button)
+        {
+            var type = Type.GetType("DG.Tweening.DOTween, DOTween");
+            Assert.That(type, Is.Not.Null);
+            var method = type.GetMethod("IsTweening", new[] { typeof(object), typeof(bool) });
+            Assert.That(method, Is.Not.Null);
+            var owner = button.GetComponent("PauseButtonMotion");
+            Assert.That(owner != null, Is.True, button.name);
+            return (bool)method.Invoke(null, new object[] { owner, false });
+        }
+
+        // メニューを開き、最初の再開の選択を外して、3つともふだんの姿へ向かわせる。返すのは各ボタンのふだんの絵
+        Dictionary<Button, Sprite> OpenAtRest()
+        {
+            // 閉じている間はどのボタンもふだんの絵
+            var normals = PauseButtons.ToDictionary(button => button, button => button.image.sprite);
+            _handler.MenuOpenValue.Value = true;
+            _eventSystem.GetComponent<EventSystem>().SetSelectedGameObject(null);
+            return normals;
+        }
+
+        [UnityTest, Description("W85b-01"), Category("W85b")]
+        public IEnumerator W85b_停止メニューのボタンは選ぶと持ち上がり_当たりは動かず_外すと戻る()
+        {
+            Time.timeScale = 0f;
+            var normals = OpenAtRest();
+            yield return new WaitForSecondsRealtime(0.25f);
+            foreach (var button in PauseButtons)
+            {
+                var bounds = (RectTransform)button.transform;
+                var origin = bounds.anchoredPosition;
+                var size = bounds.rect.size;
+                AssertAtRest(button, normals[button], "ふだん");
+                foreach (var byPointer in new[] { true, false })
+                {
+                    if (byPointer) Send(button, LeftPointer(), ExecuteEvents.pointerEnterHandler);
+                    else Send(button, new BaseEventData(null), ExecuteEvents.selectHandler);
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    AssertLifted(button, byPointer ? "載せたとき" : "キーボードなどで選んだとき");
+                    Assert.That(bounds.anchoredPosition, Is.EqualTo(origin), button.name);
+                    Assert.That(bounds.rect.size, Is.EqualTo(size), button.name);
+                    if (byPointer) Send(button, LeftPointer(), ExecuteEvents.pointerExitHandler);
+                    else Send(button, new BaseEventData(null), ExecuteEvents.deselectHandler);
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    AssertAtRest(button, normals[button], "外した後");
+                }
+            }
+        }
+
+        [UnityTest, Description("W85b-02"), Category("W85b")]
+        public IEnumerator W85b_停止メニューの選ばれたボタンは営業を止めていても呼吸する()
         {
             Time.timeScale = 0f;
             _handler.MenuOpenValue.Value = true;
-            var button = _menu.ResumeButton;
-            var label = button.GetComponentInChildren<TMP_Text>().rectTransform;
-            var pointer = new PointerEventData(_eventSystem.GetComponent<EventSystem>());
-            var bounds = (RectTransform)button.transform;
-            var origin = bounds.anchoredPosition;
-            button.OnPointerEnter(pointer);
-            yield return new WaitForSecondsRealtime(0.16f);
-            Assert.That(label.localScale.x, Is.GreaterThan(1.05f));
-            button.OnPointerDown(pointer);
-            yield return new WaitForSecondsRealtime(0.12f);
-            Assert.That(label.localScale.x, Is.LessThan(0.98f));
-            Assert.That(bounds.localScale, Is.EqualTo(Vector3.one));
-            Assert.That(bounds.anchoredPosition, Is.EqualTo(origin));
-            button.OnPointerUp(pointer);
+            yield return new WaitForSecondsRealtime(0.3f);
+            float min = float.MaxValue, max = float.MinValue, end = Time.realtimeSinceStartup + 1.4f;
+            while (Time.realtimeSinceStartup < end)
+            {
+                AssertLifted(_menu.ResumeButton, "呼吸");
+                float scale = Child(_menu.ResumeButton, "Art").localScale.x;
+                min = Mathf.Min(min, scale);
+                max = Mathf.Max(max, scale);
+                yield return null;
+            }
+            Assert.That(max - min, Is.GreaterThan(0.02f), "呼吸の幅");
+        }
+
+        [UnityTest, Description("W85b-03"), Category("W85b")]
+        public IEnumerator W85b_停止メニューのボタンは押すと沈んで暗くなり_離すと元の状態へ戻る()
+        {
+            Time.timeScale = 0f;
+            var normals = OpenAtRest();
+            var events = _eventSystem.GetComponent<EventSystem>();
+            yield return new WaitForSecondsRealtime(0.25f);
+            foreach (var button in PauseButtons)
+            {
+                // 載せて押す。押したまま外れても戻っても、離すまでは沈んだまま。外で離すとふだんに戻る
+                Send(button, LeftPointer(), ExecuteEvents.pointerEnterHandler);
+                Send(button, LeftPointer(), ExecuteEvents.pointerDownHandler);
+                AssertPressed(button, "押した直後");
+                Send(button, LeftPointer(), ExecuteEvents.pointerExitHandler);
+                yield return new WaitForSecondsRealtime(0.2f);
+                AssertPressed(button, "押したまま外れた後");
+                var held = LeftPointer();
+                held.pointerPress = button.gameObject;
+                Send(button, held, ExecuteEvents.pointerEnterHandler);
+                AssertPressed(button, "押したまま戻ったとき");
+                Send(button, held, ExecuteEvents.pointerExitHandler);
+                Send(button, held, ExecuteEvents.pointerUpHandler);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertAtRest(button, normals[button], "外で離した後");
+
+                // クリックで選ばれただけのボタンは、外すとふだんに戻る
+                Send(button, LeftPointer(), ExecuteEvents.pointerEnterHandler);
+                Send(button, LeftPointer(), ExecuteEvents.pointerDownHandler);
+                Send(button, LeftPointer(), ExecuteEvents.pointerUpHandler);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertLifted(button, "載せたまま離した後");
+                Send(button, LeftPointer(), ExecuteEvents.pointerExitHandler);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertAtRest(button, normals[button], "クリックして外した後");
+
+                // キーボードなどで選んでから押して離すと、選択中に戻る（W92 と同じ）
+                events.SetSelectedGameObject(null);
+                button.Select();
+                yield return new WaitForSecondsRealtime(0.3f);
+                Send(button, LeftPointer(), ExecuteEvents.pointerDownHandler);
+                AssertPressed(button, "選んでから押した直後");
+                Send(button, LeftPointer(), ExecuteEvents.pointerUpHandler);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertLifted(button, "選んだまま離した後");
+                events.SetSelectedGameObject(null);
+                yield return new WaitForSecondsRealtime(0.25f);
+                AssertAtRest(button, normals[button], "選択を外したとき");
+            }
+        }
+
+        [UnityTest, Description("W85b-04"), Category("W85b")]
+        public IEnumerator W85b_停止メニューの無効のボタンは動かさない()
+        {
+            Time.timeScale = 0f;
+            OpenAtRest();
+            var button = _menu.ExitButton;
+            button.interactable = false;
+            yield return null;
+            Send(button, LeftPointer(), ExecuteEvents.pointerEnterHandler);
+            Send(button, new BaseEventData(null), ExecuteEvents.selectHandler);
+            Send(button, LeftPointer(), ExecuteEvents.pointerDownHandler);
+            yield return new WaitForSecondsRealtime(0.25f);
+            AssertPose(button, 0f, 1f, 1f, 0f, "無効");
+            Assert.That(button.image.sprite, Is.SameAs(button.spriteState.disabledSprite));
+            Assert.That(Child(button, "Shadow").GetComponent<Image>().enabled, Is.False, "無効は影なし");
+            Assert.That(HasTween(button), Is.False);
+        }
+
+        [UnityTest, Description("W85b-05"), Category("W85b")]
+        public IEnumerator W85b_押したまま設定を開くと無効の姿になり_閉じると沈んだ状態は残らない()
+        {
+            Time.timeScale = 0f;
+            var normals = OpenAtRest();
+            var button = _menu.ExitButton;
+            Send(button, LeftPointer(), ExecuteEvents.pointerEnterHandler);
+            Send(button, LeftPointer(), ExecuteEvents.pointerDownHandler);
             _handler.SettingsOpenValue.Value = true;
-            Assert.That(label.localScale, Is.EqualTo(Vector3.one));
+            foreach (var each in PauseButtons)
+            {
+                AssertPose(each, 0f, 1f, 1f, 0f, "設定を開いた直後");
+                Assert.That(each.image.sprite, Is.SameAs(each.spriteState.disabledSprite), each.name);
+                Assert.That(HasTween(each), Is.False, each.name);
+            }
             _handler.SettingsOpenValue.Value = false;
-            button.OnPointerEnter(pointer);
-            yield return new WaitForSecondsRealtime(0.16f);
-            Assert.That(label.localScale.x, Is.GreaterThan(1f));
+            yield return new WaitForSecondsRealtime(0.3f);
+            AssertLifted(_menu.SettingsButton, "閉じた後は設定が選ばれる");
+            AssertAtRest(_menu.ExitButton, normals[_menu.ExitButton], "閉じた後");
+            AssertAtRest(_menu.ResumeButton, normals[_menu.ResumeButton], "閉じた後");
+        }
+
+        [UnityTest, Description("W85b-06"), Category("W85b")]
+        public IEnumerator W85b_停止メニューを閉じると動きが止まり_開き直すとふだんから始まる()
+        {
+            Time.timeScale = 0f;
+            var normals = OpenAtRest();
+            var button = _menu.ExitButton;
+            button.Select();
+            yield return new WaitForSecondsRealtime(0.3f);
+            Assert.That(HasTween(button), Is.True, "呼吸している");
+            Send(button, LeftPointer(), ExecuteEvents.pointerDownHandler);
             _handler.MenuOpenValue.Value = false;
-            Assert.That(label.localScale, Is.EqualTo(Vector3.one));
+            foreach (var each in PauseButtons)
+            {
+                AssertAtRest(each, normals[each], "閉じた直後");
+                Assert.That(HasTween(each), Is.False, each.name);
+            }
+            _handler.MenuOpenValue.Value = true;
+            AssertAtRest(button, normals[button], "開き直した直後");
+            yield return new WaitForSecondsRealtime(0.3f);
+            AssertLifted(_menu.ResumeButton, "開き直すと再開が選ばれる");
+            AssertAtRest(button, normals[button], "開き直した後");
+        }
+
+        [UnityTest, Description("W85b-07"), Category("W85b")]
+        public IEnumerator W85b_停止メニューは最も大きい姿でも隣と帯と枠にぶつからず_文字がはみ出さない()
+        {
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+
+            Rect Area(RectTransform part)
+            {
+                var corners = new Vector3[4];
+                part.GetWorldCorners(corners);
+                var a = _menu.transform.InverseTransformPoint(corners[0]);
+                var b = _menu.transform.InverseTransformPoint(corners[2]);
+                return Rect.MinMaxRect(a.x, a.y, b.x, b.y);
+            }
+
+            // 1.05×1.015 倍、上へ 12 の姿が、右下の影（24）も含めて占める矩形。ふだんの位置はボタン本体から出す
+            Rect Largest(Button button)
+            {
+                const float scale = 1.05f * 1.015f;
+                var rest = Area((RectTransform)button.transform);
+                float halfWidth = rest.width * 0.5f * scale, halfHeight = rest.height * 0.5f * scale, shadow = 24f * scale;
+                return Rect.MinMaxRect(rest.center.x - halfWidth, rest.center.y + 12f - halfHeight - shadow,
+                    rest.center.x + halfWidth + shadow, rest.center.y + 12f + halfHeight);
+            }
+
+            var box = Area((RectTransform)_menu.transform.Find("Panel/Box"));
+            var header = Area((RectTransform)_menu.transform.Find("Panel/Box/Header"));
+            var buttons = PauseButtons;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                var largest = Largest(buttons[i]);
+                Assert.That(largest.yMax, Is.LessThan(header.yMin), buttons[i].name + " と見出しの帯");
+                // パネルの枠は内側へ 12
+                Assert.That(largest.xMin > box.xMin + 12f && largest.xMax < box.xMax - 12f && largest.yMin > box.yMin + 12f,
+                    Is.True, buttons[i].name + " とパネルの枠");
+                for (int j = i + 1; j < buttons.Length; j++)
+                    Assert.That(largest.Overlaps(Largest(buttons[j])), Is.False, buttons[i].name + " と " + buttons[j].name);
+
+                var label = buttons[i].GetComponentInChildren<TMP_Text>();
+                label.ForceMeshUpdate();
+                Assert.That(label.textInfo.lineCount, Is.EqualTo(1), buttons[i].name);
+                // 文字は本体と同じ倍率で広がるので、ふだんの枠に収まれば拡大しても収まる
+                Assert.That(label.textBounds.size.x, Is.LessThanOrEqualTo(label.rectTransform.rect.width), buttons[i].name);
+            }
         }
 
         // ---- 停止メニューの最初の選択（W74、#218） ----
