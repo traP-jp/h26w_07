@@ -152,7 +152,6 @@ namespace Hackathon26Win07.Tests.PlayMode
         // Figma と dump は 1920×1080。Canvas は 3840×2160 なので、長さと文字の大きさはすべて2倍
 
         const int ButtonWidth = 1184;
-        const int ButtonShadowRoom = 20;
         static readonly Color32 PauseInk = new Color32(0x3A, 0x22, 0xA6, 255);
 
         // 停止メニューの絵は、画像ファイルを使わず View が実行時に作る。読むのは、作られた絵の画素だけ
@@ -380,64 +379,67 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         // 横のグラデーションと斜めの縞は9分割で伸ばすと崩れるので、ボタンの絵は実際の大きさで作る。
-        // 値は Figma v3 の2倍。枠は 14（Figma の 7）。影は右下へ (shadow, shadow)。絵は右と下へ 20 ずつの置き場を含む
-        [TestCase(Look.Normal, "FFCA96", "F99BB3", 0.14f, 16)]
-        [TestCase(Look.Selected, "FFD8A8", "FF9EB8", 0.20f, 20)]
-        [TestCase(Look.Pressed, "F0B57D", "E8829C", 0.14f, 4)]
-        public void W84_ボタンの絵は状態ごとに面_縞_枠_影が替わる(Look look, string left, string right, float stripe, int shadow)
+        // 値は Figma v3 の2倍。枠は 14（Figma の 7）。影は動かすので別の絵（W85b）。
+        // 押している間は、選択中の面と縞の RGB を 85% にする（枠はふだんのまま）
+        [TestCase(Look.Normal, "FFCA96", "F99BB3", 0.14f, 1f)]
+        [TestCase(Look.Selected, "FFD8A8", "FF9EB8", 0.28f, 1f)]
+        [TestCase(Look.Pressed, "FFD8A8", "FF9EB8", 0.28f, 0.85f)]
+        public void W84_ボタンの絵は状態ごとに面_縞_枠が替わる(Look look, string left, string right, float stripe, float brightness)
         {
             foreach (var button in new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton })
             {
                 int height = Mathf.RoundToInt(((RectTransform)button.transform).rect.height);
                 var raster = new Raster(SpriteOf(button, look));
                 var label = $"{button.name} {look}";
-                Assert.That((raster.Width, raster.Height), Is.EqualTo((ButtonWidth + ButtonShadowRoom, height + ButtonShadowRoom)), label);
+                Assert.That((raster.Width, raster.Height), Is.EqualTo((ButtonWidth, height)), label);
 
                 // 面は左から右へ横のグラデーション（本体の幅 1184 で計算する）。縦の中心の行で、縞の間の画素（x=97）を見る
                 int middle = height / 2;
                 Color32 FaceAt(float x) => Mix(Hex(left), Hex(right), (x + 0.5f) / ButtonWidth);
-                AssertColor(raster.At(97, middle), FaceAt(97), label + " 面");
+                Color32 Lit(Color32 color) => new Color32((byte)Mathf.RoundToInt(color.r * brightness),
+                    (byte)Mathf.RoundToInt(color.g * brightness), (byte)Mathf.RoundToInt(color.b * brightness), 255);
+                AssertColor(raster.At(97, middle), Lit(FaceAt(97)), label + " 面");
                 Assert.That(raster.At(97, middle).a, Is.EqualTo(255), label);
-                AssertColor(raster.At(ButtonWidth - 150, middle), FaceAt(ButtonWidth - 150), label + " 右寄りの面（本体の幅で計算）");
+                AssertColor(raster.At(ButtonWidth - 150, middle), Lit(FaceAt(ButtonWidth - 150)), label + " 右寄りの面（本体の幅で計算）");
 
                 // 縞：幅 52、間隔 96、角度 38°、長さ 560、11本。縞の中心は色が白へ寄り、縞の間は面のまま、12本目は無い。
                 // 縞 0 は左の丸い端の外に出てしまうので、縦の中心の行で見える縞 1〜10 を見る
                 for (var i = 1; i <= 10; i++)
                 {
                     int x = StripeX(i, 26f);
-                    AssertColor(raster.At(x, middle), Mix(FaceAt(x), Hex("FFFFFF"), stripe), $"{label} 縞 {i}");
+                    AssertColor(raster.At(x, middle), Lit(Mix(FaceAt(x), Hex("FFFFFF"), stripe)), $"{label} 縞 {i}");
                 }
                 for (var i = 1; i <= 9; i++)
                 {
                     int x = StripeX(i, 52f + (96f * Mathf.Cos(StripeAngle) - 52f) / 2f);
-                    AssertColor(raster.At(x, middle), FaceAt(x), $"{label} 縞 {i} と {i + 1} の間");
+                    AssertColor(raster.At(x, middle), Lit(FaceAt(x)), $"{label} 縞 {i} と {i + 1} の間");
                 }
                 int twelfth = StripeX(11, 26f);
-                AssertColor(raster.At(twelfth, middle), FaceAt(twelfth), label + " 12本目の縞は無い");
+                AssertColor(raster.At(twelfth, middle), Lit(FaceAt(twelfth)), label + " 12本目の縞は無い");
 
                 // 枠は #3A22A6、内側へ 14
                 AssertColor(raster.At(1, middle), PauseInk, label + " 枠（左端）");
                 AssertColor(raster.At(11, middle), PauseInk, label + " 枠の内側の端");
                 Assert.That(Distance(raster.At(18, middle), PauseInk), Is.GreaterThan(30), label + " 枠より内側は面");
+                Assert.That(raster.At(ButtonWidth / 2, 0).a, Is.EqualTo(255), label + " 上の端は本体の枠");
 
-                // 影は右下へ (shadow, shadow)。枠と同じ #3A22A6 で、ぼかさない
-                int center = ButtonWidth / 2;
-                AssertColor(raster.At(center, height + shadow / 2), PauseInk, label + " 下の影");
-                Assert.That(raster.At(center, height + shadow / 2).a, Is.EqualTo(255), label + " 下の影");
-                AssertColor(raster.At(ButtonWidth + shadow / 2, middle + shadow), PauseInk, label + " 右の影");
-                Assert.That(raster.At(ButtonWidth + shadow / 2, middle + shadow).a, Is.EqualTo(255), label + " 右の影");
-                // 影の長さが置き場いっぱい（20）のときは、影の外側の画素が絵の中に無い
-                if (shadow + 2 < ButtonShadowRoom)
-                {
-                    Assert.That(raster.At(center, height + shadow + 2).a, Is.Zero, label + " 影の下");
-                    Assert.That(raster.At(ButtonWidth + shadow + 2, middle + shadow).a, Is.Zero, label + " 影の右");
-                }
-                // 左と上には影が出ない：本体の外の、影より手前の画素は透明
-                Assert.That(raster.At(5, height + shadow / 2).a, Is.Zero, label + " 影は左の丸みの外へ出ない");
-                Assert.That(raster.At(ButtonWidth + shadow / 2, shadow / 2).a, Is.Zero, label + " 影は上へはみ出さない");
-                Assert.That(raster.At(center, 0).a, Is.EqualTo(255), label + " 上の端は本体の枠");
+                AssertCapsule(raster, height, label);
+            }
+        }
 
-                AssertCapsule(raster, height, label, shadow > 0);
+        [Test, Category("W85b")]
+        public void W85b_ボタンの影は本体と同じ形の紺の絵で_本体の右下16に出る()
+        {
+            foreach (var button in new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton })
+            {
+                int height = Mathf.RoundToInt(((RectTransform)button.transform).rect.height);
+                var shadow = button.transform.Find("Shadow").GetComponent<Image>();
+                var raster = new Raster(shadow.sprite);
+                Assert.That((raster.Width, raster.Height), Is.EqualTo((ButtonWidth, height)), button.name);
+                AssertColor(raster.At(ButtonWidth / 2, height / 2), PauseInk, button.name + " 影の色");
+                Assert.That(raster.At(ButtonWidth / 2, height - 1).a, Is.EqualTo(255), button.name + " ぼかさない");
+                AssertCapsule(raster, height, button.name + " の影");
+                Assert.That(shadow.rectTransform.anchoredPosition, Is.EqualTo(new Vector2(16f, -16f)), button.name);
             }
         }
 
@@ -461,24 +463,19 @@ namespace Hackathon26Win07.Tests.PlayMode
                 int height = Mathf.RoundToInt(((RectTransform)button.transform).rect.height);
                 var raster = new Raster(SpriteOf(button, Look.Disabled));
                 var label = button.name;
-                Assert.That((raster.Width, raster.Height), Is.EqualTo((ButtonWidth + ButtonShadowRoom, height + ButtonShadowRoom)), label);
+                Assert.That((raster.Width, raster.Height), Is.EqualTo((ButtonWidth, height)), label);
                 foreach (var x in new[] { 20, 70, 300, 600, 900, 1100 })
                     AssertColor(raster.At(x, height / 2), Hex("EAE7F4"), $"{label} 面 x={x}");
                 Assert.That(StripeEdges(raster, height / 2), Is.Zero, label + " 縞なし");
                 AssertColor(raster.At(1, height / 2), Hex("A19BC4"), label + " 枠");
                 AssertColor(raster.At(7, height / 2), Hex("A19BC4"), label + " 枠（5 → 10 の内側）");
                 AssertColor(raster.At(14, height / 2), Hex("EAE7F4"), label + " 枠の内側");
-                for (var row = height; row < height + ButtonShadowRoom; row++)
-                    Assert.That(raster.At(ButtonWidth / 2, row).a, Is.Zero, $"{label} 影なし 行 {row}");
-                for (var x = ButtonWidth; x < ButtonWidth + ButtonShadowRoom; x++)
-                    Assert.That(raster.At(x, height / 2 + 10).a, Is.Zero, $"{label} 影なし 列 {x}");
-                AssertCapsule(raster, height, label, false);
+                AssertCapsule(raster, height, label);
             }
         }
 
-        // 角の半径 = 高さ ÷ 2（両端が半円）。円の 45° の方向で、半径の外 2 は透明、内 2 は枠で埋まる
-        // 影は右下へずれるので、右上の角の外側は影が近く、影があるときは「内」だけを見る
-        static void AssertCapsule(Raster raster, int height, string label, bool hasShadow)
+        // 角の半径 = 高さ ÷ 2（両端が半円）。円の 45° の方向で、半径の外 2 は透明、内 2 は埋まる
+        static void AssertCapsule(Raster raster, int height, string label)
         {
             float r = height / 2f;
             foreach (var (distance, opaque) in new[] { (r + 2f, false), (r - 2f, true) })
@@ -487,8 +484,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 int x = Mathf.FloorToInt(r - offset);
                 int row = Mathf.FloorToInt(r - offset);
                 Assert.That(raster.At(x, row).a, opaque ? Is.EqualTo(255) : Is.Zero, $"{label} 左上の角 半径 {distance}");
-                if (opaque || !hasShadow)
-                    Assert.That(raster.At(ButtonWidth - 1 - x, row).a, opaque ? Is.EqualTo(255) : Is.Zero, $"{label} 右上の角 半径 {distance}");
+                Assert.That(raster.At(ButtonWidth - 1 - x, row).a, opaque ? Is.EqualTo(255) : Is.Zero, $"{label} 右上の角 半径 {distance}");
             }
             Assert.That(raster.At(0, 0).a, Is.Zero, label + " 角は丸く欠ける");
         }
@@ -507,7 +503,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         public enum Look { Normal, Selected, Pressed, Disabled }
 
-        // 見え方は uGUI の SpriteSwap に任せる。通常は Image の絵、ほかは SpriteState
+        // 通常は Image の絵（閉じている間）、ほかの状態の絵は SpriteState に入っている
         static Sprite SpriteOf(Button button, Look look)
         {
             var states = button.spriteState;
@@ -523,11 +519,12 @@ namespace Hackathon26Win07.Tests.PlayMode
         }
 
         [Test, Category("W74")]
-        public void W74_ボタンは4つの状態の絵を持ち_SpriteSwapで替わる()
+        public void W74_ボタンは4つの状態の絵を持ち_uGUIの切り替えは使わない()
         {
             foreach (var button in new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton })
             {
-                Assert.That(button.transition, Is.EqualTo(Selectable.Transition.SpriteSwap), button.name);
+                // 切り替えは PauseButtonMotion が行う（クリックで選んだだけのボタンに、選択中の絵を残さない。W85b）
+                Assert.That(button.transition, Is.EqualTo(Selectable.Transition.None), button.name);
                 Assert.That(button.targetGraphic, Is.SameAs(button.image), button.name);
                 Assert.That(button.image.name, Is.EqualTo("Art"), button.name);
                 Assert.That(button.image.color, Is.EqualTo(Color.white), button.name + " 絵を色で染めない");
@@ -549,15 +546,18 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(hit.color.a, Is.Zero, button.name);
                 var rect = (RectTransform)button.transform;
 
-                // 絵は本体より右と下へ影の分だけはみ出す。はみ出した所は当たりにならない
+                // 絵は本体と同じ大きさで、影は右下へずれる。はみ出した所は当たりにならない
                 var art = (RectTransform)button.image.transform;
                 Assert.That(art.parent, Is.SameAs(rect), button.name);
                 Assert.That(art.anchorMin, Is.EqualTo(Vector2.zero), button.name);
                 Assert.That(art.anchorMax, Is.EqualTo(Vector2.one), button.name);
-                Assert.That(art.offsetMin, Is.EqualTo(new Vector2(0f, -ButtonShadowRoom)), button.name);
-                Assert.That(art.offsetMax, Is.EqualTo(new Vector2(ButtonShadowRoom, 0f)), button.name);
+                Assert.That(art.offsetMin, Is.EqualTo(Vector2.zero), button.name);
+                Assert.That(art.offsetMax, Is.EqualTo(Vector2.zero), button.name);
                 Assert.That(button.image.raycastTarget, Is.False, button.name + " の絵");
-                Assert.That(art.GetSiblingIndex(), Is.Zero, "絵は文字の下");
+                var shadow = button.transform.Find("Shadow");
+                Assert.That(shadow.GetSiblingIndex(), Is.Zero, "影はいちばん下");
+                Assert.That(shadow.GetComponent<Image>().raycastTarget, Is.False, button.name + " の影");
+                Assert.That(art.GetSiblingIndex(), Is.EqualTo(1), "絵は影の上、文字の下");
 
                 var text = button.GetComponentInChildren<TMP_Text>();
                 Assert.That(text.raycastTarget, Is.False, button.name + " の文字");
@@ -674,7 +674,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 .Concat(new[] { view.ResumeButton, view.SettingsButton, view.ExitButton }.SelectMany(button => new[]
                 {
                     button.image.sprite, button.spriteState.selectedSprite, button.spriteState.pressedSprite,
-                    button.spriteState.disabledSprite
+                    button.spriteState.disabledSprite, button.transform.Find("Shadow").GetComponent<Image>().sprite
                 })).ToArray();
 
             var first = Sprites();

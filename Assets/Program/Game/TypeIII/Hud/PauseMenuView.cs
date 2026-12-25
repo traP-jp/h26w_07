@@ -52,8 +52,9 @@ namespace Hackathon26Win07.Game.TypeIII
         // 作った Texture・Sprite・Material の持ち主はこの View。共有の画像（Root が持つスロットの絵）は使わないので、混ざらない
         readonly List<UnityEngine.Object> _generated = new List<UnityEngine.Object>();
 
-        // パネルの枠・見出しの帯・ボタン3つの4状態の絵を作って入れ、ボタンの文字に縁取りの材質を付ける。作り直すときは、前に作った物を先に消す。
-        // ボタンの絵は影も含めて1枚で、状態の切り替えは uGUI の SpriteSwap に任せる（当たりはボタン本体の透明な面だけ）
+        // パネルの枠・見出しの帯・ボタン3つの4状態の絵と影を作って入れ、ボタンの文字に縁取りの材質を付ける。作り直すときは、前に作った物を先に消す。
+        // 状態の切り替えと動きは、各ボタンの PauseButtonMotion が行う（当たりはボタン本体の透明な面だけで、動かさない）。
+        // 4状態の絵は button.spriteState に入れておく（切り替えは uGUI ではなく PauseButtonMotion）
         public void ShowArtwork()
         {
             ReleaseArtwork();
@@ -61,11 +62,12 @@ namespace Hackathon26Win07.Game.TypeIII
             window.sprite = Keep(PauseMenuArt.Panel());
             headerBand.type = Image.Type.Sliced;
             headerBand.sprite = Keep(PauseMenuArt.HeaderBand());
-            foreach (var button in new[] { settingsButton, exitButton, resumeButton })
+            ApplyLabelOutline();
+            foreach (var button in Buttons())
             {
                 int height = Mathf.RoundToInt(((RectTransform)button.transform).rect.height);
+                var normal = Keep(PauseMenuArt.Button(height, PauseButtonLook.Normal));
                 var selected = Keep(PauseMenuArt.Button(height, PauseButtonLook.Selected));
-                button.image.sprite = Keep(PauseMenuArt.Button(height, PauseButtonLook.Normal));
                 button.spriteState = new SpriteState
                 {
                     highlightedSprite = selected,
@@ -73,9 +75,13 @@ namespace Hackathon26Win07.Game.TypeIII
                     pressedSprite = Keep(PauseMenuArt.Button(height, PauseButtonLook.Pressed)),
                     disabledSprite = Keep(PauseMenuArt.Button(height, PauseButtonLook.Disabled))
                 };
+                var motion = button.GetComponent<PauseButtonMotion>();
+                if (motion == null) motion = button.gameObject.AddComponent<PauseButtonMotion>();
+                motion.Init(normal, Keep(PauseMenuArt.ButtonShadow(height)));
             }
-            ApplyLabelOutline();
         }
+
+        Button[] Buttons() => new[] { settingsButton, exitButton, resumeButton };
 
         Sprite Keep(Sprite sprite)
         {
@@ -99,12 +105,9 @@ namespace Hackathon26Win07.Game.TypeIII
         public void SetLabels(string heading, string resume, string settings, string exit)
         {
             headerLabel.text = heading;
-            _resumeLabel = LabelOf(resumeButton);
-            _settingsLabel = LabelOf(settingsButton);
-            _exitLabel = LabelOf(exitButton);
-            SetCaption(_resumeLabel, resume);
-            SetCaption(_settingsLabel, settings);
-            SetCaption(_exitLabel, exit);
+            SetCaption(LabelOf(resumeButton), resume);
+            SetCaption(LabelOf(settingsButton), settings);
+            SetCaption(LabelOf(exitButton), exit);
         }
 
         static TMP_Text LabelOf(Button button) => button.GetComponentInChildren<TMP_Text>(true);
@@ -184,11 +187,7 @@ namespace Hackathon26Win07.Game.TypeIII
         public void SetVisible(bool visible)
         {
             bool opening = visible && !panel.activeSelf;
-            if (!visible)
-            {
-                ResetLabels();
-                ClearSelection();
-            }
+            if (!visible) ClearSelection();
             panel.SetActive(visible);
             if (opening) SelectResume();
         }
@@ -207,61 +206,18 @@ namespace Hackathon26Win07.Game.TypeIII
             if (selected != null && selected.transform.IsChildOf(panel.transform)) events.SetSelectedGameObject(null);
         }
 
-        // Button 本体と当たり判定は固定する。ホバー・選択・押下は uGUI の SpriteSwap と同じ状態で描く。
-        // 営業の停止中も UI は反応させる。入力や画面遷移をアニメーションの終了で待たせない。
-        TMP_Text _resumeLabel;
-        TMP_Text _settingsLabel;
-        TMP_Text _exitLabel;
-
-        void Update()
-        {
-            if (!panel.activeInHierarchy || _resumeLabel == null) return;
-            float delta = Time.unscaledDeltaTime;
-            AnimateLabel(resumeButton, _resumeLabel, delta);
-            AnimateLabel(settingsButton, _settingsLabel, delta);
-            AnimateLabel(exitButton, _exitLabel, delta);
-        }
-
-        // 文字の色は #3A22A6（Prefab と同じ）。使えない間は Figma の無効の文字色 #918BB5
-        static readonly Color LabelInk = new Color(0x3A / 255f, 0x22 / 255f, 0xA6 / 255f, 1f);
-        static readonly Color LabelDisabled = new Color(0x91 / 255f, 0x8B / 255f, 0xB5 / 255f, 1f);
-
-        static void AnimateLabel(Button button, TMP_Text label, float delta)
-        {
-            label.color = button.IsInteractable() ? LabelInk : LabelDisabled;
-            if (!button.IsInteractable()) return;
-            var image = button.image;
-            var shown = image.overrideSprite;
-            var states = button.spriteState;
-            bool changed = shown != null && shown != image.sprite;
-            bool pressed = changed && shown == states.pressedSprite;
-            bool selected = changed && (shown == states.selectedSprite || shown == states.highlightedSprite);
-            float target = pressed ? 0.94f : selected ? 1.08f : 1f;
-            var rect = label.rectTransform;
-            float current = rect.localScale.x;
-            if (current == target) return;
-            float rate = pressed ? 48f : 28f;
-            float next = Mathf.Lerp(current, target, 1f - Mathf.Exp(-rate * delta));
-            rect.localScale = Vector3.one * (Mathf.Abs(next - target) < 0.001f ? target : next);
-        }
-
-        void OnDisable() => ResetLabels();
-
-        void ResetLabels()
-        {
-            if (_resumeLabel == null) return;
-            _resumeLabel.rectTransform.localScale = Vector3.one;
-            _settingsLabel.rectTransform.localScale = Vector3.one;
-            _exitLabel.rectTransform.localScale = Vector3.one;
-        }
-
-        // 設定画面を開いている間は、メニューのボタンを押せなくする
+        // 設定画面を開いている間は、メニューのボタンを押せなくする。押している・載せている状態はここで忘れる
         public void SetInteractable(bool interactable)
         {
-            if (!interactable) ResetLabels();
             resumeButton.interactable = interactable;
             settingsButton.interactable = interactable;
             exitButton.interactable = interactable;
+            foreach (var button in Buttons())
+            {
+                if (!button.TryGetComponent<PauseButtonMotion>(out var motion)) continue;
+                if (interactable) motion.Sync();
+                else motion.Release();
+            }
             if (interactable) RestoreSelection();
         }
 
@@ -292,6 +248,7 @@ namespace Hackathon26Win07.Game.TypeIII
             resumeButton.gameObject.SetActive(false);
             settingsButton.gameObject.SetActive(false);
             exitButton.interactable = canRetry;
+            if (exitButton.TryGetComponent<PauseButtonMotion>(out var motion)) motion.Sync();
             if (canRetry) exitButton.Select();
         }
 
