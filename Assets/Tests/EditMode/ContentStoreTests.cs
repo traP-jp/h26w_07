@@ -357,5 +357,85 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(ContentStore.HasExternalChange, Is.True);
             Assert.That(ContentStore.Current.Visuals.Stage.ArtAnchor, Is.EqualTo(new[] { 5f, 3f }));
         }
+
+        [TestCase("single")]
+        [TestCase("all")]
+        [TestCase("empty")]
+        public void WriteLockBlocksEverySavePathWithoutModifyingDisk(string mode)
+        {
+            var document = new ContentDocument(directory);
+            if (mode != "empty")
+            {
+                document.Current.Balance.Core.HeatLevels.Mid.MinTemp = 122;
+                document.Current.Text.Names["fried_rice"] = "変更後";
+                document.MarkEdited();
+            }
+            var before = ContentFiles.All.ToDictionary(f => f, f => File.ReadAllBytes(Path.Combine(directory, f)));
+            using (ContentDocument.AcquireWriteLockForTests(directory))
+            {
+                if (mode == "single")
+                    Assert.Throws<IOException>(() => document.SaveChange(document.PendingChanges.First()));
+                else
+                    Assert.Throws<IOException>(() => document.SaveAll());
+            }
+            foreach (var file in ContentFiles.All)
+                Assert.That(File.ReadAllBytes(Path.Combine(directory, file)), Is.EqualTo(before[file]), file);
+            Assert.That(document.AnyDirty, Is.EqualTo(mode != "empty"));
+            if (mode != "empty")
+                Assert.That(document.PendingChanges, Has.Count.EqualTo(2));
+        }
+
+        [TestCase("single")]
+        [TestCase("all")]
+        [TestCase("empty")]
+        public void UnrelatedExternalChangeIsDetectedByAllThreeFileCheck(string mode)
+        {
+            var document = new ContentDocument(directory);
+            if (mode != "empty")
+            {
+                document.Current.Balance.Core.HeatLevels.Mid.MinTemp = 122;
+                document.MarkEdited();
+            }
+            var textPath = Path.Combine(directory, ContentFiles.Text);
+            File.WriteAllText(textPath, Disk(ContentFiles.Text).Replace("チャーハン", "外部の文言"));
+            var before = ContentFiles.All.ToDictionary(f => f, f => File.ReadAllBytes(Path.Combine(directory, f)));
+
+            ContentConflictException conflict;
+            if (mode == "single")
+                conflict = Assert.Throws<ContentConflictException>(() => document.SaveChange(document.PendingChanges.Single()));
+            else
+                conflict = Assert.Throws<ContentConflictException>(() => document.SaveAll());
+
+            Assert.That(conflict.Files, Is.EqualTo(new[] { ContentFiles.Text }));
+            foreach (var file in ContentFiles.All)
+                Assert.That(File.ReadAllBytes(Path.Combine(directory, file)), Is.EqualTo(before[file]), file);
+            Assert.That(document.AnyDirty, Is.EqualTo(mode != "empty"));
+        }
+
+        [Test]
+        public void MidSaveFailureRollsBackEarlierFilesAndKeepsAllPendingChanges()
+        {
+            int replaceCount = 0;
+            void FailOnSecondReplace(string source, string destination, string backup)
+            {
+                if (source.EndsWith(".tmp", StringComparison.Ordinal) && ++replaceCount == 2)
+                    throw new IOException("2ファイル目の差し替えに失敗");
+                File.Replace(source, destination, backup);
+            }
+
+            var document = new ContentDocument(directory, FailOnSecondReplace);
+            document.Current.Balance.Core.HeatLevels.Mid.MinTemp = 122;
+            document.Current.Text.Names["fried_rice"] = "五目炒飯";
+            document.MarkEdited();
+            var before = ContentFiles.All.ToDictionary(f => f, f => File.ReadAllBytes(Path.Combine(directory, f)));
+
+            Assert.Throws<IOException>(() => document.SaveAll());
+            Assert.That(replaceCount, Is.EqualTo(2), "前提: 1ファイル目の差し替え後に2ファイル目で失敗する");
+            foreach (var file in ContentFiles.All)
+                Assert.That(File.ReadAllBytes(Path.Combine(directory, file)), Is.EqualTo(before[file]), file);
+            Assert.That(document.PendingChanges, Has.Count.EqualTo(2));
+            Assert.That(document.IsDirty(ContentFiles.Balance), Is.True);
+            Assert.That(document.IsDirty(ContentFiles.Text), Is.True);
+        }
     }
 }

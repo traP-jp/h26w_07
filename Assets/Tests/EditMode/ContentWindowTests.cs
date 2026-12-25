@@ -153,26 +153,33 @@ namespace Hackathon26Win07.Tests.EditMode
 
         [TestCase(false)]
         [TestCase(true)]
-        [Description("W39-01 書き込めなかった変更を残して再試行できる")]
+        [Description("W39-01 書き込めなかった変更を残して再試行できる（一括保存は2ファイル目失敗時の復旧まで検証する）")]
         public void LockedFileLeavesAnEditableChange(bool saveAll)
         {
+            if (saveAll) root.Q<FloatField>("core.heatLevels.mid.minTemp").value = 122;
             Click("文言");
             root.Q<TextField>(NameKey).value = "変更";
             var path = PathOf(ContentFiles.Text);
-            var before = File.ReadAllBytes(path);
+            var before = ContentFiles.All.ToDictionary(f => f, f => File.ReadAllBytes(PathOf(f)));
             using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 if (saveAll) Click("save-all");
                 else Click("save", Row(ContentFiles.Text, NameKey));
                 Assert.That(ContentStore.AnyDirty, Is.True);
+                Assert.That(ContentStore.PendingChanges, Has.Count.EqualTo(saveAll ? 2 : 1));
                 Assert.That(root.Q<HelpBox>("save-error"), Is.Not.Null);
             }
-            Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
+            foreach (string file in ContentFiles.All)
+                Assert.That(File.ReadAllBytes(PathOf(file)), Is.EqualTo(before[file]), file);
             Assert.That(ContentData.Read(ContentFiles.ReadFrom(directory)).Text.Names["fried_rice"], Is.EqualTo("チャーハン"));
+            if (saveAll)
+                Assert.That(ContentData.Read(ContentFiles.ReadFrom(directory)).Balance.Core.HeatLevels.Mid.MinTemp, Is.Not.EqualTo(122));
             Click("save-all");
             Assert.That(ContentStore.AnyDirty, Is.False);
             Assert.That(ContentStore.ReadSaved().Text.Names["fried_rice"], Is.EqualTo("変更"));
             Assert.That(ContentData.Read(ContentFiles.ReadFrom(directory)).Text.Names["fried_rice"], Is.EqualTo("変更"));
+            if (saveAll)
+                Assert.That(ContentData.Read(ContentFiles.ReadFrom(directory)).Balance.Core.HeatLevels.Mid.MinTemp, Is.EqualTo(122));
         }
 
         [TestCase(ContentFiles.Balance, "core.heatLevels.mid.minTemp")]
@@ -530,6 +537,53 @@ namespace Hackathon26Win07.Tests.EditMode
             Click("save", Row(ContentFiles.Text, NameKey));
             Assert.That(ContentStore.AnyDirty, Is.False);
             Assert.That(new ContentDocument(directory).Current.Text.Names["fried_rice"], Is.EqualTo("五目炒飯"));
+        }
+
+        [Test, Description("W39-05 競合時の全破棄再読込は確認が拒否されると実行しない")]
+        public void ConflictReloadWaitsForConfirmationBeforeDiscardingEdits()
+        {
+            Click("文言");
+            root.Q<TextField>(NameKey).value = "未保存の編集";
+            var path = PathOf(ContentFiles.Text);
+            var external = File.ReadAllText(path).Replace("チャーハン", "外部の変更");
+            File.WriteAllText(path, external);
+            ContentStore.OnFilesChanged();
+
+            int asks = 0;
+            bool allow = false;
+            window.ConfirmConflictReload = () =>
+            {
+                asks++;
+                return allow;
+            };
+            window.Build(root, directory);
+
+            Click("reload");
+            Assert.That(asks, Is.EqualTo(1));
+            Assert.That(ContentStore.AnyDirty, Is.True);
+            Assert.That(ContentStore.Current.Text.Names["fried_rice"], Is.EqualTo("未保存の編集"));
+            Assert.That(root.Q<ContentConflictNotice>(), Is.Not.Null);
+
+            allow = true;
+            Click("reload");
+            Assert.That(asks, Is.EqualTo(2));
+            Assert.That(ContentStore.AnyDirty, Is.False);
+            Assert.That(ContentStore.Current.Text.Names["fried_rice"], Is.EqualTo("外部の変更"));
+            Assert.That(root.Q<ContentConflictNotice>(), Is.Null);
+        }
+
+        [Test, Description("W39-03 検証タブで読み込み例外が出ても空にならずエラーを表示する")]
+        public void ValidationTabShowsErrorInsteadOfBlankWhenFileCannotBeRead()
+        {
+            var path = PathOf(ContentFiles.Text);
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.DoesNotThrow(() => Click("検証"));
+                var box = root.Q<HelpBox>("validation-error");
+                Assert.That(box, Is.Not.Null);
+                Assert.That(box.messageType, Is.EqualTo(HelpBoxMessageType.Error));
+                Assert.That(root.Q<ScrollView>().childCount, Is.GreaterThan(0));
+            }
         }
     }
 }
