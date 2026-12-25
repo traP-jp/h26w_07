@@ -11,6 +11,7 @@ namespace Hackathon26Win07.Game.TypeIII
     // builder.RegisterHudView() を呼ぶ（W14 の RegisterBoard() と同じ）。呼び忘れても、コンパイルでも
     // コンテナの組み立てでもエラーにならず、HUD が出ないだけになるので注意する。
     // IHudHandler は RegisterTypeIII()（W15）、IUiTextReader・ISpriteResolver・PresentationCatalog は Root で登録されている前提。
+    // IGameRulesProvider は Root（RegisterContent）にあれば使う（皿の残り時間の円の分母、W100）。
     // HudView・PauseMenuView は Game のシーンに1つだけ置く Prefab のインスタンスなので、Scope と同じシーンから探す（補足 8.4）。
     // シーンから探すには LifetimeScope が要るので、Scope なしで組み立てる RegisterTypeIII() には入れない
     public static class HudViewRegistration
@@ -48,7 +49,11 @@ namespace Hackathon26Win07.Game.TypeIII
             builder.Register(resolver => new ReactionSlots(resolver.Resolve<PresentationCatalog>().Rules), Lifetime.Scoped);
             builder.RegisterComponentInHierarchy<HudView>();
             builder.RegisterComponentInHierarchy<PauseMenuView>();
-            builder.RegisterEntryPoint<HudPresenter>().AsSelf();
+            // 制作データが無い組み立て（HudPresenterTests の Scope の試験など）では null になり、円は分母なしの扱いになる
+            builder.RegisterEntryPoint<HudPresenter>(resolver => new HudPresenter(resolver.Resolve<IHudHandler>(),
+                resolver.Resolve<HudView>(), resolver.Resolve<PotSpeechSource>(), resolver.Resolve<ISpriteResolver>(),
+                resolver.Resolve<IUiTextReader>(), resolver.Resolve<ReactionSlots>(), resolver.Resolve<PresentationCatalog>(),
+                resolver.Resolve<HeatingSource>(), resolver.ResolveOrDefault<IGameRulesProvider>()), Lifetime.Scoped).AsSelf();
             builder.RegisterEntryPoint<PauseMenuPresenter>().AsSelf();
         }
     }

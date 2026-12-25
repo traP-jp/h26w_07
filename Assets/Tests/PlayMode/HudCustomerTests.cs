@@ -15,6 +15,8 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using VContainer;
+using VContainer.Unity;
 using HeatLevel = Hackathon26Win07.Game.Core.HeatLevel;
 using Object = UnityEngine.Object;
 
@@ -34,6 +36,11 @@ namespace Hackathon26Win07.Tests.PlayMode
         HudPresenter _presenter;
         Camera _camera;
         RenderTexture _screen;
+        // 円の分母（料理ごとの制限時間）を出す制作データの代役（W100）
+        readonly FakeRules _rules = new FakeRules();
+        // 本番の登録（HudViewRegistration）を通す試験だけが使う（W100-06）
+        LifetimeScope _scope;
+        PauseMenuView _menu;
 
         [SetUp]
         public void SetUp()
@@ -46,6 +53,15 @@ namespace Hackathon26Win07.Tests.PlayMode
         [TearDown]
         public void TearDown()
         {
+            if (_scope != null)
+            {
+                _scope.Dispose();
+                Object.Destroy(_scope.gameObject);
+            }
+            if (_menu != null)
+            {
+                Object.Destroy(_menu.gameObject);
+            }
             Close();
             _output.Dispose();
             _images.Dispose();
@@ -62,15 +78,16 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
         }
 
-        // HUD を開く。営業の途中からなら、いまの公開状態で始まる
-        void Open(string[] customers)
+        // HUD を開く。営業の途中からなら、いまの公開状態で始まる。withRules が偽なら、制作データの無い組み立てにする
+        void Open(string[] customers, bool withRules = true)
         {
             _handler = new HudHandler(_output,
                 new HudUseCase(HudPresenterTests.Catalog(), new CustomerSequence(customers, Seed)),
                 new FakeGameControl(), new FakeSettingsScreen());
             _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
             _presenter = new HudPresenter(_handler, _hud, HudViewCheckScope.Speech(_output.Events), _images,
-                new PauseMenuTexts(), new ReactionSlots(HudPresenterTests.Rules()), HudPresenterTests.Catalog());
+                new PauseMenuTexts(), new ReactionSlots(HudPresenterTests.Rules()), HudPresenterTests.Catalog(),
+                rules: withRules ? _rules : null);
             _presenter.Initialize();
         }
 
@@ -381,13 +398,13 @@ namespace Hackathon26Win07.Tests.PlayMode
         public void W89_05_受け取る前は円だけ満タンで数字は出さず_受け取ると数字が出る()
         {
             // 1人目を待つ間（注文なし・鍋は皿を受け取っていない）
-            Assert.That(_hud.DishTimer.activeSelf, Is.True, "円は出ている");
+            Assert.That(_hud.DishTimer.activeInHierarchy, Is.True, "円は出ている");
             Assert.That(Ring.fillAmount, Is.EqualTo(1f));
             Assert.That(_hud.DishTimerText.gameObject.activeSelf, Is.False, "数字は出さない");
 
             // 注文はあるが、まだ受け取っていない
             _output.SetWorld(World(new CustomerState("1", null, 0, null), dishTicks: 1200));
-            Assert.That(_hud.DishTimer.activeSelf, Is.True);
+            Assert.That(_hud.DishTimer.activeInHierarchy, Is.True);
             Assert.That(Ring.fillAmount, Is.EqualTo(1f));
             Assert.That(_hud.DishTimerText.gameObject.activeSelf, Is.False);
 
@@ -452,7 +469,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         public void W89_08_客の反応が出ると円と数字が消え_次の注文まで戻らない()
         {
             _output.SetWorld(Received(1, 900));
-            Assert.That(_hud.DishTimer.activeSelf, Is.True);
+            Assert.That(_hud.DishTimer.activeInHierarchy, Is.True);
 
             _output.SetWorld(Reacting(1, ReactionIds.Angry, 1f, bugs: 1, remainingTicks: 0));
             _output.Publish(new DeliverySucceeded(8, 100, 1f));
@@ -464,7 +481,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.DishTimer.activeSelf, Is.False, "反応が終わって次の注文まで");
 
             _output.SetWorld(Waiting(2));
-            Assert.That(_hud.DishTimer.activeSelf, Is.True, "次の注文");
+            Assert.That(_hud.DishTimer.activeInHierarchy, Is.True, "次の注文");
             Assert.That(Ring.fillAmount, Is.EqualTo(1f));
             Assert.That(_hud.DishTimerText.gameObject.activeSelf, Is.False);
         }
@@ -673,9 +690,10 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.DishTimer.activeSelf, Is.True);
             Assert.That(Ring.fillAmount, Is.EqualTo(1f));
             Assert.That(_hud.DishTimerText.gameObject.activeSelf, Is.False);
-            _output.SetWorld(Received(2, 1500));
-            Assert.That(Ring.fillAmount, Is.EqualTo(1f).Within(1e-5f), "次の皿の満タンは新しく覚える");
-            Assert.That(_hud.DishTimerText.text, Is.EqualTo("25"));
+            // 次の皿は制限時間の違う料理にする（W100：分母は料理ごとの制限時間。受け取った Tick の残りは制限時間と同じ）
+            _output.SetWorld(Received(2, 1200, dishId: "tofu"));
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f).Within(1e-5f), "次の皿は、その料理の制限時間で満タン");
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo("20"));
         }
 
         [Test, Description("W94-07")]
@@ -703,6 +721,114 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(_hud.DishTimer.activeSelf, Is.False, "反応が終わって次の注文まで");
             _output.SetWorld(Waiting(2));
             Assert.That(_hud.DishTimer.activeSelf, Is.True, "次の注文");
+        }
+
+        // ---- W100（#218、事後審査 M13）：円の分母は制作データの料理の制限時間。最新の WorldState だけで同じ割合に戻る ----
+
+        [Test, Description("W100-01")]
+        public void W100_01_営業の途中でHUDを作り直しても円の割合は制限時間を分母にして戻る()
+        {
+            _output.SetWorld(Received(1, 1800));
+            _output.SetWorld(Received(1, 600));
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f / 3f).Within(1e-5f), "作り直す前");
+
+            // World は Received(1, 600) のまま作り直す
+            Close();
+            Open(TwoCustomers);
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f / 3f).Within(1e-5f), "作り直した直後も、残り÷制限時間");
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo("10"), "秒の数字と食い違わない");
+            Assert.That(_hud.DishTimer.activeInHierarchy, Is.True);
+        }
+
+        [Test, Description("W100-02")]
+        public void W100_02_円の分母は料理ごとの制限時間で最初に見えた値ではない()
+        {
+            // 制限 1200 の tofu を、最初から残り 600 で見せる
+            _output.SetWorld(Received(1, 600, dishId: "tofu"));
+            Assert.That(Ring.fillAmount, Is.EqualTo(0.5f).Within(1e-5f));
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo("10"));
+            _output.SetWorld(Received(1, 300, dishId: "tofu"));
+            Assert.That(Ring.fillAmount, Is.EqualTo(0.25f).Within(1e-5f));
+        }
+
+        [Test, Description("W100-03")]
+        public void W100_03_制作データが無いか料理が見つからなければ残りがある間は満タンで時間切れで0になる()
+        {
+            Close();
+            Open(TwoCustomers, withRules: false);
+            Assert.DoesNotThrow(() => _output.SetWorld(Received(1, 600)));
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f), "制作データが無い");
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo("10"));
+            _output.SetWorld(Received(1, 0));
+            Assert.That(Ring.fillAmount, Is.EqualTo(0f), "時間切れ");
+
+            Close();
+            Open(TwoCustomers);
+            Assert.DoesNotThrow(() => _output.SetWorld(Received(1, 600, dishId: "unknown")));
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f), "未登録の料理");
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo("10"));
+        }
+
+        // Prefab の CustomerFrame は m_IsActive: 0 で、円（DishTimer）はその子。activeSelf だけでは画面に出ているか分からない
+        [Test, Description("W100-04")]
+        public void W100_04_客がいるとき枠と円と数字が画面に出ている()
+        {
+            Assert.That(_hud.CustomerFrameImage.gameObject.activeInHierarchy, Is.True, "待つ間の枠");
+            Assert.That(_hud.CustomerFrameImage.enabled, Is.True, "待つ間の枠の絵");
+            Assert.That(_hud.DishTimer.activeInHierarchy, Is.True, "待つ間の円");
+
+            _output.SetWorld(Received(1, 900));
+            Assert.That(_hud.CustomerFrameImage.gameObject.activeInHierarchy, Is.True, "受け取った後の枠");
+            Assert.That(_hud.CustomerFrameImage.enabled, Is.True);
+            Assert.That(_hud.DishTimer.activeInHierarchy, Is.True, "受け取った後の円");
+            Assert.That(Ring.gameObject.activeInHierarchy, Is.True, "受け取った後の輪");
+            Assert.That(_hud.DishTimerText.gameObject.activeInHierarchy, Is.True, "受け取った後の数字");
+
+            Close();
+            Open(TwoCustomers);
+            Assert.That(_hud.CustomerFrameImage.gameObject.activeInHierarchy, Is.True, "作り直した直後の枠");
+            Assert.That(_hud.DishTimer.activeInHierarchy, Is.True, "作り直した直後の円");
+            Assert.That(Ring.gameObject.activeInHierarchy, Is.True, "作り直した直後の輪");
+            Assert.That(_hud.DishTimerText.gameObject.activeInHierarchy, Is.True, "作り直した直後の数字");
+        }
+
+        // 本番の Game Scope と同じ登録（HudViewRegistration のファクトリ）を通しても、制作データの制限時間が円の分母に届く。
+        // W100-01〜04 は HudPresenter を直接 new するので、ファクトリの ResolveOrDefault<IGameRulesProvider>() を null に替えたり
+        // 書き忘れたりしても落ちない。その穴をこの試験で埋める（事後審査 M13 の再審査 B1）
+        [UnityTest, Description("W100-06")]
+        public IEnumerator W100_06_本番の登録を通しても円の分母に料理の制限時間が届く()
+        {
+            // SetUp で直接組んだ HUD を片付け、シーンから消えるのを待つ（RegisterComponentInHierarchy が古い HUD を拾わないように）
+            Close();
+            yield return null;
+
+            _handler = new HudHandler(_output,
+                new HudUseCase(HudPresenterTests.Catalog(), new CustomerSequence(TwoCustomers, Seed)),
+                new FakeGameControl(), new FakeSettingsScreen());
+            _hud = HudPresenterTests.Instantiate<HudView>(HudPresenterTests.HudPrefabPath);
+            _menu = HudPresenterTests.Instantiate<PauseMenuView>(HudPresenterTests.PauseMenuPrefabPath);
+            _scope = LifetimeScope.Create(builder =>
+            {
+                builder.RegisterInstance<IHudHandler>(_handler);
+                builder.RegisterInstance<IUiTextReader>(new PauseMenuTexts());
+                builder.RegisterInstance<ISpriteResolver>(_images);
+                builder.RegisterInstance<IAudioPlayer>(new RecordingSePlayer());
+                builder.RegisterInstance(HudPresenterTests.Catalog());
+                // 本番では Root の RegisterContent が GameContent を IGameRulesProvider として登録する
+                builder.RegisterInstance<IGameRulesProvider>(_rules);
+                builder.RegisterHudView(HudViewCheckScope.Speech(_output.Events));
+            });
+            yield return null;
+            _presenter = _scope.Container.Resolve<HudPresenter>();
+
+            _output.SetWorld(Received(1, 1800));
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f).Within(1e-5f), "受け取った Tick は満タン");
+            _output.SetWorld(Received(1, 600));
+            // 分母が届いていなければ（rules が null）、残りがある間は満タンの 1 のままになる
+            Assert.That(Ring.fillAmount, Is.EqualTo(1f / 3f).Within(1e-5f), "残り 600 ÷ 制限 1800");
+            Assert.That(_hud.DishTimerText.text, Is.EqualTo("10"));
+            _output.SetWorld(Received(1, 600, dishId: "tofu"));
+            Assert.That(Ring.fillAmount, Is.EqualTo(0.5f).Within(1e-5f), "料理ごとの制限時間（tofu は 1200）");
         }
 
         // 3840×2160 の画面に HUD を組み、Canvas の大きさと配置が決まるまで待つ（W66_36 と同じ形。描画しないカメラで測る）
@@ -832,17 +958,30 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         // received が真なら、鍋が皿を受け取っている（皿の残り時間 dishTicks を出す）
         static WorldState World(CustomerState customer, int bugs = 0, long remainingTicks = 6000, bool received = false,
-            long dishTicks = 1800)
+            long dishTicks = 1800, string dishId = "rice")
         {
             var steps = new[] { new StepState("fry", HeatLevel.High, 0f) };
-            var order = new OrderState("rice", "fry", 0f, 120f, 160f, dishTicks, 0, 1, true, 0m, bugs, 0f, 0, steps, false);
+            var order = new OrderState(dishId, "fry", 0f, 120f, 160f, dishTicks, 0, 1, true, 0m, bugs, 0f, 0, steps, false);
             return new WorldState(GameStatus.Running, new GameStatistics(100, 0, 0, null, 0), remainingTicks,
                 new PotState(new Vec2(6, 3), received, 25f), default, order, customer, Array.Empty<HazardState>());
         }
 
         // customerNumber 番目の客の皿を受け取った後。皿の残り時間は dishTicks
-        static WorldState Received(int customerNumber, long dishTicks) =>
-            World(new CustomerState(customerNumber.ToString(), null, 0, null), received: true, dishTicks: dishTicks);
+        static WorldState Received(int customerNumber, long dishTicks, string dishId = "rice") =>
+            World(new CustomerState(customerNumber.ToString(), null, 0, null), received: true, dishTicks: dishTicks,
+                dishId: dishId);
+
+        // 制作データの代役。料理の制限時間は rice が 1800 Tick（30 秒）、tofu が 1200 Tick（20 秒）。毎回同じものを返す
+        sealed class FakeRules : IGameRulesProvider
+        {
+            readonly GameRules _rules = new GameRules(6000, "normal", 12f, 6f, 0f, 0f, 0f, 0f, 0f,
+                new[] { Dish("rice", 1800), Dish("tofu", 1200) }, Array.Empty<FlameStageRule>(), 0, 0f, 0f, 0m, 0, default);
+
+            public GameRules GetRules() => _rules;
+
+            static DishRule Dish(string id, long timeLimitTicks) =>
+                new DishRule(id, 100, timeLimitTicks, new[] { new StepRule("fry", 60, 120f, 160f) });
+        }
 
         // IGameOutput の代役。Core と同じく、World を先に替え、その後で事象を流す
         sealed class FakeGameOutput : IGameOutput, IDisposable
