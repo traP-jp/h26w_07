@@ -94,8 +94,8 @@ namespace Hackathon26Win07.Infrastructure.Content
             var sizes = new Dictionary<string, (int Width, int Height)>
             {
                 [GameSlotIds.Board] = (2640, 1060),
-                [GameSlotIds.LeftBelt] = (1070, 970),
-                [GameSlotIds.RightBelt] = (1070, 970),
+                [GameSlotIds.LeftBelt] = (1135, 327),
+                [GameSlotIds.RightBelt] = (1135, 327),
                 [GameSlotIds.Port] = (110, 110),
                 [GameSlotIds.PortHighlight] = (130, 130),
                 [GameSlotIds.Backdrop] = (3840, 2160),
