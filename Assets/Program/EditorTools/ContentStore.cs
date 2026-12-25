@@ -21,6 +21,7 @@ namespace Hackathon26Win07.EditorTools
         // false のときはテスト用の一時フォルダを読んでいる。AssetDatabase に知らせない
         static TestDirectory testDirectory;
         static bool ProjectDirectory => testDirectory == null;
+        internal static bool IsProjectDirectory => ProjectDirectory;
         static ContentUndoState undoState;
 
         static ContentStore()
@@ -296,6 +297,9 @@ namespace Hackathon26Win07.EditorTools
         // 本番の編集中データと Undo 対象はそのままにし、テストの間だけ別の組を使う。
         internal static IDisposable UseDirectoryForTests(string directory, bool recordUndo = false) =>
             new TestDirectory(new ContentDocument(directory), recordUndo);
+
+        internal static IDisposable UseDocumentForTests(ContentDocument testDocument, bool recordUndo = false) =>
+            new TestDirectory(testDocument, recordUndo);
 
         sealed class TestDirectory : IDisposable
         {

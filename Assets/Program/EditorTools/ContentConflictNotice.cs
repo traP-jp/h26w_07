@@ -8,6 +8,11 @@ namespace Hackathon26Win07.EditorTools
     public sealed class ContentConflictNotice : VisualElement
     {
         public ContentConflictNotice(string file, Action reload)
+            : this(file, reload, null)
+        {
+        }
+
+        public ContentConflictNotice(string file, Action reload, Func<bool> confirmDiscard)
         {
             Add(new HelpBox(
                 $"{file} は外部で変更されました。上書きせず保存を保留しています。\n" +
@@ -23,6 +28,7 @@ namespace Hackathon26Win07.EditorTools
             Add(cancel);
             Add(new Button(() =>
             {
+                if (confirmDiscard != null && !confirmDiscard()) return;
                 reload();
                 RemoveFromHierarchy();
             }) { text = "未保存の編集をすべて破棄して再読込", name = "reload" });

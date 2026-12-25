@@ -49,6 +49,7 @@ namespace Hackathon26Win07.EditorTools
         const int MaxValueLength = 60;
 
         readonly string directory;
+        readonly Action<string, string, string> replace;
         // 最後に読んだ、または保存したファイルの内容
         readonly Dictionary<string, string> loaded = new Dictionary<string, string>(StringComparer.Ordinal);
         // 差分用は DTO を通した表記、競合検知用の loaded はディスク原文を保持する。
@@ -60,8 +61,14 @@ namespace Hackathon26Win07.EditorTools
         bool savedRead;
 
         public ContentDocument(string directory)
+            : this(directory, ReplaceFile)
+        {
+        }
+
+        internal ContentDocument(string directory, Action<string, string, string> replace)
         {
             this.directory = directory;
+            this.replace = replace ?? throw new ArgumentNullException(nameof(replace));
             Reload();
         }
 
@@ -159,24 +166,31 @@ namespace Hackathon26Win07.EditorTools
 
         public void SaveAll() => Save(dirty.ToArray());
 
-        // files を決まった整形で書き込む。外から変わったファイルがあれば ContentConflictException で、どれも書き込まない
+        // files を決まった整形で書き込む。CLI と同じ .content-write.lock で排他し、3ファイル全体の外部変更を照合する。
+        // 変更が0件でもロック取得と3ファイルの照合を行う（制作データ管理設計書 15.2）。途中失敗時はすべて元のバイト列へ復旧する。
         public void Save(IReadOnlyCollection<string> files)
         {
-            if (Current == null || files.Count == 0) return;
-            ThrowIfConflict(files);
+            if (Current == null) return;
+            var requested = new HashSet<string>(files ?? Array.Empty<string>(), StringComparer.Ordinal);
+            var targets = ContentFiles.All.Where(requested.Contains).ToList();
+            var originalBytes = SnapshotAndCheckConflicts();
+            if (targets.Count == 0)
+            {
+                ContentFileUpdate.Write(directory, originalBytes, originalBytes, Array.Empty<string>(), replace);
+                return;
+            }
             var candidate = new Dictionary<string, string>(loaded, StringComparer.Ordinal);
-            foreach (var file in files) candidate[file] = Format(file);
+            foreach (var file in targets) candidate[file] = Format(file);
             ValidateProjection(Parse(candidate));
             ValidateCatalog(candidate);
-            foreach (var file in files) Write(file, candidate[file]);
-            RecomputeDirty();
+            WriteTargets(originalBytes, candidate, targets);
         }
 
-        // 1件だけを保存する。ほかの未保存の変更は残す
+        // 1件だけを保存する。ほかの未保存の変更は残す。排他・3ファイル照合・復旧は Save と同じ経路を通る。
         public void SaveChange(PendingChange change)
         {
             if (Current == null) return;
-            ThrowIfConflict(new[] { change.File });
+            var originalBytes = SnapshotAndCheckConflicts();
             var saved = ReadObject(baseline[change.File]);
             CopyToken(ReadObject(Format(change.File)), saved, change.TokenPath);
             var texts = new Dictionary<string, string>(loaded, StringComparer.Ordinal)
@@ -188,8 +202,7 @@ namespace Hackathon26Win07.EditorTools
             texts[change.File] = ContentJson.Format(Select(data, change.File));
             ValidateProjection(data);
             ValidateCatalog(texts);
-            Write(change.File, texts[change.File]);
-            RecomputeDirty();
+            WriteTargets(originalBytes, texts, new[] { change.File });
         }
 
         // 1件だけをファイルの値に戻す
@@ -252,18 +265,38 @@ namespace Hackathon26Win07.EditorTools
                 : null);
         }
 
-        void ThrowIfConflict(IEnumerable<string> files)
+        Dictionary<string, byte[]> SnapshotAndCheckConflicts()
         {
-            // 投影は調理台の寸法と作画の基準点を組み合わせる。片方だけの保存でも両方を照合する。
-            if (files.Contains(ContentFiles.Balance) || files.Contains(ContentFiles.Visuals))
-                files = files.Union(new[] { ContentFiles.Balance, ContentFiles.Visuals });
-            var conflicts = files.Where(ChangedOnDisk).ToList();
+            var diskBytes = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            var conflicts = new List<string>();
+            foreach (var file in ContentFiles.All)
+            {
+                var path = Path.Combine(directory, file);
+                if (!File.Exists(path))
+                {
+                    if (loaded[file] != null) conflicts.Add(file);
+                    continue;
+                }
+                var bytes = File.ReadAllBytes(path);
+                var text = DecodeDisk(bytes);
+                if (NormalizeNewlines(text) != NormalizeNewlines(loaded[file]))
+                    conflicts.Add(file);
+                diskBytes[file] = bytes;
+            }
             if (conflicts.Count > 0) throw new ContentConflictException(conflicts);
+            return diskBytes;
         }
 
         bool ChangedOnDisk(string file) => NormalizeNewlines(ReadDisk(file)) != NormalizeNewlines(loaded[file]);
 
         static string NormalizeNewlines(string text) => text?.Replace("\r\n", "\n");
+
+        static string DecodeDisk(byte[] bytes)
+        {
+            using var stream = new MemoryStream(bytes);
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return reader.ReadToEnd();
+        }
 
         string ReadDisk(string file)
         {
@@ -271,19 +304,33 @@ namespace Hackathon26Win07.EditorTools
             return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : null;
         }
 
-        void Write(string file, string text)
+        void WriteTargets(IReadOnlyDictionary<string, byte[]> originalBytes,
+            IReadOnlyDictionary<string, string> candidateTexts, IReadOnlyList<string> targets)
         {
-            // Linux の Mono では Create が共有違反を返す前にファイルを空にすることがある。
-            // 既存ファイルを切り詰めずに開き、書き込めた後に古い末尾だけを除く。
-            var bytes = Encoding.UTF8.GetBytes(text);
-            using (var stream = File.Open(Path.Combine(directory, file), FileMode.Open, FileAccess.Write, FileShare.None))
+            var candidateBytes = new Dictionary<string, byte[]>(originalBytes, StringComparer.Ordinal);
+            foreach (var file in targets)
+                candidateBytes[file] = Encoding.UTF8.GetBytes(candidateTexts[file]);
+
+            ContentFileUpdate.Write(directory, originalBytes, candidateBytes, targets, replace);
+
+            foreach (var file in targets)
             {
-                stream.Write(bytes, 0, bytes.Length);
-                stream.SetLength(bytes.Length);
+                loaded[file] = candidateTexts[file];
+                baseline[file] = candidateTexts[file];
             }
-            loaded[file] = text;
-            baseline[file] = text;
             savedRead = false;
+            RecomputeDirty();
+        }
+
+        internal static IDisposable AcquireWriteLockForTests(string targetDirectory) =>
+            ContentFileUpdate.AcquireWriter(targetDirectory);
+
+        static void ReplaceFile(string source, string destination, string backup)
+        {
+            // Linux の Mono では File.Replace (rename) が FileShare.Read の占有を検出しない場合がある。
+            // 切り詰めずに排他書き込みで開けることを先に確かめてから、原子的に差し替える。
+            using (File.Open(destination, FileMode.Open, FileAccess.Write, FileShare.None)) { }
+            File.Replace(source, destination, backup);
         }
 
         void RecomputeDirty()

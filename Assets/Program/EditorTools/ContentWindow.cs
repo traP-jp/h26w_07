@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using Hackathon26Win07.Infrastructure.Content;
 using UnityEditor;
 using UnityEngine.UIElements;
@@ -15,6 +17,9 @@ namespace Hackathon26Win07.EditorTools
         ContentData bound;
         string directory;
         string tab = "料理";
+        // 実 Editor では誤破棄を防ぐ確認ダイアログを出し、テストでは差し替えて確認・キャンセルの両方を検証できる。
+        internal Func<bool> ConfirmConflictReload { get; set; } =
+            () => !ContentStore.IsProjectDirectory || ConfirmDiscard();
 
         [MenuItem(MenuRoot + "調整ウィンドウを開く", priority = 0)]
         public static void Open()
@@ -71,7 +76,7 @@ namespace Hackathon26Win07.EditorTools
             }
             else if (ContentStore.HasExternalChange)
             {
-                header.Add(new ContentConflictNotice("制作データ", ContentStore.Reload));
+                header.Add(new ContentConflictNotice("制作データ", ContentStore.Reload, ConfirmConflictReload));
             }
 
             var changes = ContentStore.PendingChanges;
@@ -118,16 +123,32 @@ namespace Hackathon26Win07.EditorTools
                 if (data != null)
                 {
                     fields.Add(new Label("編集中の値と参照"));
-                    var issues = ContentValidator.ValidateCatalog(file => file switch
+                    try
                     {
-                        ContentFiles.Balance => ContentJson.ToBytes(data.Balance),
-                        ContentFiles.Visuals => ContentJson.ToBytes(data.Visuals),
-                        _ => ContentJson.ToBytes(data.Text)
-                    });
-                    fields.Add(ContentFields.Validation(issues));
+                        var issues = ContentValidator.ValidateCatalog(file => file switch
+                        {
+                            ContentFiles.Balance => ContentJson.ToBytes(data.Balance),
+                            ContentFiles.Visuals => ContentJson.ToBytes(data.Visuals),
+                            _ => ContentJson.ToBytes(data.Text)
+                        });
+                        fields.Add(ContentFields.Validation(issues));
+                    }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)
+                    {
+                        fields.Add(new HelpBox("編集中の値を検証できませんでした。" + e.Message, HelpBoxMessageType.Error)
+                            { name = "validation-error" });
+                    }
                 }
                 fields.Add(new Label("保存済みのファイルと画像"));
-                fields.Add(ContentFields.Validation(ContentValidator.ValidateDirectory(directory)));
+                try
+                {
+                    fields.Add(ContentFields.Validation(ContentValidator.ValidateDirectory(directory)));
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)
+                {
+                    fields.Add(new HelpBox("保存済みのファイルを検証できませんでした。" + e.Message, HelpBoxMessageType.Error)
+                        { name = "validation-error" });
+                }
                 return;
             }
             if (data == null) return;
