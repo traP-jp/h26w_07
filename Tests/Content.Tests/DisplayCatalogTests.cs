@@ -93,6 +93,14 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             }
         }
 
+        [TestCase("field.belt.left")]
+        [TestCase("field.belt.right")]
+        [Category("W104-01")]
+        public void BeltDummiesMatchTheGraphicsOrder(string id)
+        {
+            Assert.That(SlotCatalog.GetDummySizes(DishIds)[id], Is.EqualTo((1135, 327)), id);
+        }
+
         [Test]
         public void ScreenLabelsAndPotLinesResolve()
         {
