@@ -73,9 +73,38 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             decimal expected = decimal.Round(dish.BaseScore * (required - lostTicks) / required,
                 System.MidpointRounding.AwayFromZero);
             Assert.That(hot.Score, Is.Positive.And.EqualTo((int)expected));
+            Assert.That(off.Score, Is.GreaterThanOrEqualTo(hot.Score), $"{id}: 消火した方が損をしない");
             double seconds = (double)elapsed / GameRules.TicksPerSecond;
             TestContext.WriteLine($"{id}: 受取から納品 {elapsed} Tick、残り {dish.TimeLimitTicks - elapsed} Tick、" +
                 $"消火 / 加熱 {off.Score} / {hot.Score} 点、{off.Score / seconds:F2} / {hot.Score / seconds:F2} 点/秒");
+        }
+
+        // 0.5秒の遅延は猶予内に収まる料理があるため、各料理の猶予を超えた遅延で全5品の加熱継続減点と消火の優位を確かめる（#397 K01）。
+        [TestCaseSource(nameof(ProductionDishIds))]
+        [Category("W35-02")]
+        public void OvercookPastGraceReducesScoreForEveryProductionDish(string id)
+        {
+            var rules = SingleDishRules(id);
+            var dish = rules.Dishes[id];
+            long required = dish.Steps.Sum(step => step.RequiredTicks);
+            decimal graceTicks = required * (ReadProductionCore().Overcook.GracePct - 100m) / 100m;
+            int overcookDelay = (int)System.Math.Ceiling(graceTicks) + DelayTicks;
+            long stepWait = (dish.Steps.Count - 1) * DelayTicks;
+            long elapsed = required + stepWait + overcookDelay;
+            Assert.That(elapsed, Is.LessThan(dish.TimeLimitTicks), $"{id}: 制限時間内に猶予超過を検証できる前提");
+
+            var off = RunWithDelay(rules, 1001, keepHeating: false, singleDish: id, completionDelayTicks: overcookDelay);
+            var hot = RunWithDelay(rules, 1001, keepHeating: true, singleDish: id, completionDelayTicks: overcookDelay);
+            Assert.That(off.HeldTicks, Is.EqualTo(elapsed));
+            Assert.That(hot.HeldTicks, Is.EqualTo(elapsed));
+            Assert.That(off.Score, Is.EqualTo(dish.BaseScore), $"{id}: 消火すれば猶予超過後も満点");
+            decimal lostTicks = overcookDelay - graceTicks;
+            decimal expected = decimal.Round(dish.BaseScore * (required - lostTicks) / required,
+                System.MidpointRounding.AwayFromZero);
+            Assert.That(hot.Score, Is.Positive.And.EqualTo((int)expected), $"{id}: 猶予超過分の減点が計算どおり");
+            Assert.That(hot.Score, Is.LessThan(off.Score), $"{id}: 加熱を続けると消火より必ず減点される");
+            TestContext.WriteLine($"{id}: 猶予 {graceTicks:F1} Tick、超過遅延 {overcookDelay} Tick、" +
+                $"消火 / 加熱 {off.Score} / {hot.Score} 点");
         }
 
         [Test, Category("W35-03")]
@@ -85,10 +114,11 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
             Assert.That(rules.RandomEventPolicyId, Is.EqualTo("normal"));
             const int count = 30;
             long off = 0, hot = 0;
-            int wins = 0;
+            int wins = 0, losses = 0;
             var trials = new List<(int Seed, bool KeepHeating)>();
             TestContext.WriteLine("W35,seed,heating,ticks,score,success,failed,reasons,bugs,mixed,warnings");
-            // 同じ Seed でも途中の注文や妨害は変わるので、判定には30組の平均差を使う。
+            // 同じ Seed でも途中の注文や妨害は変わるため、30組の集計で仕様不変条件（消火が損をしない）を検証する。
+            // 具体的な基準値比較は出力ログ（W35 集計）を用いてバランス調整時に確認し、調整のたびに共通 CI を落とさない（#397 K01）。
             foreach (int seed in Enumerable.Range(1001, count))
             {
                 var stopped = RunWithDelay(rules, seed, keepHeating: false);
@@ -99,22 +129,22 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 off += stopped.Score;
                 hot += heated.Score;
                 if (stopped.Score > heated.Score) wins++;
+                else if (stopped.Score < heated.Score) losses++;
             }
             var expected = Enumerable.Range(1001, count).SelectMany(seed => new[] { (seed, false), (seed, true) });
             Assert.That(trials, Is.EqualTo(expected), "各 Seed を消火・加熱の順で1回ずつ比較します。");
             TestContext.WriteLine($"消火 / 加熱の合計 {off} / {hot} 点、差 {off - hot} 点");
             double meanDifference = (double)(off - hot) / count;
             TestContext.WriteLine($"消火 / 加熱の平均 {(double)off / count:F2} / {(double)hot / count:F2} 点、" +
-                $"消火が上回った回数 {wins}/{count}、点差の平均 {meanDifference:F2}");
-            // main 8e20693、同じ30組の消火と加熱継続の差。比較する範囲は従来と同じ±10%。
-            const double baselineMeanDifference = (96_944d - 96_800d) / 30;
-            Assert.That(meanDifference, Is.EqualTo(baselineMeanDifference).Within(10).Percent,
-                "消火と加熱継続の平均点差が基準の±10%を超えました。調整内容と試験条件を確認してください。");
+                $"消火が上回った回数 {wins}/{count}、下回った回数 {losses}/{count}、点差の平均 {meanDifference:F2}");
+            Assert.That(off, Is.GreaterThanOrEqualTo(hot), "消火した方が加熱継続より損をしない（30組の合計得点）");
+            Assert.That(meanDifference, Is.GreaterThanOrEqualTo(0d), "消火と加熱継続の平均点差が負にならない");
+            Assert.That(wins, Is.GreaterThanOrEqualTo(losses), "消火が上回る営業が下回る営業を下回らない");
         }
 
-        // 第2工程の冒頭と完成後に各0.5秒待つ。完成後だけ消火の有無を変える。
+        // 第2工程の冒頭は0.5秒消火して待ち、完成後は completionDelayTicks 待つ。完成後だけ消火の有無を変える。
         static (int Score, long HeldTicks, (int Seed, bool KeepHeating) Trial) RunWithDelay(
-            GameRules rules, int seed, bool keepHeating, string singleDish = null)
+            GameRules rules, int seed, bool keepHeating, string singleDish = null, int completionDelayTicks = DelayTicks)
         {
             var (game, actualSeed) = CreateGame(rules, seed);
             // 集計のラベルだけが変わり、実際の営業が同じ Seed に固定されていないかを初回注文で照合する。
@@ -138,17 +168,18 @@ namespace Hackathon26Win07.Infrastructure.Content.Tests
                 else if (state.Order.Progress >= 1)
                 {
                     afterCompletion++;
-                    if (!keepHeating || afterCompletion > DelayTicks) power = 0;
+                    if (!keepHeating || afterCompletion > completionDelayTicks) power = 0;
                 }
                 else
                 {
                     if (state.Order.StepIndex == 1) secondStep++;
-                    if (state.Order.StepIndex == 0 || secondStep > DelayTicks)
-                        power = TargetPower(rules, state.Order);
+                    power = state.Order.StepIndex == 0 || secondStep > DelayTicks
+                        ? TargetPower(rules, state.Order)
+                        : 0;
                 }
 
                 var move = new Vector2F(held ? 1 : -1, 0);
-                bool interact = !held || afterCompletion >= DelayTicks;
+                bool interact = !held || afterCompletion >= completionDelayTicks;
                 var result = game.Step(new InputFrame(new PotInput(move, interact), new FireInput(move, power, 0)));
                 var next = result.State;
                 ObserveBugs(result, observedBugs);
