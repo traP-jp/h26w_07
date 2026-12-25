@@ -14,7 +14,7 @@
 - 文書どうし、または文書と指示が食い違うときは、独断で仕様を変えずに人間に確認する。
 - 用語は `GLOSSARY.md` に合わせる。
 - 未決の設計は、継ぎ目（Contracts）を含めて GitHub の Design の Issue（D01〜）で合意してから実装する。
-- チュートリアル・練習モードは今回実装しない（spec.md 15）。
+- チュートリアル・練習モードは v1.0 では実装しない（spec.md 15.1）。v1.1 の練習は spec.md 15.2 と `docs/design/tutorial/` に従う。
 - 実装前に、触る Package の節を architecture.md で確認する（Game の内部: 5〜8、Result: 9、Settings: 10、Scene と Scope: 12、状態の正本: 13）。
 
 ## アーキテクチャの規則
