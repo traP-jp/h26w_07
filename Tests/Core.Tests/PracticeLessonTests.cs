@@ -93,12 +93,7 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
         }
 
-        // S08 のどの説明中に焼き上がっても、焦げの案内を一度だけ読み終えてから達成を表示する。
-        [TestCase(0, 0)]
-        [TestCase(1, 0)]
-        [TestCase(2, 0)]
-        [TestCase(2, 70)]
-        public void EarlySearKeepsBurnPageAndFreezesCooking(int page, int elapsed)
+        void PrepareSear(int page, int elapsed)
         {
             ToAction(2); Tick(-1);
             ToAction(3); Tick(fire: -1);
@@ -111,6 +106,56 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(Lesson.Page, Is.EqualTo(page));
             for (int i = 0; i < elapsed; i++) Tick(power: 0);
             for (int i = 0; i < 12; i++) Tick(fire: -1, power: 0);
+        }
+
+        // 各字幕の最終 Tick と成功を重ねる。手動連打でも自動送りでも次の字幕を飛ばさない。
+        [TestCase(0, true)]
+        [TestCase(1, true)]
+        [TestCase(2, true)]
+        [TestCase(0, false)]
+        [TestCase(1, false)]
+        [TestCase(2, false)]
+        public void SearAndPageEndOnSameTickAdvanceOnce(int page, bool manual)
+        {
+            string caption = new[] { "temperature", "sear", "burn" }[page];
+            PrepareSear(page, Lesson.Line(caption).Length * 3 + 90 - 22);
+            for (int i = 0; i < 9; i++) Tick(power: .7f);
+            Assert.That(Lesson.Page, Is.EqualTo(page));
+            if (manual) { Lesson.Next(); Lesson.Next(); }
+            var change = game.PracticeTick(new InputFrame(default, new FireInput(default, .7f, 0)), true);
+            Assert.That(change.Events, Has.Exactly(1).TypeOf<StepAdvanced>());
+            Assert.That(game.Current.Order.Heating, Is.False);
+            long tick = game.Current.Statistics.PlayedTicks;
+            if (page != 2)
+            {
+                Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line("burn")));
+                Assert.That(Lesson.Clock, Is.Zero);
+                Lesson.Next();
+                game.PracticeTick(default, false);
+                Assert.That(Lesson.Visible, Is.EqualTo(Lesson.Line("burn").Length));
+                Lesson.Next();
+                Tick();
+            }
+            for (int i = 0; i < 54; i++)
+            {
+                Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
+                Lesson.Next();
+                Tick(1, 1, .3f, true);
+            }
+            Assert.That(Lesson.Number, Is.EqualTo(9));
+            Assert.That(Lesson.Clock, Is.Zero);
+            Assert.That(game.Current.Statistics.PlayedTicks, Is.EqualTo(tick));
+            Assert.That(game.Current.Order.Progress, Is.EqualTo(.4f).Within(.0001f));
+        }
+
+        // S08 のどの説明中に焼き上がっても、焦げの案内を一度だけ読み終えてから達成を表示する。
+        [TestCase(0, 0)]
+        [TestCase(1, 0)]
+        [TestCase(2, 0)]
+        [TestCase(2, 70)]
+        public void EarlySearKeepsBurnPageAndFreezesCooking(int page, int elapsed)
+        {
+            PrepareSear(page, elapsed);
             for (int i = 0; i < 10; i++) Tick(power: .7f);
 
             Assert.That(Lesson.Caption(game.Current), Is.EqualTo(Lesson.Line("burn")));
@@ -389,6 +434,207 @@ namespace Hackathon26Win07.Game.Core.Tests
             Assert.That(game.Current.Pot.HasOrder,Is.True);
             Assert.That(game.Current.Order.BurnPoints, Is.EqualTo(1));
             Assert.That(game.Current.Order.Progress,Is.EqualTo(.70f).Within(.0001));
+        }
+
+        void AdvanceToStep10()
+        {
+            ToAction(2); Tick(-1);
+            ToAction(3); Tick(fire: -1);
+            ToAction(4); Tick(power: 0); Tick(power: .5f);
+            ToAction(6);
+            for (int i = 0; i < 8; i++) Tick(-1);
+            Tick(press: true);
+            ToAction(8);
+            for (int i = 0; i < 12; i++) Tick(fire: -1, power: 0);
+            for (int i = 0; i < 10; i++) Tick(power: .7f);
+            ToAction(9);
+            for (int i = 0; i < 8; i++) Tick(power: .3f);
+            ToAction(10);
+        }
+
+        void BurnCurrentBug()
+        {
+            for (int attempt = 0; attempt < 4 && Lesson.Phase != PracticePhase.Praise; attempt++)
+            {
+                if (Lesson.Phase == PracticePhase.Retry) ToAction(10);
+                for (int i = 0; i < 300 && Lesson.Phase == PracticePhase.Action; i++)
+                {
+                    var bug = game.Current.Hazards[0].Position;
+                    var fire = game.Current.Fire.Position;
+                    var move = new Vector2F(Math.Sign(bug.X - fire.X), Math.Sign(bug.Z - fire.Z));
+                    game.PracticeTick(new InputFrame(default, new FireInput(move, 1f, 0)), true);
+                }
+            }
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
+        }
+
+        [Test]
+        public void StalePageNextRequestDoesNotSkipNewlyShownPage()
+        {
+            Assert.That(Lesson.Number, Is.EqualTo(1));
+            Assert.That(Lesson.Page, Is.Zero);
+            // 別の段階・ページの要求は無視される。
+            Lesson.Next(2, 0);
+            Lesson.Next(1, 1);
+            Tick();
+            Assert.That(Lesson.Number, Is.EqualTo(1));
+            Assert.That(Lesson.Clock, Is.EqualTo(1));
+
+            // 現在のページに一致する要求なら全文表示→次ページへ進む。
+            Lesson.Next(1, 0);
+            Tick();
+            Assert.That(Lesson.Visible, Is.EqualTo(Lesson.Line("intro").Length));
+            Lesson.Next(1, 0);
+            Tick();
+            Assert.That(Lesson.Number, Is.EqualTo(2));
+            Assert.That(Lesson.Clock, Is.Zero);
+
+            // ページ遷移直後に旧ページの ID で届いた「次へ」は新ページを飛ばさない。
+            Lesson.Next(1, 0);
+            Tick();
+            Assert.That(Lesson.Number, Is.EqualTo(2));
+            Assert.That(Lesson.Clock, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void BeginPracticeRejectsUnplaceableAndUnescapableWarningLayouts()
+        {
+            string Read(string name) => File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, name + ".json"));
+            using var json = JsonDocument.Parse(Read("scenario"));
+            var steps = JsonSerializer.Deserialize<PracticeStep[]>(json.RootElement.GetProperty("steps").GetRawText(),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var lines = JsonSerializer.Deserialize<Dictionary<string, string>>(Read("lines.ja"));
+            var ports = new[] { new Vec2(0, 5), new Vec2(0, 3), new Vec2(0, 1), new Vec2(12, 5), new Vec2(12, 3), new Vec2(12, 1) };
+            var c = HitShape.Circle(.5f);
+            var shapes = new HitShapeSet(c, c, HitShape.Circle(.2f), HitShape.Box(new Vec2(1, 5)), c, HitShape.Circle(.25f));
+
+            // 移動範囲が氷の帯より狭く予告を置けない配置。
+            var tooSmall = new LayoutRule(
+                new[] { new Vec2(5, 2), new Vec2(5.5f, 2), new Vec2(5.5f, 4), new Vec2(5, 4) },
+                new Dictionary<string, Vec2> { { SpawnIds.Pot, new Vec2(5.2f, 3) }, { SpawnIds.Fire, new Vec2(5.3f, 3) } },
+                ports);
+            var simSmall = new GameSimulation(rules, shapes, tooSmall, 1);
+            Assert.Throws<InvalidOperationException>(() => simSmall.BeginPractice(new PracticeLesson(steps, lines)));
+
+            // 氷の帯は収まるが、帯の横幅＋鍋の半径より狭く逃げ場がない配置。
+            var unescapable = new LayoutRule(
+                new[] { new Vec2(4.5f, .5f), new Vec2(5.5f, .5f), new Vec2(5.5f, 5.5f), new Vec2(4.5f, 5.5f) },
+                new Dictionary<string, Vec2> { { SpawnIds.Pot, new Vec2(5, 3) }, { SpawnIds.Fire, new Vec2(5, 3) } },
+                ports);
+            var simTrapped = new GameSimulation(rules, shapes, unescapable, 1);
+            Assert.Throws<InvalidOperationException>(() => simTrapped.BeginPractice(new PracticeLesson(steps, lines)));
+        }
+
+        [Test]
+        public void S10_BugMustBeBurnedAtMaxPowerAndUnburnedBugRetriesKeepingDish()
+        {
+            AdvanceToStep10();
+            float frozenProgress = game.Current.Order.Progress;
+            Assert.That(game.Current.Hazards, Has.Count.EqualTo(1));
+
+            // 弱〜中火力（最大火力未満）で近づいても焼けず、消滅すると再挑戦になる。料理は保持される。
+            bool retried = false;
+            for (int i = 0; i < 600 && !retried; i++)
+            {
+                var bug = game.Current.Hazards.Count > 0 ? game.Current.Hazards[0].Position : game.Current.Fire.Position;
+                var fire = game.Current.Fire.Position;
+                var move = new Vector2F(Math.Sign(bug.X - fire.X), Math.Sign(bug.Z - fire.Z));
+                game.PracticeTick(new InputFrame(default, new FireInput(move, 0.5f, 0)), true);
+                if (Lesson.Phase == PracticePhase.Retry) retried = true;
+            }
+            Assert.That(retried, Is.True);
+            Assert.That(game.Current.Pot.HasOrder, Is.True);
+            Assert.That(game.Current.Order.Progress, Is.EqualTo(frozenProgress).Within(.0001f));
+
+            // 再挑戦で新しい虫が出現し、最大火力で焼くと成功（Impact が虫の位置）になる。
+            ToAction(10);
+            Assert.That(game.Current.Hazards, Has.Count.EqualTo(1));
+            BugBurned burnedEvent = null;
+            for (int i = 0; i < 300 && Lesson.Phase == PracticePhase.Action; i++)
+            {
+                var bug = game.Current.Hazards[0].Position;
+                var fire = game.Current.Fire.Position;
+                var move = new Vector2F(Math.Sign(bug.X - fire.X), Math.Sign(bug.Z - fire.Z));
+                var change = game.PracticeTick(new InputFrame(default, new FireInput(move, 1f, 0)), true);
+                if (change != null)
+                    foreach (var e in change.Events)
+                        if (e is BugBurned burned) burnedEvent = burned;
+            }
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
+            Assert.That(burnedEvent, Is.Not.Null);
+            Assert.That(Lesson.Impact, Is.EqualTo(burnedEvent.LogicalPosition));
+            Assert.That(game.Current.Order.Progress, Is.EqualTo(frozenProgress).Within(.0001f));
+        }
+
+        void AlignFireOntoPotInStep11()
+        {
+            // S10 後の火は虫の焼却位置にいるため、鍋は帯内に留めたまま火だけを鍋の位置へ寄せて揃える。
+            for (int attempt = 0; attempt < 15; attempt++)
+            {
+                if (PracticeLesson.Distance(game.Current.Pot.Position, game.Current.Fire.Position) < 0.35)
+                    break;
+                for (int i = 0; i < 60 && Lesson.Phase == PracticePhase.Action; i++)
+                {
+                    var pot = game.Current.Pot.Position;
+                    var fire = game.Current.Fire.Position;
+                    var fireMove = new Vector2F(Math.Abs(pot.X - fire.X) < 0.26f ? 0 : Math.Sign(pot.X - fire.X),
+                        Math.Abs(pot.Z - fire.Z) < 0.26f ? 0 : Math.Sign(pot.Z - fire.Z));
+                    game.PracticeTick(new InputFrame(default, new FireInput(fireMove, null, 0)), true);
+                }
+                if (Lesson.Phase == PracticePhase.Retry) ToAction(11);
+            }
+            Assert.That(Lesson.Number, Is.EqualTo(11));
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Action));
+        }
+
+        [TestCase(false, false, false)]
+        [TestCase(true, false, false)]
+        [TestCase(false, true, false)]
+        [TestCase(true, true, true)]
+        public void S11_IceRequiresBothPotAndFireToEscapeWarningBand(bool movePot, bool moveFire, bool expectSuccess)
+        {
+            AdvanceToStep10();
+            BurnCurrentBug();
+            ToAction(11);
+            AlignFireOntoPotInStep11();
+
+            Assert.That(game.Current.Hazards, Has.Count.EqualTo(1));
+            float warningX = game.Current.Hazards[0].Position.X;
+            Assert.That(Math.Abs(game.Current.Pot.Position.X - warningX), Is.LessThanOrEqualTo(0.6f));
+            Assert.That(Math.Abs(game.Current.Fire.Position.X - warningX), Is.LessThanOrEqualTo(0.6f));
+
+            for (int i = 0; i < 60 && Lesson.Phase == PracticePhase.Action; i++)
+                Tick(pot: movePot ? 1f : 0f, fire: moveFire ? 1f : 0f);
+
+            Assert.That(Lesson.Phase, Is.EqualTo(expectSuccess ? PracticePhase.Praise : PracticePhase.Retry));
+        }
+
+        [TestCase(false, false)]
+        [TestCase(true, true)]
+        public void S12_OilRequiresOnlyFireToEscapeEvenWhenPotRemainsInside(bool moveFire, bool expectSuccess)
+        {
+            AdvanceToStep10();
+            BurnCurrentBug();
+            ToAction(11);
+            AlignFireOntoPotInStep11();
+
+            // 同じ位置から同じ速さで右へ逃がし、S12 開始時に鍋と火が油の予告円内で重なる状態にする。
+            for (int i = 0; i < 60 && Lesson.Phase == PracticePhase.Action; i++)
+                Tick(pot: 1f, fire: 1f);
+            Assert.That(Lesson.Phase, Is.EqualTo(PracticePhase.Praise));
+
+            ToAction(12);
+            Assert.That(game.Current.Hazards, Has.Count.EqualTo(1));
+            var oil = game.Current.Hazards[0].Position;
+            Assert.That(PracticeLesson.Distance(game.Current.Pot.Position, oil), Is.LessThanOrEqualTo(0.6));
+            var potStart = game.Current.Pot.Position;
+
+            for (int i = 0; i < 60 && Lesson.Phase == PracticePhase.Action; i++)
+                Tick(pot: 1f, fire: moveFire ? 1f : 0f);
+
+            // S12 では鍋操作は禁止なので鍋は動かず油円内に留まるが、火さえ逃げれば成功する。
+            Assert.That(game.Current.Pot.Position, Is.EqualTo(potStart));
+            Assert.That(Lesson.Phase, Is.EqualTo(expectSuccess ? PracticePhase.Praise : PracticePhase.Retry));
         }
     }
 }

@@ -9,15 +9,20 @@ namespace Hackathon26Win07.Game.TypeII
     {
         public PracticeLesson Lesson { get; internal set; }
         internal event Action<bool> Finished;
-        public void RequestNext()
+        bool finishRequested;
+
+        public void RequestNext(int stepNumber, int pageIndex)
         {
-            if (!disposed && status.CurrentValue == GameStatus.Running) Lesson?.Next();
+            if (!disposed && status.CurrentValue == GameStatus.Running)
+                Lesson?.Next(stepNumber, pageIndex);
         }
 
         public void Finish(bool play)
         {
-            if (!disposed && Lesson?.Phase == PracticePhase.Finished && status.CurrentValue == GameStatus.Running)
-                Finished?.Invoke(play);
+            if (disposed || finishRequested || Lesson?.Phase != PracticePhase.Finished ||
+                status.CurrentValue != GameStatus.Running) return;
+            finishRequested = true;
+            Finished?.Invoke(play);
         }
         readonly Guid sessionId;
         readonly IGameResultSink sink;

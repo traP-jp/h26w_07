@@ -217,7 +217,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                             if (n == 7) high = current;
                             else Assert.That(current, Is.LessThan(high - 10));
                         }
-                        practice.RequestNext();
+                        practice.RequestNext(lesson.Number, lesson.Page);
                     }
                     if (lesson.Phase == PracticePhase.Praise && success.Add(n))
                     {

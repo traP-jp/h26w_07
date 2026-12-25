@@ -13,8 +13,13 @@ namespace Hackathon26Win07.Game.Core
 
         public void BeginPractice(PracticeLesson lesson)
         {
+            if (lesson == null) throw new ArgumentNullException(nameof(lesson));
             if (Lesson != null || layout.Ports.Count != 6) throw new InvalidOperationException();
-            recipe = rules.Dishes["hamburg_steak"];
+            if (!rules.Dishes.TryGetValue("hamburg_steak", out recipe) || recipe.Steps.Count != 2)
+                throw new InvalidOperationException("Missing practice dish hamburg_steak");
+            // 予告を置けない・逃げられない配置は入場時に検出して無限待ちを防ぐ（B3）。
+            EnsureWarningEscapable(WarningAt(Current.Pot.Position, true), true);
+            EnsureWarningEscapable(WarningAt(Current.Fire.Position, false), false);
             pickup = 1;
             delivery = 5;
             step = 0;
@@ -22,6 +27,22 @@ namespace Hackathon26Win07.Game.Core
             order = OrderProgress.Waiting(0);
             Lesson = lesson;
             Current = Publish(GameStatus.Running, Current.Statistics, Current.Pot, Current.Fire);
+        }
+
+        void EnsureWarningEscapable(Vec2 warning, bool ice)
+        {
+            var shape = ice ? shapes.Ice : shapes.Oil;
+            bool potCanEscape = !ice;
+            bool fireCanEscape = false;
+            foreach (var vertex in layout.MovableArea)
+            {
+                if (!potCanEscape && !Geometry.Overlaps(warning, shape, vertex, shapes.Pot))
+                    potCanEscape = true;
+                if (!fireCanEscape && !Geometry.Overlaps(warning, shape, vertex, shapes.Fire))
+                    fireCanEscape = true;
+            }
+            if (!potCanEscape || !fireCanEscape)
+                throw new InvalidOperationException("Missing practice warning escape area");
         }
 
         // For a full-depth band choose the nearest valid strip. For oil cover the
@@ -151,7 +172,8 @@ namespace Hackathon26Win07.Game.Core
                     {
                         warnings.Clear();
                         point = warning.Position;
-                        ok = warning.Id == hazardId && !fall.HitFire && !fall.HitPot &&
+                        bool escaped = n == 11 ? !fall.HitFire && !fall.HitPot : !fall.HitFire;
+                        ok = warning.Id == hazardId && escaped &&
                             Lesson.MovedFromWarning(board.PotPosition, board.FirePosition);
                         retry = !ok;
                     }

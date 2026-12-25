@@ -106,18 +106,24 @@ namespace Hackathon26Win07.Tests.PlayMode
         {
             var repository = new PracticeRepository();
             Assert.That(repository.Consume(), Is.Null);
-            repository.Request.Validate();
-            repository.Request.Pending = true;
+            long firstToken = repository.Request.Reserve();
+            Assert.That(repository.Request.Pending, Is.True);
+            Assert.Throws<System.InvalidOperationException>(() => repository.Request.Reserve());
             var first = repository.Consume();
             Assert.That(first, Is.Not.Null);
+            Assert.That(repository.Request.Pending, Is.False);
             Assert.That(repository.Consume(), Is.Null);
-            repository.Request.Validate();
-            repository.Request.Pending = true;
-            repository.Request.Pending = false;
+            Assert.That(repository.Request.Cancel(firstToken), Is.False);
+
+            long cancelledToken = repository.Request.Reserve();
+            Assert.That(repository.Request.Cancel(cancelledToken), Is.True);
             Assert.That(repository.Consume(), Is.Null);
-            repository.Request.Validate();
-            repository.Request.Pending = true;
+
+            long secondToken = repository.Request.Reserve();
+            Assert.That(repository.Request.Cancel(cancelledToken), Is.False);
+            Assert.That(repository.Request.Pending, Is.True);
             Assert.That(repository.Consume(), Is.Not.SameAs(first));
+            Assert.That(repository.Request.Cancel(secondToken), Is.False);
         }
 
         [TestCase(6, "controls", "pot")]
@@ -258,7 +264,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(navigation.Requests, Is.EqualTo(1));
                 Assert.That(practice.IsInteractable(), Is.False);
             }
-            finally { route.Pending = false; }
+            finally { route.Cancel(); }
         }
 
         [UnityTest]
@@ -335,7 +341,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
             finally
             {
-                route.Pending = false;
+                route.Cancel();
                 InputSystem.RemoveDevice(keyboard);
             }
         }
