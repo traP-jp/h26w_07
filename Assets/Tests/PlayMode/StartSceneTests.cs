@@ -441,9 +441,11 @@ namespace Hackathon26Win07.Tests.PlayMode
                 ClickAtCenter<StartView>("Settings");
                 yield return null;
                 Assert.That(play.IsInteractable(), Is.False);
+                // 閉じた後は非表示になり Control では探せないので、開いている間に取っておく
+                var closeButton = Control<SettingsView, Button>("Close");
                 ClickAtCenter<SettingsView>(close);
                 yield return null;
-                Assert.That(Control<SettingsView, Button>("Close").gameObject.activeInHierarchy, Is.False);
+                Assert.That(closeButton.gameObject.activeInHierarchy, Is.False);
                 Assert.That(events.currentSelectedGameObject, Is.SameAs(play.gameObject), close + " で閉じた直後に開始が選ばれる");
                 yield return null;
                 Assert.That(events.currentSelectedGameObject, Is.SameAs(play.gameObject), close + " で閉じた次のフレームも開始が選ばれる");
