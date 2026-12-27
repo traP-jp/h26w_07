@@ -356,6 +356,38 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(scope.Container, Is.Not.Null);
         }
 
+        [Test]
+        public void CancelledOrConsumedPracticeReservationDoesNotAffectNextNormalGameBuild()
+        {
+            var root = BuildRoot();
+            var request = root.Container.Resolve<PracticeRequest>();
+
+            // 予約して取り消した直後の Game 組み立ては通常営業になる（B5）。
+            long cancelledToken = request.Reserve();
+            Assert.That(request.Pending, Is.True);
+            Assert.That(request.Cancel(cancelledToken), Is.True);
+            Assert.That(request.Pending, Is.False);
+
+            var normalAfterCancel = BuildScene(root, "Assets/Scenes/Game.unity");
+            Assert.That(normalAfterCancel.Container.Resolve<GameSimulation>().Lesson, Is.Null);
+            CloseScene(normalAfterCancel);
+
+            // 予約した1回分だけが練習として消費され、次の Game 組み立ては通常営業に戻る。
+            long reservedToken = request.Reserve();
+            Assert.That(request.Cancel(cancelledToken), Is.False);
+            Assert.That(request.Pending, Is.True);
+
+            var practiceGame = BuildScene(root, "Assets/Scenes/Game.unity");
+            Assert.That(practiceGame.Container.Resolve<GameSimulation>().Lesson, Is.Not.Null);
+            Assert.That(request.Pending, Is.False);
+            Assert.That(request.Cancel(reservedToken), Is.False);
+            CloseScene(practiceGame);
+
+            var nextNormal = BuildScene(root, "Assets/Scenes/Game.unity");
+            Assert.That(nextNormal.Container.Resolve<GameSimulation>().Lesson, Is.Null);
+            CloseScene(nextNormal);
+        }
+
         static GameResult CreateFinishedResult()
         {
             // 確定値は必ず Core の Finished 遷移から得る。EditMode では実ロードできない。

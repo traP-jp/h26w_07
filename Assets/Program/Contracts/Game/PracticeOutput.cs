@@ -11,7 +11,7 @@ namespace Hackathon26Win07.Contracts.Game
     public interface IPracticeOutput
     {
         PracticeLesson Lesson { get; }
-        void RequestNext();
+        void RequestNext(int stepNumber, int pageIndex);
         void Finish(bool play);
     }
 }

@@ -112,6 +112,58 @@ namespace Hackathon26Win07.Tests.EditMode
             Assert.That(sink.Outcomes, Is.Empty);
         }
 
+        [Test]
+        public void PracticeOutputIgnoresStalePageRequestsAndDoubleFinish()
+        {
+            var dish = new DishRule("hamburg_steak", 100, 70, new[]
+            {
+                new StepRule("sear", 10, 150, 195),
+                new StepRule("steam", 15, 60, 100)
+            });
+            var rules = new GameRules(10800, "normal", 12, 6, .5f, .5f, 25, 225, 4, new[] { dish },
+                new[] { new FlameStageRule(0, false), new FlameStageRule(.75f, true) },
+                10, .5f, 1.8f, .1m, 3, new BugRule(8, 14, .2f, warningTicks: 3),
+                new DifficultyRule(new[] { new DishWeight("hamburg_steak", 1, 1) },
+                    .75f, .25f, 2, .3f, .6f, .9f, .5f, .9f, .25f, .25f, 10, 5, 2, new IceRule(.5f, 4, 15, 6)));
+            var c = HitShape.Circle(.5f);
+            var shapes = new HitShapeSet(c, c, HitShape.Circle(.2f), HitShape.Box(new Vec2(1, 5)), c, HitShape.Circle(.25f));
+            var layout = new LayoutRule(
+                new[] { new Vec2(.5f, .5f), new Vec2(11.5f, .5f), new Vec2(11.5f, 5.5f), new Vec2(.5f, 5.5f) },
+                new Dictionary<string, Vec2> { [SpawnIds.Pot] = new Vec2(5, 3), [SpawnIds.Fire] = new Vec2(7, 3) },
+                new[] { new Vec2(0, 5), new Vec2(0, 3), new Vec2(0, 1), new Vec2(12, 5), new Vec2(12, 3), new Vec2(12, 1) });
+            var simulation = new GameSimulation(rules, shapes, layout, 1);
+            var lesson = new PracticeLesson(
+                new[]
+                {
+                    new PracticeStep { Id = "S01", Pages = new[] { "intro" }, Focus = new[] { "none" } }
+                },
+                new Dictionary<string, string> { ["intro"] = "練習開始", ["finish"] = "完了" });
+            simulation.BeginPractice(lesson);
+
+            using var output = new GameOutput(simulation.Current, Guid.NewGuid(), new PracticeData()) { Lesson = lesson };
+            var finishes = new List<bool>();
+            output.Finished += finishes.Add;
+
+            // ページ ID が合わない「次へ」は無視される。
+            output.RequestNext(2, 0);
+            output.RequestNext(1, 1);
+            simulation.PracticeTick(default, true);
+            Assert.That(lesson.Phase, Is.EqualTo(PracticePhase.Dialogue));
+            Assert.That(lesson.Clock, Is.EqualTo(1));
+
+            // 現在のページに一致すれば全文表示→完了へ進む。
+            output.RequestNext(1, 0);
+            simulation.PracticeTick(default, true);
+            output.RequestNext(1, 0);
+            simulation.PracticeTick(default, true);
+            Assert.That(lesson.Phase, Is.EqualTo(PracticePhase.Finished));
+
+            // 完了後の二択を両方押しても最初の選択だけが1回だけ通知される（B8）。
+            output.Finish(true);
+            output.Finish(false);
+            Assert.That(finishes, Is.EqualTo(new[] { true }));
+        }
+
         // B10の仮Coreは1遷移で最大1件しか返さない。Coreの生成権限を広げず、事象列だけをテスト用に組む。
         static TransitionResult WithTwoEvents(TransitionResult change)
         {

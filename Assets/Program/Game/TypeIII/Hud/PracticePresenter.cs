@@ -19,6 +19,10 @@ namespace Hackathon26Win07.Game.TypeIII
         PracticeLesson lesson;
         StageProjection projection;
         RectTransform root, panel, good, retry, choices, next, card;
+        Button playButton, backButton;
+        int shownStep;
+        int shownPage;
+        bool hasShownDialogue;
         TextMeshProUGUI caption, progress;
         RectTransform pausedSign, bandGuide, bandFrame, bandTag;
         TextMeshProUGUI targetLabel;
@@ -134,7 +138,7 @@ namespace Hackathon26Win07.Game.TypeIII
             caption.alignment = TextAlignmentOptions.MidlineLeft;
             caption.textWrappingMode = TextWrappingModes.NoWrap;
             caption.fontSizeMin = 42;
-            next = Button(panel, "next", 730, 101, 320, practice.RequestNext);
+            next = Button(panel, "next", 730, 101, 320, OnNextClicked);
             next.localScale = Vector3.one * .74f;
             good = Box(root, "Good", 385, 360);
             Art(good, "ui/customer_reaction_frame", 385, 360, 0);
@@ -146,9 +150,21 @@ namespace Hackathon26Win07.Game.TypeIII
             example.rectTransform.anchoredPosition = new Vector2(95,0);
             choices = Box(root, "Complete", 1570, 370);
             Plate(choices, ink);
-            Button(choices, "play", -363, 0, 663, () => practice.Finish(true));
-            Button(choices, "back", 363, 0, 663, () => practice.Finish(false));
+            playButton = Button(choices, "play", -363, 0, 663, () => OnFinishClicked(true)).GetComponent<Button>();
+            backButton = Button(choices, "back", 363, 0, 663, () => OnFinishClicked(false)).GetComponent<Button>();
             LateTick();
+        }
+
+        void OnNextClicked()
+        {
+            if (hasShownDialogue) practice.RequestNext(shownStep, shownPage);
+        }
+
+        void OnFinishClicked(bool play)
+        {
+            if (playButton != null) playButton.interactable = false;
+            if (backButton != null) backButton.interactable = false;
+            practice.Finish(play);
         }
 
         void CreateCookingGuides()
@@ -254,6 +270,12 @@ namespace Hackathon26Win07.Game.TypeIII
             bool failed = phase == PracticePhase.Retry;
             bool finished = phase == PracticePhase.Finished;
             int n = lesson.Number;
+            hasShownDialogue = dialogue;
+            if (dialogue)
+            {
+                shownStep = n;
+                shownPage = lesson.Page;
+            }
             ShowCookingGuides(n, phase);
             panel.gameObject.SetActive(!praise);
             next.gameObject.SetActive(dialogue);
@@ -273,7 +295,7 @@ namespace Hackathon26Win07.Game.TypeIII
                 v.y += v.y > size.y/2-780 ? -302 : 321;
                 good.anchoredPosition = new Vector2(Mathf.Clamp(v.x, -size.x/2+212,size.x/2-212),
                     Mathf.Clamp(v.y,-size.y/2+205,size.y/2-205));
-                good.localScale = Vector3.one * Mathf.Min(1f, (lesson.Clock+1)/6f, (54-lesson.Clock)/8f);
+                good.localScale = Vector3.one * Mathf.Min(1f, (lesson.Clock+1)/6f, (lesson.GoodTicks-lesson.Clock)/8f);
             }
             if (failed)
             {

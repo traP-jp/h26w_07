@@ -18,13 +18,12 @@ namespace Hackathon26Win07.Infrastructure.Content
             {
                 prepared = null;
                 prepared = Load();
-            });
+            }, () => prepared = null);
         }
 
         public PracticeLesson Consume()
         {
-            if (!Request.Pending) return null;
-            Request.Pending = false;
+            if (!Request.TryConsume()) return null;
             var lesson = prepared;
             prepared = null;
             return lesson ?? throw new InvalidOperationException("Missing validated practice data");

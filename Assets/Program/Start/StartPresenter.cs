@@ -73,8 +73,9 @@ namespace Hackathon26Win07.Start
 
         void OnPractice()
         {
-            if (disposed || screen != Screen.Title || !view.Play.interactable) return;
-            try { view.PracticeRoute.Validate(); }
+            if (disposed || screen != Screen.Title || !view.Play.interactable || view.PracticeRoute == null) return;
+            long token;
+            try { token = view.PracticeRoute.Reserve(); }
             catch (Exception e)
             {
                 UnityEngine.Debug.LogWarning("[Practice] " + e.Message);
@@ -82,8 +83,7 @@ namespace Hackathon26Win07.Start
                 return;
             }
             view.RestorePracticeLabel();
-            view.PracticeRoute.Pending = true;
-            OnPlay();
+            StartGameAsync(token).Forget();
         }
 
         void OnScore(int value)
@@ -97,20 +97,27 @@ namespace Hackathon26Win07.Start
             if (view.Play.IsInteractable()) view.Play.Select();
         }
 
-        void OnPlay() => StartGameAsync().Forget();
+        void OnPlay() => StartGameAsync(0).Forget();
 
-        async UniTask StartGameAsync()
+        async UniTask StartGameAsync(long practiceToken)
         {
-            if (disposed || screen != Screen.Title) return;
+            if (disposed || screen != Screen.Title)
+            {
+                if (practiceToken != 0) view.PracticeRoute?.Cancel(practiceToken);
+                return;
+            }
             screen = Screen.Starting;
             audio.PlaySe(AudioIds.UiConfirm);
             view.SetInteractable(false);
             var result = await handler.StartGameAsync(view.destroyCancellationToken);
-            if (!disposed && result != SceneTransitionResult.Success)
+            if (result != SceneTransitionResult.Success)
             {
-                if (view.PracticeRoute != null) view.PracticeRoute.Pending = false;
-                screen = Screen.Title;
-                view.SetInteractable(true);
+                if (practiceToken != 0) view.PracticeRoute?.Cancel(practiceToken);
+                if (!disposed)
+                {
+                    screen = Screen.Title;
+                    view.SetInteractable(true);
+                }
             }
         }
 
