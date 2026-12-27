@@ -60,12 +60,9 @@ namespace Hackathon26Win07.Start
             }
         }
 
-        float shadowOffsetX;
-
-        internal void Bind(Image shadowImage, float offsetX)
+        internal void Bind(Image shadowImage)
         {
             shadow = shadowImage;
-            shadowOffsetX = offsetX;
             Place();
         }
 
@@ -209,7 +206,7 @@ namespace Hackathon26Win07.Start
                 var child = (RectTransform)transform.GetChild(i);
                 float below = child == shadowRect ? current.Shadow * current.Scale : 0f;
                 child.localScale = new Vector3(current.Scale, current.Scale, 1f);
-                child.anchoredPosition = new Vector2(child == shadowRect ? shadowOffsetX : 0f, current.Lift - below);
+                child.anchoredPosition = new Vector2(0f, current.Lift - below);
             }
             if (shadow != null) shadow.enabled = state != CapsuleState.Disabled;
         }

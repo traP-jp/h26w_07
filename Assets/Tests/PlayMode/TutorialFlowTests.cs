@@ -20,6 +20,8 @@ namespace Hackathon26Win07.Tests.PlayMode
 {
     public sealed class TutorialFlowTests
     {
+        [UnityTearDown]
+        public IEnumerator CloseScenes() => GameSceneSteps.CloseScenes();
         static void Shot(string name)
         {
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-practiceShots") >= 0)
@@ -66,9 +68,22 @@ namespace Hackathon26Win07.Tests.PlayMode
 
         static IEnumerator WaitFor(string scene)
         {
-            for (int i = 0; i < 900 && SceneManager.GetActiveScene().name != scene; i++) yield return null;
-            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(scene));
-            for (int i = 0; i < 8; i++) yield return null;
+            yield return GameSceneSteps.WaitUntil(() =>
+            {
+                if (SceneManager.GetActiveScene().name != scene) return false;
+                if (scene == "Start")
+                {
+                    var s = Object.FindFirstObjectByType<StartLifetimeScope>();
+                    return s != null && s.Container != null && Object.FindFirstObjectByType<StartView>() != null;
+                }
+                if (scene == "Game")
+                {
+                    var g = Object.FindFirstObjectByType<GameLifetimeScope>();
+                    return g != null && g.Container != null;
+                }
+                return true;
+            }, $"{scene} シーンの初期化が完了しませんでした。");
+            yield return null;
         }
 
         [UnityTest, Timeout(180000)]
@@ -86,10 +101,13 @@ namespace Hackathon26Win07.Tests.PlayMode
                 var buttons = view.GetComponentsInChildren<Button>();
                 RectTransform Item(string key) => (RectTransform)buttons.Single(b => b.name == key).transform;
                 Assert.That(Item("Practice").GetComponentInChildren<TMPro.TMP_Text>().text, Is.EqualTo("ちゅーとりある"));
-                Assert.That(Item("Practice").position.y, Is.EqualTo(Item("Settings").position.y).Within(.05f));
-                Assert.That(Item("Practice").position.x, Is.GreaterThan(Item("Settings").position.x));
+                Assert.That(Item("HowToPlay").GetComponentInChildren<TMPro.TMP_Text>().text, Is.EqualTo("操作方法"));
+                // 3段配置: 上段「ちゅーとりある」、中段左「設定」・右「操作方法」、下段「開始」。
+                Assert.That(Item("Practice").position.y, Is.GreaterThan(Item("Settings").position.y));
+                Assert.That(Item("HowToPlay").position.y, Is.EqualTo(Item("Settings").position.y).Within(.05f));
+                Assert.That(Item("HowToPlay").position.x, Is.GreaterThan(Item("Settings").position.x));
                 Assert.That(Item("Play").position.y, Is.LessThan(Item("Settings").position.y));
-                foreach (string key in new [] { "Play", "Settings", "Practice" })
+                foreach (string key in new [] { "Practice", "Settings", "HowToPlay", "Play" })
                 {
                     var item = Item(key);
                     var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)

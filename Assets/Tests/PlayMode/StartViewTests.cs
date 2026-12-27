@@ -84,7 +84,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return null;
             Click("Settings");
             var covered = view.GetComponentsInChildren<Button>();
-            Assert.That(covered, Has.Length.EqualTo(3));
+            Assert.That(covered, Has.Length.EqualTo(4));
             Assert.That(covered.Select(button => button.IsInteractable()), Is.All.False);
             handler.Score.ForceNotify();
             yield return null;
@@ -109,7 +109,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                 yield return null;
                 Assert.That(menu.gameObject.activeInHierarchy, Is.True);
                 var buttons = view.GetComponentsInChildren<Button>();
-                Assert.That(buttons, Has.Length.EqualTo(3));
+                Assert.That(buttons, Has.Length.EqualTo(4));
                 Assert.That(Score(), Is.EqualTo("850"));
                 // 押せない状態でも、ボタンは灰色の半透明にならず、無効の絵（Disabled）にも替わらない。
                 Assert.That(buttons.Select(button => button.image.canvasRenderer.GetColor()), Is.EqualTo(before));
@@ -142,7 +142,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             Click("HowToPlay");
             Find("HowToPlay").onClick.Invoke();
             Assert.That(view.transform.Find("HowToPlayOverlay"), Is.Null);
-            foreach (var name in new[] { "Play", "Settings", "HowToPlay" })
+            foreach (var name in new[] { "Play", "Settings", "HowToPlay", "Practice" })
                 ExecuteEvents.Execute(Find(name).gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
             Assert.That(handler.StartCalls, Is.Zero);
             Assert.That(handler.OpenCalls, Is.EqualTo(1));
@@ -340,6 +340,11 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(events.currentSelectedGameObject, Is.Null);
                 yield return Pad(GamepadButton.DpadDown, "Play");
                 yield return Press(Key.UpArrow, "Settings");
+                yield return Press(Key.UpArrow, "Practice");
+                yield return Press(Key.DownArrow, "Settings");
+                yield return Press(Key.RightArrow, "HowToPlay");
+                yield return Press(Key.UpArrow, "Practice");
+                yield return Press(Key.DownArrow, "Settings");
                 yield return Press(Key.RightArrow, "HowToPlay");
                 yield return Press(Key.LeftArrow, "Settings");
                 yield return Press(Key.RightArrow, "HowToPlay");
@@ -910,10 +915,11 @@ namespace Hackathon26Win07.Tests.PlayMode
             Canvas.ForceUpdateCanvases();
             var prefab = Resources.Load<StartView>("StartView");
             var captions = view.GetComponentsInChildren<TMP_Text>(true).Where(label => label.name == "Caption").ToArray();
-            Assert.That(captions, Has.Length.EqualTo(3));
+            Assert.That(captions, Has.Length.EqualTo(4));
             foreach (var caption in captions)
             {
-                Assert.That(caption.characterSpacing, Is.EqualTo(caption.text == "操作方法" ? 8f : 12f), caption.text);
+                float expectedSpacing = caption.text == "ちゅーとりある" ? 5f : caption.text == "操作方法" ? 8f : 12f;
+                Assert.That(caption.characterSpacing, Is.EqualTo(expectedSpacing), caption.text);
                 caption.ForceMeshUpdate();
                 Assert.That(caption.textInfo.lineCount, Is.EqualTo(1), caption.text);
                 // TMP の textBounds は最後の字の後ろの字間も含むので、その1つ分は枠の外に出てよい。
@@ -1047,7 +1053,7 @@ namespace Hackathon26Win07.Tests.PlayMode
                     yield return null;
                     Assert.That(canvas.scaleFactor, Is.EqualTo(size.x / 3840f).Within(0.001f), $"{size.x}x{size.y}");
                     var buttons = view.GetComponentsInChildren<Button>();
-                    Assert.That(buttons, Has.Length.EqualTo(3));
+                    Assert.That(buttons, Has.Length.EqualTo(4));
                     Canvas.ForceUpdateCanvases();
                     foreach (var button in buttons)
                         button.GetComponentInChildren<TMP_Text>().ForceMeshUpdate(true, true);
@@ -1153,12 +1159,12 @@ namespace Hackathon26Win07.Tests.PlayMode
                 parent.SetActive(true);
                 yield return null;
                 var buttons = view.GetComponentsInChildren<Button>();
-                Assert.That(buttons, Has.Length.EqualTo(3));
+                Assert.That(buttons, Has.Length.EqualTo(4));
                 foreach (var button in buttons)
                 {
                     var label = button.GetComponentInChildren<TMP_Text>();
                     Assert.That(label.font != null, Is.True, button.name);
-                    Assert.That(label.text, Is.EqualTo(button.name == "Play" ? "開始" : button.name == "Settings" ? "設定" : "操作方法"));
+                    Assert.That(label.text, Is.EqualTo(button.name == "Play" ? "開始" : button.name == "Settings" ? "設定" : button.name == "Practice" ? "ちゅーとりある" : "操作方法"));
                     // 文字の枠はカプセルの外形の中に収まる。
                     Assert.That(label.rectTransform.anchorMin.y, Is.GreaterThanOrEqualTo(0f));
                     Assert.That(label.rectTransform.anchorMax.y, Is.LessThanOrEqualTo(1f));
@@ -1191,34 +1197,45 @@ namespace Hackathon26Win07.Tests.PlayMode
         [UnityTest]
         public IEnumerator TitleLayoutFollowsTheFigmaV2Frame()
         {
-            using var handler = new Handler(850);
-            using var scope = Mount(handler);
-            yield return null;
+            foreach (bool withPractice in new[] { false, true })
+            {
+                using var handler = new Handler(850);
+                using var scope = Mount(handler, withPractice: withPractice);
+                yield return null;
 
-            // ロゴの札 (89,151) 810×270（-3° 傾けた後の中心）、最高得点の札 (151,512) 602×99、設定 (151,652) 216×92、開始 (151,811) 602×156。
-            AssertNear(FigmaCenter("LogoSlide"), 500.5f, 265f, "LogoSlide");
-            Assert.That(Part("LogoSlide").sizeDelta, Is.EqualTo(new Vector2(810f, 270f) * Figma));
-            Assert.That(Part("LogoTilt").localEulerAngles.z, Is.EqualTo(3f).Within(0.01f), "-3°（左が低く右が高い向き）");
-            AssertNear(FigmaCenter("ScorePanel"), 452f, 561.5f, "ScorePanel");
-            Assert.That(Part("ScorePanel").sizeDelta, Is.EqualTo(new Vector2(602f, 99f) * Figma));
-            AssertNear(FigmaCenter("SettingsPop"), 259f, 698f, "SettingsPop");
-            Assert.That(Part("Settings").sizeDelta, Is.EqualTo(new Vector2(216f, 92f) * Figma));
-            AssertNear(FigmaCenter("PlayPop"), 452f, 889f, "PlayPop");
-            Assert.That(Part("Play").sizeDelta, Is.EqualTo(new Vector2(602f, 156f) * Figma));
+                // ロゴの札 (89,151) 810×270（-3° 傾けた後の中心）、最高得点の札 (151,444) 602×99、
+                // 3段配置: 上段 ちゅーとりある (151,570) 602×92、中段 設定 (151,690) 291×92・操作方法 (462,690) 291×92、下段 開始 (151,811) 602×156。
+                AssertNear(FigmaCenter("LogoSlide"), 500.5f, 265f, "LogoSlide");
+                Assert.That(Part("LogoSlide").sizeDelta, Is.EqualTo(new Vector2(810f, 270f) * Figma));
+                Assert.That(Part("LogoTilt").localEulerAngles.z, Is.EqualTo(3f).Within(0.01f), "-3°（左が低く右が高い向き）");
+                AssertNear(FigmaCenter("ScorePanel"), 452f, 493.5f, "ScorePanel");
+                Assert.That(Part("ScorePanel").sizeDelta, Is.EqualTo(new Vector2(602f, 99f) * Figma));
+                AssertNear(FigmaCenter("PracticePop"), 452f, 616f, "PracticePop");
+                Assert.That(Part("Practice").sizeDelta, Is.EqualTo(new Vector2(602f, 92f) * Figma));
+                AssertNear(FigmaCenter("SettingsPop"), 296.5f, 736f, "SettingsPop");
+                Assert.That(Part("Settings").sizeDelta, Is.EqualTo(new Vector2(291f, 92f) * Figma));
+                AssertNear(FigmaCenter("HowToPlayPop"), 607.5f, 736f, "HowToPlayPop");
+                Assert.That(Part("HowToPlay").sizeDelta, Is.EqualTo(new Vector2(291f, 92f) * Figma));
+                AssertNear(FigmaCenter("PlayPop"), 452f, 889f, "PlayPop");
+                Assert.That(Part("Play").sizeDelta, Is.EqualTo(new Vector2(602f, 156f) * Figma));
 
-            // キャラ2人は dump の位置（右下に固定。火 (1185,96) 850.5×990、鍋 (834,144) 789×960）。
-            Assert.That(Part("FireDash").anchoredPosition, Is.EqualTo(new Vector2(-619.5f, -12f)));
-            Assert.That(Part("FireDash").sizeDelta, Is.EqualTo(new Vector2(1701f, 1980f)));
-            Assert.That(Part("PotDash").anchoredPosition, Is.EqualTo(new Vector2(-1383f, -48f)));
-            Assert.That(Part("PotDash").sizeDelta, Is.EqualTo(new Vector2(1578f, 1920f)));
+                // キャラ2人は dump の位置（右下に固定。火 (1185,96) 850.5×990、鍋 (834,144) 789×960）。
+                Assert.That(Part("FireDash").anchoredPosition, Is.EqualTo(new Vector2(-619.5f, -12f)));
+                Assert.That(Part("FireDash").sizeDelta, Is.EqualTo(new Vector2(1701f, 1980f)));
+                Assert.That(Part("PotDash").anchoredPosition, Is.EqualTo(new Vector2(-1383f, -48f)));
+                Assert.That(Part("PotDash").sizeDelta, Is.EqualTo(new Vector2(1578f, 1920f)));
 
-            AssertNear(FigmaCenter("HowToPlayPop"), 499.5f, 698f, "HowToPlayPop");
-            Assert.That(Part("HowToPlay").sizeDelta, Is.EqualTo(new Vector2(225, 92) * Figma));
-            var settings = Part("SettingsPop");
-            var howToPlay = Part("HowToPlayPop");
-            Assert.That(howToPlay.anchoredPosition.x - settings.anchoredPosition.x -
-                (settings.sizeDelta.x + howToPlay.sizeDelta.x) / 2, Is.EqualTo(20 * Figma));
-            Assert.That(view.GetComponentsInChildren<Button>(), Has.Length.EqualTo(3));
+                var settings = Part("SettingsPop");
+                var howToPlay = Part("HowToPlayPop");
+                Assert.That(howToPlay.anchoredPosition.x - settings.anchoredPosition.x -
+                    (settings.sizeDelta.x + howToPlay.sizeDelta.x) / 2, Is.EqualTo(20 * Figma));
+                Assert.That(view.GetComponentsInChildren<Button>(), Has.Length.EqualTo(4));
+                Assert.That(Find("HowToPlay").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("操作方法"));
+                Assert.That(Find("Practice").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("ちゅーとりある"));
+                Object.Destroy(view.gameObject);
+                view = null;
+                yield return null;
+            }
         }
 
         [UnityTest]
@@ -1250,7 +1267,7 @@ namespace Hackathon26Win07.Tests.PlayMode
 
             // 押せるのはボタンの外形だけ。札・影・縞・文字・ボタンの絵は当たり判定を持たない。
             var hits = view.GetComponentsInChildren<Graphic>(true).Where(graphic => graphic.raycastTarget).Select(graphic => graphic.name);
-            Assert.That(hits, Is.EquivalentTo(new[] { "Play", "Settings", "HowToPlay" }));
+            Assert.That(hits, Is.EquivalentTo(new[] { "Play", "Settings", "HowToPlay", "Practice" }));
         }
 
         [UnityTest]
@@ -1839,20 +1856,22 @@ namespace Hackathon26Win07.Tests.PlayMode
 
                 var play = Largest(Area((RectTransform)Find("Play").transform));
                 var settings = Largest(Area((RectTransform)Find("Settings").transform));
+                var howToPlay = Largest(Area((RectTransform)Find("HowToPlay").transform));
+                var practice = Largest(Area((RectTransform)Find("Practice").transform));
                 var score = Area(Part("ScorePanel"));
                 var scoreShadow = Area(Part("PanelShadow"));
-                // ちゅーとりあるの予定の場所（Figma の 403,654 に 350×92）。
-                var tutorial = new Rect(screen.xMin + 403f * Figma, screen.yMax - (654f + 92f) * Figma, 350f * Figma, 92f * Figma);
-                Assert.That(play.Overlaps(settings), Is.False, "開始と設定");
-                foreach (var (name, area) in new[] { ("開始", play), ("設定", settings) })
+                var areas = new[] { ("開始", play), ("設定", settings), ("操作方法", howToPlay), ("ちゅーとりある", practice) };
+                for (int i = 0; i < areas.Length; i++)
                 {
+                    var (name, area) = areas[i];
+                    for (int j = i + 1; j < areas.Length; j++)
+                        Assert.That(area.Overlaps(areas[j].Item2), Is.False, $"{name}と{areas[j].Item1}");
                     Assert.That(area.Overlaps(score), Is.False, name + "と最高得点の札");
                     Assert.That(area.Overlaps(scoreShadow), Is.False, name + "と最高得点の札の影");
-                    Assert.That(area.Overlaps(tutorial), Is.False, name + "とちゅーとりあるの場所");
                     Assert.That(Contains(screen, area), Is.True, name + "と画面の端");
                 }
 
-                foreach (var name in new[] { "Play", "Settings" })
+                foreach (var name in new[] { "Play", "Settings", "HowToPlay", "Practice" })
                 {
                     var button = Find(name);
                     EventSystem.current.SetSelectedGameObject(button.gameObject);

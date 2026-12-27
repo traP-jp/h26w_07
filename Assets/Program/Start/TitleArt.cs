@@ -148,14 +148,13 @@ namespace Hackathon26Win07.Start
             return sprite;
         }
 
-        // タイトルのボタン。配色と押下時の明るさは角丸長方形とカプセルで共通。
+        // タイトルのカプセルボタン。
         // 値は Figma（1920×1080）の2倍（Canvas の基準は 3840×2160）。呼び出し側の大きさ（width・height）も Canvas の単位で渡す。
         // 横のグラデーションと斜めの縞は 9 分割で伸ばすと崩れるので、大きさごとに実際の大きさで作る。
         // 絵は外形（枠を含む）ちょうどの大きさで、影は含まない。影は状態で伸び縮みするので、別の部品にする（StartView.DrawButton）。
         internal static Sprite ButtonFace(int width, int height, int radius, CapsuleState state)
         {
             var look = Look(state);
-            bool rounded = radius < height / 2;
             float cos = Mathf.Cos(StripeDegrees * Mathf.Deg2Rad), sin = Mathf.Sin(StripeDegrees * Mathf.Deg2Rad);
             // 縞は外形の中心を基準に並べる。外形の中心では、縞の左の縁から StripePhase だけ進んだ所に当たる。
             float centerX = width * 0.5f, centerY = height * 0.5f;
@@ -175,16 +174,12 @@ namespace Hackathon26Win07.Start
                     if (inner > 0f)
                     {
                         var fill = Color.Lerp(Rgb(look.From), Rgb(look.To), Mathf.Clamp01(px / width));
-                        // 練習付きタイトルの角丸ボタンは、左上の縞を中央へ向けて薄くする。
-                        if (rounded && state != CapsuleState.Disabled)
-                            fill = Color.Lerp(fill, new Color(.65f, .64f, .81f), .19f);
                         if (look.Stripes > 0f)
                         {
                             float s = cos * (px - centerX) + sin * (py - centerY) + StripePhase;
                             float m = s - pitch * Mathf.Floor(s / pitch);
                             float inside = m < StripeWidth ? Mathf.Min(m, StripeWidth - m) : -Mathf.Min(m - StripeWidth, pitch - m);
                             float white = look.Stripes * Coverage(-inside);
-                            if (rounded) white *= Mathf.Clamp01(1.3f - px / width - py / height);
                             fill = Color.Lerp(fill, Color.white, white);
                         }
                         // 縞を重ねた後の色を暗くする（縞だけ薄くしたり、白を混ぜたりしない）。

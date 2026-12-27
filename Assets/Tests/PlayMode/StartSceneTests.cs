@@ -88,7 +88,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 登場の動きが終わり、タイトルのボタンにポインターが届くようになるまで待つ（実時間の固定待ちにしない）。
         internal static IEnumerator WaitForTitleButtons()
         {
-            var buttons = new[] { "Play", "Settings", "HowToPlay" }.Select(Control<StartView, Button>).ToArray();
+            var buttons = new[] { "Play", "Settings", "HowToPlay", "Practice" }.Select(Control<StartView, Button>).ToArray();
             return GameSceneSteps.WaitUntil(() => buttons.All(button => button.IsInteractable() &&
                 button.GetComponentInParent<CanvasGroup>().blocksRaycasts), "タイトルのボタンが押せる状態になりません。");
         }
@@ -175,58 +175,61 @@ namespace Hackathon26Win07.Tests.PlayMode
             yield return WaitForTitleButtons();
             Canvas.ForceUpdateCanvases();
             var practice = Control<StartView, Button>("Practice");
-            var rect = (RectTransform)practice.transform;
-            var face = (Image)practice.targetGraphic;
-            var row = (RectTransform)rect.parent;
-            var left = (RectTransform)Control<StartView, Button>("Settings").transform.parent;
-            var start = (RectTransform)Control<StartView, Button>("Play").transform;
-            var bottom = (RectTransform)start.parent;
-            Assert.That(row.anchoredPosition, Is.EqualTo(new Vector2(1156, left.anchoredPosition.y)));
-            Assert.That(left.anchoredPosition, Is.EqualTo(new Vector2(518, -1396)));
-            Assert.That(bottom.anchoredPosition, Is.EqualTo(new Vector2(904, -1778)));
-            Assert.That(start.rect.size, Is.EqualTo(new Vector2(1204, 400)));
-            foreach (var button in new[] { practice, left.GetComponentInChildren<Button>(), start.GetComponent<Button>() })
+            var settings = Control<StartView, Button>("Settings");
+            var how = Control<StartView, Button>("HowToPlay");
+            var play = Control<StartView, Button>("Play");
+
+            var practiceRect = (RectTransform)practice.transform;
+            var practicePop = (RectTransform)practiceRect.parent;
+            var settingsPop = (RectTransform)settings.transform.parent;
+            var helpPop = (RectTransform)how.transform.parent;
+            var playRect = (RectTransform)play.transform;
+            var playPop = (RectTransform)playRect.parent;
+
+            // 3段配置: 上段「ちゅーとりある」、中段左「設定」・右「操作方法」、下段「開始」。
+            Assert.That(practicePop.anchoredPosition, Is.EqualTo(new Vector2(904f, -1232f)));
+            Assert.That(practiceRect.rect.size, Is.EqualTo(new Vector2(1204f, 184f)));
+            Assert.That(settingsPop.anchoredPosition, Is.EqualTo(new Vector2(593f, -1472f)));
+            Assert.That(((RectTransform)settings.transform).rect.size, Is.EqualTo(new Vector2(582f, 184f)));
+            Assert.That(helpPop.anchoredPosition, Is.EqualTo(new Vector2(1215f, -1472f)));
+            Assert.That(((RectTransform)how.transform).rect.size, Is.EqualTo(new Vector2(582f, 184f)));
+            Assert.That(playPop.anchoredPosition, Is.EqualTo(new Vector2(904f, -1778f)));
+            Assert.That(playRect.rect.size, Is.EqualTo(new Vector2(1204f, 312f)));
+
+            foreach (var button in new[] { practice, settings, how, play })
             {
+                var rect = (RectTransform)button.transform;
                 var shadow = button.transform.Find("Shadow").GetComponent<Image>();
-                Assert.That(shadow.sprite.border.x, Is.EqualTo(40), button.name);
-                Assert.That(shadow.rectTransform.anchoredPosition.x, Is.GreaterThan(0), button.name);
+                Assert.That(shadow.sprite.border.x, Is.EqualTo(Mathf.RoundToInt(rect.rect.height / 2f)), button.name);
+                Assert.That(shadow.rectTransform.anchoredPosition.x, Is.Zero.Within(0.01f), button.name);
                 Assert.That(shadow.raycastTarget, Is.False);
-                Assert.That(((Image)button.targetGraphic).sprite.rect.size, Is.EqualTo(((RectTransform)button.transform).rect.size));
+                Assert.That(((Image)button.targetGraphic).sprite.rect.size, Is.EqualTo(rect.rect.size));
+                Assert.That(((Image)button.targetGraphic).raycastTarget, Is.False);
             }
-            Assert.That(rect.rect.size, Is.EqualTo(new Vector2(700, 184)));
-            Assert.That(face.sprite.rect.width, Is.EqualTo(rect.rect.width));
-            Assert.That(face.raycastTarget, Is.False);
-            Assert.That(practice.spriteState.pressedSprite.rect.width, Is.EqualTo(rect.rect.width));
             var label = practice.GetComponentInChildren<TMP_Text>();
             label.ForceMeshUpdate();
             Assert.That(label.text, Is.EqualTo("ちゅーとりある"));
             Assert.That(label.characterSpacing, Is.EqualTo(5f));
             Assert.That(label.isTextOverflowing, Is.False);
+            Assert.That(how.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("操作方法"));
 
-            // 左右の内側と直下の影を、実際の EventSystem に通して調べる。
+            // 各ボタンの左右端の内側と直下の影を、実際の EventSystem に通して調べる。
             var events = EventSystem.current;
             var camera = practice.GetComponentInParent<Canvas>().rootCanvas.worldCamera;
-            GameObject Hit(float x, float y)
+            GameObject Hit(RectTransform target, float x, float y)
             {
-                var point = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(new Vector3(x, y)));
+                var point = RectTransformUtility.WorldToScreenPoint(camera, target.TransformPoint(new Vector3(x, y)));
                 var hits = new List<RaycastResult>();
                 events.RaycastAll(new PointerEventData(events) { position = point }, hits);
                 return hits.Count == 0 ? null : ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
             }
-            Assert.That(Hit(-340, 0), Is.SameAs(practice.gameObject));
-            Assert.That(Hit(340, 0), Is.SameAs(practice.gameObject));
-            Assert.That(Hit(-368, 0), Is.Null, "設定との隙間");
-            Assert.That(Hit(0, -100), Is.Null, "影");
-            var offset = bottom.anchoredPosition - row.anchoredPosition;
-            Assert.That(Hit(offset.x, offset.y - 185), Is.SameAs(start.gameObject), "拡張した開始の下端");
-            Assert.That(Hit(offset.x, offset.y - 205), Is.Null, "開始の影");
-            var how = Control<StartView, Button>("HowToPlay");
-            var help = (RectTransform)how.transform.parent;
-            Assert.That(help.anchorMin, Is.EqualTo(Vector2.one));
-            Assert.That(help.anchorMax, Is.EqualTo(Vector2.one));
-            Assert.That(help.anchoredPosition, Is.EqualTo(new Vector2(-164, -164)));
-            Assert.That(help.sizeDelta, Is.EqualTo(new Vector2(184, 184)));
-            Assert.That(how.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("？"));
+            Assert.That(Hit(practiceRect, -590, 0), Is.SameAs(practice.gameObject));
+            Assert.That(Hit(practiceRect, 590, 0), Is.SameAs(practice.gameObject));
+            Assert.That(Hit(practiceRect, 0, -100), Is.Null, "練習の影");
+            Assert.That(Hit((RectTransform)settings.transform, 310, 0), Is.Null, "設定と操作方法の隙間");
+            Assert.That(Hit(playRect, 0, -145), Is.SameAs(play.gameObject), "開始の下端");
+            Assert.That(Hit(playRect, 0, -165), Is.Null, "開始の影");
+
             ClickAtCenter<StartView>("HowToPlay");
             yield return null;
             Assert.That(practice.IsInteractable(), Is.False);
@@ -281,8 +284,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                     yield return null;
                     Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(practice.gameObject));
                 }
-                Assert.That(practice.FindSelectableOnUp(), Is.SameAs(Control<StartView, Button>("HowToPlay")));
+                Assert.That(practice.FindSelectableOnUp(), Is.Null);
                 Assert.That(practice.FindSelectableOnDown(), Is.SameAs(settings));
+                Assert.That(Control<StartView, Button>("HowToPlay").FindSelectableOnUp(), Is.SameAs(practice));
                 Assert.That(play.FindSelectableOnDown(), Is.Null);
             }
             finally { InputSystem.RemoveDevice(joystick); }
@@ -311,17 +315,18 @@ namespace Hackathon26Win07.Tests.PlayMode
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>(expected).gameObject));
                 }
                 yield return Press(Key.UpArrow, "Settings");
-                yield return Press(Key.RightArrow, "Practice");
+                yield return Press(Key.RightArrow, "HowToPlay");
                 yield return Press(Key.LeftArrow, "Settings");
                 yield return Press(Key.UpArrow, "Practice");
-                yield return Press(Key.UpArrow, "HowToPlay");
+                yield return Press(Key.DownArrow, "Settings");
+                yield return Press(Key.RightArrow, "HowToPlay");
                 yield return Press(Key.Enter, "Close");
                 Assert.That(Control<StartView, Button>("Practice").IsInteractable(), Is.False);
                 Control<StartView, Button>("Practice").onClick.Invoke();
                 Assert.That(navigation.Requests, Is.Zero);
                 Assert.That(route.Pending, Is.False);
                 yield return Press(Key.Escape, "HowToPlay");
-                yield return Press(Key.DownArrow, "Practice");
+                yield return Press(Key.UpArrow, "Practice");
                 yield return Press(Key.DownArrow, "Settings");
                 yield return Press(Key.UpArrow, "Practice");
                 // Submit は入力された更新内だけ有効なので、同じ更新内で UI モジュールに処理させる。
@@ -411,8 +416,6 @@ namespace Hackathon26Win07.Tests.PlayMode
                     yield return Press(Key.UpArrow, GamepadButton.DpadUp);
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Settings").gameObject));
                     yield return Press(Key.RightArrow, GamepadButton.DpadRight);
-                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Practice").gameObject));
-                    yield return Press(Key.UpArrow, GamepadButton.DpadUp);
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("HowToPlay").gameObject));
                     yield return Press(Key.Enter, GamepadButton.South);
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(Control<StartView, Button>("Close").gameObject));

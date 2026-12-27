@@ -22,7 +22,7 @@ namespace Hackathon26Win07.Tests.PlayMode
         // 条件待ちの上限（実時間の秒）。超えたら固まったと見なして失敗にする。
         const float WaitLimitSeconds = 30f;
 
-        static readonly string[] Pops = { "ScorePanel", "PlayPop", "SettingsPop", "HowToPlayPop" };
+        static readonly string[] Pops = { "ScorePanel", "PracticePop", "PlayPop", "SettingsPop", "HowToPlayPop" };
 
         GameObject cameraObject;
         GameObject parent;
@@ -153,6 +153,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var logoRest = PrefabPart("LogoSlide").anchoredPosition;
             Assert.That(Part("LogoSlide").anchoredPosition.x, Is.LessThan(logoRest.x - 1000f), "ロゴは左の外から入る");
             Assert.That(Group("ScorePanel").alpha, Is.Zero);
+            Assert.That(Group("PracticePop").alpha, Is.Zero);
             Assert.That(Group("PlayPop").alpha, Is.Zero);
             Assert.That(Group("SettingsPop").alpha, Is.Zero);
             Assert.That(Group("HowToPlayPop").alpha, Is.Zero);
@@ -176,7 +177,9 @@ namespace Hackathon26Win07.Tests.PlayMode
                 Assert.That(Time.realtimeSinceStartup, Is.LessThan(limit), "登場が終わりませんでした。");
                 Assert.That(Group("HowToPlayPop").alpha, Is.EqualTo(Group("SettingsPop").alpha));
                 Assert.That(Part("HowToPlayPop").localScale, Is.EqualTo(Part("SettingsPop").localScale));
-                foreach (var name in new[] { "Play", "Settings", "HowToPlay" })
+                Assert.That(Group("PracticePop").alpha, Is.EqualTo(Group("SettingsPop").alpha));
+                Assert.That(Part("PracticePop").localScale, Is.EqualTo(Part("SettingsPop").localScale));
+                foreach (var name in new[] { "Play", "Settings", "HowToPlay", "Practice" })
                 {
                     // 透明・縮小中のボタンは押せず、出きったら押せる。
                     bool shown = IsShown(name + "Pop");
@@ -215,6 +218,7 @@ namespace Hackathon26Win07.Tests.PlayMode
             var play = FindButton("Play");
             var settings = FindButton("Settings");
             var howToPlay = FindButton("HowToPlay");
+            var practice = FindButton("Practice");
             var events = EventSystem.current;
             // 開始と上段の登場完了の差は約 0.06 秒。開始が押せる最初のフレームで移動を送る。
             float limit = Time.realtimeSinceStartup + WaitLimitSeconds;
@@ -225,15 +229,18 @@ namespace Hackathon26Win07.Tests.PlayMode
             }
             Assert.That(settings.IsInteractable(), Is.False);
             Assert.That(howToPlay.IsInteractable(), Is.False);
+            Assert.That(practice.IsInteractable(), Is.False);
             play.Select();
             MoveUp();
             Assert.That(events.currentSelectedGameObject, Is.SameAs(play.gameObject));
 
             yield return WaitForIntroEnd();
-            Assert.That(settings.IsInteractable() && howToPlay.IsInteractable(), Is.True);
+            Assert.That(settings.IsInteractable() && howToPlay.IsInteractable() && practice.IsInteractable(), Is.True);
             MoveUp();
             Assert.That(events.currentSelectedGameObject, Is.SameAs(settings.gameObject));
             Assert.That(settings.FindSelectableOnRight(), Is.SameAs(howToPlay));
+            MoveUp();
+            Assert.That(events.currentSelectedGameObject, Is.SameAs(practice.gameObject));
 
             void MoveUp()
             {
