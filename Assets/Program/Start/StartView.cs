@@ -75,37 +75,37 @@ namespace Hackathon26Win07.Start
         CanvasGroup practicePop;
         internal event Action PracticeSelected;
         internal Hackathon26Win07.Contracts.Common.PracticeRequest PracticeRoute { get; private set; }
-        internal void EnablePractice(Hackathon26Win07.Contracts.Common.PracticeRequest route)
+        internal void EnablePractice(Hackathon26Win07.Contracts.Common.PracticeRequest route) => PracticeRoute = route;
+
+        // タイトルのボタン配置は練習登録の有無によらず3段（上: ちゅーとりある、中: 設定・操作方法、下: 開始）の1通りにそろえる。
+        // 座標は Figma（1920×1080）の2倍（Canvas 3840×2160、左上基準）。
+        void EnsurePracticeLayout()
         {
-            PracticeRoute = route;
-            // 1920×1080 の指定画面を Canvas の2倍座標で配置する。影は当たり判定に含めない。
-            var start = (RectTransform)playPop.transform;
-            start.sizeDelta = new Vector2(start.sizeDelta.x, 400);
-            ((RectTransform)play.transform).sizeDelta = start.sizeDelta;
-            var left = (RectTransform)settingsPop.transform;
+            if (practice != null) return;
             var copy = Instantiate(settingsPop.gameObject, settingsPop.transform.parent);
             copy.name = "PracticePop";
             practicePop = copy.GetComponent<CanvasGroup>();
             practice = copy.GetComponentInChildren<Button>(true);
             practice.name = "Practice";
-            var pop = (RectTransform)copy.transform;
-            pop.sizeDelta = new Vector2(700, left.sizeDelta.y);
-            pop.anchoredPosition = new Vector2(start.anchoredPosition.x + (start.sizeDelta.x - pop.sizeDelta.x) / 2f,
-                left.anchoredPosition.y);
-            ((RectTransform)practice.transform).sizeDelta = pop.sizeDelta;
-            DrawButton(practice);
-            var label = practice.GetComponentInChildren<TMP_Text>(true);
-            if (label == null) Caption(practice.transform, PracticeTitle, 74);
-            else SetPracticeLabel(PracticeTitle);
 
-            var help = (RectTransform)howToPlayPop.transform;
-            help.anchorMin = help.anchorMax = Vector2.one;
-            help.anchoredPosition = new Vector2(-164, -164);
-            help.sizeDelta = new Vector2(184, 184);
-            ((RectTransform)howToPlay.transform).sizeDelta = help.sizeDelta;
-            var caption = howToPlay.GetComponentInChildren<TMP_Text>(true);
-            if (caption != null) caption.text = "？";
-            UpdateNavigation();
+            var scoreRect = (RectTransform)scorePanel.transform;
+            scoreRect.anchoredPosition = new Vector2(904f, -987f);
+
+            var practiceRect = (RectTransform)practicePop.transform;
+            practiceRect.sizeDelta = new Vector2(1204f, 184f);
+            practiceRect.anchoredPosition = new Vector2(904f, -1232f);
+            ((RectTransform)practice.transform).sizeDelta = practiceRect.sizeDelta;
+
+            var settingsRect = (RectTransform)settingsPop.transform;
+            settingsRect.sizeDelta = new Vector2(582f, 184f);
+            settingsRect.anchoredPosition = new Vector2(593f, -1472f);
+            ((RectTransform)settings.transform).sizeDelta = settingsRect.sizeDelta;
+
+            var helpRect = (RectTransform)howToPlayPop.transform;
+            helpRect.sizeDelta = new Vector2(582f, 184f);
+            helpRect.anchoredPosition = new Vector2(1215f, -1472f);
+            ((RectTransform)howToPlay.transform).sizeDelta = helpRect.sizeDelta;
+
             practice.onClick.AddListener(() => PracticeSelected?.Invoke());
         }
 
@@ -133,6 +133,7 @@ namespace Hackathon26Win07.Start
             }
             ConfigureMoveInput();
 
+            EnsurePracticeLayout();
             SetFonts();
             DrawDecoration();
             RememberRest();
@@ -185,21 +186,14 @@ namespace Hackathon26Win07.Start
                 streak.raycastTarget = false;
         }
 
-        // Scope と View のどちらが先に初期化されても、ボタンの有無と寸法が決まってから描く。
+        // Scope と View のどちらが先に初期化されても、ボタンの寸法が確定してからカプセルを描く。
         void Start()
         {
-            if (practice != null)
-            {
-                // 最高得点の黄色い札だけは両端を丸くする。値は従来どおり ShowScore で更新。
-                foreach (var image in scorePanel.GetComponentsInChildren<Image>(true))
-                {
-                    int radius = Mathf.RoundToInt(image.rectTransform.rect.height * 0.5f);
-                    if (radius > 0) image.sprite = Keep(TitleArt.RoundedRect(radius));
-                }
-            }
+            EnsurePracticeLayout();
             DrawButton(play);
             DrawButton(settings);
             DrawButton(howToPlay);
+            DrawButton(practice);
         }
 
         // ボタンの絵。大きさは Button の RectTransform（外形、Canvas の単位）で、状態ごとの絵を実際の大きさで作って Selectable に渡す。
@@ -208,7 +202,7 @@ namespace Hackathon26Win07.Start
         {
             var size = ((RectTransform)button.transform).sizeDelta;
             int width = Mathf.RoundToInt(size.x), height = Mathf.RoundToInt(size.y);
-            int radius = practice != null && button != howToPlay ? 40 : height / 2;
+            int radius = height / 2;
             var face = (Image)button.targetGraphic;
             var rect = face.rectTransform;
             rect.anchorMin = Vector2.zero;
@@ -246,7 +240,7 @@ namespace Hackathon26Win07.Start
             shadow.type = Image.Type.Sliced;
             shadow.color = TitleArt.Look(CapsuleState.Normal).ShadowColor;
             shadow.raycastTarget = false;
-            button.GetComponent<TitleButtonMotion>().Bind(shadow, practice != null ? 12f : 0f);
+            button.GetComponent<TitleButtonMotion>().Bind(shadow);
         }
 
         // Awake の時点では親の大きさが決まっていないことがある。ここで使う面は中央固定の大きさなので sizeDelta で足りる。
@@ -395,10 +389,12 @@ namespace Hackathon26Win07.Start
 
         internal void ShowLabels(string highScore, string start, string openSettings, string instructions)
         {
+            EnsurePracticeLayout();
             highScoreLabel.text = highScore;
             Caption(play.transform, start, 147);
             Caption(settings.transform, openSettings, 74);
-            Caption(howToPlay.transform, practice != null ? "？" : instructions, practice != null ? 112 : 74);
+            Caption(howToPlay.transform, instructions, 74);
+            Caption(practice.transform, PracticeTitle, 74);
         }
 
         void Caption(Transform parent, string value, int maxSize)
@@ -501,24 +497,39 @@ namespace Hackathon26Win07.Start
         void UpdateNavigation()
         {
             // uGUI の明示移動は移動先の CanvasGroup.interactable を調べない。登場前のボタンは接続しない。
+            // 3段配置: 下「開始」→上で中左「設定」、中「設定」「操作方法」→上で上「ちゅーとりある」、上「ちゅーとりある」→下で中左「設定」。
             var settingsTarget = settings.IsInteractable() ? settings : null;
             var playTarget = play.IsInteractable() ? play : null;
-            var help = howToPlay.IsInteractable() ? howToPlay : null;
-            var top = practice != null && practice.IsInteractable() ? practice : null;
-            if (practice != null)
-                practice.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = settingsTarget, selectOnLeft = settingsTarget, selectOnUp = help, selectOnRight = help };
-            play.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = settingsTarget };
+            var helpTarget = howToPlay.IsInteractable() ? howToPlay : null;
+            var practiceTarget = practice != null && practice.IsInteractable() ? practice : null;
+
+            play.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = settingsTarget
+            };
             settings.navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
-                selectOnUp = top,
-                selectOnRight = top ?? help,
+                selectOnUp = practiceTarget,
+                selectOnRight = helpTarget,
                 selectOnDown = playTarget
             };
             howToPlay.navigation = new Navigation
             {
-                mode = Navigation.Mode.Explicit, selectOnLeft = top ?? settingsTarget, selectOnDown = top ?? playTarget
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = practiceTarget,
+                selectOnLeft = settingsTarget,
+                selectOnDown = playTarget
             };
+            if (practice != null)
+            {
+                practice.navigation = new Navigation
+                {
+                    mode = Navigation.Mode.Explicit,
+                    selectOnDown = settingsTarget
+                };
+            }
         }
 
         void ConfigureMoveInput()

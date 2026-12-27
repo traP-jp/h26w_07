@@ -73,7 +73,7 @@ namespace Hackathon26Win07.Start
 
         void OnPractice()
         {
-            if (disposed || screen != Screen.Title || !view.Play.interactable) return;
+            if (disposed || screen != Screen.Title || !view.Play.interactable || view.PracticeRoute == null) return;
             try { view.PracticeRoute.Validate(); }
             catch (Exception e)
             {
