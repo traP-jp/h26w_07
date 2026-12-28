@@ -2318,6 +2318,49 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.DoesNotThrow(() => _menuPresenter.Dispose());
         }
 
+        [UnityTest]
+        public IEnumerator 退出が始まって再試行できない間は_どのボタンを押しても決定音も要求も出ない()
+        {
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+            _menuPresenter.ShowExit(canRetry: false);
+            Assert.That(_menu.ExitButton.gameObject.activeInHierarchy, Is.True);
+            Assert.That(_menu.ExitButton.interactable, Is.False);
+
+            foreach (var button in new[] { _menu.ResumeButton, _menu.SettingsButton, _menu.ExitButton })
+            {
+                Click(button);
+                Assert.That(_audio.Played, Is.Empty, button.name);
+                Assert.That(_handler.ResumeCount, Is.Zero, button.name);
+                Assert.That(_handler.OpenSettingsCount, Is.Zero, button.name);
+                Assert.That(_handler.ExitCount, Is.Zero, button.name);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator 退出を再試行できるときは_タイトルへ戻るだけが決定音を1回鳴らして要求を送る()
+        {
+            _handler.MenuOpenValue.Value = true;
+            yield return null;
+            _menuPresenter.ShowExit(canRetry: true);
+            Assert.That(_audio.Played, Is.Empty, "選ばれただけでは鳴らない");
+
+            foreach (var button in new[] { _menu.ResumeButton, _menu.SettingsButton })
+            {
+                Click(button);
+                Assert.That(_audio.Played, Is.Empty, button.name);
+                Assert.That(_handler.ResumeCount, Is.Zero, button.name);
+                Assert.That(_handler.OpenSettingsCount, Is.Zero, button.name);
+                Assert.That(_handler.ExitCount, Is.Zero, button.name);
+            }
+
+            Click(_menu.ExitButton);
+            Assert.That(_audio.Played, Is.EqualTo(new[] { AudioIds.UiConfirm }));
+            Assert.That(_handler.ExitCount, Is.EqualTo(1));
+            Assert.That(_handler.ResumeCount, Is.Zero);
+            Assert.That(_handler.OpenSettingsCount, Is.Zero);
+        }
+
         [Test]
         public void Prefabのキャンバスは画面比率の規約に従う()
         {
