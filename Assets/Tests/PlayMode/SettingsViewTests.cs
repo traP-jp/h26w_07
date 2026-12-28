@@ -230,6 +230,41 @@ namespace Hackathon26Win07.Tests.PlayMode
             Assert.That(audio.Played, Has.Count.EqualTo(6));
         }
 
+        [Test]
+        public void DisposedButtonsPlayNoConfirmSoundAndSendNoRequests()
+        {
+            using var handler = new Handler();
+            using var scope = Connect(handler);
+            var presenter = scope.Resolve<SettingsPresenter>();
+            presenter.Initialize();
+            var audio = (RecordingSePlayer)scope.Resolve<IAudioPlayer>();
+            handler.Open();
+            // Dispose は画面を隠すので、ボタンは表示されている間に取っておく
+            var reset = Find<Button>("Reset");
+            var close = Find<Button>("Close");
+            var closeX = Find<Button>("CloseX");
+            Click("Reset");
+            var confirm = Find<Button>("Confirm");
+            var cancel = Find<Button>("Cancel");
+            Click("Cancel");
+            Assert.That(audio.Played, Has.Count.EqualTo(2));
+            Assert.That(handler.Answers, Is.EqualTo(new[] { false }));
+            Assert.That(handler.CloseRequests, Is.Zero);
+            Assert.That(handler.Dialog.CurrentValue, Is.EqualTo(SettingsDialog.None));
+            Assert.That(handler.IsOpen.CurrentValue, Is.True);
+
+            presenter.Dispose();
+            foreach (var button in new[] { reset, confirm, cancel, close, closeX })
+            {
+                button.onClick.Invoke();
+                Assert.That(audio.Played, Has.Count.EqualTo(2), button.name);
+                Assert.That(handler.Answers, Is.EqualTo(new[] { false }), button.name);
+                Assert.That(handler.CloseRequests, Is.Zero, button.name);
+                Assert.That(handler.Dialog.CurrentValue, Is.EqualTo(SettingsDialog.None), button.name);
+                Assert.That(handler.IsOpen.CurrentValue, Is.True, button.name);
+            }
+        }
+
         [Test, Description("W25-02")]
         public void ResetRequiresAnAnswerAndFailuresAllowRetry()
         {
