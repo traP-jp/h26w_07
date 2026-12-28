@@ -163,7 +163,7 @@ flowchart LR
 | `heat.maxTemp` | ℃ | 0〜1000 | 火力最大で重なったときの温度 |
 | `heat.reachDistance` | ユニット | (0, 100] | 熱が届く距離 |
 | `heatLevels.low` / `mid` / `high` | `{ minTemp, maxTemp }` ℃ | -50〜1000、下限 < 上限、low < mid < high | 適温の範囲 |
-| `dishes[]` | `{ id, baseScore, timeLimitSec, steps[] }` | `id` は英小文字の snake_case で重複なし、`baseScore` 0〜100000、`timeLimitSec` (0, 3600] | `DishRule` |
+| `dishes[]` | `{ id, baseScore, timeLimitSec, steps[] }` | `id` は英小文字の snake_case で重複なし（`plate` は皿のスロットと紛れるので使えない）、`baseScore` 0〜100000、`timeLimitSec` (0, 3600] | `DishRule` |
 | `dishes[].steps[]` | `{ id, heat, requiredSec }` | 料理ごとに1〜2個。`id` は料理の中で重複なし、`heat` は `low`・`mid`・`high`、`requiredSec` (0, 600] | `StepRule` |
 | `flameStages[]` | `{ minPowerPct, burnsBugs }` | `minPowerPct` 0〜100 の昇順、`burnsBugs` は最後の段階だけ true | `FlameStageRule` |
 | `burn.limitSec` / `burn.recoveryRate` | 秒 / 倍率 | (0, 600] / 0〜10 | 焦げの上限と回復の速さ |
@@ -239,7 +239,7 @@ flowchart LR
 | `elevation` | 見た目の高さ（ユニット）。画像をこの分だけ上にずらして描く。判定には影響しない | -10〜10 |
 | `shadow` | 足元に影を落とすか | |
 
-料理のスロットだけは `dish.<料理ID>.<状態>` の2段になる（`"dish": { "fried_rice": { "cooking": { ... } } }`）。
+料理のスロットだけは `dish.<料理ID>.<状態>` の2段になる（`"dish": { "fried_rice": { "cooking": { ... } } }`）。皿（`dish.plate`）だけは `dish` の直下に1段で書く（`"dish": { "plate": { ... } }`）。皿は Effect の Layer に、運んでいる料理の1つ後ろの重なり順で描き、`order`・`shadow` は使わない。
 
 ### 8.5 text.json
 
@@ -269,18 +269,18 @@ flowchart LR
 
 | カテゴリ | 例 | 一覧を決めるもの | Sorting Layer |
 |---|---|---|---|
-| `field` | `field.board`（調理台そのものの絵）、`field.port`（受け渡し口の絵。どの受け渡し口も同じ絵）、`field.port_highlight`（廃止。スロットは残るが使わない）、`field.belt.left`・`right`、`field.backdrop` | コード | Field |
-| `dish` | `dish.fried_rice.cooking` | 料理の一覧 × 状態（`ingredients`・`cooking`・`done`・`burnt`） | Entity |
-| `kitchen` | `kitchen.pot`、`kitchen.fire.0`〜 | `pot` はコード、`fire.<n>` は炎の段階の数 | Entity |
+| `field` | `field.board`（調理台そのものの絵）、`field.port`（右の納品口の箱の絵）、`field.port_left`（左の受け取り口の箱の絵。無ければ `field.port` を左右反転して使う）、`field.port_highlight`（廃止。スロットは残るが使わない）、`field.belt.left`・`right`、`field.backdrop` | コード | Field |
+| `dish` | `dish.fried_rice.cooking`、`dish.plate`（納品した料理を載せる全料理共通の皿） | 料理の一覧 × 状態（`ingredients`・`cooking`・`done`・`burnt`）。`plate` はコード | Entity（`dish.plate` だけ Effect） |
+| `kitchen` | `kitchen.pot`、`kitchen.fire.0`〜、`kitchen.fire.0.ice`〜（氷で弱った炎） | `pot` はコード、`fire.<n>`・`fire.<n>.ice` は炎の段階の数 | Entity |
 | `hazard` | `hazard.bug`・`ice`・`oil`・`warning` | コード | Entity |
 | `effect` | `effect.smoke`・`flare`・`chill` | コード | Effect |
 | `character` | `character.pot.calm`、`character.pot.standing` | コード | UI |
-| `customer` | `customer.reaction.great`、`customer.body` | コード | UI |
-| `ui` | `ui.thermometer`、`ui.menu_card`、`ui.balloon` | コード | UI |
+| `customer` | `customer.reaction.great`、`customer.body`、`customer.<客ID>.calm`・`happy`・`meh`・`angry` | `reaction`・`body` はコード。客の上半身は `visuals.json` の `customers`（客 ID の配列。英小文字・数字・`_`、重複は不可、`body`・`reaction` は使えない。省略すると客なし、null は検証エラー） | UI |
+| `ui` | `ui.thermometer`、`ui.menu_card`、`ui.balloon`、`ui.hint.controller`・`mouse`、`ui.result_backdrop` | コード | UI |
 | `title` | `title.logo`・`button`（タイトル画面） | コード | UI |
 
 - タイトル・共通UIのIDはContracts.Common、ゲーム固有のIDと料理・炎のキー生成はContracts.Gameで定義する。`SlotCatalog` はその定義を使い、各スロットのダミー寸法を管理する。必須キーの一覧は表示と検証で共有する（[D05 §5](design/D05_制作データ取得契約.md)）。
-- `visuals.json` では、グラフィック発注書 5.3 に挙げた装飾用の33個だけを省略できる。これ以外の必須スロットが足りない場合や、定義にない ID がある場合は検証エラーにする。
+- `visuals.json` では、グラフィック発注書 5.3 に挙げた装飾用の42個だけを省略できる。これ以外の必須スロットが足りない場合や、定義にない ID がある場合は検証エラーにする。
 - ダミーはスロット ID から決めた色の四角に、スロット ID の文字を重ねたものとする。`image` が null のときと、画像のファイルが無いときに表示する。
 - ダミーの大きさは、発注書の「サイズの目安」（3840×2160 のキャンバス上のピクセル）にそろえ、スロットごとに `SlotCatalog` に持たせる。絵が届く前から配置を決められるようにするためである（[D07](design/D07_盤面の投影とイラストの合成.md)）。
 - `Infrastructure.Content` は `SlotCatalog.GetDummySizes(料理IDの一覧)` から各スロットの幅と高さを取得し、画像の有無にかかわらず `SlotVisual` に渡す。実行時の `ISpriteResolver` は `DummyWidthPx`・`DummyHeightPx` でダミーを生成する。表示側が倍率を掛ける。寸法を `visuals.json` に書き足す必要はない。
@@ -288,7 +288,7 @@ flowchart LR
 
 ### 9.1 装飾用スロットを省略したとき
 
-任意かどうかは `SlotCatalog.OptionalSizes` で判定する。グラフィック発注書 5.3 のうち、共通・タイトル用の6個は `CommonSlotIds`、営業画面用の11個は `GameSlotIds` で定義する。複数のドットを含む ID では、最初のドット以降を1つのキーにする。例えば `ui.panel.window` は `ui` 内の `"panel.window"` として書く。
+任意かどうかは `SlotCatalog.OptionalSizes` で判定する。グラフィック発注書 5.3 のうち、共通・タイトル・結果画面用の11個（共通・タイトルの6個、結果画面の立ち絵の表情4個、結果画面の背景1個）は `CommonSlotIds`、営業画面用の31個は `GameSlotIds` で定義する。結果画面のスロットは `CommonSlotIds` に置く（W58 の立ち絵にそろえる）。複数のドットを含む ID では、最初のドット以降を1つのキーにする。例えば `ui.panel.window` は `ui` 内の `"panel.window"` として書く。
 
 - キーがない場合、`SlotCatalog` は読み込み時に、その ID のダミー寸法と `image: null`、`scale: 1`、`pivot: [0.5, 0.5]`、`order: 0`、`elevation: 0`、`shadow: false` を使う。読み込んだデータや元の JSON にキーを書き足さない。
 - キーがある場合は記載された値を使い、通常の検証を行う。スロットそのものが `null` の場合はエラーになる。画像だけを未割当にする場合は `image: null` と書く。
@@ -492,7 +492,7 @@ a1 = atan2(g, f),  a2 = atan2(h, e)
 φ = (a2 + a1) / 2,  θ = (a2 − a1) / 2
 ```
 
-調理台の絵（Field の Layer）と UI は歪めない。Prefab Mode では作画の基準点に置いた見え方（M は単位行列）で見せる。
+調理台の絵（Field の Layer）と UI は歪めない。ただしベルト（`field.belt.*`）だけは、受け渡し口ごとに、口の奥行きに合わせて縦だけ縮めて置く（横は縮めない。moppu599 の決定 2026-12-20、W86）。Prefab Mode では作画の基準点に置いた見え方（M は単位行列）で見せる。
 
 ### 12.3 判定輪郭
 
@@ -569,7 +569,7 @@ Edit モードのプレビューは `[InitializeOnLoad]` の静的クラス（�
 - 子オブジェクトを作ると、また階層の変更が通知される。遅らせることと、表示済みの View を飛ばすことの2つで、通知の繰り返しを止める。
 - 子オブジェクトは実行時の部品の `OnEnable` や `OnValidate` では作らない。
 - プレビューは編集中の内容（未保存の変更を含む）を使う。読めないときは、最後にエラーなく読めた内容を使う。
-- 受け渡し口の絵は、`StageLayout` の受け渡し口の数だけ、`field.port` を表示する `EntityView` を `StageLayout` の子に作って描く（名前は `__port0` から、`HideFlags.DontSave | HideFlags.NotEditable`）。位置は Scene ビューを描くたびに受け渡し口の位置に合わせ、数が変わったら次の Editor の更新で作り直す。絵をクリックしても選ばれないように、`SceneVisibilityManager.instance.DisablePicking` で選択の対象から外す。実行時は、Presenter が Core から受け取った受け渡し口の位置に同じ絵を描く。
+- 受け渡し口の絵は、`StageLayout` の受け渡し口の数だけ、`field.port` を表示する `EntityView` を `StageLayout` の子に作って描く（名前は `__port0` から、`HideFlags.DontSave | HideFlags.NotEditable`）。位置は Scene ビューを描くたびに受け渡し口の位置に合わせ、数が変わったら次の Editor の更新で作り直す。絵をクリックしても選ばれないように、`SceneVisibilityManager.instance.DisablePicking` で選択の対象から外す。実行時は、Presenter が Core から受け取った受け渡し口の位置に描く。右半分の口は `field.port`、左半分の口は `field.port_left`（無ければ `field.port` を左右反転）を使う。Edit モードのプレビューは `field.port` のまま描く。
 - 判定輪郭（`HitShapeAuthoring` と受け渡し口）は Editor 側から描く。重なっているものは赤、それ以外は緑にする。重なりはシーンに置いた `HitShapeAuthoring` の位置を逆投影した座標と `StageLayout` に保存した受け渡し口の論理位置を使い、Core の `HitShape.Overlaps` で調べる。
 - プレハブとシーンに子オブジェクトが保存されていないことは、メニュー「デモ/プレビューが保存されていないか確認」で確かめる（プレハブとシーンのファイルに `__visual`・`__shadow`・`__port` の文字が無いかを調べる）。
 
@@ -714,7 +714,7 @@ Content ウィンドウの画像タブで、スロットの行に画像を D&D �
 | 構文・形 | JSON として読めるか（コメントと末尾のカンマは不可）、型、必須の項目、知らないキー | エラー |
 | 書式 | 決まった整形になっているか | エラー |
 | 範囲・ID | 8.2・8.4 の範囲、ID の書式と重複 | エラー |
-| ファイル間の対応 | 料理・工程・必須スロット・文言の参照が一致し、未知の ID がないか。9.1 の33個の省略は許容する | エラー |
+| ファイル間の対応 | 料理・工程・必須スロット・文言の参照が一致し、未知の ID がないか。9.1 の42個の省略は許容する | エラー |
 | 値の大小関係 | 適温の範囲、温度計の上下端と全適温帯の包含、炎の段階、客の反応の境目 | エラー |
 | 投影 | 四隅が凸の四角形か、作画の基準点が調理台の中か | エラー |
 | Tick への変換 | 秒を Tick に直したときに割り切れるか | 警告 |
